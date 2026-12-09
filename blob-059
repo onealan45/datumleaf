@@ -1,0 +1,697 @@
+{
+  "schemaVersion": 5,
+  "projectId": "formcad-sheet-enclosure",
+  "name": "鈑金外罩 · 100×60",
+  "units": "mm",
+  "parameters": [],
+  "materials": [],
+  "partDefinitions": [
+    {
+      "id": "formcad-sheet-enclosure-part",
+      "name": "鈑金外罩 · 100×60",
+      "parameters": [],
+      "referenceGeometry": [
+        {
+          "id": "sheet-plane",
+          "name": "基板平面",
+          "kind": "plane",
+          "suppressed": false,
+          "definition": {
+            "mode": "principal",
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "normal": [
+              0,
+              0,
+              1
+            ],
+            "xDirection": [
+              1,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "sketches": [
+        {
+          "id": "sheet-profile",
+          "name": "外罩底面輪廓",
+          "support": {
+            "ownerKind": "datum",
+            "ownerId": "sheet-plane",
+            "semanticPath": {
+              "role": "support"
+            },
+            "signature": {
+              "kind": "plane"
+            }
+          },
+          "entities": [
+            {
+              "id": "entity-sheet-profile",
+              "kind": "polyline",
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  100,
+                  0
+                ],
+                [
+                  100,
+                  60
+                ],
+                [
+                  0,
+                  60
+                ]
+              ],
+              "closed": true
+            }
+          ],
+          "groups": [],
+          "constraints": [],
+          "extensions": {
+            "studioRole": "profile"
+          }
+        }
+      ],
+      "sketchBlockDefinitions": [],
+      "bodies": [
+        {
+          "id": "body-sheet-base",
+          "name": "折彎外罩",
+          "kind": "solid",
+          "createdByFeatureId": "sheet-base",
+          "featureIds": [
+            "sheet-base",
+            "sheet-relief-0",
+            "sheet-relief-1",
+            "sheet-relief-2",
+            "sheet-relief-3",
+            "sheet-edge-0",
+            "sheet-edge-1",
+            "sheet-edge-2",
+            "sheet-edge-3"
+          ],
+          "visible": true,
+          "suppressed": false
+        }
+      ],
+      "bodyPatterns": [],
+      "features": [
+        {
+          "id": "sheet-base",
+          "name": "基板 t1",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "sketch",
+              "ownerId": "sheet-profile",
+              "semanticPath": {
+                "role": "profile"
+              },
+              "signature": {
+                "role": "profile"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "new-body",
+            "bodyName": "折彎外罩"
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "base-flange",
+              "featureId": "sheet-base",
+              "profileSketchId": "sheet-profile",
+              "thickness": 1,
+              "kFactor": 0.4,
+              "bendRadius": 2,
+              "flangePolicy": "single-closed-profile-flat-sheet",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          },
+          "createdBodyId": "body-sheet-base"
+        },
+        {
+          "id": "sheet-relief-0",
+          "name": "Corner relief",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "relief-target"
+              },
+              "signature": {
+                "role": "relief-target"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "subtract",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "corner-relief",
+              "featureId": "sheet-relief-0",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "cornerIndex": 0,
+              "style": "rectangular",
+              "reliefSize": 3,
+              "flangePolicy": "single-90-degree-shared-corner-base-cutout",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-relief-1",
+          "name": "Corner relief",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "relief-target"
+              },
+              "signature": {
+                "role": "relief-target"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "subtract",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "corner-relief",
+              "featureId": "sheet-relief-1",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "cornerIndex": 1,
+              "style": "rectangular",
+              "reliefSize": 3,
+              "flangePolicy": "single-90-degree-shared-corner-base-cutout",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-relief-2",
+          "name": "Corner relief",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "relief-target"
+              },
+              "signature": {
+                "role": "relief-target"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "subtract",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "corner-relief",
+              "featureId": "sheet-relief-2",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "cornerIndex": 2,
+              "style": "rectangular",
+              "reliefSize": 3,
+              "flangePolicy": "single-90-degree-shared-corner-base-cutout",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-relief-3",
+          "name": "Corner relief",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "relief-target"
+              },
+              "signature": {
+                "role": "relief-target"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "subtract",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "corner-relief",
+              "featureId": "sheet-relief-3",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "cornerIndex": 3,
+              "style": "rectangular",
+              "reliefSize": 3,
+              "flangePolicy": "single-90-degree-shared-corner-base-cutout",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-edge-0",
+          "name": "翻邊 1",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "bend-edge",
+                "topologyKind": "edge",
+                "name": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:0)"
+              },
+              "signature": {
+                "role": "bend-edge"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "sheet-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:cap:end"
+              },
+              "signature": {
+                "role": "sheet-face"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "attachment-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:side:sheet-profile:segment:0"
+              },
+              "signature": {
+                "role": "attachment-face"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "add",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "edge-flange",
+              "featureId": "sheet-edge-0",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "segmentIndex": 0,
+              "side": "up",
+              "bendAngleDegrees": 90,
+              "bendRadius": 2,
+              "kFactor": 0.4,
+              "flangeLength": 20,
+              "bendAllowance": 3.7699111843077517,
+              "edgeName": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:0)",
+              "sheetFaceName": "Fsheet-base:cap:end",
+              "attachmentFaceName": "Fsheet-base:side:sheet-profile:segment:0",
+              "flangePolicy": "single-full-edge-90-degree-bend",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-edge-1",
+          "name": "翻邊 2",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "bend-edge",
+                "topologyKind": "edge",
+                "name": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:1)"
+              },
+              "signature": {
+                "role": "bend-edge"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "sheet-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:cap:end"
+              },
+              "signature": {
+                "role": "sheet-face"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "attachment-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:side:sheet-profile:segment:1"
+              },
+              "signature": {
+                "role": "attachment-face"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "add",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "edge-flange",
+              "featureId": "sheet-edge-1",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "segmentIndex": 1,
+              "side": "up",
+              "bendAngleDegrees": 90,
+              "bendRadius": 2,
+              "kFactor": 0.4,
+              "flangeLength": 20,
+              "bendAllowance": 3.7699111843077517,
+              "edgeName": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:1)",
+              "sheetFaceName": "Fsheet-base:cap:end",
+              "attachmentFaceName": "Fsheet-base:side:sheet-profile:segment:1",
+              "flangePolicy": "single-full-edge-90-degree-bend",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-edge-2",
+          "name": "翻邊 3",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "bend-edge",
+                "topologyKind": "edge",
+                "name": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:2)"
+              },
+              "signature": {
+                "role": "bend-edge"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "sheet-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:cap:end"
+              },
+              "signature": {
+                "role": "sheet-face"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "attachment-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:side:sheet-profile:segment:2"
+              },
+              "signature": {
+                "role": "attachment-face"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "add",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "edge-flange",
+              "featureId": "sheet-edge-2",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "segmentIndex": 2,
+              "side": "up",
+              "bendAngleDegrees": 90,
+              "bendRadius": 2,
+              "kFactor": 0.4,
+              "flangeLength": 20,
+              "bendAllowance": 3.7699111843077517,
+              "edgeName": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:2)",
+              "sheetFaceName": "Fsheet-base:cap:end",
+              "attachmentFaceName": "Fsheet-base:side:sheet-profile:segment:2",
+              "flangePolicy": "single-full-edge-90-degree-bend",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        },
+        {
+          "id": "sheet-edge-3",
+          "name": "翻邊 4",
+          "type": "sheet-metal-flange",
+          "suppressed": false,
+          "inputRefs": [
+            {
+              "ownerKind": "feature",
+              "ownerId": "sheet-base",
+              "semanticPath": {
+                "role": "base-flange"
+              },
+              "signature": {
+                "role": "base-flange"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "bend-edge",
+                "topologyKind": "edge",
+                "name": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:3)"
+              },
+              "signature": {
+                "role": "bend-edge"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "sheet-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:cap:end"
+              },
+              "signature": {
+                "role": "sheet-face"
+              }
+            },
+            {
+              "ownerKind": "body",
+              "ownerId": "body-sheet-base",
+              "semanticPath": {
+                "role": "attachment-face",
+                "topologyKind": "face",
+                "name": "Fsheet-base:side:sheet-profile:segment:3"
+              },
+              "signature": {
+                "role": "attachment-face"
+              }
+            }
+          ],
+          "resultPolicy": {
+            "kind": "add",
+            "targetBodyIds": [
+              "body-sheet-base"
+            ]
+          },
+          "extensions": {
+            "sheetMetal": {
+              "schema": "partmode.sheet-metal/v1",
+              "version": 1,
+              "kind": "edge-flange",
+              "featureId": "sheet-edge-3",
+              "baseFeatureId": "sheet-base",
+              "baseBodyId": "body-sheet-base",
+              "segmentIndex": 3,
+              "side": "up",
+              "bendAngleDegrees": 90,
+              "bendRadius": 2,
+              "kFactor": 0.4,
+              "flangeLength": 20,
+              "bendAllowance": 3.7699111843077517,
+              "edgeName": "E(Fsheet-base:cap:end|Fsheet-base:side:sheet-profile:segment:3)",
+              "sheetFaceName": "Fsheet-base:cap:end",
+              "attachmentFaceName": "Fsheet-base:side:sheet-profile:segment:3",
+              "flangePolicy": "single-full-edge-90-degree-bend",
+              "complianceStatus": "k-factor-neutral-axis-design-aid-not-manufacturing-certification"
+            }
+          }
+        }
+      ],
+      "featureOrder": [
+        "sheet-base",
+        "sheet-relief-0",
+        "sheet-relief-1",
+        "sheet-relief-2",
+        "sheet-relief-3",
+        "sheet-edge-0",
+        "sheet-edge-1",
+        "sheet-edge-2",
+        "sheet-edge-3"
+      ],
+      "metadata": {
+        "activeBodyId": "body-sheet-base"
+      },
+      "extensions": {}
+    }
+  ],
+  "assemblyDefinitions": [],
+  "rootDocument": {
+    "kind": "part",
+    "partId": "formcad-sheet-enclosure-part"
+  },
+  "resources": [],
+  "metadata": {},
+  "extensions": {},
+  "partConfigurationSets": []
+}
