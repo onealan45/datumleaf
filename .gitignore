@@ -1,0 +1,10 @@
+node_modules/
+.build/
+dist/
+*.log
+.DS_Store
+
+# Reproducible generated test evidence; selected summaries are committed in docs.
+artifacts/
+reports/
+test-results/
