@@ -21,9 +21,9 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   if (documentMenu) documentMenu.setAttribute('aria-label', 'Datumleaf 離線說明');
   const aboutLink = byId('bw-help-about');
   if (aboutLink) aboutLink.textContent = 'About Datumleaf';
-  byId('bw-open-file').accept = '.mcad,.json,.step,.stp,.brep,.dxf';
+  byId('bw-open-file').accept = '.mcad,.json,.step,.stp,.brep,.iges,.igs,.dxf';
   byId('bw-save-file').title = '下載完整 .mcad 專案檔（含設計資料與內嵌資源）';
-  byId('bw-open-btn').title = '開啟設備專案、STEP 精確幾何或 DXF 草圖';
+  byId('bw-open-btn').title = '開啟設備專案、STEP / BREP / IGES 精確幾何或 DXF 草圖';
   for (const selector of ['#pm-agent-access', '[data-help-audience="agent"]', '#bw-help-agent']) {
     document.querySelectorAll(selector).forEach((element) => { element.hidden = true; });
   }

@@ -84,6 +84,7 @@ const STATIC_FILES = Object.freeze([
   'studio-selection-tools.js',
   'studio-scene-settings.js',
   'formcad-render-batches.js',
+  'formcad-iges.js',
   'formcad-sheetmetal.js',
   'formcad-sheetmetal-ui.js',
   'formcad-equipment.js',

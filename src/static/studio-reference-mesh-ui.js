@@ -3,9 +3,8 @@ import { importReferenceMesh, exportReferenceMeshes } from './studio-mesh-exchan
 import { appendProjectReferenceMeshes, updateProjectReferenceMesh, decodeReferenceMesh, meshBase64ToBytes, REFERENCE_MESH_LIMITS } from './studio-reference-mesh.js';
 
 export function mountReferenceMeshTools({ getProject, getRevision, commitProject, beginOperation, notify, newId, scene, fitBounds, modelMeshes }) {
-  const anchor = document.getElementById('bw-export-stl');
-  if (!anchor) return null;
-  const button = document.createElement('button'); button.type = 'button'; button.id = 'bw-reference-mesh-open'; button.className = 'ws-quick-btn ws-export-btn'; button.textContent = '網格'; button.title = 'STL / OBJ / GLB / glTF 參考網格'; anchor.after(button);
+  const button = document.getElementById('bw-reference-mesh-open');
+  if (!button) return null;
   const dialog = document.createElement('dialog'); dialog.id = 'bw-reference-mesh'; dialog.className = 'ws-v5-command'; dialog.setAttribute('aria-labelledby', 'bw-mesh-title');
   dialog.innerHTML = `<header><h2 id="bw-mesh-title">參考網格與網格交換</h2></header><p>匯入靜態三角網格，作為外形參考。網格不納入精確體積、布林、工程圖或 BOM；材質貼圖與動畫不保留。</p>
     <div class="ws-v5-command-fields"><label>STL / OBJ 單位<select id="bw-mesh-units"><option value="mm">毫米 mm</option><option value="in">英吋 in</option><option value="m">公尺 m</option></select></label><label>STL / OBJ 向上軸<select id="bw-mesh-axis"><option value="z">Z 軸向上</option><option value="y">Y 軸向上</option></select></label><label class="is-wide">匯入檔案<input id="bw-mesh-file" type="file" accept=".stl,.obj,.glb,.gltf"></label></div>

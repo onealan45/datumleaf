@@ -36,7 +36,7 @@ async function settled(references) {
   assert.deepEqual(await page.evaluate(() => window.__bwStudio.errors()), []);
 }
 const obj = Buffer.from('o UI tetrahedron\nv 0 0 0\nv 10 0 0\nv 0 20 0\nv 0 0 30\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n');
-const open = () => page.locator('#bw-reference-mesh-open').click();
+const open = async () => { await page.locator('[data-workspace="output"]').click(); await page.locator('#bw-reference-mesh-open').click(); };
 const close = () => page.locator('#bw-mesh-close').click();
 const upload = (name, buffer) => page.locator('#bw-mesh-file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
 try {
@@ -90,6 +90,11 @@ try {
   await open(); assert.equal(await page.locator('.mesh-reference-row').count(), 4);
   await page.locator('[data-mesh-action="remove"]').first().click(); await settled(3); await close(); await page.locator('#bw-undo').click(); await settled(4);
   report.checks.portableProject = { freshContext: true, canonicalDocumentEqual: true, referenceCount: 4, removeUndo: true };
+  await page.setViewportSize({ width: 640, height: 800 });
+  await open(); assert.equal(await page.locator('#bw-reference-mesh').evaluate(element => element.open), true);
+  assert.equal(await page.locator('#bw-mesh-close').isVisible(), true);
+  await page.screenshot({ path: resolve(dirname(reportPath), 'mesh-ui-narrow.png') });
+  await close(); await page.setViewportSize({ width: 1440, height: 960 });
   await open(); await page.screenshot({ path: resolve(dirname(reportPath), 'mesh-ui.png') });
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {

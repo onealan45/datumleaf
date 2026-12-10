@@ -20,10 +20,12 @@ await mkdir(dirname(reportPath), { recursive: true });
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const fileIdentity = async path => { const bytes = await readFile(path); return { name: path.split(/[\\/]/).at(-1), bytes: bytes.length, sha256: hash(bytes) }; };
 const fixtures = JSON.parse(await readFile(resolve(fixturesPath, 'fixtures.json'), 'utf8'));
+const executable = options.executable || options.channel || puppeteer.executablePath();
+const channel = options.channel || (/msedge(?:\.exe)?$/i.test(executable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(executable) ? 'chrome' : 'chromium');
 const report = { schema: 'formcad.offline-iges/v1', ok: false, htmlSha256: hash(await readFile(htmlPath)),
   verifier: { path: 'scripts/offline-iges-smoke.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))) },
-  environment: { platform: process.platform, node: process.version, protocol: 'file:', offline: true, headless: true,
-    browserExecutable: options.executable || options.channel || puppeteer.executablePath(), browserChannel: options.channel || 'chromium' },
+  environment: { platform: process.platform, node: process.version, protocol: 'file:', freshContext: true, offline: true, headless: true,
+    browserExecutable: executable, browserChannel: channel },
   checks: {}, exports: [], errors: [], networkRequests: [] };
 const close = (a,b,label,tolerance=1e-4) => assert(Number.isFinite(a) && Math.abs(a-b) < tolerance, `${label}: ${a} != ${b}`);
 let browser;
@@ -35,7 +37,7 @@ async function newContext() {
   page.on('pageerror', error => report.errors.push(String(error)));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle', null, { timeout: 60000 });
+  await page.waitForFunction(() => { const studio = window.__bwStudio; return studio?.mode().kind === 'idle' && studio.documentRevision() > 0 && studio.appliedRevision() === studio.documentRevision(); }, null, { timeout: 60000 });
   return { context, page };
 }
 
