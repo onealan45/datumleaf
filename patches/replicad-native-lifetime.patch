@@ -1,8 +1,42 @@
 diff --git a/src/static/vendor/replicad.module.js b/src/static/vendor/replicad.module.js
-index e73baa9..ee66f4b 100644
+index e73baa9..3ebb2ae 100644
 --- a/src/static/vendor/replicad.module.js
 +++ b/src/static/vendor/replicad.module.js
-@@ -2933,7 +2933,12 @@ const shapeType = (shape) => {
+@@ -2915,16 +2915,25 @@ const iterTopo = function* iterTopo2(shape, topo) {
+     asTopo("shape")
+   );
+   const hashes = /* @__PURE__ */ new Map();
+-  while (explorer.More()) {
+-    const item = explorer.Current();
+-    const hash = item.HashCode(HASH_CODE_MAX);
+-    if (!hashes.get(hash)) {
+-      hashes.set(hash, true);
+-      yield item;
++  try {
++    while (explorer.More()) {
++      const item = explorer.Current();
++      let transferred = false;
++      try {
++        const hash = item.HashCode(HASH_CODE_MAX);
++        if (!hashes.get(hash)) {
++          hashes.set(hash, true);
++          transferred = true;
++          yield item;
++        }
++      } finally {
++        if (!transferred) item.delete();
++      }
++      explorer.Next();
+     }
+-    explorer.Next();
++  } finally {
++    explorer.delete();
+   }
+-  explorer.delete();
+ };
+ const shapeType = (shape) => {
+   if (shape.IsNull())
+@@ -2933,7 +2942,12 @@ const shapeType = (shape) => {
  };
  function deserializeShape(data) {
    const oc = getOC();
@@ -16,7 +50,31 @@ index e73baa9..ee66f4b 100644
  }
  class Shape extends WrappingObj {
    constructor(ocShape) {
-@@ -3080,13 +3085,18 @@ class Shape extends WrappingObj {
+@@ -3061,9 +3075,20 @@ class Shape extends WrappingObj {
+     return iterTopo(this.wrapped, topo);
+   }
+   _listTopo(topo) {
+-    return Array.from(this._iterTopo(topo)).map((e) => {
+-      return downcast(e);
+-    });
++    const shapes = [];
++    try {
++      for (const raw of this._iterTopo(topo)) {
++        try {
++          shapes.push(downcast(raw));
++        } finally {
++          raw.delete();
++        }
++      }
++      return shapes;
++    } catch (error) {
++      for (const shape of shapes) shape.delete();
++      throw error;
++    }
+   }
+   get edges() {
+     return this._listTopo("edge").map((e) => new Edge(e));
+@@ -3080,13 +3105,18 @@ class Shape extends WrappingObj {
      return bbox;
    }
    _mesh({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
@@ -42,7 +100,7 @@ index e73baa9..ee66f4b 100644
    }
    /**
     * Exports the current shape as a set of triangle. These can be used by threejs
-@@ -3100,19 +3110,24 @@ class Shape extends WrappingObj {
+@@ -3100,19 +3130,24 @@ class Shape extends WrappingObj {
      let vertices = [];
      let normals = [];
      const faceGroups = [];
@@ -80,7 +138,7 @@ index e73baa9..ee66f4b 100644
      }
      return {
        triangles,
-@@ -3129,97 +3144,100 @@ class Shape extends WrappingObj {
+@@ -3129,97 +3164,100 @@ class Shape extends WrappingObj {
     */
    meshEdges({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
      var _a;
@@ -259,7 +317,89 @@ index e73baa9..ee66f4b 100644
    }
    /**
     * Exports the current shape as a STEP file as a Blob
-@@ -3543,58 +3561,62 @@ class Face extends Shape {
+@@ -3295,29 +3333,37 @@ class _1DShape extends Shape {
+   get curve() {
+     return new Curve(this._geomAdaptor());
+   }
++  _withCurve(read) {
++    const curve = this.curve;
++    try {
++      return read(curve);
++    } finally {
++      curve.delete();
++    }
++  }
+   get startPoint() {
+-    return this.curve.startPoint;
++    return this._withCurve((curve) => curve.startPoint);
+   }
+   get endPoint() {
+-    return this.curve.endPoint;
++    return this._withCurve((curve) => curve.endPoint);
+   }
+   tangentAt(position = 0) {
+-    return this.curve.tangentAt(position);
++    return this._withCurve((curve) => curve.tangentAt(position));
+   }
+   pointAt(position = 0) {
+-    return this.curve.pointAt(position);
++    return this._withCurve((curve) => curve.pointAt(position));
+   }
+   get isClosed() {
+-    return this.curve.isClosed;
++    return this._withCurve((curve) => curve.isClosed);
+   }
+   get isPeriodic() {
+-    return this.curve.isPeriodic;
++    return this._withCurve((curve) => curve.isPeriodic);
+   }
+   get period() {
+-    return this.curve.period;
++    return this._withCurve((curve) => curve.period);
+   }
+   get geomType() {
+-    return this.curve.curveType;
++    return this._withCurve((curve) => curve.curveType);
+   }
+   get length() {
+     const properties = new this.oc.GProp_GProps_1();
+@@ -3351,11 +3397,19 @@ class Curve extends WrappingObj {
+   }
+   get startPoint() {
+     const umin = this.wrapped.Value(this.wrapped.FirstParameter());
+-    return new Vector(umin);
++    try {
++      return new Vector(umin);
++    } finally {
++      umin.delete();
++    }
+   }
+   get endPoint() {
+     const umax = this.wrapped.Value(this.wrapped.LastParameter());
+-    return new Vector(umax);
++    try {
++      return new Vector(umax);
++    } finally {
++      umax.delete();
++    }
+   }
+   _mapParameter(position) {
+     const firstParam = this.wrapped.FirstParameter();
+@@ -3363,7 +3417,12 @@ class Curve extends WrappingObj {
+     return firstParam + (lastParam - firstParam) * position;
+   }
+   pointAt(position = 0.5) {
+-    return new Vector(this.wrapped.Value(this._mapParameter(position)));
++    const point = this.wrapped.Value(this._mapParameter(position));
++    try {
++      return new Vector(point);
++    } finally {
++      point.delete();
++    }
+   }
+   tangentAt(position = 0.5) {
+     const pos = this._mapParameter(position);
+@@ -3543,58 +3602,62 @@ class Face extends Shape {
     * @ignore
     */
    triangulation(index0 = 0) {
@@ -330,11 +470,7 @@ index e73baa9..ee66f4b 100644
 +        triangulatedFace.vertices[(i - 1) * 3 + 0] = p.X();
 +        triangulatedFace.vertices[(i - 1) * 3 + 1] = p.Y();
 +        triangulatedFace.vertices[(i - 1) * 3 + 2] = p.Z();
-       }
--      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 0] = n1 - 1 + index0;
--      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 1] = n2 - 1 + index0;
--      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 2] = n3 - 1 + index0;
--      validFaceTriCount++;
++      }
 +      const normalsArray = r(new this.oc.TColgp_Array1OfDir_2(1, nbNodes));
 +      const pc = r(new this.oc.Poly_Connect_2(triangulation));
 +      this.oc.StdPrs_ToolTriangulatedShape.Normal(this.wrapped, pc, normalsArray);
@@ -363,7 +499,11 @@ index e73baa9..ee66f4b 100644
 +        triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 1] = n2 - 1 + index0;
 +        triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 2] = n3 - 1 + index0;
 +        validFaceTriCount++;
-+      }
+       }
+-      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 0] = n1 - 1 + index0;
+-      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 1] = n2 - 1 + index0;
+-      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 2] = n3 - 1 + index0;
+-      validFaceTriCount++;
 +      return triangulatedFace;
 +    } finally {
 +      gc();
@@ -372,3 +512,48 @@ index e73baa9..ee66f4b 100644
    }
  }
  class _3DShape extends Shape {
+@@ -4527,9 +4590,14 @@ const basicFaceExtrusion = (face, extrusionVec) => {
+     false,
+     true
+   );
+-  const solid = new Solid(downcast(solidBuilder.Shape()));
+-  solidBuilder.delete();
+-  return solid;
++  let rawShape;
++  try {
++    rawShape = solidBuilder.Shape();
++    return new Solid(downcast(rawShape));
++  } finally {
++    rawShape?.delete();
++    solidBuilder.delete();
++  }
+ };
+ const revolution = (face, center = [0, 0, 0], direction = [0, 0, 1], angle = 360) => {
+   const oc = getOC();
+@@ -5183,12 +5251,20 @@ function curvesAsEdgesOnPlane(curves, plane) {
+   const [r, gc] = localGC();
+   const ax = r(makeAx2(plane.origin, plane.zDir, plane.xDir));
+   const oc = getOC();
+-  const edges = curves.map((curve) => {
+-    const curve3d = oc.GeomLib.To3d(ax, curve.wrapped);
+-    return new Edge(new oc.BRepBuilderAPI_MakeEdge_24(curve3d).Edge());
+-  });
+-  gc();
+-  return edges;
++  const edges = [];
++  try {
++    for (const curve of curves) {
++      const curve3d = r(oc.GeomLib.To3d(ax, curve.wrapped));
++      const builder = r(new oc.BRepBuilderAPI_MakeEdge_24(curve3d));
++      edges.push(new Edge(builder.Edge()));
++    }
++    return edges;
++  } catch (error) {
++    edges.forEach((edge) => edge.delete());
++    throw error;
++  } finally {
++    gc();
++  }
+ }
+ const curvesAsEdgesOnSurface = (curves, geomSurf) => {
+   const [r, gc] = localGC();

@@ -107,6 +107,121 @@ try {
     try { assert.throws(() => edge.meshEdges(), /injected-edge-point-transform-failure/); assert.deepEqual(tracker.counts(), { constructed: 1, deleted: 1 }); report.failurePaths.push({ operation: 'unmeshed-edge-point', rawOwners: tracker.counts(), exceptionPreserved: true }); }
     finally { tracker.restore(); edge.delete(); }
   }
+  report.curveReadOwners = {};
+  const readEdge = (edge) => {
+    const vectors = [edge.startPoint, edge.endPoint, edge.pointAt(0.3), edge.tangentAt(0.3)];
+    try { return { vectors: vectors.map((v) => [v.x, v.y, v.z]), type: edge.geomType, closed: edge.isClosed, periodic: edge.isPeriodic, period: edge.isPeriodic ? edge.period : null }; }
+    finally { for (const vector of vectors) vector.delete(); }
+  };
+  for (const kind of ['line', 'circle']) {
+    let expected;
+    for (const [label, module] of [['baseline', before], ['patched', rc]]) {
+      const edge = kind === 'line' ? module.makeLine([0, 0, 0], [10, 20, 30]) : module.makeCircle(5);
+      const adaptorTracker = nativeTrack(oc, 'BRepAdaptor_Curve_2');
+      const pointTracker = nativeTrack(oc.BRepAdaptor_Curve_2.prototype, 'Value');
+      try {
+        const result = readEdge(edge); expected ||= result; assert.deepEqual(result, expected, kind + ' curve values changed');
+        const adaptors = adaptorTracker.counts(); const points = pointTracker.counts(); assert(adaptors.constructed >= 8); assert.equal(points.constructed, 3);
+        assert.equal(adaptors.deleted, label === 'patched' ? adaptors.constructed : 0); assert.equal(points.deleted, label === 'patched' ? points.constructed : 0);
+        report.curveReadOwners[kind + '-' + label] = { adaptors, points, sameValues: true };
+      } finally { pointTracker.restore(); adaptorTracker.restore(); edge.delete(); }
+    }
+  }
+  {
+    const edge = rc.makeLine([0, 0, 0], [1, 2, 3]); const tracker = nativeTrack(oc, 'BRepAdaptor_Curve_2');
+    const prototype = oc.BRepAdaptor_Curve_2.prototype; const getType = prototype.GetType;
+    prototype.GetType = () => { throw new Error('injected-curve-type-failure'); };
+    try { assert.throws(() => edge.geomType, /injected-curve-type-failure/); assert.deepEqual(tracker.counts(), { constructed: 1, deleted: 1 }); report.failurePaths.push({ operation: 'curve-type', adaptors: tracker.counts(), exceptionPreserved: true }); }
+    finally { prototype.GetType = getType; tracker.restore(); edge.delete(); }
+  }
+  report.topologyReadOwners = {};
+  for (const [label, module] of [['baseline', before], ['patched', rc]]) {
+    const shape = module.makeBox([0, 0, 0], [10, 10, 10]);
+    const explorerTracker = nativeTrack(oc, 'TopExp_Explorer_2');
+    const itemTracker = nativeTrack(oc.TopExp_Explorer_2.prototype, 'Current');
+    try {
+      const edges = shape.edges;
+      try { assert.equal(edges.length, 12); for (const edge of edges) assert(edge.serialize().length > 0); }
+      finally { for (const edge of edges) edge.delete(); }
+      const items = itemTracker.counts(); assert.equal(items.constructed, 24); assert.equal(items.deleted, label === 'patched' ? 24 : 0);
+      assert.deepEqual(explorerTracker.counts(), { constructed: 1, deleted: 1 });
+      report.topologyReadOwners[label] = { rawItems: items, explorers: explorerTracker.counts(), independentEdges: 12 };
+    } finally { itemTracker.restore(); explorerTracker.restore(); shape.delete(); }
+  }
+  for (const [label, module] of [['baseline', before], ['patched', rc]]) {
+    const shape = module.makeBox([0, 0, 0], [10, 10, 10]); const tracker = nativeTrack(oc, 'TopExp_Explorer_2');
+    try {
+      for (const raw of shape._iterTopo('edge')) { raw.delete(); break; }
+      assert.deepEqual(tracker.counts(), { constructed: 1, deleted: label === 'patched' ? 1 : 0 });
+      report.topologyReadOwners[label + '-early-break'] = tracker.counts();
+    } finally { tracker.restore(); shape.delete(); }
+  }
+  {
+    const shape = rc.makeBox([0, 0, 0], [10, 10, 10]); const explorers = nativeTrack(oc, 'TopExp_Explorer_2');
+    const items = nativeTrack(oc.TopExp_Explorer_2.prototype, 'Current', (item) => { item.HashCode = () => { throw new Error('injected-topology-hash-failure'); }; });
+    try {
+      assert.throws(() => shape._iterTopo('edge').next(), /injected-topology-hash-failure/);
+      assert.deepEqual(items.counts(), { constructed: 1, deleted: 1 }); assert.deepEqual(explorers.counts(), { constructed: 1, deleted: 1 });
+      report.failurePaths.push({ operation: 'topology-iteration-hash', rawOwners: items.counts(), explorers: explorers.counts(), exceptionPreserved: true });
+    } finally { items.restore(); explorers.restore(); shape.delete(); }
+  }
+  {
+    const shape = rc.makeBox([0, 0, 0], [10, 10, 10]); const explorers = nativeTrack(oc, 'TopExp_Explorer_2');
+    const items = nativeTrack(oc.TopExp_Explorer_2.prototype, 'Current'); const downcasts = nativeTrack(oc.TopoDS, 'Edge_1');
+    const trackedCast = oc.TopoDS.Edge_1; let calls = 0;
+    oc.TopoDS.Edge_1 = (...args) => { if (++calls === 2) throw new Error('injected-second-edge-downcast-failure'); return trackedCast(...args); };
+    try {
+      assert.throws(() => shape.edges, /injected-second-edge-downcast-failure/);
+      assert.deepEqual(items.counts(), { constructed: 2, deleted: 2 }); assert.deepEqual(downcasts.counts(), { constructed: 1, deleted: 1 }); assert.deepEqual(explorers.counts(), { constructed: 1, deleted: 1 });
+      report.failurePaths.push({ operation: 'topology-list-partial-downcast', rawOwners: items.counts(), downcasts: downcasts.counts(), explorers: explorers.counts(), exceptionPreserved: true });
+    } finally { downcasts.restore(); items.restore(); explorers.restore(); shape.delete(); }
+  }
+  report.prismOwners = {};
+  let expectedPrism;
+  for (const [label, module] of [['baseline', before], ['patched', rc]]) {
+    const face = module.makePolygon([[0, 0, 0], [10, 0, 0], [10, 12, 0], [0, 12, 0]]); const vector = new module.Vector([0, 0, 5]);
+    const builders = nativeTrack(oc, 'BRepPrimAPI_MakePrism_1'); const rawShapes = nativeTrack(oc.BRepPrimAPI_MakePrism_1.prototype, 'Shape');
+    try {
+      const solid = module.basicFaceExtrusion(face, vector);
+      try { const mesh = meshValue(solid); expectedPrism ||= mesh; assert.deepEqual(mesh, expectedPrism); }
+      finally { solid.delete(); }
+      assert.deepEqual(builders.counts(), { constructed: 1, deleted: 1 }); assert.deepEqual(rawShapes.counts(), { constructed: 1, deleted: label === 'patched' ? 1 : 0 });
+      report.prismOwners[label] = { builders: builders.counts(), rawShapes: rawShapes.counts(), sameMesh: true };
+    } finally { rawShapes.restore(); builders.restore(); vector.delete(); face.delete(); }
+  }
+  {
+    const face = rc.makePolygon([[0, 0, 0], [10, 0, 0], [10, 12, 0], [0, 12, 0]]); const vector = new rc.Vector([0, 0, 5]);
+    const builders = nativeTrack(oc, 'BRepPrimAPI_MakePrism_1'); const rawShapes = nativeTrack(oc.BRepPrimAPI_MakePrism_1.prototype, 'Shape'); const cast = oc.TopoDS.Solid_1;
+    oc.TopoDS.Solid_1 = () => { throw new Error('injected-prism-downcast-failure'); };
+    try {
+      assert.throws(() => rc.basicFaceExtrusion(face, vector), /injected-prism-downcast-failure/);
+      assert.deepEqual(builders.counts(), { constructed: 1, deleted: 1 }); assert.deepEqual(rawShapes.counts(), { constructed: 1, deleted: 1 });
+      report.failurePaths.push({ operation: 'prism-downcast', builders: builders.counts(), rawOwners: rawShapes.counts(), exceptionPreserved: true });
+    } finally { oc.TopoDS.Solid_1 = cast; rawShapes.restore(); builders.restore(); vector.delete(); face.delete(); }
+  }
+  report.planeEdgeOwners = {};
+  let expectedPlaneWire;
+  for (const [label, module] of [['baseline', before], ['patched', rc]]) {
+    const drawing = module.drawRectangle(10, 12); const builders = nativeTrack(oc, 'BRepBuilderAPI_MakeEdge_24'); const curves = nativeTrack(oc.GeomLib, 'To3d');
+    try {
+      const sketch = drawing.sketchOnPlane();
+      try { const serialized = sketch.wire.serialize(); expectedPlaneWire ||= serialized; assert.equal(serialized, expectedPlaneWire); }
+      finally { sketch.delete(); }
+      assert.deepEqual(builders.counts(), { constructed: 4, deleted: label === 'patched' ? 4 : 0 }); assert.deepEqual(curves.counts(), { constructed: 4, deleted: label === 'patched' ? 4 : 0 });
+      report.planeEdgeOwners[label] = { builders: builders.counts(), curves: curves.counts(), sameWire: true };
+    } finally { curves.restore(); builders.restore(); }
+  }
+  {
+    const drawing = rc.drawRectangle(10, 12); let calls = 0;
+    const builders = nativeTrack(oc, 'BRepBuilderAPI_MakeEdge_24', (builder) => { if (++calls === 2) builder.Edge = () => { throw new Error('injected-second-plane-edge-failure'); }; });
+    const curves = nativeTrack(oc.GeomLib, 'To3d'); const edgeDelete = rc.Edge.prototype.delete; let deletedEdges = 0;
+    rc.Edge.prototype.delete = function () { deletedEdges++; return edgeDelete.call(this); };
+    try {
+      assert.throws(() => drawing.sketchOnPlane(), /injected-second-plane-edge-failure/);
+      assert.deepEqual(builders.counts(), { constructed: 2, deleted: 2 }); assert.deepEqual(curves.counts(), { constructed: 2, deleted: 2 }); assert.equal(deletedEdges, 1);
+      report.failurePaths.push({ operation: 'plane-edge-partial-build', builders: builders.counts(), curves: curves.counts(), deletedEdges, exceptionPreserved: true });
+    } finally { delete rc.Edge.prototype.delete; curves.restore(); builders.restore(); }
+  }
   const replay = resolve(root, 'scripts/apply-replicad-native-lifetime.mjs');
   const applied = JSON.parse(execFileSync(process.execPath, [replay, '--apply', '--root', temporary], { encoding: 'utf8' })); assert.equal(applied.status, 'applied');
   const again = JSON.parse(execFileSync(process.execPath, [replay, '--apply', '--root', temporary], { encoding: 'utf8' })); assert.equal(again.status, 'already-applied');

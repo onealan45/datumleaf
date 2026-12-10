@@ -2915,16 +2915,25 @@ const iterTopo = function* iterTopo2(shape, topo) {
     asTopo("shape")
   );
   const hashes = /* @__PURE__ */ new Map();
-  while (explorer.More()) {
-    const item = explorer.Current();
-    const hash = item.HashCode(HASH_CODE_MAX);
-    if (!hashes.get(hash)) {
-      hashes.set(hash, true);
-      yield item;
+  try {
+    while (explorer.More()) {
+      const item = explorer.Current();
+      let transferred = false;
+      try {
+        const hash = item.HashCode(HASH_CODE_MAX);
+        if (!hashes.get(hash)) {
+          hashes.set(hash, true);
+          transferred = true;
+          yield item;
+        }
+      } finally {
+        if (!transferred) item.delete();
+      }
+      explorer.Next();
     }
-    explorer.Next();
+  } finally {
+    explorer.delete();
   }
-  explorer.delete();
 };
 const shapeType = (shape) => {
   if (shape.IsNull())
@@ -3066,9 +3075,20 @@ class Shape extends WrappingObj {
     return iterTopo(this.wrapped, topo);
   }
   _listTopo(topo) {
-    return Array.from(this._iterTopo(topo)).map((e) => {
-      return downcast(e);
-    });
+    const shapes = [];
+    try {
+      for (const raw of this._iterTopo(topo)) {
+        try {
+          shapes.push(downcast(raw));
+        } finally {
+          raw.delete();
+        }
+      }
+      return shapes;
+    } catch (error) {
+      for (const shape of shapes) shape.delete();
+      throw error;
+    }
   }
   get edges() {
     return this._listTopo("edge").map((e) => new Edge(e));
@@ -3313,29 +3333,37 @@ class _1DShape extends Shape {
   get curve() {
     return new Curve(this._geomAdaptor());
   }
+  _withCurve(read) {
+    const curve = this.curve;
+    try {
+      return read(curve);
+    } finally {
+      curve.delete();
+    }
+  }
   get startPoint() {
-    return this.curve.startPoint;
+    return this._withCurve((curve) => curve.startPoint);
   }
   get endPoint() {
-    return this.curve.endPoint;
+    return this._withCurve((curve) => curve.endPoint);
   }
   tangentAt(position = 0) {
-    return this.curve.tangentAt(position);
+    return this._withCurve((curve) => curve.tangentAt(position));
   }
   pointAt(position = 0) {
-    return this.curve.pointAt(position);
+    return this._withCurve((curve) => curve.pointAt(position));
   }
   get isClosed() {
-    return this.curve.isClosed;
+    return this._withCurve((curve) => curve.isClosed);
   }
   get isPeriodic() {
-    return this.curve.isPeriodic;
+    return this._withCurve((curve) => curve.isPeriodic);
   }
   get period() {
-    return this.curve.period;
+    return this._withCurve((curve) => curve.period);
   }
   get geomType() {
-    return this.curve.curveType;
+    return this._withCurve((curve) => curve.curveType);
   }
   get length() {
     const properties = new this.oc.GProp_GProps_1();
@@ -3369,11 +3397,19 @@ class Curve extends WrappingObj {
   }
   get startPoint() {
     const umin = this.wrapped.Value(this.wrapped.FirstParameter());
-    return new Vector(umin);
+    try {
+      return new Vector(umin);
+    } finally {
+      umin.delete();
+    }
   }
   get endPoint() {
     const umax = this.wrapped.Value(this.wrapped.LastParameter());
-    return new Vector(umax);
+    try {
+      return new Vector(umax);
+    } finally {
+      umax.delete();
+    }
   }
   _mapParameter(position) {
     const firstParam = this.wrapped.FirstParameter();
@@ -3381,7 +3417,12 @@ class Curve extends WrappingObj {
     return firstParam + (lastParam - firstParam) * position;
   }
   pointAt(position = 0.5) {
-    return new Vector(this.wrapped.Value(this._mapParameter(position)));
+    const point = this.wrapped.Value(this._mapParameter(position));
+    try {
+      return new Vector(point);
+    } finally {
+      point.delete();
+    }
   }
   tangentAt(position = 0.5) {
     const pos = this._mapParameter(position);
@@ -4549,9 +4590,14 @@ const basicFaceExtrusion = (face, extrusionVec) => {
     false,
     true
   );
-  const solid = new Solid(downcast(solidBuilder.Shape()));
-  solidBuilder.delete();
-  return solid;
+  let rawShape;
+  try {
+    rawShape = solidBuilder.Shape();
+    return new Solid(downcast(rawShape));
+  } finally {
+    rawShape?.delete();
+    solidBuilder.delete();
+  }
 };
 const revolution = (face, center = [0, 0, 0], direction = [0, 0, 1], angle = 360) => {
   const oc = getOC();
@@ -5205,12 +5251,20 @@ function curvesAsEdgesOnPlane(curves, plane) {
   const [r, gc] = localGC();
   const ax = r(makeAx2(plane.origin, plane.zDir, plane.xDir));
   const oc = getOC();
-  const edges = curves.map((curve) => {
-    const curve3d = oc.GeomLib.To3d(ax, curve.wrapped);
-    return new Edge(new oc.BRepBuilderAPI_MakeEdge_24(curve3d).Edge());
-  });
-  gc();
-  return edges;
+  const edges = [];
+  try {
+    for (const curve of curves) {
+      const curve3d = r(oc.GeomLib.To3d(ax, curve.wrapped));
+      const builder = r(new oc.BRepBuilderAPI_MakeEdge_24(curve3d));
+      edges.push(new Edge(builder.Edge()));
+    }
+    return edges;
+  } catch (error) {
+    edges.forEach((edge) => edge.delete());
+    throw error;
+  } finally {
+    gc();
+  }
 }
 const curvesAsEdgesOnSurface = (curves, geomSurf) => {
   const [r, gc] = localGC();

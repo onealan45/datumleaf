@@ -722,6 +722,7 @@ export function createStudioTopoNaming(rc) {
     const progress = new oc.Message_ProgressRange_1();
     let builder = null;
     let resultShape = null;
+    let rawResult = null;
     try {
       builder =
         kind === 'fuse' ? new oc.BRepAlgoAPI_Fuse_3(targetShape.wrapped, toolShape.wrapped, progress)
@@ -729,7 +730,8 @@ export function createStudioTopoNaming(rc) {
         : new oc.BRepAlgoAPI_Common_3(targetShape.wrapped, toolShape.wrapped, progress);
       builder.Build(progress);
       builder.SimplifyResult(true, true, 1e-3);
-      resultShape = rc.cast(builder.Shape());
+      rawResult = builder.Shape();
+      resultShape = rc.cast(rawResult);
       if (!resultShape) throw new Error('Could not ' + kind + ' as a 3d shape');
       const history = historyOf(builder, true);
       const names = propagateTables(history, [targetTable, toolTable], resultShape);
@@ -744,6 +746,7 @@ export function createStudioTopoNaming(rc) {
       safeDelete(resultShape);
       throw error;
     } finally {
+      safeDelete(rawResult);
       safeDelete(builder);
       safeDelete(progress);
     }
@@ -1136,6 +1139,7 @@ export function createStudioTopoNaming(rc) {
   function filletChamferWithNames(kind, shape, picks, faceTable, featureId) {
     let builder = null;
     let resultShape = null;
+    let rawResult = null;
     try {
       builder = kind === 'fillet'
         ? new oc.BRepFilletAPI_MakeFillet(shape.wrapped, oc.ChFi3d_FilletShape.ChFi3d_Rational)
@@ -1144,7 +1148,8 @@ export function createStudioTopoNaming(rc) {
         if (Array.isArray(pick.radii)) builder.Add_3(pick.radii[0], pick.radii[1], pick.edge.wrapped);
         else builder.Add_2(pick.radii, pick.edge.wrapped);
       }
-      resultShape = rc.cast(builder.Shape());
+      rawResult = builder.Shape();
+      resultShape = rc.cast(rawResult);
       if (!resultShape) throw new Error('Could not ' + kind + ' as a 3d shape');
       const history = historyOf(builder, true);
       const names = propagateTables(history, [faceTable], resultShape);
@@ -1191,6 +1196,7 @@ export function createStudioTopoNaming(rc) {
       safeDelete(resultShape);
       throw error;
     } finally {
+      safeDelete(rawResult);
       safeDelete(builder);
     }
   }

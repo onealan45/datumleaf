@@ -29,6 +29,11 @@ node scripts/apply-replicad-native-lifetime.mjs --apply
 | `Shape.mesh()` | 取得的 face wrappers 交由稍後的 GC 處理 | 所有取得的 faces 由 `finally` 釋放，包含中途失敗時尚未走訪的 faces |
 | `Face.triangulation()` | native points、directions、locations 等暫存物件延後釋放 | 轉成 JavaScript 數值陣列後，以 local scope 立即釋放 |
 | `Shape.meshEdges()` | edge／face wrappers 及部分 location transformations 延後釋放 | 原生暫存物件納入 local scope，在成功或例外路徑結束時釋放 |
+| `_1DShape` 內部曲線讀取 | 每次端點、切線、型別或週期查詢建立的 curve adaptor 延後釋放 | 同步查詢結束即釋放暫時 Curve；公開 `.curve` 仍回傳由呼叫者擁有的 Curve |
+| `Curve` 的點讀取 | `Value()` 回傳的原生點複製成 Vector 後未釋放 | Vector 保持獨立有效，原生點由 `finally` 釋放 |
+| `iterTopo()`／`Shape._listTopo()` | 重複的 raw item、downcast 輸入及提早退出的 explorer 留下擁有者 | 未交付的 item、每個 downcast 輸入及 explorer 均明確釋放；中途失敗也釋放已完成的輸出 |
+| `basicFaceExtrusion()` | prism 的 raw `Shape()` 經過 downcast 後沒有釋放 | 獨立 Solid 保持有效，raw Shape 及 prism builder 在 `finally` 釋放 |
+| `curvesAsEdgesOnPlane()` | 3D curve handle 與 MakeEdge builder 沒有釋放 | 建立的 Edge 保持獨立有效；暫存 curve、builder 於 `finally` 釋放，中途失敗也清理先前建立的 edges |
 
 `cast()` 的輸出擁有獨立 handle；刪除輸入 handle 並不刪除仍由結果持有的幾何。測試會重新序列化結果並比較內容，確認結果仍有效。
 
@@ -43,6 +48,10 @@ node scripts/formcad-representative-kernel.mjs --case equipment-100x1000
 第一支測試會從 patch 反向還原已知輸入，在同一個幾何核心上比較修正前後結果。箱體、中空圓柱、含四側槽與圓孔的實體，均比較完整頂點、法向量、三角形、邊界線及群組範圍陣列。幾何的來源 BRep 在雙方都先獨立重開；session display ID 不作為持久識別或幾何比較依據。
 
 測試也直接記錄 native owner：20 次 mesher 建立與 20 次 BRep Read，在原始程式返回時均沒有釋放原始擁有者；修正版均完成 20 次對應釋放。尚未三角化的獨立 edge 會走另一條離散路徑，測試也記錄其原始 `gp_Pnt` 在 transform 後已釋放。故障注入會讓 downcast、triangulation 或 edge point transform 中途拋出例外，並檢查原始例外保留、raw owner、location 及所有取得的 face wrappers 已釋放。
+
+直線與圓形會逐值比較端點、中間點、切線、曲線型別、封閉及週期資訊，並直接計數所有建立的曲線 adaptor 與原生點。curve type 故障注入驗證查詢失敗時 adaptor 仍會釋放。
+
+箱體拓樸讀取會檢查 24 個原始 edge item 已釋放，且 12 條獨立 Edge 均可重新序列化。另測試 iterator 提早結束、HashCode 拋錯及第二次 downcast 失敗的清理。Prism 與平面曲線建邊則比較完整 mesh 或 BRep，並注入 downcast／部分建邊失敗，確認原始例外保留與已建立的暫存 owner 全部釋放。
 
 最後驗證 patch 可套用、重複執行不重改檔案，及未知輸入在寫入前拒絕。結果寫入 `reports/representative-scale/replicad-native-lifetime.json`。
 
