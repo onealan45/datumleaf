@@ -189,7 +189,7 @@ async function cancelNativePrintPreview() {
       const deadline = performance.now() + 10_000;
       function findCancel(root) {
         for (const element of root.querySelectorAll('*')) {
-          if (element.matches('cr-button.cancel-button')) return element;
+          if (element.matches('cr-button.cancel-button, fluent-button.cancel')) return element;
           if (element.shadowRoot) {
             const found = findCancel(element.shadowRoot);
             if (found) return found;
