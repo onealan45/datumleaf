@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rebuilt', type=Path, help='Also compare all eight payloads in an actual fresh build directory.')
 args = parser.parse_args()
-record = json.loads((ROOT / 'vendor-source/occt/adopted-build.json').read_text())
+record = json.loads((ROOT / 'vendor-source/occt/adopted-build.json').read_text(encoding='utf-8'))
 assert record['schema'] == 'datumleaf.adopted-occt/v1'
 
 
@@ -26,16 +26,16 @@ for name, path in record['vendorMapping'].items():
 for item in record['recipeFiles'] + record['evidence']:
     check(ROOT / item['path'], item)
 evidence = ROOT / 'vendor-source/occt/adopted-evidence'
-reproducibility = json.loads((evidence / 'reproducibility.json').read_text())
+reproducibility = json.loads((evidence / 'reproducibility.json').read_text(encoding='utf-8'))
 assert reproducibility['ok'] is True and not reproducibility['errors']
 for name, payload in payloads.items():
     compared = reproducibility['files'][name]
     assert compared['byteIdentical'] is True
     assert compared['first'] == compared['second'] == {key: payload[key] for key in ['bytes', 'sha256']}
 for prefix in ['first', 'repeat']:
-    wasm = json.loads((evidence / f'{prefix}-wasm-report.json').read_text())
-    native = json.loads((evidence / f'{prefix}-native-readback.json').read_text())
-    lifetime = json.loads((evidence / f'{prefix}-analyzer-lifetime.json').read_text())
+    wasm = json.loads((evidence / f'{prefix}-wasm-report.json').read_text(encoding='utf-8'))
+    native = json.loads((evidence / f'{prefix}-native-readback.json').read_text(encoding='utf-8'))
+    lifetime = json.loads((evidence / f'{prefix}-analyzer-lifetime.json').read_text(encoding='utf-8'))
     assert wasm['ok'] and native['ok'] and lifetime['ok']
     for result in [wasm, native]:
         assert result['glue']['sha256'] == payloads['replicad_iges_candidate.js']['sha256']
