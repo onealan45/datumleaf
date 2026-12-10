@@ -11689,13 +11689,14 @@
   }
 
   function bodyTopologyChoices(bodyId, kind, stored = []) {
+    const runtimeBodyId = v6RuntimeBodyIdForDocumentBody(bodyId);
     const current = kind === 'face'
       ? [...faceByHash.values()]
-          .filter((entry) => entry.bodyId === bodyId)
+          .filter((entry) => entry.bodyId === runtimeBodyId)
           .map(topologyReferenceForLive)
           .filter(Boolean)
       : edgeLines
-          .filter((line) => line.userData.bodyId === bodyId)
+          .filter((line) => line.userData.bodyId === runtimeBodyId)
           .flatMap((line) => (line.userData.edgeEntries || []).map(topologyReferenceForLive).filter(Boolean));
     const choices = [];
     for (const reference of [...current, ...stored]) {
