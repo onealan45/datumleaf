@@ -1198,9 +1198,9 @@ const selfIntersections = (curve, precision = 1e-9) => {
 const make2dSegmentCurve = (startPoint, endPoint) => {
   const oc = getOC();
   const [r, gc] = localGC();
-  const segment = r(
+  const segment = r(r(
     new oc.GCE2d_MakeSegment_1(r(pnt(startPoint)), r(pnt(endPoint)))
-  ).Value();
+  ).Value());
   const curve = new Curve2D(segment);
   if (!samePoint$2(curve.firstPoint, startPoint)) {
     curve.reverse();
@@ -5385,19 +5385,16 @@ function curvesAsEdgesOnFace(curves, face, scale2 = "original") {
 }
 function edgeToCurve(e, face) {
   const oc = getOC();
-  const r = GCWithScope();
-  const adaptor = r(new oc.BRepAdaptor_Curve2d_2(e.wrapped, face.wrapped));
-  const trimmed = new oc.Geom2d_TrimmedCurve(
-    adaptor.Curve(),
-    adaptor.FirstParameter(),
-    adaptor.LastParameter(),
-    true,
-    true
-  );
-  if (e.orientation === "backward") {
-    trimmed.Reverse();
-  }
-  return new Curve2D(new oc.Handle_Geom2d_Curve_2(trimmed));
+  const [r, gc] = localGC();
+  try {
+    const adaptor = r(new oc.BRepAdaptor_Curve2d_2(e.wrapped, face.wrapped));
+    const trimmed = new oc.Geom2d_TrimmedCurve(
+      r(adaptor.Curve()), adaptor.FirstParameter(), adaptor.LastParameter(), true, true
+    );
+    const handle = r(new oc.Handle_Geom2d_Curve_2(trimmed));
+    if (e.orientation === "backward") trimmed.Reverse();
+    return new Curve2D(handle);
+  } finally { gc(); }
 }
 const poles3dTo2d = (poles, register) => {
   const oc = getOC();
@@ -5445,84 +5442,88 @@ const orientCurveLikeEdge = (curve, edge) => {
 };
 function edgeToCurveOnPlane(e) {
   const oc = getOC();
-  const r = GCWithScope();
-  const adaptor = r(new oc.BRepAdaptor_Curve_2(e.wrapped));
-  const curveType = findCurveType(adaptor.GetType());
-  const firstParameter = adaptor.FirstParameter();
-  const lastParameter = adaptor.LastParameter();
-  const wrapAndTrim = (curve) => orientCurveLikeEdge(
-    new Curve2D(
-      new oc.Handle_Geom2d_Curve_2(
-        new oc.Geom2d_TrimmedCurve(
-          new oc.Handle_Geom2d_Curve_2(curve),
-          firstParameter,
-          lastParameter,
-          true,
-          true
-        )
-      )
-    ),
-    e
-  );
-  if (curveType === "LINE") {
-    const start = point3dTo2d(r(adaptor.Value(firstParameter)));
-    const end = point3dTo2d(r(adaptor.Value(lastParameter)));
-    return orientCurveLikeEdge(make2dSegmentCurve(start, end), e);
-  }
-  if (curveType === "CIRCLE") {
-    const circle = adaptor.Circle();
-    const curveCopy = new oc.Geom2d_Circle_1(
-      r(new oc.gp_Circ2d_3(axis3dTo2d(r(circle.Position()), r), circle.Radius()))
-    );
-    return wrapAndTrim(curveCopy);
-  }
-  if (curveType === "ELLIPSE") {
-    const ellipse = adaptor.Ellipse();
-    const curveCopy = new oc.Geom2d_Ellipse_1(
-      r(
-        new oc.gp_Elips2d_3(
-          axis3dTo2d(r(ellipse.Position()), r),
-          ellipse.MajorRadius(),
-          ellipse.MinorRadius()
-        )
-      )
-    );
-    return wrapAndTrim(curveCopy);
-  }
-  if (curveType === "BEZIER_CURVE") {
-    const bezier = adaptor.Bezier().get();
-    const poles = poles3dTo2d(r(bezier.Poles_2()), r);
-    const curveCopy = bezier.IsRational() ? new oc.Geom2d_BezierCurve_2(poles, bezier.Weights_2()) : new oc.Geom2d_BezierCurve_1(poles);
-    curveCopy.Segment(firstParameter, lastParameter);
-    return orientCurveLikeEdge(
-      new Curve2D(new oc.Handle_Geom2d_Curve_2(curveCopy)),
+  const [r, gc] = localGC();
+  try {
+    const adaptor = r(new oc.BRepAdaptor_Curve_2(e.wrapped));
+    const curveType = findCurveType(adaptor.GetType());
+    const firstParameter = adaptor.FirstParameter();
+    const lastParameter = adaptor.LastParameter();
+    const wrapAndTrim = (curve) => orientCurveLikeEdge(
+      new Curve2D(
+        r(new oc.Handle_Geom2d_Curve_2(
+          new oc.Geom2d_TrimmedCurve(
+            r(new oc.Handle_Geom2d_Curve_2(curve)),
+            firstParameter,
+            lastParameter,
+            true,
+            true
+          )
+        ))
+      ),
       e
     );
-  }
-  if (curveType === "BSPLINE_CURVE") {
-    const bspline = adaptor.BSpline().get();
-    const poles = poles3dTo2d(r(bspline.Poles_2()), r);
-    const curveCopy = bspline.IsRational() ? new oc.Geom2d_BSplineCurve_2(
-      poles,
-      bspline.Weights_2(),
-      bspline.Knots_2(),
-      bspline.Multiplicities_2(),
-      bspline.Degree(),
-      bspline.IsPeriodic()
-    ) : new oc.Geom2d_BSplineCurve_1(
-      poles,
-      bspline.Knots_2(),
-      bspline.Multiplicities_2(),
-      bspline.Degree(),
-      bspline.IsPeriodic()
-    );
-    curveCopy.Segment(firstParameter, lastParameter, 1e-9);
-    return orientCurveLikeEdge(
-      new Curve2D(new oc.Handle_Geom2d_Curve_2(curveCopy)),
-      e
-    );
-  }
-  throw new Error(`Unsupported projected curve type: ${curveType}`);
+    if (curveType === "LINE") {
+      const start = point3dTo2d(r(adaptor.Value(firstParameter)));
+      const end = point3dTo2d(r(adaptor.Value(lastParameter)));
+      return orientCurveLikeEdge(make2dSegmentCurve(start, end), e);
+    }
+    if (curveType === "CIRCLE") {
+      const circle = r(adaptor.Circle());
+      const curveCopy = new oc.Geom2d_Circle_1(
+        r(new oc.gp_Circ2d_3(axis3dTo2d(r(circle.Position()), r), circle.Radius()))
+      );
+      return wrapAndTrim(curveCopy);
+    }
+    if (curveType === "ELLIPSE") {
+      const ellipse = r(adaptor.Ellipse());
+      const curveCopy = new oc.Geom2d_Ellipse_1(
+        r(
+          new oc.gp_Elips2d_3(
+            axis3dTo2d(r(ellipse.Position()), r),
+            ellipse.MajorRadius(),
+            ellipse.MinorRadius()
+          )
+        )
+      );
+      return wrapAndTrim(curveCopy);
+    }
+    if (curveType === "BEZIER_CURVE") {
+      const bezier = r(adaptor.Bezier()).get();
+      const poles = poles3dTo2d(r(bezier.Poles_2()), r);
+      const curveCopy = bezier.IsRational() ? new oc.Geom2d_BezierCurve_2(poles, r(bezier.Weights_2())) : new oc.Geom2d_BezierCurve_1(poles);
+      const handle = r(new oc.Handle_Geom2d_Curve_2(curveCopy));
+      curveCopy.Segment(firstParameter, lastParameter);
+      return orientCurveLikeEdge(
+        new Curve2D(handle),
+        e
+      );
+    }
+    if (curveType === "BSPLINE_CURVE") {
+      const bspline = r(adaptor.BSpline()).get();
+      const poles = poles3dTo2d(r(bspline.Poles_2()), r);
+      const curveCopy = bspline.IsRational() ? new oc.Geom2d_BSplineCurve_2(
+        poles,
+        r(bspline.Weights_2()),
+        r(bspline.Knots_2()),
+        r(bspline.Multiplicities_2()),
+        bspline.Degree(),
+        bspline.IsPeriodic()
+      ) : new oc.Geom2d_BSplineCurve_1(
+        poles,
+        r(bspline.Knots_2()),
+        r(bspline.Multiplicities_2()),
+        bspline.Degree(),
+        bspline.IsPeriodic()
+      );
+      const handle = r(new oc.Handle_Geom2d_Curve_2(curveCopy));
+      curveCopy.Segment(firstParameter, lastParameter, 1e-9);
+      return orientCurveLikeEdge(
+        new Curve2D(handle),
+        e
+      );
+    }
+    throw new Error(`Unsupported projected curve type: ${curveType}`);
+  } finally { gc(); }
 }
 const viewbox = (bbox, margin = 1) => {
   const minX = bbox.bounds[0][0] - margin;
@@ -19957,35 +19958,56 @@ class ProjectionCamera extends WrappingObj {
   }
 }
 const getEdges = (shape) => {
-  if (shape.IsNull())
-    return [];
-  return cast(shape).edges;
+  let wrapped;
+  try {
+    if (shape.IsNull()) return [];
+    wrapped = cast(shape);
+    return wrapped.edges;
+  } finally {
+    wrapped?.delete();
+    shape.delete();
+  }
 };
 function makeProjectedEdges(shape, camera, withHiddenLines = true) {
   const oc = getOC();
-  const r = GCWithScope();
-  const hiddenLineRemoval = r(new oc.HLRBRep_Algo_1());
-  hiddenLineRemoval.Add_2(shape.wrapped, 0);
-  const projector = r(new oc.HLRAlgo_Projector_2(camera.wrapped));
-  hiddenLineRemoval.Projector_1(projector);
-  hiddenLineRemoval.Update();
-  hiddenLineRemoval.Hide_1();
-  const hlrShapes = new oc.HLRBRep_HLRToShape(
-    new oc.Handle_HLRBRep_Algo_2(hiddenLineRemoval)
-  );
-  const ordinaryVisible = getEdges(hlrShapes.VCompound_1());
-  const outlineVisible = getEdges(hlrShapes.OutLineVCompound_1());
-  const regularVisible = [...ordinaryVisible, ...outlineVisible];
-  const tangentVisible = getEdges(hlrShapes.Rg1LineVCompound_1());
-  const visible = [...ordinaryVisible, ...tangentVisible, ...outlineVisible];
-  visible.forEach((e) => oc.BRepLib.BuildCurves3d_2(e.wrapped));
-  const ordinaryHidden = withHiddenLines ? getEdges(hlrShapes.HCompound_1()) : [];
-  const outlineHidden = withHiddenLines ? getEdges(hlrShapes.OutLineHCompound_1()) : [];
-  const regularHidden = [...ordinaryHidden, ...outlineHidden];
-  const tangentHidden = withHiddenLines ? getEdges(hlrShapes.Rg1LineHCompound_1()) : [];
-  const hidden = [...ordinaryHidden, ...tangentHidden, ...outlineHidden];
-  hidden.forEach((e) => oc.BRepLib.BuildCurves3d_2(e.wrapped));
-  return { visible, hidden, regularVisible, regularHidden, tangentVisible, tangentHidden };
+  const hiddenLineRemoval = new oc.HLRBRep_Algo_1();
+  let owner, projector, hlrShapes;
+  const ownedEdges = new Set();
+  const extract = (raw) => {
+    const edges = getEdges(raw);
+    edges.forEach((edge) => ownedEdges.add(edge));
+    return edges;
+  };
+  try {
+    owner = new oc.Handle_HLRBRep_Algo_2(hiddenLineRemoval);
+    hiddenLineRemoval.Add_2(shape.wrapped, 0);
+    projector = new oc.HLRAlgo_Projector_2(camera.wrapped);
+    hiddenLineRemoval.Projector_1(projector);
+    hiddenLineRemoval.Update();
+    hiddenLineRemoval.Hide_1();
+    hlrShapes = new oc.HLRBRep_HLRToShape(owner);
+    const ordinaryVisible = extract(hlrShapes.VCompound_1());
+    const outlineVisible = extract(hlrShapes.OutLineVCompound_1());
+    const regularVisible = [...ordinaryVisible, ...outlineVisible];
+    const tangentVisible = extract(hlrShapes.Rg1LineVCompound_1());
+    const visible = [...ordinaryVisible, ...tangentVisible, ...outlineVisible];
+    visible.forEach((edge) => oc.BRepLib.BuildCurves3d_2(edge.wrapped));
+    const ordinaryHidden = withHiddenLines ? extract(hlrShapes.HCompound_1()) : [];
+    const outlineHidden = withHiddenLines ? extract(hlrShapes.OutLineHCompound_1()) : [];
+    const regularHidden = [...ordinaryHidden, ...outlineHidden];
+    const tangentHidden = withHiddenLines ? extract(hlrShapes.Rg1LineHCompound_1()) : [];
+    const hidden = [...ordinaryHidden, ...tangentHidden, ...outlineHidden];
+    hidden.forEach((edge) => oc.BRepLib.BuildCurves3d_2(edge.wrapped));
+    return { visible, hidden, regularVisible, regularHidden, tangentVisible, tangentHidden };
+  } catch (error) {
+    ownedEdges.forEach((edge) => edge.delete());
+    throw error;
+  } finally {
+    hlrShapes?.delete();
+    projector?.delete();
+    if (owner) owner.delete();
+    else hiddenLineRemoval.delete();
+  }
 }
 const PRECISION = 1e-8;
 const samePoint = (x, y) => samePoint$2(x, y, PRECISION * 10);
@@ -20595,51 +20617,72 @@ const drawParametricFunction = (func, { pointsCount = 400, start = 0, stop = 1, 
   return drawPointsInterpolation(points, approximationConfig, { closeShape });
 };
 const edgesToDrawing = (edges) => {
-  const planeFace = drawRectangle(1e3, 1e3).sketchOnPlane().face();
-  const curves = edges.map((e) => {
-    try {
-      return edgeToCurveOnPlane(e);
-    } catch (_error) {
-      return edgeToCurve(e, planeFace);
+  let planeFace;
+  const curves = [];
+  try {
+    for (const edge of edges) {
+      let curve;
+      try { curve = edgeToCurveOnPlane(edge); }
+      catch (_error) {
+        if (!planeFace) planeFace = drawRectangle(1e3, 1e3).sketchOnPlane().face();
+        curve = edgeToCurve(edge, planeFace);
+      }
+      curves.push(curve);
     }
-  });
-  const stitchedCurves = stitchCurves(curves).map((s) => new Blueprint(s));
-  if (stitchedCurves.length === 0)
-    return new Drawing();
-  if (stitchedCurves.length === 1)
-    return new Drawing(stitchedCurves[0]);
-  return new Drawing(new Blueprints(stitchedCurves));
+    const stitchedCurves = stitchCurves(curves).map((group) => new Blueprint(group));
+    if (stitchedCurves.length === 0) return new Drawing();
+    if (stitchedCurves.length === 1) return new Drawing(stitchedCurves[0]);
+    return new Drawing(new Blueprints(stitchedCurves));
+  } catch (error) {
+    curves.forEach((curve) => curve.delete());
+    throw error;
+  } finally { planeFace?.delete(); }
+};
+function disposeDrawing(drawing, disposed = new Set()) {
+  const visit = (value) => {
+    if (!value || disposed.has(value)) return;
+    disposed.add(value);
+    for (const blueprint of value.blueprints || []) visit(blueprint);
+    for (const curve of value.curves || []) {
+      if (disposed.has(curve)) continue;
+      disposed.add(curve);
+      if (curve._boundingBox) curve._boundingBox.delete();
+      curve.delete();
+    }
+    if (value._boundingBox) value._boundingBox.delete();
+  };
+  visit(drawing?.innerShape);
+}
+const projectionDrawings = (shape, projectionCamera, classes) => {
+  const ownedCamera = !(projectionCamera instanceof ProjectionCamera);
+  const camera = ownedCamera ? lookFromPlane(projectionCamera) : projectionCamera;
+  let projected;
+  const drawings = {};
+  try {
+    projected = makeProjectedEdges(shape, camera);
+    for (const key of classes) {
+      drawings[key] = projected[key].length ? edgesToDrawing(projected[key]) : null;
+    }
+    return drawings;
+  } catch (error) {
+    for (const drawing of Object.values(drawings)) disposeDrawing(drawing);
+    throw error;
+  } finally {
+    const edges = new Set(Object.values(projected || {}).flat());
+    for (const edge of edges) edge.delete();
+    if (ownedCamera) camera.delete();
+  }
 };
 function drawProjection(shape, projectionCamera = "front") {
-  let camera;
-  if (projectionCamera instanceof ProjectionCamera) {
-    camera = projectionCamera;
-  } else {
-    camera = lookFromPlane(projectionCamera);
-  }
-  const { visible, hidden } = makeProjectedEdges(shape, camera);
+  const drawings = projectionDrawings(shape, projectionCamera, ["visible", "hidden"]);
   return {
-    visible: edgesToDrawing(visible),
-    hidden: edgesToDrawing(hidden)
+    visible: drawings.visible || new Drawing(),
+    hidden: drawings.hidden || new Drawing()
   };
 }
 function drawProjectionWithEdgeClasses(shape, projectionCamera = "front") {
-  let camera;
-  if (projectionCamera instanceof ProjectionCamera) {
-    camera = projectionCamera;
-  } else {
-    camera = lookFromPlane(projectionCamera);
-  }
-  const { visible, hidden, regularVisible, regularHidden, tangentVisible, tangentHidden } = makeProjectedEdges(shape, camera);
-  const drawingOrNull = (edges) => edges.length ? edgesToDrawing(edges) : null;
-  return {
-    visible: drawingOrNull(visible),
-    hidden: drawingOrNull(hidden),
-    regularVisible: drawingOrNull(regularVisible),
-    regularHidden: drawingOrNull(regularHidden),
-    tangentVisible: drawingOrNull(tangentVisible),
-    tangentHidden: drawingOrNull(tangentHidden)
-  };
+  return projectionDrawings(shape, projectionCamera,
+    ["visible", "hidden", "regularVisible", "regularHidden", "tangentVisible", "tangentHidden"]);
 }
 function drawFaceOutline(face) {
   const outerWire = face.clone().outerWire();
@@ -20816,6 +20859,7 @@ export {
   cut2D,
   cutBlueprints,
   deserializeDrawing,
+  disposeDrawing,
   deserializeShape,
   downcast,
   draw,

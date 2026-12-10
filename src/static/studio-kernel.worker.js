@@ -11043,12 +11043,17 @@ function drawingPayloadFromDrawings(drawings, extraBoxes = []) {
 
 function drawingProjectionPayload(shape, camera, options = {}) {
   const projection = drawingProjectionDrawings(shape, camera);
-  const drawings = Object.fromEntries(DRAWING_EDGE_CLASSES.map((key) => {
-    const drawing = projection[key];
-    if (!drawing || !options.scale) return [key, drawing];
-    return [key, drawing.scale(options.scale.factor, options.scale.center)];
-  }));
-  return drawingPayloadFromDrawings(drawings);
+  const drawings = {};
+  try {
+    for (const key of DRAWING_EDGE_CLASSES) {
+      const drawing = projection[key];
+      drawings[key] = drawing && options.scale ? drawing.scale(options.scale.factor, options.scale.center) : drawing;
+    }
+    return drawingPayloadFromDrawings(drawings);
+  } finally {
+    const disposed = new Set();
+    for (const drawing of [...Object.values(drawings), ...Object.values(projection)]) rc.disposeDrawing(drawing, disposed);
+  }
 }
 
 function drawingPathEvidence(payload) {
