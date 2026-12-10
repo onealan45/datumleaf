@@ -42,6 +42,8 @@ const artifacts = dirname(reportPath);
 await mkdir(artifacts, { recursive: true });
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const html = await readFile(htmlPath);
+const browserExecutable = options.executable || options.channel || process.env.FORMCAD_CHROMIUM || '/tmp/chromium';
+const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
 const args = ['--disable-dev-shm-usage'];
 if (gpu === 'software') args.push('--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader');
 if (platform() === 'linux') args.push('--no-sandbox');
@@ -52,7 +54,8 @@ const report = {
   schema: 'datumleaf.representative-scale/v1', mode, ok: false, status: 'running', startedAt: new Date().toISOString(),
   html: { path: relative(root, htmlPath).replaceAll('\\', '/'), bytes: html.length, sha256: digest(html) },
   verifiers: await representativeScaleVerifiers(root),
-  environment: { node: process.version, platform: platform(), architecture: arch(), osRelease: release(), protocol: 'file:', offline: true, freshContextPerCase: true, freshBrowserPerCase: true, viewport: { width: 1920, height: 1080 }, requestedGpuMode: gpu, headless: options.headless !== 'false', args, hardware: { cpuModel: cpus()[0]?.model || 'unavailable', logicalCpus: cpus().length, totalMemoryBytes: totalmem(), initialFreeMemoryBytes: freemem() } },
+  environment: { node: process.version, platform: platform(), architecture: arch(), osRelease: release(), browserExecutable, browserChannel,
+    protocol: 'file:', offline: true, freshContextPerCase: true, freshBrowserPerCase: true, viewport: { width: 1920, height: 1080 }, requestedGpuMode: gpu, headless: options.headless !== 'false', args, hardware: { cpuModel: cpus()[0]?.model || 'unavailable', logicalCpus: cpus().length, totalMemoryBytes: totalmem(), initialFreeMemoryBytes: freemem() } },
   coldTimingDefinition: 'Fresh browser launch + HTML navigation/initial app boot + file input/open/exact rebuild/first full-resolution rendered frame. Fixture generation and measurement-only hardware/memory probes are excluded.',
   settings: { cycles, durationMinutes, memoryBudgetBytes, loadTimeoutMs: loadTimeout, stressCase },
   acceptance: { performanceTargetsConfirmed: false, certified: false, proposal: { coldMs: 60000, selectionP95Ms: 150, observedRenderIntervalP95Ms: 33.3 }, meaning: 'Functional correctness and complete measurements; proposed thresholds require hardware baseline review.' },
@@ -300,6 +303,7 @@ try {
       await guard(page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded', timeout: loadTimeout }));
       await guard(page.waitForFunction(() => { const s = window.__bwStudio; return s?.mode().kind === 'idle' && s.documentRevision() > 0 && s.appliedRevision() === s.documentRevision(); }, null, { timeout: loadTimeout }));
       assert.equal(await page.evaluate(() => window.__FORMCAD_OFFLINE__), true);
+      report.environment.userAgent ||= await page.evaluate(() => navigator.userAgent);
       activeCase.startupMs = performance.now() - start;
       await memorySnapshot(page, 'before-project-open');
       activeCase.webgl = await page.evaluate(() => { const canvas = document.querySelector('#bw-studio > canvas'); const gl = canvas.getContext('webgl2') || canvas.getContext('webgl'); const extension = gl.getExtension('WEBGL_debug_renderer_info'); const renderer = gl.getParameter(extension ? extension.UNMASKED_RENDERER_WEBGL : gl.RENDERER); return { renderer, vendor: gl.getParameter(extension ? extension.UNMASKED_VENDOR_WEBGL : gl.VENDOR), version: gl.getParameter(gl.VERSION), unmaskedInfoAvailable: Boolean(extension), softwareDetected: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer) }; });

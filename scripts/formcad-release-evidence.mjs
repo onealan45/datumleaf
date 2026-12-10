@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { representativeScaleEvidenceErrors } from './representative-scale-report.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalized = value => value.split(path.sep).join('/');
@@ -61,6 +62,8 @@ const kinds = {
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
       'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
       'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'] },
+  transfer: { schema: 'datumleaf.offline-transfer/v1', verifier: 'scripts/offline-transfer-smoke.mjs',
+    checks: ['freshOfflineStartup', 'transferredExactGeometry', 'targetSave'] },
   output: { schema: 'formcad.offline-output/v1', verifier: 'scripts/formcad-offline-output.mjs',
     dependencies: ['scripts/formcad-inspect-print.py'],
     checks: ['plate100', 'plate150', 'plateSvg', 'assemblySvgBom', 'assemblyPdfSheetsAndBom', 'print',
@@ -87,6 +90,10 @@ const kinds = {
   externalHoles: { schema: 'datumleaf.offline-external-holes/v1', verifier: 'scripts/offline-external-hole-smoke.mjs',
     dependencies: ['tests/fixtures/external-hole-project.mjs'],
     checks: ['uiProjectionAndCut', 'sourceEditAndAtomicFailure', 'freshOfflineReopen', 'detach'] },
+  stepXcaf: { schema: 'datumleaf.offline-step-xcaf/v1', verifier: 'scripts/offline-step-xcaf-smoke.mjs',
+    dependencies: ['tests/fixtures/step-xcaf/fixtures.json', 'tests/fixtures/step-xcaf/ap214-mm.step',
+      'tests/fixtures/step-xcaf/ap242-mm.step', 'tests/fixtures/step-xcaf/ap214-inch.step'],
+    checks: ['ap214-mm', 'ap242-mm', 'ap214-inch', 'rejectMalformedPreservesProject'] },
   sketch: { schema: 'datumleaf.offline-sketch/v1', verifier: 'scripts/offline-sketch-acceptance.mjs',
     checks: ['initial', 'widthEdit', 'fullyConstrained', 'contradiction', 'lastValid', 'freshReopen'] },
   spline: { schema: 'datumleaf.offline-spline/v1', verifier: 'scripts/offline-spline-profile.mjs',
@@ -101,9 +108,9 @@ const kinds = {
     checks: ['sharedEdit', 'independentEdit', 'independentReopen', 'replacement', 'pointerInwardFromStop', 'limitedStationControls', 'sliderReopen'] },
   drawingT12: { schema: 'formcad.offline-drawing-t12/v1', verifier: 'scripts/formcad-drawing-t12.mjs',
     dependencies: ['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
-      'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'],
+      'scripts/formcad-inspect-drawing-dxf.py', 'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'],
     checks: ['initial', 'edit', 'tolerances', 'manufacturingSymbols', 'isoPaperSizes', 'activeSvgSheet',
-      'freshReopen', 'staleReference', 'repairedReference', 'sectionSvgClipping'] },
+      'freshReopen', 'staleReference', 'repairedReference', 'sectionSvgClipping', 'activeDxfSheet', 'hollowSection', 'outputControls'] },
   iges: { schema: 'formcad.offline-iges/v1', verifier: 'scripts/offline-iges-smoke.mjs',
     checks: ['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm', 'refusals'] },
 };
@@ -132,7 +139,7 @@ const contracts = {
   'windows-chrome-offline-brep': ['brep', 'win32', 'chrome'],
   'windows-edge-offline-brep': ['brep', 'win32', 'msedge'],
 };
-for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
+for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'], ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
   ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
   contracts['windows-chrome-offline-' + suffix] = [kind, 'win32', 'chrome'];
   contracts['windows-edge-offline-' + suffix] = [kind, 'win32', 'msedge'];
@@ -183,6 +190,20 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel) 
         || report.checks?.sourceEditAndAtomicFailure?.invalidPlaneRejectedBeforeMutation !== true
         || report.checks?.detach?.sourceEditNoLongerChangesTarget !== true) errors.push('Persistent external-hole association and independent detachment evidence is absent');
   }
+  if (kind === 'stepXcaf') {
+    const fixtures = JSON.parse(await readFile(path.join(root, 'tests/fixtures/step-xcaf/fixtures.json'), 'utf8'));
+    if (report.exports?.length !== 3) errors.push('All three XCAF browser STEP exports are required');
+    for (const fixture of fixtures.cases) {
+      const check = report.checks?.[fixture.id];
+      const exports = report.exports?.filter(item => item.id === fixture.id) ?? [];
+      if (exports.length !== 1 || !/^[a-f0-9]{64}$/.test(exports[0]?.file?.sha256 || '')
+          || check?.source?.sha256 !== fixture.source.sha256 || check.sourceUnits !== fixture.sourceUnits
+          || check.parts !== 3 || check.assemblies !== 2 || check.sharedResources !== 3
+          || check.exactResourcesUnchanged !== true || !/^[a-f0-9]{64}$/.test(check.saved?.sha256 || '')
+          || check.importedBodies?.length !== 6 || check.reopenedBodies?.length !== 6) errors.push('XCAF hierarchy, sharing, units and saved resources are incomplete: ' + fixture.id);
+    }
+    if (report.checks?.rejectMalformedPreservesProject?.currentDocumentUnchanged !== true) errors.push('Malformed STEP atomic refusal evidence is absent');
+  }
   if (kind === 'drawingT12') {
     if (report.checks?.tolerances?.cases?.length !== 4) errors.push('All four tolerance cases are required');
     if (JSON.stringify(report.checks?.isoPaperSizes?.cases?.map(entry => entry.size).sort()) !== JSON.stringify(['a0', 'a1', 'a2', 'a3', 'a4'])) errors.push('A0-A4 physical paper readback is incomplete');
@@ -191,10 +212,18 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel) 
       const check = report.checks?.[key];
       if (!check?.svg?.matchingVectorLengthsMm?.some(value => Number.isFinite(value) && Math.abs(value - length) < 0.02)
           || check.svg.pdfComparison?.sha256 !== check.sha256) errors.push('SVG scale is not linked to its corresponding PDF: ' + key);
+      if (!check?.dxf?.matchingVectorLengthsMm?.some(value => Number.isFinite(value) && Math.abs(value - length) < 0.02)
+          || check.dxf.pdfComparison?.sha256 !== check.sha256 || check.dxf.audit?.errors?.length !== 0
+          || check.dxf.audit?.fixes?.length !== 0) errors.push('DXF scale and clean native readback are not linked to the corresponding PDF: ' + key);
     }
     const section = report.checks?.sectionSvgClipping;
     if (!(section?.svg?.clipCount >= 3) || !/^[a-f0-9]{64}$/.test(section.svg.browserRaster?.sha256 || '')
         || section.svg.pdfComparison?.sha256 !== section.sha256) errors.push('Browser-rendered SVG section clipping evidence is absent');
+    const hollow = report.checks?.hollowSection;
+    if (!(hollow?.dxf?.sectionContourCounts?.some(count => count >= 2)) || hollow.dxf.pdfComparison?.sha256 !== hollow.sha256
+        || hollow.dxf.audit?.errors?.length !== 0 || hollow.dxf.audit?.fixes?.length !== 0) errors.push('DXF hollow-section inner boundaries and clean native readback are absent');
+    if (report.checks?.staleReference?.rejected !== true || !report.checks.staleReference.dxfMessage
+        || report.checks.staleReference.downloads?.length !== 0) errors.push('Stale drawing references must refuse DXF export');
   }
   if (kind === 'iges' && (report.exports?.length !== 4 || new Set(report.exports.map(entry => entry.id)).size !== 4
       || !['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm'].every(id => report.exports.some(entry => entry.id === id && /^[a-f0-9]{64}$/.test(entry.file?.sha256 || ''))))) errors.push('Four separately hashed IGES exports are required');
@@ -244,6 +273,40 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
           const checked = report.checks?.[id];
           if (!/^[a-f0-9]{64}$/.test(file?.sha256 || '') || checked?.file?.sha256 !== file.sha256
               || !Array.isArray(checked?.nativeGeometry) || checked.nativeGeometry.length !== (id === 'mixed-mm' ? 2 : 1)) result.reasons.push('IGES native geometry and export digest differ: ' + id);
+        }
+      } else if (gate.id === 'windows-representative-scale') {
+        result.reasons.push(...await representativeScaleEvidenceErrors(root, report, { requireFull: true, htmlSha256 }));
+      } else if (gate.id === 'windows-cross-machine-portability') {
+        result.reasons.push(...await offlineErrors(root, report, 'transfer', htmlSha256, 'win32'));
+        const source = await readEvidence(root, entry.sourceReport);
+        result.sourceReportSha256 = source.sha256;
+        result.reasons.push(...await offlineErrors(root, source.report, 'browser', htmlSha256, 'win32'));
+        const original = source.report.checks?.portableProject;
+        if (report.sourceReport?.sha256 !== source.sha256 || report.transferredProject?.sha256 !== original?.projectSha256
+            || !/^[a-f0-9]{64}$/.test(original?.projectSha256 || '')) result.reasons.push('Transfer is not bound to the actual project saved by the source Windows browser');
+        const from = source.report.environment, to = report.environment;
+        if (from.hostIdMethod !== 'sha256-hostname-v1' || to.hostIdMethod !== from.hostIdMethod
+            || !/^[a-f0-9]{64}$/.test(from.hostId || '') || !/^[a-f0-9]{64}$/.test(to.hostId || '')
+            || from.hostId === to.hostId || report.sourceEnvironment?.hostId !== from.hostId) result.reasons.push('Distinct source and target Windows host identities are required');
+        const check = report.checks?.transferredExactGeometry;
+        if (check?.documentSha256 !== original?.documentSha256 || !/^[a-f0-9]{64}$/.test(original?.documentSha256 || '')
+            || check?.exactResourcesUnchanged !== true || !(check?.embeddedResourceCount > 0)
+            || check.geometry?.valid !== true || check.geometry?.brepValid !== true || check.geometry?.solidCount !== 1
+            || !Number.isFinite(check.geometry.volume) || Math.abs(check.geometry.volume - (150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8)) > 1e-6
+            || report.checks?.targetSave?.documentUnchanged !== true || !/^[a-f0-9]{64}$/.test(report.checks?.targetSave?.sha256 || '')) result.reasons.push('Cross-machine exact geometry, embedded resources and resave are incomplete');
+      } else if (gate.id === 'independent-step-xcaf-cad') {
+        result.reasons.push(...await verifierErrors(root, report, 'scripts/formcad-step-xcaf-native.py'));
+        if (report.schema !== 'datumleaf.step-xcaf-native/v1' || report.stage !== 'readback' || report.ok !== true || report.error || report.failure) result.reasons.push('Native XCAF STEP readback did not pass');
+        if (!report.environment?.cadquery || !report.environment?.nativeOCP) result.reasons.push('Independent native reader version is absent');
+        const source = await readEvidence(root, entry.sourceReport);
+        result.sourceReportSha256 = source.sha256;
+        result.reasons.push(...await offlineErrors(root, source.report, 'stepXcaf', htmlSha256));
+        if (report.browserReport?.sha256 !== source.sha256 || report.htmlSha256 !== htmlSha256) result.reasons.push('XCAF readback is not linked to the tested browser report and HTML');
+        if (report.fixtures?.sha256 !== digest(await readFile(path.join(root, 'tests/fixtures/step-xcaf/fixtures.json')))) result.reasons.push('XCAF native fixtures differ from the current oracles');
+        for (const file of source.report.exports ?? []) {
+          const checked = report.checks?.[file.id];
+          if (checked?.source?.sha256 !== file.file.sha256 || checked?.graph?.definitions?.length !== 5
+              || checked.graph?.leaves?.length !== 6) result.reasons.push('XCAF native hierarchy and exported digest differ: ' + file.id);
         }
       } else if (gate.id === 'independent-planar-face-cad') {
         result.reasons.push(...await verifierErrors(root, report, 'scripts/formcad-planar-face-native.py'));

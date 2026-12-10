@@ -203,17 +203,19 @@ test('drawing T12 requires both scale states, four tolerance cases and all five 
   const f = await fixture(t);
   await f.write('scripts/formcad-drawing-t12.mjs', 'fixture T12 verifier');
   const dependencies = ['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
-    'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'];
+    'scripts/formcad-inspect-drawing-dxf.py', 'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'];
   for (const file of dependencies) {
     await mkdir(path.dirname(path.join(f.root, file)), { recursive: true });
     await f.write(file, 'fixture dependency ' + file);
   }
-  const linkedSvg = length => ({ sha256: sha('PDF ' + length), svg: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) } } });
+  const linkedSvg = length => ({ sha256: sha('PDF ' + length), svg: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) } },
+    dxf: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) }, audit: { errors: [], fixes: [] } } });
   const report = { ...f.browser, schema: 'formcad.offline-drawing-t12/v1',
     verifier: { sha256: sha('fixture T12 verifier'), dependencies: dependencies.map(file => ({ path: file, sha256: sha('fixture dependency ' + file) })) },
     checks: { initial: { modelMm: 100, paperMm: 50, ...linkedSvg(50) }, edit: { modelMm: 150, paperMm: 75, ...linkedSvg(75) },
       tolerances: { cases: [{}, {}, {}, {}] }, isoPaperSizes: { cases: ['a0', 'a1', 'a2', 'a3', 'a4'].map(size => ({ size })) },
-      manufacturingSymbols: {}, activeSvgSheet: {}, freshReopen: {}, staleReference: {}, repairedReference: {},
+      manufacturingSymbols: {}, activeSvgSheet: {}, freshReopen: {}, staleReference: { rejected: true, dxfMessage: 'Persistent topology is stale', downloads: [] }, repairedReference: {},
+      activeDxfSheet: {}, outputControls: {}, hollowSection: { sha256: sha('hollow PDF'), dxf: { sectionContourCounts: [2], pdfComparison: { sha256: sha('hollow PDF') }, audit: { errors: [], fixes: [] } } },
       sectionSvgClipping: { sha256: sha('PDF section'), svg: { clipCount: 3, browserRaster: { sha256: sha('browser PNG') }, pdfComparison: { sha256: sha('PDF section') } } } } };
   f.matrix.externalGates = [{ id: 'windows-chrome-offline-drawing-t12' }];
   f.inventory.reports = { 'windows-chrome-offline-drawing-t12': { path: 'reports/t12.json' } };
@@ -222,6 +224,14 @@ test('drawing T12 requires both scale states, four tolerance cases and all five 
   const removed = report.checks.isoPaperSizes.cases.pop(); await f.write('reports/t12.json', report);
   assert.equal((await f.external()).accepted, false);
   report.checks.isoPaperSizes.cases.push(removed);
+  report.checks.hollowSection.dxf.sectionContourCounts = [1];
+  await f.write('reports/t12.json', report);
+  assert.match((await f.external()).results[0].reasons.join(), /inner boundaries/);
+  report.checks.hollowSection.dxf.sectionContourCounts = [2];
+  report.checks.edit.dxf.audit.fixes.push('reader repaired entity');
+  await f.write('reports/t12.json', report);
+  assert.match((await f.external()).results[0].reasons.join(), /DXF scale/);
+  report.checks.edit.dxf.audit.fixes = [];
   report.checks.sectionSvgClipping.svg.browserRaster.sha256 = '';
   await f.write('reports/t12.json', report);
   assert.match((await f.external()).results[0].reasons.join(), /clipping evidence/);
@@ -231,14 +241,85 @@ test('drawing T12 requires both scale states, four tolerance cases and all five 
   assert.match((await f.external()).results[0].reasons.join(), /verifier dependency/);
 });
 
-test('unimplemented representative-scale acceptance cannot be approved with a status or unrelated report', async t => {
+test('XCAF native readback binds metadata oracles, actual browser exports and unchanged shared resources', async t => {
+  const f = await fixture(t);
+  const ids = ['ap214-mm', 'ap242-mm', 'ap214-inch'];
+  const dir = 'tests/fixtures/step-xcaf/';
+  await mkdir(path.join(f.root, dir), { recursive: true });
+  await f.write('scripts/offline-step-xcaf-smoke.mjs', 'fixture XCAF browser verifier');
+  await f.write('scripts/formcad-step-xcaf-native.py', '# fixture XCAF native verifier');
+  for (const id of ids) await f.write(dir + id + '.step', id + ' source');
+  const fixtures = { cases: ids.map(id => ({ id, source: { sha256: sha(id + ' source') }, sourceUnits: id.endsWith('inch') ? 'in' : 'mm' })) };
+  await f.write(dir + 'fixtures.json', fixtures);
+  const dependencies = await Promise.all(['fixtures.json', ...ids.map(id => id + '.step')].map(async file => ({ path: dir + file, sha256: sha(await readFile(path.join(f.root, dir, file))) })));
+  const browser = { schema: 'datumleaf.offline-step-xcaf/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, verifier: { sha256: sha('fixture XCAF browser verifier'), dependencies },
+    checks: Object.fromEntries(fixtures.cases.map(fixture => [fixture.id, { source: fixture.source, sourceUnits: fixture.sourceUnits,
+      saved: { sha256: sha(fixture.id + ' saved') }, parts: 3, assemblies: 2, sharedResources: 3, exactResourcesUnchanged: true,
+      importedBodies: Array(6).fill({}), reopenedBodies: Array(6).fill({}) }])),
+    exports: ids.map(id => ({ id, file: { sha256: sha(id + ' export') } })), errors: [], networkRequests: [] };
+  browser.checks.rejectMalformedPreservesProject = { currentDocumentUnchanged: true };
+  await f.write('reports/xcaf-browser.json', browser);
+  const native = { schema: 'datumleaf.step-xcaf-native/v1', stage: 'readback', ok: true,
+    verifier: { sha256: sha('# fixture XCAF native verifier') }, fixtures: { sha256: dependencies[0].sha256 },
+    environment: { cadquery: 'fixture', nativeOCP: 'fixture' }, htmlSha256: browser.htmlSha256,
+    browserReport: { sha256: sha(await readFile(path.join(f.root, 'reports/xcaf-browser.json'))) },
+    checks: Object.fromEntries(browser.exports.map(item => [item.id, { source: item.file, graph: { definitions: Array(5).fill({}), leaves: Array(6).fill({}) } }])) };
+  f.matrix.externalGates.push({ id: 'independent-step-xcaf-cad' });
+  f.inventory.reports['independent-step-xcaf-cad'] = { path: 'reports/xcaf-native.json', sourceReport: 'reports/xcaf-browser.json' };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/xcaf-native.json', native);
+  assert.equal((await f.external()).accepted, true);
+  native.checks['ap214-inch'].source = { sha256: sha('substituted export') };
+  await f.write('reports/xcaf-native.json', native); assert.equal((await f.external()).accepted, false);
+  native.checks['ap214-inch'].source = browser.exports[2].file;
+  browser.checks['ap214-inch'].exactResourcesUnchanged = false;
+  await f.write('reports/xcaf-browser.json', browser);
+  native.browserReport.sha256 = sha(await readFile(path.join(f.root, 'reports/xcaf-browser.json')));
+  await f.write('reports/xcaf-native.json', native); assert.equal((await f.external()).accepted, false);
+  browser.checks['ap214-inch'].exactResourcesUnchanged = true;
+  await f.write('reports/xcaf-browser.json', browser);
+  native.browserReport.sha256 = sha(await readFile(path.join(f.root, 'reports/xcaf-browser.json')));
+  native.fixtures.sha256 = sha('different native oracles');
+  await f.write('reports/xcaf-native.json', native); assert.equal((await f.external()).accepted, false);
+});
+
+test('cross-machine transfer rejects same-host reopen and substituted source files', async t => {
+  const f = await fixture(t);
+  await f.write('scripts/offline-transfer-smoke.mjs', 'fixture transfer verifier');
+  f.browser.environment.hostId = sha('source machine'); f.browser.environment.hostIdMethod = 'sha256-hostname-v1';
+  f.browser.checks.portableProject = { projectSha256: sha('actual saved project'), documentSha256: sha('canonical project') };
+  await f.write('reports/browser.json', f.browser);
+  const report = { schema: 'datumleaf.offline-transfer/v1', ok: true, html: f.browser.html,
+    verifier: { sha256: sha('fixture transfer verifier') },
+    sourceReport: { sha256: sha(await readFile(path.join(f.root, 'reports/browser.json'))) },
+    transferredProject: { sha256: f.browser.checks.portableProject.projectSha256 },
+    sourceEnvironment: f.browser.environment,
+    environment: { ...f.browser.environment, hostId: sha('target machine') },
+    checks: { freshOfflineStartup: {}, transferredExactGeometry: {
+      documentSha256: f.browser.checks.portableProject.documentSha256, exactResourcesUnchanged: true, embeddedResourceCount: 1,
+      geometry: { valid: true, brepValid: true, solidCount: 1, volume: 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8 } },
+      targetSave: { documentUnchanged: true, sha256: sha('target saved file') } }, errors: [], networkRequests: [] };
+  f.matrix.externalGates.push({ id: 'windows-cross-machine-portability' });
+  f.inventory.reports['windows-cross-machine-portability'] = { path: 'reports/transfer.json', sourceReport: 'reports/browser.json' };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/transfer.json', report);
+  assert.equal((await f.external()).accepted, true);
+  report.environment.hostId = f.browser.environment.hostId;
+  await f.write('reports/transfer.json', report); assert.equal((await f.external()).accepted, false);
+  report.environment.hostId = sha('target machine'); report.transferredProject.sha256 = sha('different project');
+  await f.write('reports/transfer.json', report); assert.equal((await f.external()).accepted, false);
+  report.transferredProject.sha256 = f.browser.checks.portableProject.projectSha256;
+  report.checks.transferredExactGeometry.geometry.volume += 1;
+  await f.write('reports/transfer.json', report); assert.equal((await f.external()).accepted, false);
+});
+
+test('representative-scale acceptance cannot be approved with a status or unrelated report', async t => {
   const f = await fixture(t);
   f.matrix.externalGates.push({ id: 'windows-representative-scale', status: 'verified' });
   f.inventory.reports['windows-representative-scale'] = { path: 'reports/browser.json' };
   await f.write('reports/evidence.json', f.inventory);
   const result = await f.external();
   assert.equal(result.accepted, false);
-  assert.match(result.results[1].reasons.join(), /No acceptance validator/);
+  assert.match(result.results[1].reasons.join(), /Unexpected representative scale report schema/);
 });
 
 test('release validation requires current complete regression and external evidence', async t => {

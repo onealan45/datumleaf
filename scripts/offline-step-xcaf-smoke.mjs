@@ -25,7 +25,9 @@ const fixtures = JSON.parse(await readFile(resolve(fixturesDirectory, 'fixtures.
 const executable = options.executable || options.channel || puppeteer.executablePath();
 const channel = options.channel || (/msedge(?:\.exe)?$/i.test(executable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(executable) ? 'chrome' : 'chromium');
 const report = { schema: 'datumleaf.offline-step-xcaf/v1', ok: false, htmlSha256: sha256(await readFile(htmlPath)),
-  verifier: { path: 'scripts/offline-step-xcaf-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/offline-step-xcaf-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: await Promise.all(['fixtures.json', 'ap214-mm.step', 'ap242-mm.step', 'ap214-inch.step'].map(async name => ({
+      path: 'tests/fixtures/step-xcaf/' + name, sha256: sha256(await readFile(resolve(fixturesDirectory, name))) }))) },
   environment: { platform: process.platform, node: process.version, protocol: 'file:', offline: true, freshContext: true, headless: true,
     browserExecutable: executable, browserChannel: channel }, checks: {}, exports: [], errors: [], networkRequests: [] };
 const close = (actual, expected, label, tolerance = 2e-5) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < tolerance,

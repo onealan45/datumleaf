@@ -20,6 +20,7 @@ export async function representativeScaleEvidenceErrors(root, report, { requireF
   const errors = [];
   const check = (condition, message) => { if (!condition) errors.push(message); };
   check(report?.schema === 'datumleaf.representative-scale/v1', 'Unexpected representative scale report schema.');
+  if (report?.schema !== 'datumleaf.representative-scale/v1') return errors;
   check(report?.ok === true && report?.status === 'completed', 'The representative run did not complete successfully.');
   if (!report || typeof report !== 'object') return errors;
   check(!requireFull || report.mode === 'full', 'A baseline run cannot satisfy full T16 evidence.');
@@ -27,8 +28,14 @@ export async function representativeScaleEvidenceErrors(root, report, { requireF
   check(report.environment?.protocol === 'file:' && report.environment?.offline === true && report.environment?.freshContextPerCase === true && report.environment?.freshBrowserPerCase === true, 'The run must use fresh browsers and offline file contexts.');
   check(report.environment?.viewport?.width === 1920 && report.environment?.viewport?.height === 1080, 'The reference viewport must be 1920 by 1080.');
   check(typeof report.environment?.node === 'string' && typeof report.environment?.browser === 'string', 'Node and browser versions are required.');
+  check(typeof report.environment?.browserExecutable === 'string' && report.environment.browserExecutable.length > 0
+    && typeof report.environment?.userAgent === 'string' && report.environment.userAgent.length > 0, 'Browser executable and actual user agent are required.');
   check(finitePositive(report.environment?.hardware?.totalMemoryBytes) && finitePositive(report.environment?.hardware?.logicalCpus), 'Measured CPU and host memory inventory is required.');
   if (report.environment?.platform === 'win32') check(report.environment?.hardware?.windows?.gpuAdapters?.length > 0, 'Windows GPU adapter inventory is required independently of the actual WebGL renderer.');
+  if (requireFull) {
+    check(report.environment?.platform === 'win32' && report.environment.headless === false, 'Full T16 must run in a visible Windows browser.');
+    check(report.environment?.hardware?.totalMemoryBytes >= 15 * 1024 ** 3, 'Full T16 requires the nominal 16 GB reference memory class, allowing OS-reserved memory.');
+  }
   check(/^[0-9a-f]{64}$/.test(report.html?.sha256 || '') && finitePositive(report.html?.bytes), 'The measured HTML bytes must have a SHA-256.');
   if (htmlSha256) check(report.html?.sha256 === htmlSha256, 'The report refers to a different HTML artifact.');
   const expectedVerifiers = await representativeScaleVerifiers(root);
@@ -52,6 +59,8 @@ export async function representativeScaleEvidenceErrors(root, report, { requireF
     check(entry.documentIntegrity?.initialCanonicalSha256 === digest(canonical) && entry.documentIntegrity?.finalCanonicalSha256 === digest(canonical), prefix + 'the project data changed during view interactions.');
     check(finitePositive(entry.browserLaunchMs) && finitePositive(entry.coldStartTotalMs) && finitePositive(entry.openAndExactRebuildMs), prefix + 'cold timing is missing.');
     check(typeof entry.webgl?.renderer === 'string' && typeof entry.webgl?.softwareDetected === 'boolean', prefix + 'actual WebGL renderer is missing.');
+    if (requireFull) check(entry.webgl?.softwareDetected === false && entry.webgl.unmaskedInfoAvailable === true,
+      prefix + 'full T16 requires observed hardware WebGL rendering, not a software renderer.');
     for (const key of ['tree', 'viewport']) {
       const samples = entry.selectionLatency?.[key]?.samples;
       check(Array.isArray(samples) && samples.length >= (requireFull ? 20 : 3) && samples.every((sample) => finitePositive(sample.elapsedMs) && sample.confirmed === true), prefix + key + ' selection samples are incomplete.');

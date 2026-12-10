@@ -322,7 +322,8 @@
       "supportingTests": [
         "formcad-prd-geometry",
         "studio-assembly-runtime-smoke",
-        "studio-smart-fasteners-smoke"
+        "studio-smart-fasteners-smoke",
+        "formcad-inspection-equivalence"
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
@@ -354,7 +355,8 @@
         "studio-drawing-dxf-smoke",
         "formcad-print-test",
         "formcad-drawing-t12-core",
-        "formcad-drawing-svg-core"
+        "formcad-drawing-svg-core",
+        "formcad-drawing-dxf-core"
       ],
       "sourceEvidence": [
         "docs/dxf-export.md",
@@ -446,7 +448,8 @@
         "studio-drawing-dxf-smoke",
         "studio-project-bundle-smoke",
         "formcad-mesh-exchange-test",
-        "formcad-iges-metadata"
+        "formcad-iges-metadata",
+        "formcad-step-xcaf"
       ],
       "sourceEvidence": [
         "src/static/studio.js",
@@ -502,7 +505,8 @@
       "coverageStatus": "partial",
       "supportingTests": [
         "step-export-determinism-smoke",
-        "studio-step-import-healing-smoke"
+        "studio-step-import-healing-smoke",
+        "formcad-step-xcaf"
       ],
       "remainingAcceptance": [
         "階層、名稱與其他中繼資料按支援矩陣驗收；尚未包含外部商用CAD或其他核心。",
@@ -600,7 +604,8 @@
       "id": "T11",
       "coverageStatus": "complete",
       "supportingTests": [
-        "formcad-prd-geometry"
+        "formcad-prd-geometry",
+        "formcad-inspection-equivalence"
       ],
       "remainingAcceptance": [
         "此 complete 只表示指定數值案例有直接 oracle；當次 run 必須通過才有驗證證據。"
@@ -615,7 +620,8 @@
         "studio-drawing-views-smoke",
         "formcad-print-test",
         "formcad-drawing-t12-core",
-        "formcad-drawing-svg-core"
+        "formcad-drawing-svg-core",
+        "formcad-drawing-dxf-core"
       ],
       "remainingAcceptance": [
         "尺寸與 BOM 的關聯更新及失效參照標記須在同一完整 GUI 情境驗收；1:2 紙面比例與模型寬度更新已有專用離線輸出案例。",
@@ -703,7 +709,7 @@
       "requiredFor": [
         "T16"
       ],
-      "status": "blocked"
+      "status": "requires-run"
     },
     {
       "id": "linux-offline-drawing-output",
@@ -1110,6 +1116,43 @@
         "T05"
       ],
       "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-step-xcaf",
+      "requiredFor": [
+        "F15",
+        "T04"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-step-xcaf-smoke.mjs --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-edge-offline-step-xcaf",
+      "requiredFor": [
+        "F15",
+        "T04"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-step-xcaf-smoke.mjs --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "independent-step-xcaf-cad",
+      "requiredFor": [
+        "F15",
+        "T04"
+      ],
+      "status": "requires-run",
+      "command": "python scripts/formcad-step-xcaf-native.py readback --exports <browser-output-directory> --browser-report <report.json> --report <native-report.json>"
+    },
+    {
+      "id": "windows-cross-machine-portability",
+      "requiredFor": [
+        "F01",
+        "T14"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-transfer-smoke.mjs --source-report <source-windows-report> --project <actual-source-download> --html <identical-html> --report <target-report>",
+      "scope": "Separate Windows hosts with distinct hashed host identities; exact files and original source report bound by SHA-256. CI target is an independent virtual Windows machine, not a second physical GPU benchmark."
     }
   ],
   "testRegistry": [
@@ -2152,6 +2195,46 @@
       "entry": "scripts/formcad-external-hole-test.mjs",
       "timeoutSeconds": 180,
       "evidence": "Associative cross-part constrained holes: source parameter edits, nested occurrence transforms, canonical reopen, cycles and invalid references refused before mutation."
+    },
+    {
+      "id": "formcad-drawing-dxf-core",
+      "suite": "kernel",
+      "source": "scripts/formcad-drawing-dxf-core.mjs",
+      "entry": "scripts/formcad-drawing-dxf-core.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Complete active drawing sheets, scale, dimensions, Unicode, BOM, sections and holes; independently audited and rendered by ezdxf."
+    },
+    {
+      "id": "formcad-step-xcaf",
+      "suite": "kernel",
+      "source": "scripts/formcad-step-xcaf.mjs",
+      "entry": "scripts/formcad-step-xcaf.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "AP214/AP242, mm/inch, shared local BREP, nested placements, source names and colors, repeated exports and canonical reopen."
+    },
+    {
+      "id": "formcad-inspection-equivalence",
+      "suite": "kernel",
+      "source": "scripts/formcad-inspection-equivalence.mjs",
+      "entry": "scripts/formcad-inspection-equivalence.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Exact overlap, containment, contact, hollow clearances and reused relative placements with bounded collision envelopes."
+    },
+    {
+      "id": "formcad-component-import-test",
+      "suite": "document",
+      "source": "scripts/formcad-component-import-test.mjs",
+      "entry": "scripts/formcad-component-import-test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Saved-part import and occurrence insertion; invalid units, definitions, transforms and duplicate instances refused before mutation."
+    },
+    {
+      "id": "representative-scale-evidence-test",
+      "suite": "document",
+      "source": "scripts/representative-scale-report.test.mjs",
+      "entry": "scripts/representative-scale-report.test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Reject stale sources, duplicate geometry, software rendering, incomplete soak/cycles, retained native shapes, invalid percentiles and crash reports."
     }
   ]
 }

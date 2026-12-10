@@ -337,6 +337,7 @@ try:
     else:
         assert args.exports is not None, "--exports DIRECTORY is required"
         fixtures = json.loads((args.directory / "fixtures.json").read_text(encoding="utf-8"))
+        report["fixtures"] = digest(args.directory / "fixtures.json")
         browser = json.loads(args.browser_report.read_text(encoding="utf-8")) if args.browser_report else None
         if browser:
             assert browser["ok"] is True

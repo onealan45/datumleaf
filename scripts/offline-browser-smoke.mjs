@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, copyFile, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { tmpdir, hostname, release } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -30,7 +30,9 @@ const verifier = { path: 'scripts/offline-browser-smoke.mjs', sha256: createHash
 const report = {
   verifier,
   schema: 'formcad.offline-browser/v1', ok: false,
-  environment: { browserExecutable, browserChannel, headless: true, platform: process.platform, architecture: process.arch, protocol: 'file:', freshContext: true, browserContextOffline: true, args },
+  environment: { browserExecutable, browserChannel, headless: true, platform: process.platform, architecture: process.arch,
+    osRelease: release(), hostId: createHash('sha256').update(hostname()).digest('hex'), hostIdMethod: 'sha256-hostname-v1',
+    githubRunId: process.env.GITHUB_RUN_ID || null, protocol: 'file:', freshContext: true, browserContextOffline: true, args },
   html: { path: htmlPath, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex') },
   checks: {}, pageErrors: [], consoleErrors: [], networkRequests: [], screenshots: [],
 };
@@ -319,6 +321,9 @@ try {
   assert.equal(movedHtmlSha256, report.html.sha256);
   report.checks.portableProject = { freshContext: true, differentProgramPath: portableHtml !== htmlPath,
     htmlSha256: movedHtmlSha256, embeddedResourceCount: importDocument.resources.length,
+    projectSha256: createHash('sha256').update(await readFile(portableProject.path)).digest('hex'),
+    documentSha256: createHash('sha256').update(JSON.stringify(importDocument)).digest('hex'),
+    geometry: portableState.bodies[0].geometry,
     documentAndExactGeometryPreserved: true, volume: portableState.bodies[0].geometry.volume };
   const legacyPath = resolve(root, 'examples/sheet-metal-enclosure.mcad');
   const legacy = JSON.parse(await readFile(legacyPath, 'utf8'));
