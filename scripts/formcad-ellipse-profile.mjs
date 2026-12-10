@@ -53,6 +53,13 @@ try {
   const yz = apply(initial, [{ kind: 'feature.update', input: { featureId: 'ellipse-solid', patch: { plane: { kind: 'base', plane: 'YZ' } } } }]);
   const rotated = await exact(prepareStudioV5Project(yz), 'yzPlane', expected);
   assert(Math.abs(rotated.geometry.bounds[0][0] - 7) < 1e-6 && Math.abs(rotated.geometry.bounds[1][0] - 15) < 1e-6);
+  const elongated = apply(initial, [{ kind: 'parameter.update', input: { parameterName: 'radius_x', value: 10 } },
+    { kind: 'parameter.update', input: { parameterName: 'radius_y', value: 8 } },
+    { kind: 'parameter.update', input: { parameterName: 'depth', value: 100 } }]);
+  const longBody = await exact(elongated, 'elongatedEllipse', Math.PI * 10 * 8 * 100);
+  assert(longBody.geometry.centerOfMass.every((value, index) => Math.abs(value - [5, -3, 57][index]) < 1e-7),
+    'Elliptical extrusion center of mass must remain on its analytic axis');
+  report.checks.elongatedEllipse.centerOfMass = longBody.geometry.centerOfMass;
   const unchanged = JSON.stringify(initial);
   for (const value of [0, -1]) assert.throws(() => apply(initial, [{ kind: 'parameter.update', input: { parameterName: 'radius_x', value } }]));
   const unsupported = structuredClone(initial); runtime.studioV5RootPart(unsupported).features[0].pattern = { kind: 'linear', n: 2, dx: 50, dy: 0 };

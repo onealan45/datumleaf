@@ -1926,14 +1926,22 @@ function solidCount(shape) {
   return count;
 }
 
-function exactVolumeProperties(shape) {
+function exactVolumeProperties(shape, { includeCenterOfMass = false, includeInertia = false } = {}) {
   const oc = rc.getOC(), properties = new oc.GProp_GProps_1();
+  let faces = [];
   try {
-    // Trimmed spline and rotated elliptical faces need adaptive integration
-    // of their boundary curves as well as their surfaces. The simpler OCCT
-    // overload can underestimate that error even at a small requested epsilon.
-    const relativeError = oc.BRepGProp.VolumePropertiesGK_1(shape.wrapped, properties, 1e-10, false, true, true, true, false);
-    if (!Number.isFinite(relativeError) || relativeError < 0 || relativeError > 1e-10
+    faces = shape.faces;
+    // Gauss integration is fast for the ordinary analytic and swept solids.
+    // On trimmed extrusion surfaces its boundary quadrature can underestimate
+    // error (notably ellipses and splines), so use Gauss-Kronrod for those.
+    // Only request the moments that the caller actually consumes.
+    const needsBoundaryIntegration = faces.some(face => face.geomType === 'EXTRUSION_SURFACE');
+    const tolerance = needsBoundaryIntegration ? 1e-10 : 1e-12;
+    const relativeError = needsBoundaryIntegration
+      ? oc.BRepGProp.VolumePropertiesGK_1(shape.wrapped, properties, tolerance, false, true,
+        includeCenterOfMass || includeInertia, includeInertia, false)
+      : oc.BRepGProp.VolumeProperties_2(shape.wrapped, properties, tolerance, false, false);
+    if (!Number.isFinite(relativeError) || relativeError < 0 || relativeError > tolerance
         || !Number.isFinite(properties.Mass())) {
       throw new Error('Exact volume integration did not reach its required precision.');
     }
@@ -1941,6 +1949,8 @@ function exactVolumeProperties(shape) {
   } catch (error) {
     properties.delete();
     throw error;
+  } finally {
+    for (const face of faces) face.delete();
   }
 }
 
@@ -2086,7 +2096,7 @@ function topologyCount(shape, kind) {
 }
 
 function shapePhysicalProperties(shape, { includeInertia = false } = {}) {
-  const volumeProperties = exactVolumeProperties(shape);
+  const volumeProperties = exactVolumeProperties(shape, { includeCenterOfMass: true, includeInertia });
   const surfaceProperties = rc.measureShapeSurfaceProperties(shape);
   try {
     const centerOfMass = volumeProperties.centerOfMass;
