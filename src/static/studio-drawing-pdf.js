@@ -2064,7 +2064,7 @@ export function createStudioDrawingPdf(response, partName, options = {}) {
   };
 }
 
-export function createStudioDrawingBookPdf(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
+export function createStudioDrawingBookPages(response, partName, book, standards = null, annotations = null, tables = null, project = null) {
   if (!book || book.schema !== 'partmode.drawing-book/v1' || !Array.isArray(book.sheets) || !book.sheets.length || book.sheets.length > 20) {
     fail('DRAWING_BOOK_INVALID', 'A validated drawing book with 1 to 20 sheets is required.');
   }
@@ -2116,9 +2116,9 @@ export function createStudioDrawingBookPdf(response, partName, book, standards =
     });
   }
   return {
-    ...drawingPdfOutput(pages, `${partName || 'Part'} drawing set`, options.includePrintDocument),
+    pages,
     manifest: {
-      schema: STUDIO_DRAWING_PDF_SCHEMA,
+      schema: 'partmode.drawing-pages/v1',
       drawingBookSchema: book.schema,
       title: String(book.title || 'Drawing set'),
       pageCount: pages.length,
@@ -2126,6 +2126,28 @@ export function createStudioDrawingBookPdf(response, partName, book, standards =
       exactProjectionEvidence: response.manifest?.exactProjectionEvidence || null,
     },
   };
+}
+
+export function createStudioDrawingBookPdf(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
+  const result = createStudioDrawingBookPages(response, partName, book, standards, annotations, tables, project);
+  return {
+    ...drawingPdfOutput(result.pages, `${partName || 'Part'} drawing set`, options.includePrintDocument),
+    manifest: { ...result.manifest, schema: STUDIO_DRAWING_PDF_SCHEMA },
+  };
+}
+
+export function createStudioDrawingBookSvg(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
+  const result = createStudioDrawingBookPages(response, partName, book, standards, annotations, tables, project);
+  const sheetId = options.sheetId ?? book.activeSheetId;
+  const index = result.manifest.pages.findIndex(page => page.sheetId === sheetId);
+  if (index < 0) fail('DRAWING_SHEET_NOT_FOUND', 'The SVG output sheet is not present in the current drawing set.');
+  const manifest = { schema: 'datumleaf.drawing-sheet-svg/v1', sheet: result.manifest.pages[index],
+    bookPageCount: result.pages.length, exactProjectionEvidence: result.manifest.exactProjectionEvidence };
+  const escape = value => String(value).replace(/[&<>]/gu, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[character]);
+  const metadata = `<title>${escape(`${partName || 'Part'} | ${manifest.sheet.name}`)}</title>`
+    + `<metadata id="datumleaf-drawing-sheet">${escape(JSON.stringify(manifest))}</metadata>`;
+  const svg = drawingPrintSvg(result.pages[index], index).replace('<defs>', metadata + '<defs>');
+  return { svg, mediaType: 'image/svg+xml', manifest };
 }
 
 function cloneSheetFormat(value) {

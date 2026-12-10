@@ -3020,9 +3020,13 @@
       mediaType = 'image/svg+xml';
       manifest = {
         ...(generated.response.manifest || {}),
+        ...(generated.manifest || {}),
         kind: 'drawing-sheet',
-        sheet: { widthMm: 297, heightMm: 210, projection: 'third-angle' },
-        views: generated.response.views.map((entry) => entry.view),
+        sheet: generated.manifest?.sheet
+          ? { ...generated.manifest.sheet, widthMm: generated.manifest.sheet.format.widthMm,
+            heightMm: generated.manifest.sheet.format.heightMm, projection: generated.manifest.sheet.format.projection }
+          : { widthMm: 297, heightMm: 210, projection: 'third-angle' },
+        views: generated.manifest?.sheet?.views ?? generated.response.views.map((entry) => entry.view),
         partName: generated.partName,
       };
       exportKernelReceipt = {
@@ -18114,9 +18118,9 @@
     const statusElement = $('bw-drawing-pdf-output-status');
     const errorElement = $('bw-drawing-pdf-output-error');
     dialog?.setAttribute('aria-busy', String(busy));
-    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print']) {
+    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download']) {
       const button = $(id);
-      if (button) button.disabled = busy;
+      if (button) button.disabled = busy || (id === 'bw-drawing-svg-download' && !currentDrawingBook());
     }
     if (statusElement && status !== undefined) {
       statusElement.textContent = status;
@@ -18160,6 +18164,7 @@
     return { response, partName };
   }
   async function generateDrawingSvg() {
+    if (currentDrawingBook()) return generateDrawingPdf({ format: 'svg' });
     const generated = await generateDrawingResult();
     if (!generated) return null;
     try {
@@ -18175,9 +18180,15 @@
     const blob = new Blob([generated.svg], { type: 'image/svg+xml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = generated.partName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-drawing.svg';
+    const sheet = generated.manifest?.sheet;
+    a.download = generated.partName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      + (sheet ? '-' + sheet.sheetId : '-drawing') + '.svg';
     a.click();
     URL.revokeObjectURL(a.href);
+    if (sheet) {
+      say('SVG sheet exported: ' + sheet.name + ' at ' + sheet.scaleLabel + ', including current dimensions, annotations and tables.');
+      return;
+    }
     const viewList = generated.response.views.map((entry) => entry.view).join(', ');
     const standardDrawing = generated.response.manifest?.partDrawing;
     say(standardDrawing
@@ -19083,6 +19094,7 @@
     if (!sheetSelect) return;
     sheetSelect.replaceChildren();
     $('bw-drawing-book-initialize').disabled = Boolean(book);
+    if ($('bw-drawing-svg-download')) $('bw-drawing-svg-download').disabled = !book || $('bw-drawing-pdf')?.getAttribute('aria-busy') === 'true';
     for (const id of ['bw-drawing-sheet-add', 'bw-drawing-sheet-apply', 'bw-drawing-sheet-up', 'bw-drawing-sheet-down', 'bw-drawing-sheet-delete']) $(id).disabled = !book;
     for (const id of ['bw-drawing-alignment-add', 'bw-drawing-alignment-delete']) $(id).disabled = !book;
     if (!book) {
@@ -19455,7 +19467,7 @@
   };
   $('bw-drawing-sheet-up')?.addEventListener('click', () => reorderDrawingSheet(-1));
   $('bw-drawing-sheet-down')?.addEventListener('click', () => reorderDrawingSheet(1));
-  async function generateDrawingPdf({ print = false } = {}) {
+  async function generateDrawingPdf({ print = false, format = 'pdf' } = {}) {
     const revision = documentRevision;
     const snapshot = structuredClone(doc);
     const book = currentDrawingBook();
@@ -19468,13 +19480,14 @@
       if (documentRevision !== revision) throw new Error('The model changed during drawing generation. Generate the drawing again.');
       return {
         ...(book
-          ? drawingPdfTools.createStudioDrawingBookPdf(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print })
+          ? (format === 'svg' ? drawingPdfTools.createStudioDrawingBookSvg : drawingPdfTools.createStudioDrawingBookPdf)(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print })
           : drawingPdfTools.createStudioDrawingPdf(generated.response, generated.partName, { scale, includePrintDocument: print })),
         partName: generated.partName,
         sourceRevision: revision,
+        response: generated.response,
       };
     } catch (error) {
-      return reportDrawingFailure('PDF drawing failed: ' + String(error?.message || error), { pdfOutput: true });
+      return reportDrawingFailure(format.toUpperCase() + ' drawing failed: ' + String(error?.message || error), { pdfOutput: true });
     }
   }
   $('bw-drawing-pdf-download')?.addEventListener('click', async () => {
@@ -19494,6 +19507,16 @@
         : 'Print-ready A4 PDF exported at ' + generated.manifest.scaleLabel + '.');
     } catch (error) {
       reportDrawingFailure('PDF download failed: ' + String(error?.message || error), { pdfOutput: true });
+    } finally {
+      setDrawingPdfOutputState({ busy: false, status: '' });
+    }
+  });
+  $('bw-drawing-svg-download')?.addEventListener('click', async () => {
+    setDrawingPdfOutputState({ busy: true, status: 'Generating the active SVG sheet…', error: '' });
+    try {
+      await exportDrawing();
+    } catch (error) {
+      reportDrawingFailure('SVG download failed: ' + String(error?.message || error), { pdfOutput: true });
     } finally {
       setDrawingPdfOutputState({ busy: false, status: '' });
     }

@@ -11,6 +11,7 @@ import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
 import { createHeadlessKernel } from '../.build/src/headless/kernel-host.js';
 import { createT12Project, discoverT12References } from '../tests/fixtures/drawing-t12.mjs';
+import { createSvgSectionProject } from '../tests/fixtures/drawing-svg.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -34,7 +35,9 @@ const args = process.platform === 'linux'
 const report = {
   schema: 'formcad.offline-drawing-t12/v1', ok: false, startedAt: new Date().toISOString(),
   html: { path: htmlPath, bytes: html.length, sha256: hash(html) },
-  verifier: { path: 'scripts/formcad-drawing-t12.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/formcad-drawing-t12.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: await Promise.all(['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
+      'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs'].map(async path => ({ path, sha256: hash(await readFile(resolve(root, path))) }))) },
   environment: { platform: process.platform, architecture: process.arch, node: process.version,
     browserExecutable: executablePath ?? options.channel, browserChannel: options.channel ?? (/^chrome(?:\.exe)?$/iu.test(basename(executablePath)) ? 'chrome' : 'chromium'),
     protocol: 'file:', offline: true, freshContext: true, headless: true, browserArgs: args },
@@ -45,6 +48,7 @@ const report = {
 const near = (actual, expected, tolerance = 1e-5) => assert(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 let browser, page, context;
 const project = createT12Project();
+let activeProjectId = project.projectId;
 let discovery;
 const kernel = await createHeadlessKernel();
 try { await kernel.waitForKernel(); discovery = await discoverT12References(kernel, project); }
@@ -60,7 +64,7 @@ async function settled(previousRevision = -1) {
     const studio = window.__bwStudio;
     return studio?.projectId() === id && studio.mode().kind === 'idle'
       && studio.appliedRevision() === studio.documentRevision() && studio.appliedRevision() > previous;
-  }, { id: project.projectId, previous: previousRevision }, { timeout: 120000 });
+  }, { id: activeProjectId, previous: previousRevision }, { timeout: 120000 });
   const state = await page.evaluate(() => ({ revision: window.__bwStudio.documentRevision(),
     document: JSON.parse(window.__bwStudio.docJson()), errors: window.__bwStudio.errors(),
     bodies: window.__bwStudio.bodyResults().map(b => ({ id: b.bodyId, geometry: b.geometry, lastValid: b.lastValid, error: b.error })) }));
@@ -69,7 +73,8 @@ async function settled(previousRevision = -1) {
   for (const body of state.bodies) assert(body.geometry?.valid && body.geometry?.brepValid && !body.lastValid && !body.error);
   return state;
 }
-async function openContext(path) {
+async function openContext(path, projectId = project.projectId) {
+  activeProjectId = projectId;
   context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1000 } });
   context.on('request', request => { if (/^https?:/u.test(request.url())) report.networkRequests.push(request.url()); });
   await context.setOffline(true);
@@ -115,6 +120,37 @@ async function inspectPdf(name, expectedText, segmentMm, paper = [420, 297]) {
   return { sha256: inspection.pdf.sha256, inspection: basename(inspectionPath),
     sizeMm: inspection.pages[0].sizeMm, matchingVectorLengthsMm: inspection.pages[0].matchingVectorLengthsMm };
 }
+async function inspectSvg(name, expectedText, segmentMm, paper = [420, 297], { render = false, pdfPage = 1 } = {}) {
+  await openPdf();
+  const path = await download('#bw-drawing-svg-download', name + '.svg');
+  const inspectionPath = resolve(output, name + '-svg-inspection.json');
+  const command = [resolve(root, 'scripts/formcad-inspect-drawing-svg.py'), '--svg', path, '--report', inspectionPath,
+    '--paper-mm', ...paper.map(String), '--compare-pdf', resolve(output, name + '.pdf'), '--pdf-page', String(pdfPage)];
+  if (render) {
+    const imagePath = resolve(output, name + '-browser.png');
+    const preview = await context.newPage();
+    await preview.setContent('<!doctype html><html><body style="margin:0">' + await readFile(path, 'utf8') + '</body></html>');
+    const size = await preview.evaluate(() => {
+      const svg = document.querySelector('svg');
+      const { x, y, width, height } = svg.viewBox.baseVal;
+      if (x !== 0 || y !== 0) throw new Error('Unexpected drawing origin');
+      svg.style.width = width + 'px'; svg.style.height = height + 'px'; svg.style.display = 'block';
+      return { width: Math.ceil(width), height: Math.ceil(height) };
+    });
+    await preview.setViewportSize(size);
+    await preview.screenshot({ path: imagePath, animations: 'disabled' });
+    await preview.close();
+    command.push('--rendered-png', imagePath, '--require-clip');
+  }
+  for (const text of expectedText) command.push('--expect-text', text);
+  if (segmentMm !== null) command.push('--expected-mm-segment', String(segmentMm));
+  const child = spawnSync(process.env.FORMCAD_PDF_PYTHON ?? 'python', command, { encoding: 'utf8', timeout: 60000, maxBuffer: 1000000 });
+  assert.equal(child.status, 0, `Independent SVG readback failed: ${child.error ?? child.stderr ?? child.stdout}`);
+  const inspection = JSON.parse(await readFile(inspectionPath, 'utf8'));
+  assert.equal(inspection.ok, true);
+  return { sha256: inspection.svg.sha256, inspection: basename(inspectionPath), sheetId: inspection.sheet.sheetId,
+    sizeMm: inspection.sizeMm, matchingVectorLengthsMm: inspection.matchingVectorLengthsMm, pdfComparison: inspection.pdfComparison, clipCount: inspection.clipCount, browserRaster: inspection.browserRaster };
+}
 async function updateTolerance(tolerance) {
   await openPdf();
   const prefix = '#bw-drawing-associative-dimension-tolerance-';
@@ -150,7 +186,8 @@ try {
   assert.deepEqual(authored.references, discovery.references);
   await page.locator('#bw-drawing-associative-dimension').selectOption(authored.id);
   const initial = await inspectPdf('initial-100', ['100 mm', 'Scale 1:2', '1\nT12-PLATE\nT12 plate\n2\nA', 'Datumleaf'], 50);
-  report.checks.initial = { ...initial, modelMm: 100, paperMm: 50, persistentReferences: authored.references };
+  report.checks.initial = { ...initial, modelMm: 100, paperMm: 50, persistentReferences: authored.references,
+    svg: await inspectSvg('initial-100', ['100 mm', 'T12-PLATE', 'T12 plate'], 50) };
 
   // One edited assembly drives geometry, persistent dimensions and BOM together.
   if (await page.locator('#bw-drawing-pdf').isVisible()) await page.locator('#bw-drawing-pdf-close').click();
@@ -176,7 +213,8 @@ try {
   const changed = await inspectPdf('changed-150', ['150 mm', 'Scale 1:2', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75);
   assert.notEqual(initial.sha256, changed.sha256);
   assert.deepEqual(dimension(state.document).references, authored.references);
-  report.checks.edit = { ...changed, modelMm: 150, paperMm: 75, quantities: [2, 1], partNumber: 'T12-REVISED', name: 'T12 revised plate', unchangedPersistentReferences: true };
+  report.checks.edit = { ...changed, modelMm: 150, paperMm: 75, quantities: [2, 1], partNumber: 'T12-REVISED', name: 'T12 revised plate', unchangedPersistentReferences: true,
+    svg: await inspectSvg('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75) };
 
   report.checks.tolerances = [];
   const toleranceCases = [
@@ -188,7 +226,8 @@ try {
   for (const [index, [tolerance, text]] of toleranceCases.entries()) {
     state = await updateTolerance(tolerance);
     assert.deepEqual(dimension(state.document).tolerance, tolerance);
-    report.checks.tolerances.push({ tolerance, text, ...await inspectPdf('tolerance-' + index, [text], 75) });
+    report.checks.tolerances.push({ tolerance, text, ...await inspectPdf('tolerance-' + index, [text], 75),
+      svg: await inspectSvg('tolerance-' + index, [text], 75) });
   }
   const symbols = 'START ° OFF SQ | 40 × 40 · Ø6 ±0.02';
   await openPdf();
@@ -197,7 +236,8 @@ try {
   await page.locator('#bw-drawing-annotation-position').fill('30,25');
   await page.locator('#bw-drawing-annotation-add').click();
   state = await settled(state.revision);
-  report.checks.manufacturingSymbols = await inspectPdf('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75);
+  report.checks.manufacturingSymbols = { ...await inspectPdf('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75),
+    svg: await inspectSvg('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75) };
 
   report.checks.isoPaperSizes = [];
   for (const [size, width, height] of [['a4',297,210],['a3',420,297],['a2',594,420],['a1',841,594],['a0',1189,841]]) {
@@ -205,11 +245,21 @@ try {
     await page.locator('#bw-drawing-sheet-template').selectOption('iso-' + size + '-landscape');
     await page.locator('#bw-drawing-sheet-apply').click();
     state = await settled(state.revision);
-    report.checks.isoPaperSizes.push({ size, ...await inspectPdf('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]) });
+    report.checks.isoPaperSizes.push({ size, ...await inspectPdf('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]),
+      svg: await inspectSvg('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]) });
   }
   await openPdf();
   await page.locator('#bw-drawing-sheet-template').selectOption('iso-a3-landscape');
   await page.locator('#bw-drawing-sheet-apply').click(); state = await settled(state.revision);
+  await page.locator('#bw-drawing-sheet-template').selectOption('iso-a4-landscape');
+  await page.locator('#bw-drawing-sheet-views').selectOption(['front']);
+  await page.locator('#bw-drawing-sheet-add').click(); state = await settled(state.revision);
+  assert.equal(state.document.extensions.drawingBook.activeSheetId, 'sheet-000002');
+  await download('#bw-drawing-pdf-download', 'second-sheet.pdf');
+  report.checks.activeSvgSheet = await inspectSvg('second-sheet', ['Sheet 2', 'T12-REVISED'], 75, [297,210], { pdfPage: 2 });
+  assert.equal(report.checks.activeSvgSheet.sheetId, 'sheet-000002');
+  await page.locator('#bw-drawing-sheet-delete').click(); state = await settled(state.revision);
+  assert.equal(state.document.extensions.drawingBook.activeSheetId, 'sheet-000001');
   const expectedAnnotations = structuredClone(state.document.extensions.drawingAnnotations);
   await page.locator('#bw-drawing-pdf-close').click();
   const saved = await download('#bw-save-file', 'edited-drawing.mcad');
@@ -219,7 +269,8 @@ try {
   assert.equal(state.document.partDefinitions[0].name, 'T12 revised plate');
   assert.equal(state.document.assemblyDefinitions[0].occurrences[1].suppressed, true);
   await openPdf();
-  report.checks.freshReopen = await inspectPdf('fresh-reopen', ['150 0/-0.4 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA', symbols], 75);
+  report.checks.freshReopen = { ...await inspectPdf('fresh-reopen', ['150 0/-0.4 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA', symbols], 75),
+    svg: await inspectSvg('fresh-reopen', ['150 0/-0.4 mm', 'T12-REVISED', symbols], 75) };
 
   await openPdf();
   await page.locator('#bw-drawing-associative-dimension').selectOption(authored.id);
@@ -236,13 +287,27 @@ try {
   const message = await error.textContent();
   assert.match(message, /persistent|topology|reference/i);
   assert.deepEqual(unexpected, []);
+  await page.locator('#bw-drawing-svg-download').click();
+  await page.waitForFunction(() => /^SVG drawing failed:/u.test(document.getElementById('bw-drawing-pdf-output-error').textContent));
+  const svgMessage = await error.textContent();
+  assert.match(svgMessage, /persistent|topology|reference/i);
+  assert.deepEqual(unexpected, []);
   await page.screenshot({ path: resolve(output, 'stale-reference-refused.png') });
   page.off('download', onDownload);
-  report.checks.staleReference = { rejected: true, visibleMessage: message, downloads: unexpected, validModelVolume: state.bodies[0].geometry.volume };
+  report.checks.staleReference = { rejected: true, visibleMessage: message, svgMessage, downloads: unexpected, validModelVolume: state.bodies[0].geometry.volume };
   await page.locator('#bw-drawing-associative-dimension-references').fill(referencesText);
   await page.locator('#bw-drawing-associative-dimension-update').click();
   await settled(state.revision);
-  report.checks.repairedReference = await inspectPdf('repaired-reference', ['150 0/-0.4 mm', symbols], 75);
+  report.checks.repairedReference = { ...await inspectPdf('repaired-reference', ['150 0/-0.4 mm', symbols], 75),
+    svg: await inspectSvg('repaired-reference', ['150 0/-0.4 mm', symbols], 75) };
+  const sectionProject = createSvgSectionProject(JSON.parse(await readFile(resolve(root, 'tests/cad-corpus/fillet-shell.partmode.json'), 'utf8')));
+  const sectionFixturePath = resolve(output, 'section-fixture.mcad');
+  await writeFile(sectionFixturePath, JSON.stringify(sectionProject));
+  await context.close();
+  state = await openContext(sectionFixturePath, sectionProject.projectId);
+  report.checks.sectionSvgClipping = { ...await inspectPdf('exact-sections', ['Exact sections'], null),
+    svg: await inspectSvg('exact-sections', ['Exact sections'], null, [420,297], { render: true }) };
+  assert(report.checks.sectionSvgClipping.svg.clipCount >= 3);
   assert.deepEqual(report.pageErrors, []); assert.deepEqual(report.consoleErrors, []); assert.deepEqual(report.networkRequests, []);
   report.ok = true;
 } catch (error) {

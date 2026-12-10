@@ -41,7 +41,7 @@ const report = {
     browserExecutable: executablePath ?? options.channel, browserChannel, printPreview: 'native-ui-cancel' },
   checks: {}, pageErrors: [], consoleErrors: [], networkRequests: [], artifacts: [],
   limitations: ['Print-preview cancellation and PDF serialization do not certify a physical printer or paper output.',
-    'SVG uses its own documented fit scale; the PDF sheet scale is separately authored at 1:2.',
+    'An uninitialized drawing uses the generic fit-scale SVG; initialized sets export their authored active sheet.',
     'This test does not cover every drawing view, tolerance form, font or large assembly.'],
 };
 
@@ -156,6 +156,18 @@ async function svgEvidence(bytes) {
     const document = new DOMParser().parseFromString(text, 'image/svg+xml');
     if (document.querySelector('parsererror')) throw new Error('Exported SVG is malformed XML');
     const svg = document.documentElement;
+    const metadata = document.querySelector('#datumleaf-drawing-sheet');
+    if (metadata) {
+      const manifest = JSON.parse(metadata.textContent);
+      const lengths = [...document.querySelectorAll('path')].flatMap(path => {
+        const matches = [...(path.getAttribute('d') || '').matchAll(/(?:M|L) ([+-]?[\d.]+) ([+-]?[\d.]+)/gu)];
+        return matches.slice(1).filter(match => match[0].startsWith('L')).map((match, index) =>
+          Math.hypot(Number(match[1]) - Number(matches[index][1]), Number(match[2]) - Number(matches[index][2])) * 25.4 / 72);
+      });
+      return { physicalSize: [svg.getAttribute('width'), svg.getAttribute('height')], manifest,
+        texts: [...document.querySelectorAll('text')].map(node => node.textContent), vectorLengthsMm: lengths,
+        externalReferences: [...document.querySelectorAll('[href]')].map(node => node.getAttribute('href')).filter(value => !value.startsWith('#')) };
+    }
     const dimension = document.querySelector('[data-auto-dimension="front-width"]');
     const dimensionLine = dimension?.querySelector('line');
     return {
@@ -303,15 +315,11 @@ try {
   const svg = await svgEvidence(plateSvg);
   assert.deepEqual(svg.physicalSize, ['297mm', '210mm']);
   assert.deepEqual(svg.externalReferences, []);
-  const [numerator, denominator] = svg.scale.split(':').map(Number);
-  const scale = numerator / denominator;
-  assert(scale > 0 && Number.isFinite(scale));
-  assert.equal(svg.views.length, 4);
-  // SVG serializes both page extents and model viewBox to 0.01 units. Account
-  // for their independent rounding (0.005 mm + scale * 0.005 model units).
-  for (const view of svg.views) { near(view.width, view.sourceBox[2] * scale, 0.005 * (1 + scale) + 1e-9); assert(view.pathCount > 0); }
-  near(svg.dimension.paperWidth, 150 * scale);
-  assert.equal(Number(svg.dimension.label), 150);
+  assert.equal(svg.manifest.schema, 'datumleaf.drawing-sheet-svg/v1');
+  assert.equal(svg.manifest.sheet.scale, 0.5);
+  assert.deepEqual(svg.manifest.sheet.views, ['front', 'top', 'right']);
+  assert(svg.vectorLengthsMm.some(length => Math.abs(length - 75) < 0.02), 'Actual SVG vectors must retain the authored 1:2 scale');
+  assert(svg.texts.some(text => /^150(?:\s*mm)?$/u.test(text)), 'The updated model dimension must be visible in the SVG');
   report.checks.plateSvg = svg;
 
   await page.locator('#bw-open-file').setInputFiles(assemblyPath);
