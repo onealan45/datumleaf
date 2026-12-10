@@ -4,11 +4,11 @@
 
 **目前為工程驗收版本 `0.1.0-engineering.1`，完整產品驗收尚未通過。** 原始需求保持完整，見 [MCAD-PRD-v1.0](docs/MCAD-PRD-v1.0.md)。此專案不宣稱與 SolidWorks 等效，不把選單或網格畫面當成精確幾何的完成證據。當次測試結果與尚未完成項目分別記錄。
 
-2026-12-10 已完成來源 commit `7d70752acef3b12183f9c1c4a16e0235422a0766` 的 **107／107 回歸測試**，執行期間輸入穩定。最終 HTML 另在 Linux 新瀏覽器設定檔中，以真正離線的 `file://` 通過建模／存讀、曲面、曲面 UI、BREP、工程圖／中文列印及座標選取等六組測試。Windows 實機、GitHub 發布與 GitHub Actions 實際執行仍未完成。來源回歸和 HTML 離線證據的對應見 [本次驗證報告](docs/FORMCAD-VERIFICATION-2026-12-10.md)。
+2026-12-10 已完成來源 commit `7d70752acef3b12183f9c1c4a16e0235422a0766` 的 **107／107 回歸測試**，執行期間輸入穩定。最終 HTML 另在 Linux 新瀏覽器設定檔中，以真正離線的 `file://` 通過建模／存讀、曲面、曲面 UI、BREP、工程圖／中文列印及座標選取等六組測試。此驗證報告統計當時的 Linux 測試，Windows 實機與 GitHub Actions 待驗。來源回歸和 HTML 離線證據的對應見 [本次驗證報告](docs/FORMCAD-VERIFICATION-2026-12-10.md)。
 
 ## 開始使用
 
-1. 取得建置產物 `CAD.html`，下載到 Windows 電腦；使用 Chrome 或 Edge 開啟。不要在郵件或檔案預覽器中執行。
+1. [下載 `CAD.html`](https://github.com/onealan45/formcad-offline/releases/download/v0.1.0-engineering.1/CAD.html)，再從本機用 Chrome 或 Edge 開啟。[發布頁面](https://github.com/onealan45/formcad-offline/releases/tag/v0.1.0-engineering.1)另附原始碼包、範例、操作指南與驗證檔。
 2. 從「零件庫與範例」選擇範例，或建立空白零件。設備分類提供通用設備元件與設備組合件。
 3. 編輯草圖、尺寸與特徵；以組合件管理多個零件定義和實例，設定配合、自由度和行程。
 4. 選「儲存專案」下載 `.mcad` 檔。**確認下載檔案存在後再關閉。** 瀏覽器的復原副本不能替代專案檔。
