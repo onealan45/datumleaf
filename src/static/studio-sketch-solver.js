@@ -1095,18 +1095,26 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
     const m = evaluation.values.length;
     const jtj = Array.from({ length: n }, () => new Float64Array(n));
     const rhs = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      // JᵀJ is symmetric. Preserve each dot product's accumulation order,
-      // compute it once, and reuse the result in the transposed cell.
-      for (let j = i; j < n; j++) {
-        let sum = 0;
-        for (let row = 0; row < m; row++) sum += jacobian[row][i] * jacobian[row][j];
-        jtj[i][j] = sum;
-        jtj[j][i] = sum;
+    const activeColumns = [];
+    for (let row = 0; row < m; row++) {
+      const derivatives = jacobian[row];
+      activeColumns.length = 0;
+      for (let column = 0; column < n; column++) {
+        if (derivatives[column] !== 0) activeColumns.push(column);
       }
-      let g = 0;
-      for (let row = 0; row < m; row++) g += jacobian[row][i] * evaluation.values[row];
-      rhs[i] = -g;
+      for (let left = 0; left < activeColumns.length; left++) {
+        const i = activeColumns[left];
+        const derivative = derivatives[i];
+        rhs[i] += derivative * evaluation.values[row];
+        for (let right = left; right < activeColumns.length; right++) {
+          const j = activeColumns[right];
+          jtj[i][j] += derivative * derivatives[j];
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      rhs[i] = -rhs[i];
+      for (let j = i + 1; j < n; j++) jtj[j][i] = jtj[i][j];
     }
     let accepted = false;
     for (let inner = 0; inner < 8 && !accepted; inner++) {
