@@ -4,14 +4,15 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { fingerprintInputs, htmlArtifact as readHtmlArtifact, validateExternalEvidence } from './formcad-release-evidence.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
-const options = { suites: [], tests: [], reportDir: 'reports/formcad', list: false, requireComplete: false, requireStable: false };
+const options = { suites: [], tests: [], reportDir: 'reports/formcad', list: false, requireComplete: false, requireStable: false, externalEvidence: undefined };
 function usage() {
   console.log(`Usage: node scripts/formcad-ci.mjs [options]
   --suite document|kernel|browser|all  Repeat or comma-separate; default document,kernel
@@ -20,6 +21,7 @@ function usage() {
   --list                            Validate matrix and list selected tests; no tests run
   --require-stable                   Fail if source inputs change during this run
   --require-complete-prd             Additionally fail on incomplete PRD requirements
+  --external-evidence PATH           Report inventory tied to the current HTML and verifier
 
 Run npm run build first. The runner does not clean or build shared outputs.
 Exit: 0 selected regressions passed; 1 regression failed/blocked; 2 bad invocation;
@@ -33,12 +35,13 @@ try {
     if (flag === '--list') { options.list = true; continue; }
     if (flag === '--require-complete-prd') { options.requireComplete = true; continue; }
     if (flag === '--require-stable') { options.requireStable = true; continue; }
-    if (!['--suite', '--test', '--report-dir'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
+    if (!['--suite', '--test', '--report-dir', '--external-evidence'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
     const value = argv[++index];
     if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
     if (flag === '--suite') options.suites.push(...value.split(','));
     if (flag === '--test') options.tests.push(value);
     if (flag === '--report-dir') options.reportDir = value;
+    if (flag === '--external-evidence') options.externalEvidence = value;
   }
 } catch (error) {
   console.error(error.message);
@@ -105,36 +108,15 @@ async function sha256(file) {
   for await (const chunk of createReadStream(file)) digest.update(chunk);
   return digest.digest('hex');
 }
-async function fingerprint() {
-  const files = [];
-  async function walk(directory) {
-    for (const entry of await readdir(path.join(root, directory), { withFileTypes: true })) {
-      const relative = path.posix.join(directory, entry.name);
-      if (entry.isDirectory()) await walk(relative);
-      else if (entry.isFile()) files.push(relative);
-    }
-  }
-  await Promise.all(['src', 'scripts', 'tests'].map(walk));
-  for (const file of ['package.json', 'package-lock.json', 'tsconfig.json']) {
-    try { await access(path.join(root, file)); files.push(file); } catch { /* optional */ }
-  }
-  files.sort();
-  const digest = createHash('sha256');
-  for (const file of files) digest.update(file).update('\0').update(await sha256(path.join(root, file))).update('\n');
-  return { algorithm: 'sha256-path-and-content-v1', digest: digest.digest('hex'), fileCount: files.length };
-}
 function git(args) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1024 * 1024 });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 async function htmlArtifact() {
-  const file = path.join(root, 'dist/Datumleaf.html');
-  try {
-    return { path: 'dist/Datumleaf.html', sha256: await sha256(file), bytes: (await stat(file)).size };
-  } catch { return null; }
+  try { return await readHtmlArtifact(root); } catch { return null; }
 }
 
-const initialInputs = await fingerprint();
+const initialInputs = await fingerprintInputs(root);
 const report = {
   schema: 'formcad.regression-run/v1', runId, startedAt,
   environment: { node: process.version, platform: process.platform, arch: process.arch, osRelease: os.release(),
@@ -223,18 +205,20 @@ for (const [index, test] of selected.entries()) {
   await checkpoint();
 }
 report.finishedAt = new Date().toISOString();
-report.revision.finalInputs = await fingerprint();
+report.revision.finalInputs = await fingerprintInputs(root);
 report.revision.inputsStable = report.revision.initialInputs.digest === report.revision.finalInputs.digest;
 report.artifactAtEnd = await htmlArtifact();
 report.summary = Object.fromEntries(['passed', 'failed', 'blocked', 'timed-out'].map(status => [status, report.results.filter(item => item.status === status).length]));
 report.regressionStatus = report.results.every(result => result.status === 'passed') ? 'passed' : 'failed';
 report.unmetRequirements = matrix.requirements.filter(item => item.implementationStatus !== 'complete').map(item => item.id);
 report.unmetScenarios = matrix.scenarios.filter(item => item.coverageStatus !== 'complete').map(item => item.id);
+report.externalEvidence = await validateExternalEvidence(root, matrix, options.externalEvidence, report.artifactAtEnd?.sha256);
+report.artifactStable = !!report.artifactAtStart && report.artifactAtStart.sha256 === report.artifactAtEnd?.sha256;
 report.fullPrdAccepted = matrix.deliveryStatus === 'complete'
   && report.unmetRequirements.length === 0 && report.unmetScenarios.length === 0
   && report.regressionStatus === 'passed' && report.revision.inputsStable
   && selected.length === matrix.testRegistry.length
-  && (matrix.externalGates ?? []).every(gate => gate.status === 'verified');
+  && report.artifactStable && report.externalEvidence.accepted;
 await checkpoint(true);
 console.log(JSON.stringify({ regressionStatus: report.regressionStatus, ...report.summary,
   inputsStable: report.revision.inputsStable, fullPrdAccepted: report.fullPrdAccepted,

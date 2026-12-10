@@ -11,7 +11,10 @@ for(let i=2;i<process.argv.length;i+=2){if(!['--executable','--channel','--html'
 assert(!(opts.executable&&opts.channel));
 const htmlPath=resolve(root,opts.html||'dist/Datumleaf.html'),reportPath=resolve(root,opts.report||'artifacts/offline-surface-ui.json');
 await mkdir(dirname(reportPath),{recursive:true});const html=await readFile(htmlPath);
-const report={schema:'formcad.offline-surface-ui/v1',ok:false,environment:{platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};
+const browserExecutable = opts.channel || opts.executable || puppeteer.executablePath();
+const browserChannel = opts.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
+const verifier = { path: 'scripts/offline-surface-ui-smoke.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') };
+const report={verifier,schema:'formcad.offline-surface-ui/v1',ok:false,environment:{browserExecutable,browserChannel,headless:true,platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};
 let browser,activePage;
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} differs from ${b}`);
 const createPage=async()=>{
@@ -29,6 +32,7 @@ const state=async(page,count)=>{
 try{
   browser=await chromium.launch({headless:true,...(opts.channel?{channel:opts.channel}:{executablePath:opts.executable||puppeteer.executablePath()}),args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(process.platform==='linux'?['--no-sandbox']:[])]});report.environment.browser=browser.version();
   activePage=await createPage();
+  report.environment.userAgent = await activePage.evaluate(() => navigator.userAgent);
   await activePage.locator('#bw-param-add').click();
   await activePage.locator('[data-pname="0"]').fill('width');await activePage.locator('[data-pname="0"]').press('Tab');
   await activePage.waitForFunction(()=>JSON.parse(window.__bwStudio.docJson()).parameters[0]?.name==='width');

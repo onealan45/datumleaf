@@ -4,6 +4,7 @@ import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { Script } from 'node:vm';
+import { fingerprintInputs } from './formcad-release-evidence.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const staticRoot = resolve(root, 'src/static');
@@ -78,7 +79,8 @@ for (const [index, script] of [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/scr
 await mkdir(out, { recursive: true });
 await writeFile(resolve(out, outputFile), html);
 const sourcePaths = new Set([...Object.keys(worker.metafile.inputs), ...Object.keys(main.metafile.inputs)].filter((path) => !path.startsWith('<') && path !== 'offline-entry.js'));
-const sources = await Promise.all([...sourcePaths].sort().map(async (path) => {const bytes = await readFile(resolve(root, path));return { path: relative(root, resolve(root, path)), bytes: bytes.length, sha256: sha256(bytes) };}));
-const manifest = { schema: 'formcad.offline-build/v1', output: outputFile, bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy, wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) }, workerBytes: worker.outputFiles[0].contents.length, mainBytes: main.outputFiles[0].contents.length, stylesheets: stylesheetFiles, scriptFiles, transforms, sources };
+const sources = await Promise.all([...sourcePaths].sort().map(async (path) => {const bytes = await readFile(resolve(root, path));return { path: relative(root, resolve(root, path)).split('\\').join('/'), bytes: bytes.length, sha256: sha256(bytes) };}));
+const { files: inputs, ...inputFingerprint } = await fingerprintInputs(root, true);
+const manifest = { inputFingerprint, inputs, schema: 'formcad.offline-build/v1', output: outputFile, bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy, wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) }, workerBytes: worker.outputFiles[0].contents.length, mainBytes: main.outputFiles[0].contents.length, stylesheets: stylesheetFiles, scriptFiles, transforms, sources };
 await writeFile(resolve(out, 'offline-build.json'), JSON.stringify(manifest, null, 2)+'\n');
 console.log(`Built ${manifest.output}: ${manifest.bytes.toLocaleString('en-US')} bytes, ${sources.length} embedded source modules, SHA-256 ${manifest.sha256}`);

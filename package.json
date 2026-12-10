@@ -151,7 +151,9 @@
     "test:sheetmetal": "node scripts/formcad-sheetmetal-test.mjs",
     "test:equipment": "node scripts/formcad-equipment-test.mjs",
     "test:instancing": "node scripts/formcad-render-batches.mjs",
-    "test:prd": "node scripts/formcad-ci.mjs --suite all --require-stable --require-complete-prd"
+    "test:prd": "node scripts/formcad-ci.mjs --suite all --require-stable --require-complete-prd",
+    "release:check": "node scripts/formcad-release-evidence.mjs",
+    "test:release-evidence": "node --test scripts/formcad-release-evidence.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

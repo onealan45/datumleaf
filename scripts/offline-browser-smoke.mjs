@@ -23,9 +23,13 @@ await mkdir(artifactRoot, { recursive: true });
 const html = await readFile(htmlPath);
 const args = ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 if (process.platform === 'linux') args.push('--no-sandbox');
+const browserExecutable = options.channel || options.executable || puppeteer.executablePath();
+const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
+const verifier = { path: 'scripts/offline-browser-smoke.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') };
 const report = {
+  verifier,
   schema: 'formcad.offline-browser/v1', ok: false,
-  environment: { platform: process.platform, architecture: process.arch, protocol: 'file:', freshContext: true, browserContextOffline: true, args },
+  environment: { browserExecutable, browserChannel, headless: true, platform: process.platform, architecture: process.arch, protocol: 'file:', freshContext: true, browserContextOffline: true, args },
   html: { path: htmlPath, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex') },
   checks: {}, pageErrors: [], consoleErrors: [], networkRequests: [], screenshots: [],
 };
@@ -137,6 +141,7 @@ try {
   });
   report.environment.browser = browser.version();
   activePage = await createPage();
+  report.environment.userAgent = await activePage.evaluate(() => navigator.userAgent);
   assert.equal(await activePage.title(), 'Datumleaf｜離線機械設計');
   assert.equal(await activePage.locator('.ws-brand b').textContent(), 'Datumleaf');
   assert.equal(await activePage.locator('.ws-brand-mark').textContent(), 'DL');
@@ -188,7 +193,7 @@ try {
   const stepBytes = await readFile(stepDownload.path, 'utf8');
   assert.match(stepBytes, /ISO-10303-21/);
   assert.match(stepBytes, /MANIFOLD_SOLID_BREP/);
-  report.checks.stepDownload = { ...stepDownload, bytes: Buffer.byteLength(stepBytes) };
+  report.checks.stepDownload = { ...stepDownload, bytes: Buffer.byteLength(stepBytes), sha256: createHash('sha256').update(stepBytes).digest('hex') };
   const firstCollection = await collectWorkerGarbage();
   const repeatedStep = await download(activePage, stepControl, 'offline-plate-repeat.step');
   assert.equal(await readFile(repeatedStep.path, 'utf8'), stepBytes, 'Repeated deterministic STEP export changed exact geometry.');
