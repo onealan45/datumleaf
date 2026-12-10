@@ -21,9 +21,13 @@ const digest = (value) => createHash('sha256').update(value).digest('hex');
 const html = await readFile(htmlPath);
 const fixture = resolve(dirname(output), 'before-external-link.mcad');
 await writeFile(fixture, JSON.stringify(createExternalHoleProject({ projection: false })));
+const browserExecutable = args.channel || args.executable || puppeteer.executablePath();
+const browserChannel = args.channel || (/msedge(?:\.exe)?$/iu.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/iu.test(browserExecutable) ? 'chrome' : 'chromium');
+const fixtureSource = 'tests/fixtures/external-hole-project.mjs';
 const report = { schema: 'datumleaf.offline-external-holes/v1', ok: false, checks: {}, html: { sha256: digest(html), bytes: html.length },
-  verifier: { path: 'scripts/offline-external-hole-smoke.mjs', sha256: digest(await readFile(fileURLToPath(import.meta.url))) },
-  environment: { platform: process.platform, protocol: 'file:', offline: true, freshContext: true }, pageErrors: [], externalRequests: [], screenshots: [],
+  verifier: { path: 'scripts/offline-external-hole-smoke.mjs', sha256: digest(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: [{ path: fixtureSource, sha256: digest(await readFile(resolve(root, fixtureSource))) }] },
+  environment: { platform: process.platform, protocol: 'file:', offline: true, freshContext: true, headless: true, browserExecutable, browserChannel }, errors: [], networkRequests: [], screenshots: [],
   authoring: { fixture: 'Production applyCadTransaction API creates source holes and in-context bracket blank.', ui: 'Create/update/detach projection, cut, edit source parameters, undo/redo, save/download, and fresh offline reopen.' } };
 let browser, context, page;
 const documentState = () => page.evaluate(() => JSON.parse(window.__bwStudio.docJson()));
@@ -55,11 +59,11 @@ function bracket(state, radius) {
 }
 async function startPage() {
   context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true, offline: true });
-  context.on('request', (request) => { if (/^https?:/i.test(request.url())) report.externalRequests.push(request.url()); });
+  context.on('request', (request) => { if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url()); });
   page = await context.newPage(); page.setDefaultTimeout(30_000);
-  page.on('pageerror', (error) => report.pageErrors.push(String(error)));
-  page.on('console', (message) => { if (message.type() === 'error') report.pageErrors.push(message.text()); });
-  page.on('dialog', async (dialog) => { report.pageErrors.push('Unexpected dialog: ' + dialog.message()); await dialog.dismiss(); });
+  page.on('pageerror', (error) => report.errors.push(String(error)));
+  page.on('console', (message) => { if (message.type() === 'error') report.errors.push(message.text()); });
+  page.on('dialog', async (dialog) => { report.errors.push('Unexpected dialog: ' + dialog.message()); await dialog.dismiss(); });
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => window.__bwStudio?.documentRevision() > 0 && window.__bwStudio.appliedRevision() === window.__bwStudio.documentRevision(), null, { timeout: 90_000 });
 }
@@ -73,7 +77,7 @@ try {
   browser = await chromium.launch({ headless: true, ...(args.channel ? { channel: args.channel } : { executablePath: args.executable || puppeteer.executablePath() }),
     args: ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] });
   report.environment.browser = browser.version();
-  await startPage(); await load(fixture);
+  await startPage(); report.environment.userAgent = await page.evaluate(() => navigator.userAgent); await load(fixture);
   await page.locator('#bw-sketch-reuse-open').click();
   await page.locator('#bw-sketch-external-source').selectOption(JSON.stringify([[ids.sourceOccurrence], ids.sourceFeature]));
   await page.locator('#bw-sketch-external-members').selectOption(['rail-hole-a', 'rail-hole-b']);
@@ -114,7 +118,7 @@ try {
   await context.close(); context = null; await startPage(); await load(savedPath);
   assert.deepEqual(await documentState(), beforeSave);
   const reopened = bracket(await parameter('rail_hole_radius', 3.5), 3.5);
-  report.checks.freshOfflineReopen = { canonicalFileEquality: true, oldContextClosed: true, sourceChangeAfterReopen: true, geometry: reopened, savedPath };
+  report.checks.freshOfflineReopen = { canonicalFileEquality: true, oldContextClosed: true, sourceChangeAfterReopen: true, geometry: reopened, savedPath, projectSha256: digest(await readFile(savedPath)) };
 
   await page.locator('#bw-sketch-reuse-open').click(); await page.locator('#bw-sketch-reuse-sketch').selectOption(linked.id);
   await change(() => page.locator('#bw-sketch-external-detach').click());
@@ -126,7 +130,7 @@ try {
   bracket(await parameter('rail_hole_radius', 3), 3.5);
   report.checks.detach = { independentCurrentGeometry: true, sourceEditNoLongerChangesTarget: true, membersEditable: true };
   await screenshot('external-link-model.png');
-  assert.deepEqual(report.pageErrors, []); assert.deepEqual(report.externalRequests, []);
+  assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []);
   report.ok = true;
 } catch (error) {
   report.error = String(error?.stack || error);

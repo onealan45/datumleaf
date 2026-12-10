@@ -153,15 +153,15 @@
         "外來無歷史 STEP 的平面推拉、追加圓柱／矩形貫穿切除、合法凸台刪面修補及重新開啟的精確幾何串接"
       ],
       "remainingAcceptance": [
-        "T05 圓柱面直接改半徑仍不支援；追加圓柱切除可擴孔，但不等同直接改面",
-        "整體物件旋轉不等於任意面旋轉；不得混同"
+        "平面移動／偏移、繞中性平面旋轉、圓柱孔徑修改、追加切除與有條件刪面修補均有精確幾何測試；最終 HTML 的 Windows 操作與獨立 STEP 回讀仍須放行。"
       ],
       "supportingTests": [
         "studio-direct-editing-smoke",
         "studio-direct-editing-ui-smoke",
         "studio-step-import-healing-smoke",
         "formcad-external-direct-edit",
-        "formcad-cylinder-radius"
+        "formcad-cylinder-radius",
+        "formcad-planar-face"
       ],
       "sourceEvidence": [
         "src/static/studio-direct-edit.js",
@@ -260,7 +260,8 @@
       "supportedScope": [
         "共享零件定義與實例、階層組合、配合與情境內編輯",
         "共享定義修改可傳播至多個實例，保有幾何共用",
-        "簡單固定塊測試具備 1,000 定義／10,000 實例 exact worker 與 BOM 數量證據；不是實際製程設備效能"
+        "簡單固定塊測試具備 1,000 定義／10,000 實例 exact worker 與 BOM 數量證據；不是實際製程設備效能",
+        "組合內跨零件圓孔投影：穩定來源參照、巢狀實例變換、參數連動、重開後再編輯、解除連結與循環拒絕"
       ],
       "remainingAcceptance": [
         "Windows 代表設備的 1,000～10,000 實例 p95、GPU與長時間驗收尚缺",
@@ -272,7 +273,8 @@
         "studio-dependency-management-smoke",
         "studio-assembly-runtime-smoke",
         "formcad-assembly-scale",
-        "formcad-assembly-identity"
+        "formcad-assembly-identity",
+        "formcad-external-hole-test"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
@@ -519,10 +521,11 @@
         "studio-direct-editing-ui-smoke",
         "studio-step-import-healing-smoke",
         "formcad-external-direct-edit",
-        "formcad-cylinder-radius"
+        "formcad-cylinder-radius",
+        "formcad-planar-face"
       ],
       "remainingAcceptance": [
-        "外來 STEP 平面移動、追加切除及有條件刪面修補已通過精確 worker 串接；圓柱孔面直接改半徑仍不支援，不能以追加切除代稱完整 T05。"
+        "平面移動／偏移、繞中性平面旋轉、圓柱孔徑修改、追加切除與有條件刪面修補均有精確幾何測試；最終 HTML 的 Windows 操作與獨立 STEP 回讀仍須放行。"
       ]
     },
     {
@@ -577,7 +580,7 @@
         "formcad-assembly-identity"
       ],
       "remainingAcceptance": [
-        "同時變更名稱／PN／尺寸及獨立副本的完整情境。"
+        "共享定義、獨立複製、名稱／PN／尺寸、替換與 BOM 已有串接測試；仍須對最終 HTML 執行 Windows 檔案往返。"
       ]
     },
     {
@@ -1062,6 +1065,51 @@
       ],
       "status": "requires-run",
       "scope": "Four actual browser IGES exports: millimetre solid, inch solid, open face and mixed solid/surface; hashes bound to the current HTML and browser report."
+    },
+    {
+      "id": "windows-chrome-offline-planar-face",
+      "command": "node scripts/offline-planar-face-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F05",
+        "T05"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-planar-face",
+      "command": "node scripts/offline-planar-face-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F05",
+        "T05"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-external-holes",
+      "command": "node scripts/offline-external-hole-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F09",
+        "T09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-external-holes",
+      "command": "node scripts/offline-external-hole-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F09",
+        "T09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "independent-planar-face-cad",
+      "command": "python scripts/formcad-planar-face-native.py --source-report <browser-report.json> --report <native-report.json>",
+      "requiredFor": [
+        "F05",
+        "T05"
+      ],
+      "status": "requires-run"
     }
   ],
   "testRegistry": [
@@ -2088,6 +2136,22 @@
       "source": "scripts/formcad-drawing-svg-core.mjs",
       "entry": "scripts/formcad-drawing-svg-core.mjs",
       "timeoutSeconds": 300
+    },
+    {
+      "id": "formcad-planar-face",
+      "suite": "kernel",
+      "source": "scripts/formcad-planar-face.mjs",
+      "entry": "scripts/formcad-planar-face.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Imported planar-face rotation about a neutral plane: analytic volume, center of mass, persistent topology, edits, failure boundaries and fresh worker reopen."
+    },
+    {
+      "id": "formcad-external-hole-test",
+      "suite": "kernel",
+      "source": "scripts/formcad-external-hole-test.mjs",
+      "entry": "scripts/formcad-external-hole-test.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Associative cross-part constrained holes: source parameter edits, nested occurrence transforms, canonical reopen, cycles and invalid references refused before mutation."
     }
   ]
 }

@@ -145,6 +145,60 @@ test('native IGES evidence binds all four exported files and the complete browse
   assert.equal((await f.external()).accepted, false);
 });
 
+test('planar rotation native readback binds all three angles to the actual browser exports', async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.root, 'tests/fixtures'), { recursive: true });
+  await f.write('tests/fixtures/external-boss-plate.step', 'fixture plate');
+  await f.write('scripts/offline-planar-face-smoke.mjs', 'fixture planar browser verifier');
+  await f.write('scripts/formcad-planar-face-native.py', '# fixture planar native verifier');
+  const exports = [['positive-five.step', 5], ['edited-ten.step', 10], ['negative-five.step', -5]]
+    .map(([filename, angle]) => ({ filename, angle, sha256: sha(filename) }));
+  const checks = Object.fromEntries(['importedGeometry', 'cancelPreservesProject', 'invalidAngle', 'positiveFive', 'editedTen', 'negativeFive', 'undoRedo', 'freshContextReopen', 'browserStepReadback', 'savedArtifacts'].map(name => [name, {}]));
+  checks.cancelPreservesProject.activeDocumentUnchanged = true; checks.invalidAngle.activeDocumentUnchanged = true;
+  const browser = { schema: 'datumleaf.offline-planar-face/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, verifier: { sha256: sha('fixture planar browser verifier'),
+      dependencies: [{ path: 'tests/fixtures/external-boss-plate.step', sha256: sha('fixture plate') }] },
+    checks, exports, errors: [], networkRequests: [] };
+  await f.write('reports/planar-browser.json', browser);
+  const native = { schema: 'datumleaf.planar-face-native/v1', ok: true, htmlSha256: browser.htmlSha256,
+    verifier: { sha256: sha('# fixture planar native verifier') }, environment: { cadquery: 'fixture', nativeOCP: 'fixture' },
+    sourceReport: { sha256: sha(await readFile(path.join(f.root, 'reports/planar-browser.json'))) },
+    checks: Object.fromEntries(exports.map(file => [file.filename, { ...file, validSolid: true, rotatedPlane: { normal: [1, 0, 0] } }])) };
+  f.matrix.externalGates.push({ id: 'independent-planar-face-cad' });
+  f.inventory.reports['independent-planar-face-cad'] = { path: 'reports/planar-native.json', sourceReport: 'reports/planar-browser.json' };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/planar-native.json', native);
+  assert.equal((await f.external()).accepted, true);
+  native.checks['negative-five.step'].angle = 5; await f.write('reports/planar-native.json', native);
+  assert.equal((await f.external()).accepted, false);
+  native.checks['negative-five.step'].angle = -5; native.checks['edited-ten.step'].sha256 = sha('substituted STEP');
+  await f.write('reports/planar-native.json', native); assert.equal((await f.external()).accepted, false);
+  native.checks['edited-ten.step'].sha256 = sha('edited-ten.step'); native.sourceReport.sha256 = sha('another browser report');
+  await f.write('reports/planar-native.json', native); assert.equal((await f.external()).accepted, false);
+});
+
+test('external-hole evidence requires current fixtures, persistent linkage and actual saved-file identity', async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.root, 'tests/fixtures'), { recursive: true });
+  await f.write('tests/fixtures/external-hole-project.mjs', 'fixture linked holes');
+  await f.write('scripts/offline-external-hole-smoke.mjs', 'fixture hole browser verifier');
+  const browser = { schema: 'datumleaf.offline-external-holes/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, verifier: { sha256: sha('fixture hole browser verifier'),
+      dependencies: [{ path: 'tests/fixtures/external-hole-project.mjs', sha256: sha('fixture linked holes') }] },
+    checks: { uiProjectionAndCut: { referencesOnlyPersisted: true }, sourceEditAndAtomicFailure: { invalidPlaneRejectedBeforeMutation: true },
+      freshOfflineReopen: { sourceChangeAfterReopen: true, projectSha256: sha('downloaded project') }, detach: { sourceEditNoLongerChangesTarget: true } },
+    errors: [], networkRequests: [] };
+  f.matrix.externalGates.push({ id: 'windows-chrome-offline-external-holes' });
+  f.inventory.reports['windows-chrome-offline-external-holes'] = { path: 'reports/holes.json' };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/holes.json', browser);
+  assert.equal((await f.external()).accepted, true);
+  delete browser.checks.freshOfflineReopen.projectSha256; await f.write('reports/holes.json', browser);
+  assert.equal((await f.external()).accepted, false);
+  browser.checks.freshOfflineReopen.projectSha256 = sha('downloaded project'); browser.checks.freshOfflineReopen.sourceChangeAfterReopen = false;
+  await f.write('reports/holes.json', browser); assert.equal((await f.external()).accepted, false);
+  browser.checks.freshOfflineReopen.sourceChangeAfterReopen = true; await f.write('reports/holes.json', browser);
+  await f.write('tests/fixtures/external-hole-project.mjs', 'changed fixture'); assert.equal((await f.external()).accepted, false);
+});
+
 test('drawing T12 requires both scale states, four tolerance cases and all five paper sizes', async t => {
   const f = await fixture(t);
   await f.write('scripts/formcad-drawing-t12.mjs', 'fixture T12 verifier');

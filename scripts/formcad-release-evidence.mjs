@@ -81,6 +81,12 @@ const kinds = {
     checks: ['partRoundTrip', 'assemblyPlacement', 'failClosed', 'uiRoundTrip'] },
   cylinderRadius: { schema: 'datumleaf.offline-cylinder-radius/v1', verifier: 'scripts/offline-cylinder-radius-smoke.mjs',
     checks: ['importedGeometry', 'cancelPreservesProject', 'refusalPreservesProject', 'radiusThreeToFour', 'undo', 'redo', 'radiusUpdateAddsMaterial', 'freshContextProjectReopen', 'browserStepReadback', 'savedArtifacts'] },
+  planarFace: { schema: 'datumleaf.offline-planar-face/v1', verifier: 'scripts/offline-planar-face-smoke.mjs',
+    dependencies: ['tests/fixtures/external-boss-plate.step'],
+    checks: ['importedGeometry', 'cancelPreservesProject', 'invalidAngle', 'positiveFive', 'editedTen', 'negativeFive', 'undoRedo', 'freshContextReopen', 'browserStepReadback', 'savedArtifacts'] },
+  externalHoles: { schema: 'datumleaf.offline-external-holes/v1', verifier: 'scripts/offline-external-hole-smoke.mjs',
+    dependencies: ['tests/fixtures/external-hole-project.mjs'],
+    checks: ['uiProjectionAndCut', 'sourceEditAndAtomicFailure', 'freshOfflineReopen', 'detach'] },
   sketch: { schema: 'datumleaf.offline-sketch/v1', verifier: 'scripts/offline-sketch-acceptance.mjs',
     checks: ['initial', 'widthEdit', 'fullyConstrained', 'contradiction', 'lastValid', 'freshReopen'] },
   spline: { schema: 'datumleaf.offline-spline/v1', verifier: 'scripts/offline-spline-profile.mjs',
@@ -126,7 +132,7 @@ const contracts = {
   'windows-chrome-offline-brep': ['brep', 'win32', 'chrome'],
   'windows-edge-offline-brep': ['brep', 'win32', 'msedge'],
 };
-for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
+for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
   ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
   contracts['windows-chrome-offline-' + suffix] = [kind, 'win32', 'chrome'];
   contracts['windows-edge-offline-' + suffix] = [kind, 'win32', 'msedge'];
@@ -165,6 +171,18 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel) 
   if (kind === 'tubeFrame' && report.profile?.area !== 304) errors.push('Hollow 40x40x2 section evidence is absent');
   if (kind === 'frame' && report.profile?.area === 304) errors.push('Tube evidence cannot replace the slotted frame gate');
   if (kind === 'mechanical' && (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1)) errors.push('Slider travel and reopen freedom evidence is absent');
+  if (kind === 'planarFace') {
+    const required = [['positive-five.step', 5], ['edited-ten.step', 10], ['negative-five.step', -5]];
+    if (report.exports?.length !== 3 || !required.every(([filename, angle]) => report.exports.filter(item => item.filename === filename && item.angle === angle && /^[a-f0-9]{64}$/.test(item.sha256 || '')).length === 1)) errors.push('All three separately hashed planar rotation STEP exports are required');
+    if (report.checks?.invalidAngle?.activeDocumentUnchanged !== true || report.checks?.cancelPreservesProject?.activeDocumentUnchanged !== true) errors.push('Planar rotation atomic cancellation and refusal evidence is absent');
+  }
+  if (kind === 'externalHoles') {
+    if (report.checks?.uiProjectionAndCut?.referencesOnlyPersisted !== true
+        || report.checks?.freshOfflineReopen?.sourceChangeAfterReopen !== true
+        || !/^[a-f0-9]{64}$/.test(report.checks?.freshOfflineReopen?.projectSha256 || '')
+        || report.checks?.sourceEditAndAtomicFailure?.invalidPlaneRejectedBeforeMutation !== true
+        || report.checks?.detach?.sourceEditNoLongerChangesTarget !== true) errors.push('Persistent external-hole association and independent detachment evidence is absent');
+  }
   if (kind === 'drawingT12') {
     if (report.checks?.tolerances?.cases?.length !== 4) errors.push('All four tolerance cases are required');
     if (JSON.stringify(report.checks?.isoPaperSizes?.cases?.map(entry => entry.size).sort()) !== JSON.stringify(['a0', 'a1', 'a2', 'a3', 'a4'])) errors.push('A0-A4 physical paper readback is incomplete');
@@ -226,6 +244,19 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
           const checked = report.checks?.[id];
           if (!/^[a-f0-9]{64}$/.test(file?.sha256 || '') || checked?.file?.sha256 !== file.sha256
               || !Array.isArray(checked?.nativeGeometry) || checked.nativeGeometry.length !== (id === 'mixed-mm' ? 2 : 1)) result.reasons.push('IGES native geometry and export digest differ: ' + id);
+        }
+      } else if (gate.id === 'independent-planar-face-cad') {
+        result.reasons.push(...await verifierErrors(root, report, 'scripts/formcad-planar-face-native.py'));
+        if (report.schema !== 'datumleaf.planar-face-native/v1' || report.ok !== true || report.error || report.failure) result.reasons.push('Native planar rotation readback did not pass');
+        if (!report.environment?.cadquery || !report.environment?.nativeOCP) result.reasons.push('Independent native reader version is absent');
+        const source = await readEvidence(root, entry.sourceReport);
+        result.sourceReportSha256 = source.sha256;
+        result.reasons.push(...await offlineErrors(root, source.report, 'planarFace', htmlSha256));
+        if (report.sourceReport?.sha256 !== source.sha256 || report.htmlSha256 !== htmlSha256) result.reasons.push('Planar rotation readback is not linked to the tested browser report and HTML');
+        for (const file of source.report.exports ?? []) {
+          const checked = report.checks?.[file.filename];
+          if (checked?.sha256 !== file.sha256 || checked?.angle !== file.angle || checked?.validSolid !== true
+              || checked?.rotatedPlane?.normal?.length !== 3 || !checked.rotatedPlane.normal.every(Number.isFinite)) result.reasons.push('Planar rotation native geometry and export digest differ: ' + file.filename);
         }
       } else {
         const contract = contracts[gate.id];
