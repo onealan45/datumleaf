@@ -1024,7 +1024,7 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     component.rank = rankOf(componentRows, componentColumns, options, false);
     component.activeLimits = activeLimits.filter((entry) => componentMateIds.has(entry.mateId));
     component.activeLimitRank = component.activeLimits.length
-      ? rankOf(finalRows.filter((entry) => componentMateIds.has(entry.mateId)), componentColumns, options, false) - component.rank
+      ? Math.max(0, rankOf(finalRows.filter((entry) => componentMateIds.has(entry.mateId)), componentColumns, options, false) - component.rank)
       : 0;
     component.variableCount = componentColumns.size;
     component.degreesOfFreedom = Math.max(0, component.variableCount - component.rank);
@@ -1051,12 +1051,17 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   }
 
   const redundantMateIds = [];
+  const acceptedTravelLimits = new Set();
   const acceptedEchelon = { rank: 0, basis: new Map(), pivotColumns: [] };
   for (const mate of [...mates].sort((left, right) => left.id.localeCompare(right.id))) {
     const mateRowsForRank = structuralRows.filter((entry) => entry.mateId === mate.id);
     const previousRank = acceptedEchelon.rank;
     extendSparseEchelon(acceptedEchelon, mateRowsForRank, null, options, false);
-    if (!travelLimitMateIds.has(mate.id) && acceptedEchelon.rank === previousRank && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    const hasTravelLimit = travelLimitMateIds.has(mate.id);
+    const travelKey = hasTravelLimit ? JSON.stringify({ kind: mate.kind, frames: mate.frames, value: mate.value, flip: mate.flip, advanced: mate.advanced }) : null;
+    if ((!hasTravelLimit || acceptedTravelLimits.has(travelKey)) && acceptedEchelon.rank === previousRank
+        && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    if (hasTravelLimit) acceptedTravelLimits.add(travelKey);
   }
   const conflicts = conflictSets(finalRows, components, residualByMate, options);
   const nullity = Math.max(0, variableCount - globalRank);
