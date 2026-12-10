@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import puppeteer from 'puppeteer';
+import { createStudioBom } from '../src/static/studio-bom.js';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const options = {};
+for (let index = 2; index < process.argv.length; index += 2) {
+  const key = process.argv[index];
+  assert(['--html', '--report', '--source', '--executable', '--channel'].includes(key) && process.argv[index + 1]);
+  options[key.slice(2)] = process.argv[index + 1];
+}
+assert(!(options.executable && options.channel));
+const htmlPath = resolve(root, options.html || 'dist/Datumleaf.html');
+const sourcePath = resolve(root, options.source || 'tests/fixtures/equipment-workflow/equipment-ap242-mm.step');
+const reportPath = resolve(root, options.report || 'reports/offline-equipment-workflow/report.json');
+await mkdir(dirname(reportPath), { recursive: true });
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+const sourceSha256 = sha256(await readFile(sourcePath));
+const sourceManifest = JSON.parse(await readFile(resolve(dirname(sourcePath), 'fixtures.json'), 'utf8'));
+const sourceOracle = sourceManifest.cases.find(item => item.source.sha256 === sourceSha256);
+assert(sourceOracle, 'The native source oracle must identify this exact STEP file');
+const expectedBodyCount = sourceOracle.graph.leaves.length;
+const redQuantity = sourceOracle.graph.leaves.filter(item => item.name === 'Red block 紅色塊').length;
+const blueQuantity = sourceOracle.graph.leaves.filter(item => item.name === 'Blue bracket 藍支座').length;
+assert.equal(sourceOracle.graph.leaves.filter(item => item.name === 'Green pin 綠插銷').length, 1);
+const browserExecutable = options.channel || options.executable || puppeteer.executablePath();
+const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
+const report = { schema: 'datumleaf.offline-equipment-workflow/v1', ok: false,
+  verifier: { path: 'scripts/offline-equipment-workflow.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
+  htmlSha256: sha256(await readFile(htmlPath)), sourceSha256, exactInstances: expectedBodyCount,
+  environment: { platform: process.platform, node: process.version, browserExecutable, browserChannel,
+    protocol: 'file:', offline: true, headless: true, freshContext: true },
+  checks: {}, states: [], errors: [], networkRequests: [],
+  limitations: ['Synthetic equipment uses repeated shared module definitions; this functional workflow does not replace latency and memory performance gates.',
+    'Engineering PNs are authored through the visible BOM editor; source PRODUCT.id is not imported as a PN.',
+    'Drawing delivery is SVG with Unicode names and BOM; direct PDF retains its existing unsupported-glyph rejection.'] };
+const close = (actual, expected, label) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < 2e-5,
+  `${label}: ${actual} differs from ${expected}`);
+let browser, page;
+async function newPage() {
+  const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
+  context.on('request', request => { if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url()); });
+  const result = await context.newPage(); result.setDefaultTimeout(45000);
+  result.on('pageerror', error => report.errors.push(String(error)));
+  result.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  await result.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded' });
+  await result.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle'
+    && window.__bwStudio.documentRevision() > 0 && window.__bwStudio.appliedRevision() === window.__bwStudio.documentRevision(), null, { timeout: 90000 });
+  return result;
+}
+async function settled() {
+  await page.waitForFunction(count => {
+    const studio = window.__bwStudio;
+    return studio?.mode().kind === 'idle' && studio.appliedRevision() === studio.documentRevision()
+      && studio.bodyResults().length === count && studio.bodyResults().every(body => !body.error && !body.lastValid && body.geometry?.valid);
+  }, expectedBodyCount, { timeout: 180000 });
+  const errors = await page.evaluate(() => window.__bwStudio.errors()); assert.deepEqual(errors, []);
+}
+async function snapshot(label) {
+  await settled();
+  const result = await page.evaluate(() => {
+    const studio = window.__bwStudio;
+    return { project: JSON.parse(studio.docJson()), canonicalHash: studio.canonicalHash(), bodies: studio.bodyResults().map(body => ({
+      bodyId: body.bodyId, sourceBodyId: body.sourceBodyId, occurrenceInstance: body.occurrenceInstance, geometry: body.geometry,
+      display: studio.bodyDisplayState(body.bodyId) })) };
+  });
+  for (const body of result.bodies) assert(body.geometry.brepValid && body.geometry.solidCount === 1);
+  report.states.push({ label, projectId: result.project.projectId, canonicalHash: result.canonicalHash });
+  return result;
+}
+async function selectOccurrence(id) {
+  await page.locator(`[data-occurrence-id="${id}"] > [data-occurrence-action="select"]`).click();
+}
+async function applyDialog() {
+  const preview = page.locator('#bw-v5-command-preview');
+  if (await preview.isVisible()) {
+    await preview.click();
+    await page.waitForFunction(() => !document.querySelector('#bw-v5-command-apply').disabled
+      || Boolean(document.querySelector('#bw-v5-command-error').textContent));
+  }
+  await page.locator('#bw-v5-command-apply').click();
+  await page.waitForFunction(() => !document.querySelector('#bw-v5-command').open
+    || Boolean(document.querySelector('#bw-v5-command-error').textContent));
+  assert.equal(await page.locator('#bw-v5-command-error').textContent(), '');
+  await settled();
+}
+async function inspection(mode) {
+  await page.locator(`[data-inspection-command="${mode}"]:visible`).click();
+  await page.waitForFunction(wanted => window.__bwStudio.inspectionResult()?.mode === wanted, mode, { timeout: 120000 });
+  const result = await page.evaluate(() => window.__bwStudio.inspectionResult());
+  assert.deepEqual(result.errors, []); return result;
+}
+async function download(selector, filename) {
+  const [item] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.locator(selector).click()]);
+  assert.equal(await item.failure(), null);
+  const path = resolve(dirname(reportPath), filename); await item.saveAs(path);
+  const bytes = await readFile(path); return { path, bytes, sha256: sha256(bytes) };
+}
+function volumes(snapshot, partId, expected, count) {
+  const bodies = snapshot.bodies.filter(body => body.occurrenceInstance.definition.partId === partId);
+  assert.equal(bodies.length, count); bodies.forEach(body => close(body.geometry.volume, expected, body.bodyId + ' volume'));
+}
+
+try {
+  browser = await chromium.launch({ headless: true,
+    ...(options.channel ? { channel: options.channel } : { executablePath: browserExecutable }),
+    args: ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] });
+  report.environment.browser = browser.version(); page = await newPage(); report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
+  await page.locator('#bw-open-file').setInputFiles(sourcePath);
+  await page.waitForFunction(expected => JSON.parse(window.__bwStudio.docJson()).metadata?.sourceSha256 === expected, report.sourceSha256, { timeout: 120000 });
+  const imported = await snapshot('nativeStepImport');
+  const rootAssembly = imported.project.assemblyDefinitions.find(item => item.id === imported.project.rootDocument.assemblyId);
+  const red = imported.project.partDefinitions.find(part => part.name === 'Red block 紅色塊');
+  const blue = imported.project.partDefinitions.find(part => part.name === 'Blue bracket 藍支座');
+  const green = imported.project.partDefinitions.find(part => part.name === 'Green pin 綠插銷');
+  const left = rootAssembly.occurrences.find(item => item.name === 'module left');
+  const gold = rootAssembly.occurrences.find(item => item.name === 'block gold override');
+  const pin = rootAssembly.occurrences.find(item => item.name === 'pin centre');
+  assert(red && blue && green && left && gold && pin);
+  volumes(imported, red.id, 6000, redQuantity); volumes(imported, blue.id, 1536, blueQuantity); volumes(imported, green.id, 225 * Math.PI, 1);
+  report.checks.import = { projectId: imported.project.projectId, parts: imported.project.partDefinitions.length,
+    assemblies: imported.project.assemblyDefinitions.length, bodies: imported.bodies };
+
+  await page.locator('#bw-bom-open').click();
+  for (const [part, pn] of [[red, 'EQ-BLK-101'], [blue, 'EQ-BKT-202'], [green, 'EQ-PIN-303']]) {
+    await page.locator(`#bw-bom-table [data-definition-id="${part.id}"] .bom-row-select`).click();
+    await page.locator('#bw-bom-partNumber').fill(pn);
+    await page.locator('#bw-bom-properties [type="submit"]').click();
+    await page.waitForFunction(({ id, pn }) => JSON.parse(window.__bwStudio.docJson()).partDefinitions.find(part => part.id === id)?.metadata?.partNumber === pn, { id: part.id, pn });
+    assert.equal(await page.locator('#bw-bom-error').textContent(), '');
+  }
+  await page.locator('#bw-bom-search').fill('EQ-BLK-101');
+  assert.equal(await page.locator('#bw-bom-table tbody tr').count(), 1);
+  assert.equal(await page.locator('#bw-bom-table tbody tr').getAttribute('data-definition-id'), red.id);
+  assert.equal(await page.locator('#bw-bom-table tbody tr .bom-quantity').textContent(), String(redQuantity));
+  await page.screenshot({ path: resolve(dirname(reportPath), 'pn-search.png') });
+  await page.locator('#bw-bom-search').fill(''); await page.locator('#bw-bom-close').click();
+  const authored = await snapshot('authorPNsAndSearch');
+  report.checks.pnSearch = { query: 'EQ-BLK-101', matchingDefinition: red.id, quantity: redQuantity,
+    rows: createStudioBom(authored.project).flatRows };
+
+  await page.locator('[data-workspace="assembly"]').click(); await selectOccurrence(left.id);
+  const beforeIsolate = await page.evaluate(() => window.__bwStudio.docJson());
+  await page.locator('[data-occurrence-context="isolate"]').click();
+  const isolated = await page.evaluate(() => window.__bwStudio.visibleBodyIds());
+  assert.equal(isolated.length, 2);
+  assert(isolated.every(id => imported.bodies.find(body => body.bodyId === id)?.occurrenceInstance.occurrencePath[0] === left.id));
+  await page.screenshot({ path: resolve(dirname(reportPath), 'isolated-module.png') });
+  await page.locator('[data-occurrence-context="isolate"]').click();
+  assert.equal((await page.evaluate(() => window.__bwStudio.visibleBodyIds())).length, expectedBodyCount);
+  assert.equal(await page.evaluate(() => window.__bwStudio.docJson()), beforeIsolate);
+  report.checks.isolation = { renderedBodyIds: isolated, restoredBodies: expectedBodyCount, projectUnchanged: true };
+  await page.locator('[data-inspection-command="section"]:visible').click();
+  await page.locator('#bw-v5-command-fields [name="name"]').fill('Module service section');
+  await page.locator('#bw-v5-command-fields [name="offset"]').fill('100');
+  await page.locator('#bw-v5-command-fields [name="scopeOccurrenceId"]').fill(left.id);
+  await applyDialog();
+  const sectioned = await snapshot('scopedSection');
+  assert.equal(sectioned.bodies.filter(body => body.display.clippingPlanes > 0).length, 2);
+  assert.deepEqual(sectioned.bodies.map(body => body.geometry), authored.bodies.map(body => body.geometry));
+  await page.screenshot({ path: resolve(dirname(reportPath), 'scoped-section.png') });
+  await selectOccurrence(left.id); await page.locator('[data-inspection-command="measure"]:visible').click();
+  await page.locator('#bw-v5-command-fields [name="name"]').fill('Module interface clearance');
+  await page.locator('#bw-v5-command-fields [name="measurementKind"]').selectOption('minimum-clearance');
+  await applyDialog();
+  const measured = await inspection('measurements');
+  assert.equal(measured.measurementResults.length, 1); assert.equal(measured.measurementResults[0].valid, true);
+  close(measured.measurementResults[0].value, Math.sqrt(674), 'Saved exact clearance');
+  report.checks.sectionAndMeasurement = { scopedBodies: 2, geometryUnchanged: true, result: measured.measurementResults[0] };
+
+  await page.locator('[data-inspection-context="clear"]').click(); await selectOccurrence(gold.id);
+  await page.locator('[data-occurrence-context="edit"]').click();
+  await settled();
+  assert.equal(await page.evaluate(() => JSON.parse(window.__bwStudio.docJson()).rootDocument.kind), 'part');
+  await page.locator('[data-workspace="solid"]').click(); await page.locator('#bw-direct-push-pull-open').click();
+  const face = await page.locator('#bw-direct-edit-target-face').evaluate(select => {
+    const choices = select.__directEditFaceChoices || [];
+    const index = choices.findIndex(item => item.reference?.sig?.n?.[2] > 0.999 && Math.abs(item.reference.sig.p[2] - 30) < 1e-6);
+    return index < 0 ? null : { value: String(index), reference: choices[index].reference, label: select.options[index].textContent };
+  });
+  assert(face && face.label.includes(face.reference.name));
+  await page.locator('#bw-direct-edit-target-face').selectOption(face.value);
+  await page.locator('#bw-direct-edit-name').fill('Service clearance: extend block 2 mm');
+  await page.locator('#bw-direct-edit-distance').fill('2');
+  await page.locator('#bw-direct-edit-apply').click();
+  await page.waitForFunction(() => !document.querySelector('#bw-direct-edit').open || Boolean(document.querySelector('#bw-direct-edit-error').textContent), null, { timeout: 120000 });
+  assert.equal(await page.locator('#bw-direct-edit-error').textContent(), '');
+  await settled(); await page.locator('[data-workspace="assembly"]').click();
+  await page.locator('[data-assembly-command="exit-context"]:visible').click(); await applyDialog();
+  const edited = await snapshot('directEditSharedImportedPart'); volumes(edited, red.id, 6400, redQuantity);
+  assert.deepEqual(edited.project.resources, imported.project.resources);
+  report.checks.directEdit = { operation: 'push-pull', face: face.reference, distanceMm: 2,
+    finalVolumeMm3: 6400, changedSharedInstances: redQuantity, originalResourcesUnchanged: true };
+  await selectOccurrence(pin.id); await page.locator('[data-assembly-command="replace"]:visible').click();
+  await page.locator('#bw-v5-command-fields [name="definition"]').selectOption('part:' + blue.id); await applyDialog();
+  const replaced = await snapshot('replaceComponent'); volumes(replaced, blue.id, 1536, blueQuantity + 1); volumes(replaced, red.id, 6400, redQuantity);
+  const replacementOccurrence = replaced.project.assemblyDefinitions.find(item => item.id === rootAssembly.id).occurrences.find(item => item.id === pin.id);
+  assert.deepEqual(replacementOccurrence.baseTransform, pin.baseTransform); assert.equal(replacementOccurrence.id, pin.id);
+  const finalBom = createStudioBom(replaced.project);
+  assert.deepEqual(finalBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), [['EQ-BKT-202', blueQuantity + 1], ['EQ-BLK-101', redQuantity]]);
+  report.checks.replace = { occurrenceIdPreserved: true, placementPreserved: true, bom: finalBom.flatRows };
+  await selectOccurrence(left.id); const clearance = await inspection('clearance');
+  assert.equal(clearance.pairs.length, 1); close(clearance.pairs[0].minimumClearanceMm, Math.sqrt(674), 'Post-edit exact clearance');
+  await page.locator('[data-inspection-context="clear"]').click();
+  await page.locator('canvas[aria-label="3D modeling canvas"]').click({ position: { x: 20, y: 20 } });
+  const interference = await inspection('interference'); assert.equal(interference.bodyCount, expectedBodyCount);
+  assert(interference.pairs.every(pair => pair.interferenceVolumeMm3 < 1e-7));
+  report.checks.clearanceAndInterference = { clearance: clearance.pairs[0], allBodies: interference.bodyCount,
+    exactPairs: interference.pairs, broadPhasePairs: interference.broadPhasePairs, noInterference: true };
+  await page.locator('[data-inspection-context="clear"]').click();
+
+  await page.locator('[data-workspace="output"]').click();
+  await page.locator('[data-command-target="bw-export-pdf-open"]:visible').click();
+  await page.locator('#bw-drawing-book-initialize').click(); await settled();
+  await page.locator('#bw-drawing-sheet-name').fill('Equipment service revision A');
+  await page.locator('#bw-drawing-sheet-template').selectOption('iso-a3-landscape');
+  await page.locator('#bw-drawing-sheet-apply').click(); await settled();
+  await page.locator('#bw-drawing-pdf-close').click();
+  const svg = await download('[data-command-target="bw-export-drawing"]:visible', 'equipment-service.svg');
+  const svgText = svg.bytes.toString();
+  for (const pn of ['EQ-BLK-101', 'EQ-BKT-202']) assert(svgText.includes(pn));
+  assert(svgText.includes('data-bom-rows="2"')); assert(svgText.includes('紅色塊') && svgText.includes('藍支座'));
+  await page.locator('#bw-bom-open').click();
+  assert.equal(await page.locator('#bw-bom-table tbody tr').count(), 2);
+  const csv = await download('#bw-bom-csv', 'equipment-bom.csv');
+  assert(csv.bytes.toString().includes('EQ-BLK-101')); assert(csv.bytes.toString().includes('EQ-BKT-202'));
+  await page.locator('#bw-bom-close').click();
+  report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, unicodeNamesPreserved: true, quantities: finalBom.flatRows };
+  const finalState = await snapshot('drawingAndBomExport');
+  const exact = await page.evaluate(() => window.__bwStudio.exactBodyResultsForTest()); assert.deepEqual(exact.errors, []);
+  const saved = await download('#bw-save-file', 'equipment-complete.mcad');
+  assert.deepEqual(JSON.parse(saved.bytes.toString()), finalState.project);
+  await page.screenshot({ path: resolve(dirname(reportPath), 'completed-equipment.png') });
+  await page.context().close(); page = await newPage(); await page.locator('#bw-open-file').setInputFiles(saved.path);
+  await page.waitForFunction(id => window.__bwStudio.projectId() === id, imported.project.projectId, { timeout: 120000 });
+  const reopened = await snapshot('freshContextReopen'); assert.deepEqual(reopened.project, finalState.project);
+  volumes(reopened, red.id, 6400, redQuantity); volumes(reopened, blue.id, 1536, blueQuantity + 1);
+  const reopenedExact = await page.evaluate(() => window.__bwStudio.exactBodyResultsForTest()); assert.deepEqual(reopenedExact.errors, []);
+  assert.deepEqual(reopenedExact.bodies.map(body => body.exactBrep), exact.bodies.map(body => body.exactBrep));
+  await page.locator('[data-workspace="assembly"]').click();
+  const restoredMeasurement = await inspection('measurements'); close(restoredMeasurement.measurementResults[0].value, Math.sqrt(674), 'Reopened exact measurement');
+  assert.equal(new Set(report.states.map(state => state.projectId)).size, 1);
+  report.checks.reopen = { sameProjectThroughEveryStage: true, projectSha256: saved.sha256, exactGeometryUnchanged: true,
+    restoredMeasurement: restoredMeasurement.measurementResults[0], sectionBodies: reopened.bodies.filter(body => body.display.clippingPlanes > 0).length };
+  assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
+} catch (error) {
+  report.failure = { message: String(error), stack: error?.stack };
+  if (page && !page.isClosed()) {
+    report.failure.live = await page.evaluate(() => ({ status: document.querySelector('#bw-studio-msg')?.textContent,
+      commandError: document.querySelector('#bw-v5-command-error')?.textContent,
+      directEditError: document.querySelector('#bw-direct-edit-error')?.textContent,
+      errors: window.__bwStudio?.errors(), project: window.__bwStudio?.docJson() })).catch(() => null);
+    await page.screenshot({ path: resolve(dirname(reportPath), 'failure.png') }).catch(() => {});
+  }
+} finally { await browser?.close(); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }
+console.log(JSON.stringify({ ok: report.ok, checks: Object.keys(report.checks), report: reportPath, failure: report.failure?.message }));
+if (!report.ok) process.exitCode = 1;
