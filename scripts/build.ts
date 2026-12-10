@@ -63,6 +63,8 @@ const STATIC_FILES = Object.freeze([
   'studio-drawing-svg.js',
   'studio-drawing-views.js',
   'studio-expression.js',
+  'studio-external-sketch-contract.js',
+  'studio-external-sketch.js',
   'studio-feature-diagnostics.js',
   'studio-feature-rebuild-plan.js',
   'studio-imported-topology-registry.js',

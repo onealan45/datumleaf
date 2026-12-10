@@ -81,6 +81,7 @@
   const assemblyDragTools = await import('/static/studio-assembly-drag.js');
   const sketchDragTools = await import('/static/studio-sketch-drag.js');
   const sketchInstanceTools = await import('/static/studio-sketch-instances.js');
+  const externalSketchTools = await import('/static/studio-external-sketch.js');
   const sketchPierceTools = await import('/static/studio-sketch-pierce.js');
   const holeWizardTools = await import('/static/studio-hole-wizard.js');
   const threadTools = await import('/static/studio-thread.js');
@@ -15452,6 +15453,62 @@
     };
   }
 
+  function renderExternalSketchFields(part, targetSketch, sync) {
+    const link = targetSketch?.extensions?.externalProjection;
+    const context = assemblyEditContextTools.studioAssemblyEditContext(doc);
+    const assemblyId = link?.assemblyId || context?.assemblyId;
+    const choices = assemblyId ? externalSketchTools.studioExternalHoleSources(doc, assemblyId, part.id) : [];
+    const sourceSelect = $('bw-sketch-external-source');
+    const key = (source) => JSON.stringify([source.occurrencePath, source.featureId]);
+    const selected = setSketchReuseOptions(sourceSelect, choices.map((source) => ({ id: key(source), label: source.name })),
+      link && sync !== 'external-source' ? key(link.source) : sourceSelect.value, 'No external constrained hole features');
+    const source = choices.find((entry) => key(entry) === selected);
+    sourceSelect.__externalSources = choices;
+    const members = $('bw-sketch-external-members');
+    const requested = new Set(link?.source.entityIds || source?.entityIds || []);
+    members.replaceChildren(...(source?.entityIds || []).map((entityId) => {
+      const option = document.createElement('option'); option.value = entityId; option.textContent = entityId;
+      option.selected = requested.has(entityId) || sync === 'external-source'; return option;
+    }));
+    if (sync === 'all' || sync === 'sketch') {
+      $('bw-sketch-external-name').value = link ? targetSketch.name : 'External mounting holes';
+      $('bw-sketch-external-plane').value = link ? targetSketch.plane : 'XY';
+      $('bw-sketch-external-z').value = String(link ? targetSketch.z : 0);
+    }
+    $('bw-sketch-external-create').disabled = !context || !source;
+    $('bw-sketch-external-update').disabled = !link || !source;
+    $('bw-sketch-external-detach').disabled = !link;
+    $('bw-sketch-external-help').textContent = assemblyId
+      ? 'Projected holes follow their source dimensions and the current assembly pose. Select the circles to link.'
+      : 'Enter Edit in assembly on the target component before creating an external hole projection.';
+  }
+
+  function externalSketchInput(part, targetSketch = null) {
+    const link = targetSketch?.extensions?.externalProjection;
+    const context = assemblyEditContextTools.studioAssemblyEditContext(doc);
+    const select = $('bw-sketch-external-source');
+    const choice = select.__externalSources?.find((source) => JSON.stringify([source.occurrencePath, source.featureId]) === select.value);
+    if (!choice) throw new Error('Choose an existing external hole feature.');
+    const entityIds = [...$('bw-sketch-external-members').selectedOptions].map((option) => option.value);
+    if (!entityIds.length) throw new Error('Select at least one source circle.');
+    if (!link && (!context || context.partId !== part.id)) throw new Error('Enter the target component assembly edit context first.');
+    const { name: sourceName, ...source } = choice;
+    return {
+      name: sketchReuseText('bw-sketch-external-name', 'Projection name'),
+      assemblyId: link?.assemblyId || context.assemblyId,
+      source: { ...source, entityIds },
+      targetOccurrencePath: link?.targetOccurrencePath || context.occurrencePath,
+      plane: $('bw-sketch-external-plane').value,
+      z: sketchReuseNumber('bw-sketch-external-z', 'Plane offset'),
+    };
+  }
+
+  function resolveDocumentConstrainedSketch(part, sketchId, options) {
+    return sketchInstanceTools.resolveStudioConstrainedSketch(
+      externalSketchTools.resolveStudioExternalSketchPart(doc, part.id), sketchId, options,
+    );
+  }
+
   function renderSketchReuseDialog({ sketchId = null, definitionId = null, instanceId = null, sync = null, resetMembers = false } = {}) {
     const part = sketchReusePart();
     const sketchSelect = $('bw-sketch-reuse-sketch');
@@ -15472,7 +15529,7 @@
       sketchSelect,
       sketches.map((sketch) => ({
         id: sketch.id,
-        label: sketch.name + (sketch.constrained?.derivedFrom ? ' · derived' : ' · constrained'),
+        label: sketch.name + (sketch.extensions?.externalProjection ? ' · external' : sketch.constrained?.derivedFrom ? ' · derived' : ' · constrained'),
       })),
       sketchId || sketchSelect?.value || selectedSketchId,
       'No first-class constrained sketches',
@@ -15521,8 +15578,9 @@
     );
 
     const derivedLink = targetSketch?.constrained?.derivedFrom || null;
+    const externalLink = targetSketch?.extensions?.externalProjection || null;
     const sourceChoices = sketches.filter((sketch) =>
-      !sketch.constrained?.derivedFrom && (!derivedLink || sketch.id !== targetSketch.id));
+      !sketch.constrained?.derivedFrom && !sketch.extensions?.externalProjection && (!derivedLink || sketch.id !== targetSketch.id));
     const selectedSourceId = setSketchReuseOptions(
       sourceSelect,
       sourceChoices.map((sketch) => ({ id: sketch.id, label: sketch.name + ' · ' + sketch.id })),
@@ -15610,7 +15668,7 @@
       ? sketches.find((sketch) => sketch.id === derivedLink.sourceSketchId) || null
       : targetSketch;
     if (memberEditButton) {
-      memberEditButton.disabled = !memberEditSource;
+      memberEditButton.disabled = !memberEditSource || Boolean(externalLink);
       memberEditButton.textContent = derivedLink ? 'Edit source members' : 'Edit sketch members';
       memberEditButton.title = derivedLink
         ? 'Linked derived sketches are read-only; edit their source or Underive first.'
@@ -15623,11 +15681,11 @@
     $('bw-sketch-reuse-make').disabled = !canMakeBlock;
     $('bw-sketch-reuse-edit-definition').disabled = !selectedDefinition;
     $('bw-sketch-reuse-delete-definition').disabled = !selectedDefinition;
-    $('bw-sketch-reuse-insert').disabled = !targetSketch || Boolean(derivedLink) || !instanceDefinitionSelect?.value;
+    $('bw-sketch-reuse-insert').disabled = !targetSketch || Boolean(derivedLink) || Boolean(externalLink) || !instanceDefinitionSelect?.value;
     $('bw-sketch-reuse-edit-instance').disabled = !selectedInstance;
     $('bw-sketch-reuse-delete-instance').disabled = !selectedInstance;
     $('bw-sketch-reuse-explode').disabled = !selectedInstance;
-    $('bw-sketch-reuse-create-relation').disabled = !targetSketch;
+    $('bw-sketch-reuse-create-relation').disabled = !targetSketch || Boolean(externalLink);
     $('bw-sketch-reuse-edit-relation').disabled = !selectedRelation;
     $('bw-sketch-reuse-delete-relation').disabled = !selectedRelation;
     $('bw-sketch-reuse-derived').disabled = !selectedSource;
@@ -15635,6 +15693,8 @@
     $('bw-sketch-reuse-underive').disabled = !derivedLink;
     if (sourceSelect) sourceSelect.disabled = Boolean(derivedLink);
     if (memberSelect) memberSelect.disabled = !canMakeBlock;
+    if (externalLink) $('bw-sketch-reuse-linked').value = 'External · ' + externalLink.source.partId + ' / ' + externalLink.source.featureId + ' · read-only';
+    renderExternalSketchFields(part, targetSketch, sync);
   }
 
   function openSketchReuseDialog(sketchId = null) {
@@ -15661,14 +15721,14 @@
 
   function resolvedSketchMemberContext(part, sketch) {
     try {
-      const resolved = sketchInstanceTools.resolveStudioConstrainedSketch(part, sketch.id, {
+      const resolved = resolveDocumentConstrainedSketch(part, sketch.id, {
         evaluate: (value) => N(value),
       });
       const editableIds = new Set((sketch.constrained?.entities || []).map((entity) => entity.id));
       const context = resolved.solved.entities.filter((entity) => !editableIds.has(entity.id));
       for (const derived of constrainedPartSketches(part).filter((candidate) =>
         candidate.constrained?.derivedFrom?.sourceSketchId === sketch.id)) {
-        const linked = sketchInstanceTools.resolveStudioConstrainedSketch(part, derived.id, {
+        const linked = resolveDocumentConstrainedSketch(part, derived.id, {
           evaluate: (value) => N(value),
         });
         context.push(...linked.solved.entities);
@@ -15687,7 +15747,7 @@
         .map((instance) => instance.id);
       if (!instanceIds.length) continue;
       try {
-        const resolved = sketchInstanceTools.resolveStudioConstrainedSketch(part, candidate.id, {
+        const resolved = resolveDocumentConstrainedSketch(part, candidate.id, {
           evaluate: (value) => N(value),
         });
         const prefixes = instanceIds.map((instanceId) => sketchInstanceTools.studioSketchBlockMemberPrefix(instanceId));
@@ -15732,10 +15792,11 @@
       select.dataset.v6ControlId = 'tree.entity.sketch.select';
       const role = sketch.extensions?.studioRole;
       const derived = sketch.constrained?.derivedFrom;
+      const external = sketch.extensions?.externalProjection;
       const instances = sketch.constrained?.blockInstances || [];
       const relations = sketch.constrained?.relations || [];
       const source = derived ? part.sketches.find((entry) => entry.id === derived.sourceSketchId) : null;
-      const state = role === SKETCH_REUSE_ROLE
+      const state = external ? 'external holes · linked read-only · ' + external.source.partId + ' / ' + external.source.featureId : role === SKETCH_REUSE_ROLE
         ? (derived
           ? 'derived · linked read-only · ' + (source?.name || derived.sourceSketchId)
           : 'constrained 2D · ' + instances.length + ' block instance' + (instances.length === 1 ? '' : 's')
@@ -16349,6 +16410,8 @@
       renderSketchReuseDialog({ instanceId: event.target.value, sync: 'instance' });
     } else if (id === 'bw-sketch-reuse-relation') {
       renderSketchReuseDialog({ sync: 'relation' });
+    } else if (id === 'bw-sketch-external-source') {
+      renderSketchReuseDialog({ sync: 'external-source' });
     }
   });
   sketchReuseDialog?.addEventListener('click', (event) => {
@@ -16378,6 +16441,7 @@
       } else if (action === 'bw-sketch-reuse-edit-members') {
         const selectedId = sketchReuseSelection('bw-sketch-reuse-sketch', 'working sketch');
         const selected = part.sketches.find((entry) => entry.id === selectedId);
+        if (selected?.extensions?.externalProjection) throw new Error('External sketches are read-only. Edit the source holes or detach the link first.');
         const sourceId = selected?.constrained?.derivedFrom?.sourceSketchId || selectedId;
         const source = part.sketches.find((entry) => entry.id === sourceId);
         if (!source || source.extensions?.studioRole !== SKETCH_REUSE_ROLE) {
@@ -16516,6 +16580,22 @@
         const relationId = sketchReuseSelection('bw-sketch-reuse-relation', 'placement relation');
         commitSketchReuse('Delete sketch relation ' + relationId, {
           kind: 'sketch.relation.delete', input: { sketchId, relationId },
+        }, { sketchId });
+      } else if (action === 'bw-sketch-external-create') {
+        const id = 'external-sketch-' + newId();
+        commitSketchReuse('Project external mounting holes', {
+          kind: 'sketch.external.create', input: { id, ...externalSketchInput(part) },
+        }, { sketchId: id });
+      } else if (action === 'bw-sketch-external-update') {
+        const sketchId = sketchReuseSelection('bw-sketch-reuse-sketch', 'external sketch');
+        const target = part.sketches.find((entry) => entry.id === sketchId);
+        commitSketchReuse('Update external hole link', {
+          kind: 'sketch.external.update', input: { sketchId, patch: externalSketchInput(part, target) },
+        }, { sketchId });
+      } else if (action === 'bw-sketch-external-detach') {
+        const sketchId = sketchReuseSelection('bw-sketch-reuse-sketch', 'external sketch');
+        commitSketchReuse('Detach external hole link', {
+          kind: 'sketch.external.detach', input: { sketchId },
         }, { sketchId });
       } else if (action === 'bw-sketch-reuse-derived') {
         const sourceSketchId = sketchReuseSelection('bw-sketch-reuse-source', 'source sketch');
@@ -19993,7 +20073,7 @@
 
     function resolveReusablePartSketch(part, sketchId) {
       const hasSolidConsumer = (part.features || []).some((feature) => feature.sketchId === sketchId);
-      const resolved = sketchInstanceTools.resolveStudioConstrainedSketch(part, sketchId, {
+      const resolved = resolveDocumentConstrainedSketch(part, sketchId, {
         evaluate: (value) => N(value),
         requireClosedProfile: hasSolidConsumer,
       });

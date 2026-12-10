@@ -15,6 +15,8 @@ import {
 } from './studio-part-configurations.js';
 import { evaluateStudioV5Expression, resolveStudioV5Datums, resolveStudioV5PathPreview, resolveStudioV5Transform, studioV5ParameterValues, studioV5VectorMath } from './studio-v5-modeling.js';
 import { studioV5IdentityMatrix } from './studio-v5-assembly.js';
+import { STUDIO_EXTERNAL_SKETCH_SCHEMA } from './studio-external-sketch-contract.js';
+import { resolveStudioExternalSketchPart } from './studio-external-sketch.js';
 import { studioFaceFilletExtension } from './studio-advanced-fillet.js';
 import {
   STUDIO_STRUCTURAL_PROFILE_CATALOG_VERSION,
@@ -954,7 +956,8 @@ function constrainedSketchRecord(input) {
 function finishSketchInstanceCandidate(candidate) {
   for (const part of candidate.partDefinitions || []) reconcileStudioV5Bodies(part);
   const prepared = prepareStudioV5Project(candidate);
-  for (const preparedPart of prepared.partDefinitions || []) {
+  for (const authoredPart of prepared.partDefinitions || []) {
+    const preparedPart = resolveStudioExternalSketchPart(prepared, authoredPart.id);
     const parameters = studioV5ParameterValues(prepared, preparedPart);
     const evaluate = (value) => evaluateStudioV5Expression(value, parameters);
     const definitionSolutions = resolveStudioSketchBlockDefinitions(preparedPart, { evaluate });
@@ -1008,6 +1011,49 @@ export function createStudioV5ConstrainedSketch(project, input) {
   }
   requireUniquePartId(part, input.id, 'Constrained sketch');
   part.sketches.push(constrainedSketchRecord(input));
+  return finishSketchInstanceCandidate(candidate);
+}
+
+export function createStudioV5ExternalSketch(project, input) {
+  const candidate = canonicalStudioV5Project(project);
+  const part = studioV5RootPart(candidate);
+  requireUniquePartId(part, input.id, 'External sketch');
+  part.sketches.push(constrainedSketchRecord({
+    id: input.id,
+    name: input.name,
+    plane: input.plane || 'XY',
+    z: input.z ?? 0,
+    constrained: { entities: [], constraints: [], blockInstances: [], relations: [] },
+    extensions: { externalProjection: {
+      schema: STUDIO_EXTERNAL_SKETCH_SCHEMA,
+      assemblyId: input.assemblyId,
+      source: clone(input.source),
+      targetOccurrencePath: clone(input.targetOccurrencePath),
+    } },
+  }));
+  return finishSketchInstanceCandidate(candidate);
+}
+
+export function updateStudioV5ExternalSketch(project, sketchId, patch) {
+  const candidate = canonicalStudioV5Project(project);
+  const part = studioV5RootPart(candidate);
+  const sketch = requireConstrainedSketch(part, sketchId);
+  if (!sketch.extensions?.externalProjection) throw new Error('That sketch has no external projection link.');
+  assertSketchPatch(patch, ['name', 'plane', 'z', 'source', 'assemblyId', 'targetOccurrencePath'], 'External sketch');
+  for (const key of ['name', 'plane', 'z']) if (owns(patch, key)) sketch[key] = clone(patch[key]);
+  for (const key of ['source', 'assemblyId', 'targetOccurrencePath']) if (owns(patch, key)) sketch.extensions.externalProjection[key] = clone(patch[key]);
+  for (const feature of part.features.filter((entry) => entry.sketchId === sketch.id)) feature.plane = { kind: 'base', plane: sketch.plane };
+  return finishSketchInstanceCandidate(candidate);
+}
+
+export function detachStudioV5ExternalSketch(project, sketchId) {
+  const candidate = canonicalStudioV5Project(project);
+  const part = studioV5RootPart(candidate);
+  const sketch = requireConstrainedSketch(part, sketchId);
+  if (!sketch.extensions?.externalProjection) throw new Error('That sketch has no external projection link.');
+  const resolved = resolveStudioExternalSketchPart(candidate, part.id).sketches.find((entry) => entry.id === sketchId);
+  sketch.constrained = clone(resolved.constrained);
+  delete sketch.extensions.externalProjection;
   return finishSketchInstanceCandidate(candidate);
 }
 

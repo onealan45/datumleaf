@@ -898,6 +898,7 @@ export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
     if (resolving.has(currentId)) fail('CYCLIC_DERIVED_SKETCH', 'Derived sketch cycle reached "' + currentId + '".');
     const sketch = sketches.get(currentId);
     if (!sketch) fail('MISSING_CONSTRAINED_SKETCH', 'Constrained sketch "' + currentId + '" does not exist.');
+    if (sketch.extensions?.externalProjection) fail('EXTERNAL_REFERENCE_CONTEXT_REQUIRED', 'Resolve this external sketch against its current project and assembly before using its members.');
     resolving.add(currentId);
     const source = sketch.constrained;
     const flattened = { entities: [], constraints: [] };

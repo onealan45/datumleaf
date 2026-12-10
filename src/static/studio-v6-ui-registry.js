@@ -956,6 +956,9 @@ const sketchReuseOperationKinds = Object.freeze([
   'sketch.derived.create',
   'sketch.derived.update',
   'sketch.derived.underive',
+  'sketch.external.create',
+  'sketch.external.update',
+  'sketch.external.detach',
 ]);
 
 const sketchReuseFieldControls = [
@@ -985,6 +988,11 @@ const sketchReuseFieldControls = [
   ['derived-x', 'Derived-sketch translation X', 'bw-sketch-reuse-derived-x'],
   ['derived-y', 'Derived-sketch translation Y', 'bw-sketch-reuse-derived-y'],
   ['derived-angle', 'Derived-sketch angle', 'bw-sketch-reuse-derived-angle'],
+  ['external-source', 'External hole source feature', 'bw-sketch-external-source'],
+  ['external-members', 'External source circles', 'bw-sketch-external-members'],
+  ['external-name', 'External projected-sketch name', 'bw-sketch-external-name'],
+  ['external-plane', 'External target local plane', 'bw-sketch-external-plane'],
+  ['external-z', 'External target plane offset', 'bw-sketch-external-z'],
 ].map(([id, label, elementId, permission = 'ui.command-draft']) =>
   control(`dialog.sketch-reuse.field.${id}`, label, 'dialog-field', [idBinding(elementId)], {
     kind: 'field',
@@ -1037,6 +1045,10 @@ const sketchReuseControls = [
   }),
   ...sketchReuseFieldControls,
   ...sketchReuseActionControls,
+  ...['create', 'update', 'detach'].map((kind) => control(`dialog.sketch-reuse.external-${kind}`, `${kind} external hole projection`, 'dialog-action', [idBinding(`bw-sketch-external-${kind}`)], {
+    kind: 'dialog-action', semanticAction: 'command.commit', adapter: 'available', permission: 'project.edit',
+    adapterTool: 'cad_ui', completionTool: 'cad_commit', operationKinds: [`sketch.external.${kind}`],
+  })),
   ...['extrude', 'cut'].map((kind) => control(`dialog.sketch-reuse.${kind}`, `${kind} linked sketch`, 'dialog-action', [idBinding(`bw-sketch-reuse-${kind}`)], {
     kind: 'action', semanticAction: 'command.open', adapter: 'available', permission: 'ui.command-draft', operationKinds: [`feature.${kind}`],
   })),

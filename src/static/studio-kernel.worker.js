@@ -38,6 +38,7 @@ import {
 import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js';
 import { applyStudioPartConfiguration } from '/static/studio-part-configurations.js';
 import { prepareStudioV5Project, STUDIO_V5_PROJECT_LIMITS } from '/static/studio-project-v5.js';
+import { resolveStudioExternalSketchPart } from '/static/studio-external-sketch.js';
 import {
   STUDIO_V5_FEATURE_INPUT_ERROR_CODES,
   assertStudioV5FeatureContract,
@@ -6834,9 +6835,7 @@ function disposeUncachedV5Build(built) {
 
 async function buildV5Document(document, options = {}) {
   await loadKernel();
-  const part = options.partId
-    ? (document.partDefinitions || []).find((entry) => entry.id === options.partId)
-    : v5RootPart(document);
+  const part = resolveStudioExternalSketchPart(document, options.partId || document.rootDocument?.partId);
   if (!part) throw new Error('The requested schema-5 part definition is missing.');
   for (const feature of part.features || []) assertStudioV5FeatureStructure(feature);
   const { strict: N, safe: NS } = evaluator(document, part);

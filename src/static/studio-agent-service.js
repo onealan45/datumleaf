@@ -18,6 +18,9 @@ import {
   updateStudioV5ReferenceCurve,
   deleteStudioV5AdvancedSketch,
   createStudioV5ConstrainedSketch,
+  createStudioV5ExternalSketch,
+  updateStudioV5ExternalSketch,
+  detachStudioV5ExternalSketch,
   promoteStudioV5InlineConstrainedSketch,
   updateStudioV5ConstrainedSketch,
   deleteStudioV5ConstrainedSketch,
@@ -544,6 +547,18 @@ const FEATURE_COMMON_PROPERTIES = Object.freeze({
   extensions: { type: 'object' },
 });
 const objectSchema = (required, properties) => ({ type: 'object', required, properties, additionalProperties: false });
+const EXTERNAL_OCCURRENCE_PATH_SCHEMA = { type: 'array', minItems: 1, maxItems: 100, items: ID_SCHEMA };
+const EXTERNAL_SKETCH_SOURCE_SCHEMA = objectSchema(['occurrencePath', 'partId', 'featureId', 'sketchId', 'entityIds'], {
+  occurrencePath: EXTERNAL_OCCURRENCE_PATH_SCHEMA,
+  partId: ID_SCHEMA, featureId: ID_SCHEMA, sketchId: ID_SCHEMA,
+  entityIds: { type: 'array', minItems: 1, maxItems: 256, uniqueItems: true, items: ID_SCHEMA },
+});
+const EXTERNAL_SKETCH_FIELDS = {
+  name: { type: 'string', minLength: 1, maxLength: 200 },
+  plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA,
+  assemblyId: ID_SCHEMA, source: EXTERNAL_SKETCH_SOURCE_SCHEMA,
+  targetOccurrencePath: EXTERNAL_OCCURRENCE_PATH_SCHEMA,
+};
 const DRAWING_BOUNDED_NUMBER_SCHEMA = Object.freeze({ type: 'number', minimum: -1_000_000, maximum: 1_000_000 });
 const DRAWING_CUTTING_PLANE_SCHEMA = Object.freeze(objectSchema(['origin', 'normal'], {
   origin: { type: 'array', minItems: 3, maxItems: 3, items: DRAWING_BOUNDED_NUMBER_SCHEMA },
@@ -865,6 +880,9 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'sketch.advanced.update': objectSchema(['sketchId', 'patch'], { sketchId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object' } }),
   'sketch.advanced.delete': objectSchema(['sketchId'], { sketchId: ENTITY_OR_ALIAS_SCHEMA }),
   'sketch.constrained.create': objectSchema(['id', 'name', 'constrained'], { id: REUSABLE_SKETCH_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA, constrained: ORDINARY_FIRST_CLASS_CONSTRAINED_SKETCH_SCHEMA }),
+  'sketch.external.create': objectSchema(['id', 'name', 'assemblyId', 'source', 'targetOccurrencePath'], { id: ID_SCHEMA, ...EXTERNAL_SKETCH_FIELDS }),
+  'sketch.external.update': objectSchema(['sketchId', 'patch'], { sketchId: ENTITY_OR_ALIAS_SCHEMA, patch: { ...objectSchema([], EXTERNAL_SKETCH_FIELDS), minProperties: 1 } }),
+  'sketch.external.detach': objectSchema(['sketchId'], { sketchId: ENTITY_OR_ALIAS_SCHEMA }),
   'sketch.importDxf': objectSchema(['id', 'name', 'dxfText'], { id: REUSABLE_SKETCH_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA, dxfText: { type: 'string', minLength: 1, maxLength: STUDIO_DXF_IMPORT_MAX_BYTES } }),
   'sketch.constrained.promote': objectSchema(['featureId', 'id', 'name'], { featureId: ENTITY_OR_ALIAS_SCHEMA, id: REUSABLE_SKETCH_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, plane: { enum: ['XY', 'YZ', 'ZX'] } }),
   'sketch.constrained.update': objectSchema(['sketchId', 'patch'], { sketchId: REUSABLE_ENTITY_OR_ALIAS_SCHEMA, patch: CONSTRAINED_SKETCH_PATCH_SCHEMA }),
@@ -1297,6 +1315,7 @@ const AVAILABLE_OPERATION_KINDS = Object.freeze([
   'sketch.blockInstance.create', 'sketch.blockInstance.update', 'sketch.blockInstance.delete', 'sketch.blockInstance.explode',
   'sketch.relation.create', 'sketch.relation.update', 'sketch.relation.delete',
   'sketch.derived.create', 'sketch.derived.update', 'sketch.derived.underive', 'sketch.drag',
+  'sketch.external.create', 'sketch.external.update', 'sketch.external.detach',
   'body.transform', 'transform.update', 'feature.reorder', 'feature.rollback',
   'feature.loft', 'feature.sweep', 'structural.member.create', 'structural.member.update',
   'structural.treatment.create', 'structural.treatment.update', 'structural.treatment.delete',
@@ -1350,6 +1369,9 @@ const SKETCH_REUSE_OPERATION_INPUT_FIELDS = Object.freeze({
   'sketch.derived.create': ['id', 'name', 'sourceSketchId', 'plane', 'z', 'transform', 'relations'],
   'sketch.derived.update': ['sketchId', 'patch'],
   'sketch.derived.underive': ['sketchId'],
+  'sketch.external.create': ['id', 'name', 'assemblyId', 'source', 'targetOccurrencePath', 'plane', 'z'],
+  'sketch.external.update': ['sketchId', 'patch'],
+  'sketch.external.detach': ['sketchId'],
 });
 
 const QUERY_CAPABILITIES = Object.freeze([
@@ -2454,6 +2476,18 @@ function applyOperation(project, operation, aliases, effects) {
   } else if (kind === 'sketch.derived.underive') {
     const sketchId = resolveReference(input.sketchId, aliases, 'operation.input.sketchId');
     candidate = underiveStudioV5DerivedSketch(candidate, sketchId, effects);
+    resultRef = { kind: 'sketch', id: sketchId };
+  } else if (kind === 'sketch.external.create') {
+    const id = assertId(input.id, 'operation.input.id');
+    candidate = createStudioV5ExternalSketch(candidate, { ...clone(input), id });
+    resultRef = { kind: 'sketch', id, name: input.name };
+  } else if (kind === 'sketch.external.update') {
+    const sketchId = resolveReference(input.sketchId, aliases, 'operation.input.sketchId');
+    candidate = updateStudioV5ExternalSketch(candidate, sketchId, clone(input.patch));
+    resultRef = { kind: 'sketch', id: sketchId };
+  } else if (kind === 'sketch.external.detach') {
+    const sketchId = resolveReference(input.sketchId, aliases, 'operation.input.sketchId');
+    candidate = detachStudioV5ExternalSketch(candidate, sketchId);
     resultRef = { kind: 'sketch', id: sketchId };
   } else if (kind === 'sketch.drag') {
     const featureId = resolveReference(input.featureId, aliases, 'operation.input.featureId');

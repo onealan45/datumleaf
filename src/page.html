@@ -941,6 +941,21 @@
                 <button type="button" id="bw-sketch-reuse-underive">Underive</button>
               </div>
             </fieldset>
+            <fieldset>
+              <legend>External mounting holes</legend>
+              <p id="bw-sketch-external-help" class="is-wide">Edit a part in its assembly to project circular holes from another component. The link follows source dimensions and component placement.</p>
+              <label class="is-wide">Source hole feature<select id="bw-sketch-external-source"></select></label>
+              <label class="is-wide">Source circles<select id="bw-sketch-external-members" multiple size="4"></select></label>
+              <label>Name<input id="bw-sketch-external-name" maxlength="200" value="External mounting holes" /></label>
+              <label>Local plane<select id="bw-sketch-external-plane"><option value="XY">XY</option><option value="YZ">YZ</option><option value="ZX">ZX</option></select></label>
+              <label>Plane offset (mm)<input id="bw-sketch-external-z" type="number" step="any" value="0" /></label>
+              <p class="is-wide">Source and target planes must be parallel. Detach keeps the current circles and removes the link.</p>
+              <div class="ws-sketch-reuse-actions is-wide">
+                <button type="button" id="bw-sketch-external-create">Create projection</button>
+                <button type="button" id="bw-sketch-external-update">Update link</button>
+                <button type="button" id="bw-sketch-external-detach">Detach link</button>
+              </div>
+            </fieldset>
           </div>
           <p id="bw-sketch-reuse-error" class="ws-sketch-reuse-error" role="alert"></p>
           <footer><button type="button" id="bw-sketch-reuse-close">Close</button></footer>

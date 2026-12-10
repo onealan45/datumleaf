@@ -51,6 +51,7 @@ import {
 } from './studio-mechanical-mates.js';
 import { studioSha256BytesHex } from './studio-sha256.js';
 import { REFERENCE_MESH_MIME, validateProjectReferenceMeshes } from './studio-reference-mesh.js';
+import { assertStudioExternalSketchProject, StudioExternalSketchError } from './studio-external-sketch-contract.js';
 
 // Canonical schema-5 project boundary. Slice 5A-runtime now uses this boundary
 // for production multi-body part documents; later slices will consume the same
@@ -2997,6 +2998,13 @@ export function prepareStudioV5Project(candidate) {
     assertStudioAssemblyFeaturesProject(prepared);
   } catch (error) {
     if (error instanceof StudioAssemblyFeatureError) fail(error.code, error.message);
+    throw error;
+  }
+
+  try {
+    assertStudioExternalSketchProject(prepared);
+  } catch (error) {
+    if (error instanceof StudioExternalSketchError) fail(error.code, error.message);
     throw error;
   }
 
