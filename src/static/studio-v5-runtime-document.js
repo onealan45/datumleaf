@@ -3825,6 +3825,23 @@ export function makeStudioV5OccurrenceIndependent(project, occurrenceId, input) 
   }
   independent.id = input.partId;
   independent.name = String(input.name || source.name + ' independent').trim();
+  const partNumberOf = (definition) => String(definition.metadata?.partNumber || definition.extensions?.partNumber || definition.id).trim();
+  const usedPartNumbers = new Set([...candidate.partDefinitions, ...candidate.assemblyDefinitions]
+    .flatMap((definition) => [partNumberOf(definition),
+      ...Object.values(definition.extensions?.standardPartCatalog?.configurationData || {}).map((entry) => entry.partNumber)])
+    .filter(Boolean).map((value) => String(value).toLocaleUpperCase('en')));
+  const sourcePartNumber = partNumberOf(source);
+  let partNumber;
+  for (let serial = 1; ; serial++) {
+    const suffix = '-COPY-' + serial;
+    partNumber = sourcePartNumber.slice(0, 180 - suffix.length) + suffix;
+    if (!usedPartNumbers.has(partNumber.toLocaleUpperCase('en'))) break;
+  }
+  independent.metadata = { ...independent.metadata, partNumber };
+  if (independent.extensions?.standardPartCatalog) {
+    delete independent.extensions.standardPartCatalog;
+    independent.metadata.standardPart = false;
+  }
   candidate.partDefinitions.push(independent);
   occurrence.definition = { kind: 'part', partId: independent.id };
   occurrence.name = input.occurrenceName || occurrence.name;
