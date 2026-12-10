@@ -1,0 +1,2013 @@
+{
+  "schema": "formcad.regression-run/v1",
+  "runId": "2026-12-09T19-34-24-584Z-2",
+  "startedAt": "2026-12-09T19:34:24.584Z",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.64",
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "logicalCpus": 9,
+    "totalMemoryBytes": 10451402752,
+    "githubRunId": null,
+    "githubJob": null
+  },
+  "revision": {
+    "commit": "7d70752acef3b12183f9c1c4a16e0235422a0766",
+    "trackedChanges": "",
+    "initialInputs": {
+      "algorithm": "sha256-path-and-content-v1",
+      "digest": "77dd8299f57a19097c1c7d28baca456f57f0159943b0f285da11179f86d6ead8",
+      "fileCount": 289
+    },
+    "finalInputs": {
+      "algorithm": "sha256-path-and-content-v1",
+      "digest": "77dd8299f57a19097c1c7d28baca456f57f0159943b0f285da11179f86d6ead8",
+      "fileCount": 289
+    },
+    "inputsStable": true
+  },
+  "acceptanceMatrixSha256": "9d795085122a1b3f4ccddf480fb3b1473b304272909ea60bfda2c70feba0c6c8",
+  "artifactAtStart": null,
+  "declaredDeliveryStatus": "partial",
+  "warning": "Only executed assertions are verified. This report does not certify complete MCAD-PRD compliance or target-hardware performance.",
+  "selectedTests": [
+    "formcad-prd-geometry",
+    "sketch-solver-smoke",
+    "sketch-conflict-diagnostics-smoke",
+    "sketch-scale-smoke",
+    "studio-sketch-constraint-editor-smoke",
+    "studio-sketch-drag-smoke",
+    "studio-project-bundle-smoke",
+    "studio-analytic-mate-reference-smoke",
+    "studio-assembly-constraint-core-smoke",
+    "studio-assembly-drawing-plan-smoke",
+    "studio-assembly-features-document-smoke",
+    "studio-advanced-mates-interaction-smoke",
+    "studio-dependency-management-smoke",
+    "studio-thread-document-smoke",
+    "studio-selection-tools-smoke",
+    "studio-input-customization-smoke",
+    "studio-view-states-smoke",
+    "studio-scene-settings-smoke",
+    "studio-document-history-smoke",
+    "studio-part-configurations-smoke",
+    "studio-part-configurations-runtime-smoke",
+    "studio-part-configurations-ui-smoke",
+    "studio-part-import-runtime-smoke",
+    "studio-usability-ui-smoke",
+    "studio-inline-profile-semantics-smoke",
+    "studio-imported-topology-registry-smoke",
+    "studio-offset-feature-history-smoke",
+    "studio-profile-feature-history-smoke",
+    "studio-pattern-feature-history-smoke",
+    "topology-hash-hardening-smoke",
+    "topology-modifier-history-smoke",
+    "topology-reference-resolver-smoke",
+    "topology-persistence-smoke",
+    "topology-vertices-smoke",
+    "studio-feature-rebuild-plan-smoke",
+    "brep-evidence-smoke",
+    "studio-advanced-mates-smoke",
+    "studio-mechanical-mates-smoke",
+    "studio-assembly-drawing-runtime-smoke",
+    "studio-assembly-features-smoke",
+    "studio-sketch-pierce-smoke",
+    "studio-sketch-blocks-derived-smoke",
+    "studio-assembly-drag-smoke",
+    "studio-assembly-edit-context-smoke",
+    "studio-direct-editing-smoke",
+    "studio-standard-parts-smoke",
+    "studio-smart-fasteners-smoke",
+    "studio-hole-wizard-smoke",
+    "studio-thread-v2-smoke",
+    "studio-sheet-metal-smoke",
+    "studio-sheet-metal-flat-smoke",
+    "studio-structural-members-smoke",
+    "studio-structural-treatments-smoke",
+    "studio-weld-beads-smoke",
+    "studio-weldment-cut-lists-smoke",
+    "studio-advanced-pattern-smoke",
+    "studio-reference-geometry-smoke",
+    "studio-reference-curves-smoke",
+    "studio-face-fillet-smoke",
+    "studio-kernel-robustness-smoke",
+    "studio-ui-foundation-smoke",
+    "studio-feature-diagnostics-smoke",
+    "studio-drawing-pdf-smoke",
+    "studio-drawing-svg-smoke",
+    "studio-drawing-views-smoke",
+    "studio-drawing-derived-views-smoke",
+    "studio-drawing-book-smoke",
+    "studio-drawing-standards-smoke",
+    "studio-drawing-annotations-smoke",
+    "studio-drawing-tables-smoke",
+    "studio-drawing-symbols-smoke",
+    "studio-drawing-model-dimensions-smoke",
+    "studio-drawing-associative-dimensions-smoke",
+    "studio-advanced-mates-ui-smoke",
+    "studio-assembly-features-ui-smoke",
+    "studio-assembly-runtime-smoke",
+    "studio-sketch-drag-ui-smoke",
+    "studio-sketch-reuse-ui-smoke",
+    "studio-expression-runtime-smoke",
+    "studio-direct-editing-ui-smoke",
+    "studio-smart-fasteners-ui-smoke",
+    "studio-thread-ui-smoke",
+    "studio-structural-members-ui-smoke",
+    "studio-structural-treatments-ui-smoke",
+    "studio-weld-beads-ui-smoke",
+    "studio-weldment-cut-lists-ui-smoke",
+    "studio-advanced-patterns-ui-smoke",
+    "studio-kernel-robustness-ui-smoke",
+    "studio-b1-papercuts-ui-smoke",
+    "studio-drawing-dxf-smoke",
+    "studio-drawing-derived-views-ui-smoke",
+    "studio-feature-registry-runtime-smoke",
+    "studio-feature-input-contract-runtime-smoke",
+    "studio-through-all-runtime-smoke",
+    "studio-body-pattern-runtime-smoke",
+    "studio-serialization-failclosed-smoke",
+    "step-export-determinism-smoke",
+    "studio-step-import-healing-smoke",
+    "cad-regression",
+    "studio-v5-feature-types-smoke",
+    "formcad-render-batches",
+    "formcad-sheetmetal-test",
+    "formcad-assembly-scale",
+    "formcad-surfaces-test",
+    "formcad-equipment-test",
+    "formcad-print-test",
+    "formcad-external-direct-edit"
+  ],
+  "results": [
+    {
+      "id": "formcad-prd-geometry",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "tests/formcad-prd-geometry.mjs"
+      ],
+      "startedAt": "2026-12-09T19:34:24.796Z",
+      "sourceSha256": "39a03a6bb012a419ac6acdfa41f3cd7d725ec75cf3fe376ed36e4c9eedf4c145",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-prd-geometry.log",
+      "entrySha256": "39a03a6bb012a419ac6acdfa41f3cd7d725ec75cf3fe376ed36e4c9eedf4c145",
+      "finishedAt": "2026-12-09T19:34:27.572Z",
+      "durationMs": 2775,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "sketch-solver-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/sketch-solver-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:27.574Z",
+      "sourceSha256": "0b71bedd8dd1587061fee3b34ca0d9a36fc5f4d02a2e0413ed477fac477b758b",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/sketch-solver-smoke.log",
+      "entrySha256": "6bdb3ba97efcb7627cd982d0622e4552159132a58d3d880b0f6bc24c609d94a0",
+      "finishedAt": "2026-12-09T19:34:27.643Z",
+      "durationMs": 69,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "sketch-conflict-diagnostics-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/sketch-conflict-diagnostics-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:27.644Z",
+      "sourceSha256": "0d6b0e99a5c62d2c015b0eb5f8d2f51e33923ad171b0f4336f63100a677ba5cb",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/sketch-conflict-diagnostics-smoke.log",
+      "entrySha256": "14dc41a5cbecb12327b22ed62eaf83ef41bf04f827ce50eef19a4af0c1192e7d",
+      "finishedAt": "2026-12-09T19:34:27.742Z",
+      "durationMs": 97,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "sketch-scale-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/sketch-scale-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:27.743Z",
+      "sourceSha256": "cceb84ed1540753411ce5c2b291a99309b2392ccd5b3cc53258e96b112045e44",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/sketch-scale-smoke.log",
+      "entrySha256": "ada429b718b0e0a37472a45b3d90b213a22f868de4bdce65772088e45e96b8b4",
+      "finishedAt": "2026-12-09T19:34:31.009Z",
+      "durationMs": 3265,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sketch-constraint-editor-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sketch-constraint-editor-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:31.010Z",
+      "sourceSha256": "bb718734c3fd6ca69f054be79098a30d73732eb3d2f48b0bb74d1188ea1f4378",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sketch-constraint-editor-smoke.log",
+      "entrySha256": "1cf8020aee14fee31858844437415ac8631727a1d02fa8c9daf48ed2c305971c",
+      "finishedAt": "2026-12-09T19:34:31.151Z",
+      "durationMs": 140,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sketch-drag-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sketch-drag-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:31.152Z",
+      "sourceSha256": "149d57514d3954ba687cb6a550adff88fbadde2956107737a2540ae1c69f1d8c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sketch-drag-smoke.log",
+      "entrySha256": "1b3b4bab1f234f6f1aa13270ce35cba9c6db5c94a0c833dccbb414f18bb4d0de",
+      "finishedAt": "2026-12-09T19:34:32.837Z",
+      "durationMs": 1685,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-project-bundle-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-project-bundle-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:32.839Z",
+      "sourceSha256": "aec5bfb2f406707395708ec5466ab5b48a79e558b82688a63b4bd3a5641114dc",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-project-bundle-smoke.log",
+      "entrySha256": "f872060cf25b1e20db4db4f6a7a8d0e46a48fc20617006eff86899e864d55076",
+      "finishedAt": "2026-12-09T19:34:32.943Z",
+      "durationMs": 103,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-analytic-mate-reference-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-analytic-mate-reference-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:32.948Z",
+      "sourceSha256": "d57a626bdb3b959df0baa8b24029aafc76e551e3ac7c623fb0fa5004e2a93242",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-analytic-mate-reference-smoke.log",
+      "entrySha256": "92d180fece4d803718d7aeea48ba9a48bcd7b3078b2330008f72b49dcfc3de50",
+      "finishedAt": "2026-12-09T19:34:33.396Z",
+      "durationMs": 447,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-constraint-core-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-constraint-core-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:33.397Z",
+      "sourceSha256": "ac2a88aba08a56144491a8f66aa6f26c9893af606988ad610c08115e7c9cbe0e",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-constraint-core-smoke.log",
+      "entrySha256": "f80183b4f87a91477b9c3d0c525aa29d8bbe335da5c347c55129dd94a239229a",
+      "finishedAt": "2026-12-09T19:34:33.956Z",
+      "durationMs": 558,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-drawing-plan-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-drawing-plan-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:33.957Z",
+      "sourceSha256": "f43319ad2604680a8bd858e3e4f334298faae42c907631d9098cb9e625a57f95",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-drawing-plan-smoke.log",
+      "entrySha256": "b62b53942f1fda3f1935cf641a946b5e9dc1468d1c6bb4082f717e2dbacc7589",
+      "finishedAt": "2026-12-09T19:34:34.042Z",
+      "durationMs": 84,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-features-document-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-features-document-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.043Z",
+      "sourceSha256": "674fa5ecbf25f4190c51ed905aa24d388a370fb7fbdb5d8b08ddc01358d18467",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-features-document-smoke.log",
+      "entrySha256": "ca1b081df42c60b485311f48f371cea518808fc6dc518cd761ca3aca7930be83",
+      "finishedAt": "2026-12-09T19:34:34.147Z",
+      "durationMs": 104,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-advanced-mates-interaction-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-advanced-mates-interaction-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.148Z",
+      "sourceSha256": "3d000e6b67f7e0573443e123b3b7fcaa9bbef08cd6daf1d7aff63b1a1873df8c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-advanced-mates-interaction-smoke.log",
+      "entrySha256": "ee21581ed1409cc374f8b7c405115b885797bbe9667ad0576b4412151f4fea92",
+      "finishedAt": "2026-12-09T19:34:34.232Z",
+      "durationMs": 83,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-dependency-management-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-dependency-management-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.233Z",
+      "sourceSha256": "77e88b47ee1c9847d9ae1c2560f0a5976435b8f5efece994adae60600037472c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-dependency-management-smoke.log",
+      "entrySha256": "d144bd561f620935ac5bfd818a63ec43d7d1d34ce145cf52d2133ecfc5ffc6a4",
+      "finishedAt": "2026-12-09T19:34:34.376Z",
+      "durationMs": 142,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-thread-document-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-thread-document-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.377Z",
+      "sourceSha256": "e8ec5fdafaa49dc335ec2a6383aaf31588bf27d99d7397ad0cc3f9d88d9ef1a8",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-thread-document-smoke.log",
+      "entrySha256": "c3c890b858badac1c93c0830997addd54ad77da4578cf88bbcd44ab57c908a23",
+      "finishedAt": "2026-12-09T19:34:34.537Z",
+      "durationMs": 159,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-selection-tools-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-selection-tools-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.538Z",
+      "sourceSha256": "f2ca45392e97275794bdb5aa314f28bd9b67dbc53de7d1a09d4543955a80a895",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-selection-tools-smoke.log",
+      "entrySha256": "7d5add955c2bc7e120cb7e5eeac6c0541461c00137a5ec6a1e0f3387499ec17c",
+      "finishedAt": "2026-12-09T19:34:34.619Z",
+      "durationMs": 80,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-input-customization-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-input-customization-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.620Z",
+      "sourceSha256": "0cde74a1546d2408054e878bb826ca50ab48d03c81b630b85a979ac3874342c2",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-input-customization-smoke.log",
+      "entrySha256": "d66001a378fdfe192e47ac7969d8c2de483ec99f58cfc07ba34dcf27d5c07576",
+      "finishedAt": "2026-12-09T19:34:34.692Z",
+      "durationMs": 72,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-view-states-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-view-states-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.693Z",
+      "sourceSha256": "fab2a9548680cfddb1368231480ccea4ceed2caed9d1c322e1e5013c848e21e5",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-view-states-smoke.log",
+      "entrySha256": "276934670428864a11b37d1858beb64748dff7d52f2274e80a8dd9ef82545b3f",
+      "finishedAt": "2026-12-09T19:34:34.841Z",
+      "durationMs": 147,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-scene-settings-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-scene-settings-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.844Z",
+      "sourceSha256": "debf87bb7364bf5fda7d2c6054ce2f75751df49edeb97e8b8c92d09dad1bcbdd",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-scene-settings-smoke.log",
+      "entrySha256": "b11a6a652e221827dd07ef99ed9c0bbdfbddb560ac92d9e7ab8fd49f44b25125",
+      "finishedAt": "2026-12-09T19:34:34.986Z",
+      "durationMs": 121,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-document-history-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-document-history-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:34.987Z",
+      "sourceSha256": "eae87780031936190e2621d84a752f2b1bd8be8e9fb0d6e1dba853a58b7ff1ef",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-document-history-smoke.log",
+      "entrySha256": "e33f1bc0cdb59f93797071e69442d6d468aef5bac0a4bc1ecac17edb4275140b",
+      "finishedAt": "2026-12-09T19:34:35.152Z",
+      "durationMs": 164,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-part-configurations-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-part-configurations-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:35.153Z",
+      "sourceSha256": "b0e57e09ccad3cb8e5140ff0af0de5689b04c0fc7fb907fa90b7195206ed96b0",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-part-configurations-smoke.log",
+      "entrySha256": "5bbd8ec648ee85273f88524b6678f5e32cf6f7bf2821a02a1ad09aff9c33041b",
+      "finishedAt": "2026-12-09T19:34:35.224Z",
+      "durationMs": 70,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-part-configurations-runtime-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-part-configurations-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:35.225Z",
+      "sourceSha256": "fdc99a6bd0ceef130a1c8522c91c2ea8e2c1005ce54e42398e36ce8a733c4310",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-part-configurations-runtime-smoke.log",
+      "entrySha256": "a328150f4c4bba4e25e4d7a3e5a581684b77de5fa02db68688ed890f9f047277",
+      "finishedAt": "2026-12-09T19:34:35.334Z",
+      "durationMs": 108,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-part-configurations-ui-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-part-configurations-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:35.335Z",
+      "sourceSha256": "c72eae483822afbf5ab0f65e57268bbb37d6d2892827c620f8b2fbca1b28a0c0",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-part-configurations-ui-smoke.log",
+      "entrySha256": "fc4d0c76fd23ca0a9d5cd1a57ad5e39bd78a0d655ec932bb30e27edf53c3ce5d",
+      "finishedAt": "2026-12-09T19:34:35.414Z",
+      "durationMs": 78,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-part-import-runtime-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-part-import-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:35.415Z",
+      "sourceSha256": "60bb315d3be4c2ed265e96cc741e57199667f506b60179d6c7b13871c08f4ba8",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-part-import-runtime-smoke.log",
+      "entrySha256": "839e534eb4261d03894af39c133f1b86f6702f3afcedf17ca15daa4100d2b7b9",
+      "finishedAt": "2026-12-09T19:34:35.569Z",
+      "durationMs": 153,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-usability-ui-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-usability-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:35.569Z",
+      "sourceSha256": "83290b7c2dbe6581ac7464db921de93148a769956a1eeb50fdeb15e0fff174cf",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-usability-ui-smoke.log",
+      "entrySha256": "2f0f6e083eddca3bacb5a27280613165ed04d5416eb923a759b3e4652ef67d7a",
+      "finishedAt": "2026-12-09T19:34:35.664Z",
+      "durationMs": 94,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-inline-profile-semantics-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-inline-profile-semantics-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:35.665Z",
+      "sourceSha256": "476c2e6a4954de6456b29b974bac8357ce4e90e50e0ac83f7cef2f071ade0144",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-inline-profile-semantics-smoke.log",
+      "entrySha256": "6c40aa92c6cb2b0dc4ed5c288a459fd9885c1dab8b23209b4355c26baf4f7cec",
+      "finishedAt": "2026-12-09T19:34:36.288Z",
+      "durationMs": 622,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-imported-topology-registry-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-imported-topology-registry-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:36.288Z",
+      "sourceSha256": "3b9c7eebee8e7e6b88f81698e5391de5862eff7bb694ed1b1cfdf3153cb30290",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-imported-topology-registry-smoke.log",
+      "entrySha256": "fead7b8e1388149b5d4d50b3e59f5fa7001dba76015212eee2d6e6e41cf3444d",
+      "finishedAt": "2026-12-09T19:34:37.180Z",
+      "durationMs": 891,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-offset-feature-history-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-offset-feature-history-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:37.181Z",
+      "sourceSha256": "8fec32ffa672a7df6d9dab391910a9ff53ece69eb9b8391577aa0c06ea2f9469",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-offset-feature-history-smoke.log",
+      "entrySha256": "7952e9cf8c62001db3a781eb378bfe118b742488e1ace6074eab7c16f4fbc4a1",
+      "finishedAt": "2026-12-09T19:34:37.646Z",
+      "durationMs": 464,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-profile-feature-history-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-profile-feature-history-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:37.647Z",
+      "sourceSha256": "650a026327d5191856ba8c597a03fda8431efc738c13d59e1e92bc533551f2d6",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-profile-feature-history-smoke.log",
+      "entrySha256": "b6e25109b383c874f8fa398fe18137726c27c1bc37580cedd20f400ced9bbddd",
+      "finishedAt": "2026-12-09T19:34:38.477Z",
+      "durationMs": 829,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-pattern-feature-history-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-pattern-feature-history-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:38.480Z",
+      "sourceSha256": "90e93b1ce92ac23dad2ea80712f48dbd22f262b26b4f409498ab3744826190de",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-pattern-feature-history-smoke.log",
+      "entrySha256": "5a44272821adbc299dd8c9535c83ddfee55fa0b16e5c33690b2f2c9a6efc8fe3",
+      "finishedAt": "2026-12-09T19:34:39.128Z",
+      "durationMs": 645,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "topology-hash-hardening-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/topology-hash-hardening-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:39.131Z",
+      "sourceSha256": "8abde418a66e3beffd45f0d26e2dda768c5515a3da4fd90288ff406a33503eb0",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/topology-hash-hardening-smoke.log",
+      "entrySha256": "8c38281a602d5f9b94646902363686fe9e26c9af1012406897311a53140a69fd",
+      "finishedAt": "2026-12-09T19:34:39.465Z",
+      "durationMs": 334,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "topology-modifier-history-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/topology-modifier-history-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:39.467Z",
+      "sourceSha256": "8286c80e15483cf6db5acce744f8315a5e770a9f436320e9bb86ebd49d9fb58c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/topology-modifier-history-smoke.log",
+      "entrySha256": "738c3f7741585e9c384948dd44e9856ee904fea305baedf77e000c6174548f9c",
+      "finishedAt": "2026-12-09T19:34:39.842Z",
+      "durationMs": 375,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "topology-reference-resolver-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/topology-reference-resolver-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:39.844Z",
+      "sourceSha256": "05efff642c3de48743fd048bb99e97d52a1ad7c1d2beb332d5cf9b99a486f3e2",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/topology-reference-resolver-smoke.log",
+      "entrySha256": "395ebadb73c5e6a737cce46d929b85ba142310c5dd9fe38a4862c8fe8cccdd72",
+      "finishedAt": "2026-12-09T19:34:39.910Z",
+      "durationMs": 65,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "topology-persistence-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/topology-persistence-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:39.911Z",
+      "sourceSha256": "7744621e5e31da21199407724d6d5ce346e321e47e500f81c274f96540274421",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/topology-persistence-smoke.log",
+      "entrySha256": "0e6be0f66e2042d80752038a9c3f2d20ad64dae620efc54719058a4d36d48e22",
+      "finishedAt": "2026-12-09T19:34:39.993Z",
+      "durationMs": 82,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "topology-vertices-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/topology-vertices-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:39.994Z",
+      "sourceSha256": "cfc5e56701136dcf42bc7f246edd5f0ce9ab45d0aa4fc8fcdeeace0349c12e4d",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/topology-vertices-smoke.log",
+      "entrySha256": "0d09cd8300288c90280ff7c1604c2fb122dcd3a69da92f681df32b30a3b6b44b",
+      "finishedAt": "2026-12-09T19:34:40.055Z",
+      "durationMs": 60,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-feature-rebuild-plan-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-feature-rebuild-plan-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:40.056Z",
+      "sourceSha256": "3755043837f10eaa027b9fe1cb7aa4e56adebcd77939959887baafbe255f39ee",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-feature-rebuild-plan-smoke.log",
+      "entrySha256": "81a45d9015d57ffa3dbe894443898461d5c62a78f57469b59abb6a70ce50f30b",
+      "finishedAt": "2026-12-09T19:34:40.112Z",
+      "durationMs": 56,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "brep-evidence-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/brep-evidence-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:40.113Z",
+      "sourceSha256": "4445bf47f86456bc9c18510053a680b5f07b3065a98be39575e67dccb13b5c51",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/brep-evidence-smoke.log",
+      "entrySha256": "f155bb213fecdfa650657bc2ab7e51163a825d6b5b80da4583ba4d940d0a9a90",
+      "finishedAt": "2026-12-09T19:34:40.474Z",
+      "durationMs": 361,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-advanced-mates-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-advanced-mates-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:40.475Z",
+      "sourceSha256": "b3cf4ac178b67b7c2e49caa4d5983fddc435a1251bc13548955bf54adddf871e",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-advanced-mates-smoke.log",
+      "entrySha256": "22afc5815c56dad10a8c8a13316018a37699bf40e73a4ba9ad3fcdc49ee67b1a",
+      "finishedAt": "2026-12-09T19:34:42.748Z",
+      "durationMs": 2273,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-mechanical-mates-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-mechanical-mates-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:42.752Z",
+      "sourceSha256": "b6dc2eecc8ae0d140798ac76e36d73787fb0143ee2fe9228fc23e17c250ed64c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-mechanical-mates-smoke.log",
+      "entrySha256": "5e54baf3aa954a0df3b1b7b92de007d31c5ad7f155f5a45d1193f9e102f6f02e",
+      "finishedAt": "2026-12-09T19:34:44.695Z",
+      "durationMs": 1942,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-drawing-runtime-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-drawing-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:44.696Z",
+      "sourceSha256": "51d851934040fdda2ae734d172577522548115ac8432edf4718d047d20feaa79",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-drawing-runtime-smoke.log",
+      "entrySha256": "14eca07b88152fb86559e73c1f5157407ee7bf217caa4b0c81682f491d96d1d8",
+      "finishedAt": "2026-12-09T19:34:45.624Z",
+      "durationMs": 928,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-features-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-features-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:45.627Z",
+      "sourceSha256": "6c358b5dceba2384d7d17f1ab0dbff0164565f5b7121cba82db3dadc68f9a293",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-features-smoke.log",
+      "entrySha256": "af7a6f631752e0b56db741b13a56e65359d5de3e0834fe7deb05fecc2f4e7f13",
+      "finishedAt": "2026-12-09T19:34:50.201Z",
+      "durationMs": 4574,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sketch-pierce-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sketch-pierce-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:50.225Z",
+      "sourceSha256": "fa0b672be489229231775f2c8914c831817a9ab77e79f5cd8da56775af8295cf",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sketch-pierce-smoke.log",
+      "entrySha256": "56531975a98c622842586f285137d92787b0a9608e9d2198e011398b3059300b",
+      "finishedAt": "2026-12-09T19:34:51.051Z",
+      "durationMs": 820,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sketch-blocks-derived-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sketch-blocks-derived-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:51.052Z",
+      "sourceSha256": "7ee77a70752c88ec0b9fd7555c6a35c09478c65909d1bac9cfa730aaf0d36d77",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sketch-blocks-derived-smoke.log",
+      "entrySha256": "f6693eef956d2c88f58e19e9f6df4bf29f27038ea0fb86d39578f88fd280d859",
+      "finishedAt": "2026-12-09T19:34:54.078Z",
+      "durationMs": 3024,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-drag-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-drag-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:54.078Z",
+      "sourceSha256": "e7e7c192a76cd91f0498c69ee355b6925dbb89a13e4069716f9ae279a504fe96",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-drag-smoke.log",
+      "entrySha256": "b7343c7774bf6b3c8b188b0bf308b19b1bce5f98d30ccdd88ccadff83f892029",
+      "finishedAt": "2026-12-09T19:34:54.908Z",
+      "durationMs": 828,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-edit-context-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-edit-context-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:54.909Z",
+      "sourceSha256": "0c4e95db0b3672465902a023fcf126839fc0cd7de4194841f595a6c0c591a0f3",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-edit-context-smoke.log",
+      "entrySha256": "b9cfd2934dbf6742895c24c51e9dd64af5c4c86475ca393fc13c17a079f2d904",
+      "finishedAt": "2026-12-09T19:34:55.881Z",
+      "durationMs": 972,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-direct-editing-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-direct-editing-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:55.882Z",
+      "sourceSha256": "f54a9d87c0e6b087d57d7f1dbb96639943dbde2585b84cfb62020d396d8d71d4",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-direct-editing-smoke.log",
+      "entrySha256": "e43df47426c933fbddff76d0c02ab43e8ae9379029fb60c84ba033fd7956238d",
+      "finishedAt": "2026-12-09T19:34:59.396Z",
+      "durationMs": 3513,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-standard-parts-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-standard-parts-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:34:59.398Z",
+      "sourceSha256": "d15a2f24f43e2eca929d3175bfdb82013429d8380c0aaa6b729d94b0fd65561f",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-standard-parts-smoke.log",
+      "entrySha256": "421f56b05045f51d29cd9f0230d2112d73ece6b65554384ce3dd39492d854da4",
+      "finishedAt": "2026-12-09T19:35:04.197Z",
+      "durationMs": 4798,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-smart-fasteners-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-smart-fasteners-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:35:04.198Z",
+      "sourceSha256": "ff2122326c6449f90e7a9a6f6f89614b34c4a29f9637637e7daec628ed656b80",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-smart-fasteners-smoke.log",
+      "entrySha256": "8dbc17fd909c2b6b602656066a28b39316daf81a091425267bc4bdd55d27291c",
+      "finishedAt": "2026-12-09T19:35:12.576Z",
+      "durationMs": 8376,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-hole-wizard-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-hole-wizard-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:35:12.579Z",
+      "sourceSha256": "36d737054beaac159b4eb9d869f17e57db1d191f868272afaf427e119f32d580",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-hole-wizard-smoke.log",
+      "entrySha256": "bd5ede85fb45bde514b76a407adaf588fa602abed96dc830efc7544ea0218800",
+      "finishedAt": "2026-12-09T19:35:14.098Z",
+      "durationMs": 1518,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-thread-v2-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-thread-v2-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:35:14.099Z",
+      "sourceSha256": "686c0e950bb6cf4c88be8a21b55e8716f5e96f399db415a0f70922f206948cda",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-thread-v2-smoke.log",
+      "entrySha256": "6a1231ec59c256fcac5ff3cba0ee39072d24d21fe4b604919a1300c75198d5f2",
+      "finishedAt": "2026-12-09T19:36:51.182Z",
+      "durationMs": 97082,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sheet-metal-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sheet-metal-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:36:51.183Z",
+      "sourceSha256": "3d5466b78106913f8ce7dffb15ef1570a5d87295f18101fefc3284ac3742a612",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sheet-metal-smoke.log",
+      "entrySha256": "f79c5d8998d7ae227cdd342c8b8afb7b91ff60a2edf5466d1e9d7a04fd9c8ba7",
+      "finishedAt": "2026-12-09T19:36:54.746Z",
+      "durationMs": 3561,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sheet-metal-flat-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sheet-metal-flat-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:36:54.747Z",
+      "sourceSha256": "60cc8811d5f91d85ab7bec06a1c2525c8717c9d462ff5d46479c61e087626d12",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sheet-metal-flat-smoke.log",
+      "entrySha256": "6d1bbeaef7f68912520e72d0eb2f27b6210903d11a10f640fd8979ab944a9f9a",
+      "finishedAt": "2026-12-09T19:37:00.427Z",
+      "durationMs": 5679,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-structural-members-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-structural-members-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:00.429Z",
+      "sourceSha256": "74a395b114f2c047baec1d8efa1ab41bf9918d5b6fba45d2137677fe9fc2f57d",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-structural-members-smoke.log",
+      "entrySha256": "0460822f88129276295a07bee215340cd999f545e1c66705c8a8bb4f6f635f9e",
+      "finishedAt": "2026-12-09T19:37:03.916Z",
+      "durationMs": 3486,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-structural-treatments-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-structural-treatments-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:03.917Z",
+      "sourceSha256": "afdb220a1d75f27e228e79ed253e32cd6ebda5cd22ff6734cafbb7962c5e70c7",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-structural-treatments-smoke.log",
+      "entrySha256": "3058416b4983a6bf244d1de81c767c2dc7b443a1f6bae44022c3914f936a1ce6",
+      "finishedAt": "2026-12-09T19:37:08.140Z",
+      "durationMs": 4222,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-weld-beads-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-weld-beads-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:08.143Z",
+      "sourceSha256": "fa883d229d25df2c5500722644f6db3903287f2d6dfa109bed3e93025a334405",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-weld-beads-smoke.log",
+      "entrySha256": "52f5bb8a2a3c8d3a88f8e39b54fdc5043017430bec3fc1aca838d53954af409d",
+      "finishedAt": "2026-12-09T19:37:11.598Z",
+      "durationMs": 3453,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-weldment-cut-lists-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-weldment-cut-lists-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:11.599Z",
+      "sourceSha256": "4b2bfeed34667563b3c2fdb85b17307b55777c85cdf1e821fd91d10a57515b6a",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-weldment-cut-lists-smoke.log",
+      "entrySha256": "5078a1ea36bceba2d91f74309e935b96112776ff2c3ad3b8eefcb680941f6e2f",
+      "finishedAt": "2026-12-09T19:37:17.585Z",
+      "durationMs": 5984,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-advanced-pattern-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-advanced-pattern-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:17.586Z",
+      "sourceSha256": "0846facd0f0a1be044c11a4e5fb337397c083f0c9b2b958f90fa9f1cfabfbff3",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-advanced-pattern-smoke.log",
+      "entrySha256": "00d1d6a552ac43f845fb04330304321a939ba49f15f4148a24b9c578af2689d3",
+      "finishedAt": "2026-12-09T19:37:19.722Z",
+      "durationMs": 2135,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-reference-geometry-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-reference-geometry-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:19.724Z",
+      "sourceSha256": "03d13b8d58fcef376f8e16b3fdb1c4d7234e4729ee1f5db5f03480a7ad88936b",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-reference-geometry-smoke.log",
+      "entrySha256": "d383c80896651c5a85a1133e20ab1d6337e910a772c8704759afde4f21fa2842",
+      "finishedAt": "2026-12-09T19:37:20.796Z",
+      "durationMs": 1071,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-reference-curves-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-reference-curves-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:20.798Z",
+      "sourceSha256": "6e49928d30286cd1cfd876a92810acaecf1646a40d0f214e7cb4722e4e02c0d9",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-reference-curves-smoke.log",
+      "entrySha256": "5b000e2406aa50f8e56bc0de5fdb2ca357a9a83108fe5eccb3fa840af5976931",
+      "finishedAt": "2026-12-09T19:37:21.746Z",
+      "durationMs": 948,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-face-fillet-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-face-fillet-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:21.747Z",
+      "sourceSha256": "63ad1ebfa1827217dbeabfeb51a990cde3305e1ebfc8b0aac3e9bfe9489cb25e",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-face-fillet-smoke.log",
+      "entrySha256": "0df6217a481df8ebb7e4a7f3738735bb8e30c17a4a7e1bd6b5b4012ddf3f3035",
+      "finishedAt": "2026-12-09T19:37:22.713Z",
+      "durationMs": 965,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-kernel-robustness-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-kernel-robustness-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:22.714Z",
+      "sourceSha256": "5a5239b46218fb45bd38276865f02606d0dc9013c7ca5025d340051b3de30d6f",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-kernel-robustness-smoke.log",
+      "entrySha256": "c348c213e4258e5e32b0df8a5ce330b649bb76442ca997f85f4621aa6a27a071",
+      "finishedAt": "2026-12-09T19:37:26.016Z",
+      "durationMs": 3301,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-ui-foundation-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-ui-foundation-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:26.018Z",
+      "sourceSha256": "5ede7e5d7ec1a62adf24faf6e7bff28637110499d837d1582c2d962767db1a0b",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-ui-foundation-smoke.log",
+      "entrySha256": "474f230833772c863bce4291ea11a248f9affba9c0bc663a5c842aebe8a8b538",
+      "finishedAt": "2026-12-09T19:37:27.058Z",
+      "durationMs": 1040,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-feature-diagnostics-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-feature-diagnostics-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:27.061Z",
+      "sourceSha256": "ddb735b57ac15f8c5449867550ce87db24f4f8c0c99b5e3fa00e57f9f105b97e",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-feature-diagnostics-smoke.log",
+      "entrySha256": "5141d4aa6e53f70b37500d28a0edb8df2830a55e17eb39d27bfaf84226cdea4f",
+      "finishedAt": "2026-12-09T19:37:27.868Z",
+      "durationMs": 807,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-pdf-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-pdf-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:27.869Z",
+      "sourceSha256": "084e094a5d2d21405f3b20387c8c2e175651e4c4a9af5462e4d5317a3a49ed72",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-pdf-smoke.log",
+      "entrySha256": "bdee8975aff9996bf4838ff183002f73465f35bd7060a1665078bd5142b91843",
+      "finishedAt": "2026-12-09T19:37:29.483Z",
+      "durationMs": 1612,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-svg-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-svg-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:29.484Z",
+      "sourceSha256": "3122e760578b3ec687041883325c66326f5acb90c64db926d3929dec64a34f20",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-svg-smoke.log",
+      "entrySha256": "0175793f67e227d7aff8de2fcb5f29a6b5fee270859deb08cf62ff6436c48293",
+      "finishedAt": "2026-12-09T19:37:30.195Z",
+      "durationMs": 710,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-views-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-views-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:30.196Z",
+      "sourceSha256": "d923dee10b544f5dddb2c16844804191482d077a6e9ed3f448cc14690c138150",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-views-smoke.log",
+      "entrySha256": "a3b1e6cc6f7d46349c037d117e9f990b24c9c06245852999cde57f87f75aba0d",
+      "finishedAt": "2026-12-09T19:37:32.103Z",
+      "durationMs": 1906,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-derived-views-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-derived-views-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:32.105Z",
+      "sourceSha256": "c81aec7f12a65b8b586d1c8d48d32eb323b25dbafc6a124e6c7c6a2a6aef9c54",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-derived-views-smoke.log",
+      "entrySha256": "a52c8403902a8a3253e52481231eb4d9aa4ed7fea03a8569744062daeb358ad5",
+      "finishedAt": "2026-12-09T19:37:38.746Z",
+      "durationMs": 6640,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-book-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-book-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:38.747Z",
+      "sourceSha256": "d92042292c0381b7303a53312be33d392e588cbebb9d454db5d48fff2d08206f",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-book-smoke.log",
+      "entrySha256": "afe32197d25813beae3b25c53100ada62e3e96ae0d1df10f294b71f1c0993c2e",
+      "finishedAt": "2026-12-09T19:37:39.697Z",
+      "durationMs": 950,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-standards-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-standards-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:39.699Z",
+      "sourceSha256": "65d7325a7048f9f20218131c97707e8280c7a045432f152737dee934a5ad8d73",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-standards-smoke.log",
+      "entrySha256": "64ad913bb0b367e5cb8a002771d8a6a47407784c9763882ec7bd80448d52e608",
+      "finishedAt": "2026-12-09T19:37:40.551Z",
+      "durationMs": 851,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-annotations-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-annotations-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:40.552Z",
+      "sourceSha256": "a26f97b0572d763dec49842d56fa59254e5ee41dcfd769d366d98210db1e21c2",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-annotations-smoke.log",
+      "entrySha256": "42cf28403c33f51f2b2a06f35e89264c35d71750fb0926336f08cca04b15301e",
+      "finishedAt": "2026-12-09T19:37:41.439Z",
+      "durationMs": 886,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-tables-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-tables-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:41.440Z",
+      "sourceSha256": "59211fa855d188486375a184953834ecee4a5798f707858c0683daabd148a88a",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-tables-smoke.log",
+      "entrySha256": "f9c384ba425d706aee8c6fa8cb12406aff293b24952951ba1749212dbee58781",
+      "finishedAt": "2026-12-09T19:37:42.646Z",
+      "durationMs": 1206,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-symbols-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-symbols-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:42.647Z",
+      "sourceSha256": "e3c484b89eb7cff13314359194d52bac2914761f39760257b267cece3b67526d",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-symbols-smoke.log",
+      "entrySha256": "ace7e3b8e40cccc42489c6acb0975e2715e91caf965a7ccc43f015c646699829",
+      "finishedAt": "2026-12-09T19:37:44.152Z",
+      "durationMs": 1503,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-model-dimensions-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-model-dimensions-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:44.153Z",
+      "sourceSha256": "3334c2ae3949c71e5edd44b270128680335b9d88383805836d41b29e95d74534",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-model-dimensions-smoke.log",
+      "entrySha256": "776360b61859c2af1dfd6d7d6077d40a2761824bdd4ef9076bd681d762fbd10b",
+      "finishedAt": "2026-12-09T19:37:44.930Z",
+      "durationMs": 775,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-associative-dimensions-smoke",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-associative-dimensions-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:44.931Z",
+      "sourceSha256": "43061315e28be06043b9f8a2023749137e9948c18b99c7f1cb2c06ccec9166cf",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-associative-dimensions-smoke.log",
+      "entrySha256": "b8fa6c4ab055ce089c3d849c5d72d7be6b863666fe643e467b21a8205d59b9a2",
+      "finishedAt": "2026-12-09T19:37:46.017Z",
+      "durationMs": 1086,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-advanced-mates-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-advanced-mates-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:46.018Z",
+      "sourceSha256": "267552401e1b318b209f4404454983bd4aed9c6a462c947fb1683e7298cc4670",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-advanced-mates-ui-smoke.log",
+      "entrySha256": "064d020d9f7320795d2d38fbc3cb8b6c9bb588498cfbffb938c98e87a76093e5",
+      "finishedAt": "2026-12-09T19:37:57.913Z",
+      "durationMs": 11893,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-features-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-features-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:37:57.914Z",
+      "sourceSha256": "4ede042e7a7aa24c2a146391051756b22b26c465e01d1682548533a4c8ce0873",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-features-ui-smoke.log",
+      "entrySha256": "b0537a8df036171431717e0fd58d92ac42b099e11e0116bbda95dfa3508eb6f7",
+      "finishedAt": "2026-12-09T19:38:08.980Z",
+      "durationMs": 11065,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-assembly-runtime-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-assembly-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:08.982Z",
+      "sourceSha256": "b6807a594e28931c5ad53f29733d85ad7874b652b814e07299bc2208df72d139",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-assembly-runtime-smoke.log",
+      "entrySha256": "03f8a7ab801a0dd7ae81b36a115428d8baec624c6024b18a78df2252f8231694",
+      "finishedAt": "2026-12-09T19:38:15.938Z",
+      "durationMs": 6955,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sketch-drag-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sketch-drag-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:15.940Z",
+      "sourceSha256": "a76abdc1d686056eb3c34d17e4937c4a9edb2cd2692adc491cc80d74da687453",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sketch-drag-ui-smoke.log",
+      "entrySha256": "102b00327d84ba41ef688b53e120b70637b8d313e492cf1415177186f1021ff3",
+      "finishedAt": "2026-12-09T19:38:22.139Z",
+      "durationMs": 6198,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-sketch-reuse-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-sketch-reuse-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:22.141Z",
+      "sourceSha256": "f0cb225773dbd8b5941b37315e6d150b52a5821395d040b49b1b9aeb4714d6d4",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-sketch-reuse-ui-smoke.log",
+      "entrySha256": "f7a35acbd81819bc4599e18497d2b3b82168c28b638d605541b6fd84e8d27eb3",
+      "finishedAt": "2026-12-09T19:38:31.890Z",
+      "durationMs": 9748,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-expression-runtime-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-expression-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:31.890Z",
+      "sourceSha256": "8898cb242980e73d920ce50f676f8bcf83e8f705173b727051c4260f90d926cb",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-expression-runtime-smoke.log",
+      "entrySha256": "67596663f1a7f2fcd6b96fa9a9da1dcda18df3959c21373e224be8c11713f0c7",
+      "finishedAt": "2026-12-09T19:38:33.743Z",
+      "durationMs": 1852,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-direct-editing-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-direct-editing-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:33.745Z",
+      "sourceSha256": "6cae9f8142ea1bbd4c0e092d871715e2b7399deaadb8943a3d6052a628b69bff",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-direct-editing-ui-smoke.log",
+      "entrySha256": "9878c7f77456f3ddb8e4a4a1581929ad226ee7d425b366e0abbbd11f03ee2970",
+      "finishedAt": "2026-12-09T19:38:44.730Z",
+      "durationMs": 10984,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-smart-fasteners-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-smart-fasteners-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:44.731Z",
+      "sourceSha256": "d49ce480d2d61fa352908d8e40556e18976893ffab4f83176b96d30094cb1c6e",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-smart-fasteners-ui-smoke.log",
+      "entrySha256": "257bf8b222af2d36b1a45cb958683289e71c91f4746462969b903bef9b3d46d3",
+      "finishedAt": "2026-12-09T19:38:56.965Z",
+      "durationMs": 12233,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-thread-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-thread-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:38:56.969Z",
+      "sourceSha256": "b8cb29c798a188c326e966d4de62a6e93df45c1d470fce35193f7322bdf6c520",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-thread-ui-smoke.log",
+      "entrySha256": "0703e4a886a82a6dbc931e6698399f80531df0380a1e1db851f5c9af489cac6b",
+      "finishedAt": "2026-12-09T19:41:13.112Z",
+      "durationMs": 136142,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-structural-members-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-structural-members-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:41:13.114Z",
+      "sourceSha256": "bf3873bb5f44f5b847472b057130c85bbaf12f1a56d4ddb0b36e601a7b4a0e5f",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-structural-members-ui-smoke.log",
+      "entrySha256": "17e3731944096946dd88f9dc894f68fdd6934af7809f22fd1e240ff62aaa1695",
+      "finishedAt": "2026-12-09T19:41:17.191Z",
+      "durationMs": 4076,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-structural-treatments-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-structural-treatments-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:41:17.193Z",
+      "sourceSha256": "a63737da9e7a524d12d9446dcb006b5a6cf42a4b08c8758c57cb0dbbf7cf4bd5",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-structural-treatments-ui-smoke.log",
+      "entrySha256": "0d3d59dd9949e31f603089fa531094174b41419c3a0559e19797f10805d376fc",
+      "finishedAt": "2026-12-09T19:41:28.709Z",
+      "durationMs": 11515,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-weld-beads-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-weld-beads-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:41:28.712Z",
+      "sourceSha256": "79feaa0e0d7f839a24b8042db1745b7137e40b974202041b3551810b7889afa4",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-weld-beads-ui-smoke.log",
+      "entrySha256": "841679854170fba627c1c6ba4434e73481bee58fcc10846cdadeafef0e763ef6",
+      "finishedAt": "2026-12-09T19:41:38.285Z",
+      "durationMs": 9571,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-weldment-cut-lists-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-weldment-cut-lists-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:41:38.287Z",
+      "sourceSha256": "b18bcb5bcd36e968e5ab73832539f61207352de3577869c9995b76c4e66cc762",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-weldment-cut-lists-ui-smoke.log",
+      "entrySha256": "e4cf1638a3839213b710f0987673c522e0da8e1b5e03e2f8a5c202d702a00a0f",
+      "finishedAt": "2026-12-09T19:41:46.751Z",
+      "durationMs": 8463,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-advanced-patterns-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-advanced-patterns-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:41:46.752Z",
+      "sourceSha256": "36a01dde14b0682a2fa2ef256344c0b7d708c6b129b57ba4e3c4f11af5bf988d",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-advanced-patterns-ui-smoke.log",
+      "entrySha256": "5af46f4fb19cb7d2acc67cc3552c454033cf86e7307dd6977986ca666099f075",
+      "finishedAt": "2026-12-09T19:41:57.952Z",
+      "durationMs": 11199,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-kernel-robustness-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-kernel-robustness-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:41:57.954Z",
+      "sourceSha256": "eb622669390cb859436cf6d0317fd93fe875f749f8a314679e5b27320fcc4286",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-kernel-robustness-ui-smoke.log",
+      "entrySha256": "12351cbd20821726a1f9709c71dcacee199fde4f15328b76b72278ad7f6443b5",
+      "finishedAt": "2026-12-09T19:42:06.742Z",
+      "durationMs": 8787,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-b1-papercuts-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-b1-papercuts-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:06.746Z",
+      "sourceSha256": "38ca5e36c069085b007c646d90222c4c9178541bf8b45bccfaea8de5538d576f",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-b1-papercuts-ui-smoke.log",
+      "entrySha256": "3ff0013e538efb553b3ad3c683325f875f394f950405d0c645e467df5b2df349",
+      "finishedAt": "2026-12-09T19:42:10.704Z",
+      "durationMs": 3956,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-dxf-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-dxf-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:10.705Z",
+      "sourceSha256": "da60c196cbf62ea0a754136b7fee4de79eea311cc778970ea84287f39d1fd3ff",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-dxf-smoke.log",
+      "entrySha256": "7c923d5892991e9a06aeff76aeff8fd5034990f0c2d6c825dfa4a33c5eb03d3f",
+      "finishedAt": "2026-12-09T19:42:13.375Z",
+      "durationMs": 2669,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-drawing-derived-views-ui-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-drawing-derived-views-ui-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:13.378Z",
+      "sourceSha256": "332e1b1eec429676e19e85c73707c3102260db1b656d69ba2551c8d909f1cd2c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-drawing-derived-views-ui-smoke.log",
+      "entrySha256": "f73c1b6b6f38ee7752fcf4eb05e29210e50828bdcee37df7ce58d6ba4966bbad",
+      "finishedAt": "2026-12-09T19:42:16.476Z",
+      "durationMs": 3098,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-feature-registry-runtime-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-feature-registry-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:16.478Z",
+      "sourceSha256": "4a9f5fa4139eb35dea86197a3c0f9fdf8d8895ac86bcbd3df5d49e80c097451b",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-feature-registry-runtime-smoke.log",
+      "entrySha256": "b0aca7273448af751281b104bd8bdd062f01c399addbe853b90b54acc2e45b39",
+      "finishedAt": "2026-12-09T19:42:29.848Z",
+      "durationMs": 13368,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-feature-input-contract-runtime-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-feature-input-contract-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:29.850Z",
+      "sourceSha256": "e69d0fa7b0017ea87cf7069808bf00d925b507ed7ec9538ede84bde955b3412e",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-feature-input-contract-runtime-smoke.log",
+      "entrySha256": "7c5398c007ba136d94487686ed3158784d6a9d27da6ea68f56b2530428eaa05e",
+      "finishedAt": "2026-12-09T19:42:31.220Z",
+      "durationMs": 1369,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-through-all-runtime-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-through-all-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:31.221Z",
+      "sourceSha256": "82ccfdf2693d826882e104987a9ef87cd87b26ee42ab67838ec629f907cf6e60",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-through-all-runtime-smoke.log",
+      "entrySha256": "11cc5b0113f224c9888394b8f23a35f624f59c5c754a0f35f5936640f14d28b0",
+      "finishedAt": "2026-12-09T19:42:34.437Z",
+      "durationMs": 3215,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-body-pattern-runtime-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-body-pattern-runtime-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:34.439Z",
+      "sourceSha256": "b9e7b70b5e54e3cce313268ba0c5617c93d041996f02272f4ac267d8b45cd9d0",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-body-pattern-runtime-smoke.log",
+      "entrySha256": "4660b24e7fe307769100f8dcf7a3e832c8deb7eae9a0153db0cd9c94385a49a4",
+      "finishedAt": "2026-12-09T19:42:36.505Z",
+      "durationMs": 2064,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-serialization-failclosed-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-serialization-failclosed-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:36.506Z",
+      "sourceSha256": "146891d6f89277b6961cde3b55eb6f6b09c9295773d5ec71c77e1d1321751998",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-serialization-failclosed-smoke.log",
+      "entrySha256": "1ea8c23828a094fb35aa333779d73a3efce0dac93a6550742782f40455c47113",
+      "finishedAt": "2026-12-09T19:42:39.164Z",
+      "durationMs": 2657,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "step-export-determinism-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/step-export-determinism-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:39.165Z",
+      "sourceSha256": "12051f73f621d126821e46bad26468f92c2a5571ee78d39af4562429d6c2cfb3",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/step-export-determinism-smoke.log",
+      "entrySha256": "65949defa4bafeb583726ce8c5e7548af2631687ebd240182a046cc6ea5f4db4",
+      "finishedAt": "2026-12-09T19:42:43.009Z",
+      "durationMs": 3842,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-step-import-healing-smoke",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/studio-step-import-healing-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:43.010Z",
+      "sourceSha256": "fef7bb5051af69df49753f37bdfc60b5a0768ec5cb7e6c3838413c80420d01e3",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-step-import-healing-smoke.log",
+      "entrySha256": "0b16a3ace0744ee4712b1c8a27779b9fdad13a90246d86b4731f9733f652462d",
+      "finishedAt": "2026-12-09T19:42:48.387Z",
+      "durationMs": 5375,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "cad-regression",
+      "suite": "browser",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        ".build/scripts/cad-regression.js"
+      ],
+      "startedAt": "2026-12-09T19:42:48.392Z",
+      "sourceSha256": "fea83f4c2eb08c2217b703b29459d72824c7eced12f80e188a55a09c846796c1",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/cad-regression.log",
+      "entrySha256": "e37ec3754f83aa8641786e8e47589e49392c7244b2666ae48a5d72b056082932",
+      "finishedAt": "2026-12-09T19:42:54.511Z",
+      "durationMs": 6117,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "studio-v5-feature-types-smoke",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/studio-v5-feature-types-smoke.js"
+      ],
+      "startedAt": "2026-12-09T19:42:54.514Z",
+      "sourceSha256": "35ccddfed1805add75c51edfcf8ce99f6b9e1073fe23fd945a41290131b51f29",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/studio-v5-feature-types-smoke.log",
+      "entrySha256": "35ccddfed1805add75c51edfcf8ce99f6b9e1073fe23fd945a41290131b51f29",
+      "finishedAt": "2026-12-09T19:42:55.212Z",
+      "durationMs": 697,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-render-batches",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-render-batches.mjs"
+      ],
+      "startedAt": "2026-12-09T19:42:55.215Z",
+      "sourceSha256": "be4366796e2a748c191d1e7f758eecddb7121286fcb2ebd3ed6954ab44594a62",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-render-batches.log",
+      "entrySha256": "be4366796e2a748c191d1e7f758eecddb7121286fcb2ebd3ed6954ab44594a62",
+      "finishedAt": "2026-12-09T19:42:55.399Z",
+      "durationMs": 183,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-sheetmetal-test",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-sheetmetal-test.mjs"
+      ],
+      "startedAt": "2026-12-09T19:42:55.400Z",
+      "sourceSha256": "f0f8fd9cdd6d17bca877800c08a5c128ed01e3812f3249b8adcbe64889309953",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-sheetmetal-test.log",
+      "entrySha256": "f0f8fd9cdd6d17bca877800c08a5c128ed01e3812f3249b8adcbe64889309953",
+      "finishedAt": "2026-12-09T19:42:57.956Z",
+      "durationMs": 2555,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-assembly-scale",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-assembly-scale.mjs",
+        "--kernel",
+        "--report",
+        "reports/formcad-scale/exact-results.json"
+      ],
+      "startedAt": "2026-12-09T19:42:57.958Z",
+      "sourceSha256": "ad15d2d2279fb7959c7ae7d2fb5a169a582b3154c887918b16e92e9745177880",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-assembly-scale.log",
+      "entrySha256": "ad15d2d2279fb7959c7ae7d2fb5a169a582b3154c887918b16e92e9745177880",
+      "finishedAt": "2026-12-09T19:43:50.064Z",
+      "durationMs": 52105,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-surfaces-test",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-surfaces-test.mjs"
+      ],
+      "startedAt": "2026-12-09T19:43:50.066Z",
+      "sourceSha256": "6816ac134c16ae2a2dbe8e7e172ebbe868bf91d65e7c5a4c0230261fed73705c",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-surfaces-test.log",
+      "entrySha256": "6816ac134c16ae2a2dbe8e7e172ebbe868bf91d65e7c5a4c0230261fed73705c",
+      "finishedAt": "2026-12-09T19:43:50.516Z",
+      "durationMs": 450,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-equipment-test",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-equipment-test.mjs",
+        "--report",
+        "reports/formcad-equipment-results.json"
+      ],
+      "startedAt": "2026-12-09T19:43:50.518Z",
+      "sourceSha256": "d92a3113de05c8dc591a03ebb98bbb66515a2b7db6544cb529f206ab1f1d81e0",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-equipment-test.log",
+      "entrySha256": "d92a3113de05c8dc591a03ebb98bbb66515a2b7db6544cb529f206ab1f1d81e0",
+      "finishedAt": "2026-12-09T19:44:22.646Z",
+      "durationMs": 32127,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-print-test",
+      "suite": "document",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-print-test.mjs"
+      ],
+      "startedAt": "2026-12-09T19:44:22.647Z",
+      "sourceSha256": "ae88ad595be80ad2c5ab5c504af6fc30005b316e2013784ffe643b7b34767365",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-print-test.log",
+      "entrySha256": "ae88ad595be80ad2c5ab5c504af6fc30005b316e2013784ffe643b7b34767365",
+      "finishedAt": "2026-12-09T19:44:22.742Z",
+      "durationMs": 94,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    },
+    {
+      "id": "formcad-external-direct-edit",
+      "suite": "kernel",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "scripts/formcad-external-direct-edit.mjs",
+        "--report",
+        "reports/formcad-external-direct-edit/regression.json"
+      ],
+      "startedAt": "2026-12-09T19:44:22.742Z",
+      "sourceSha256": "f4b687b27f854befc4b7dfc91f206e90274109d7aa5b685da00fea5a9e4f75ea",
+      "log": "reports/final-regression-optimized/2026-12-09T19-34-24-584Z-2/formcad-external-direct-edit.log",
+      "entrySha256": "f4b687b27f854befc4b7dfc91f206e90274109d7aa5b685da00fea5a9e4f75ea",
+      "finishedAt": "2026-12-09T19:44:27.347Z",
+      "durationMs": 4604,
+      "exitCode": 0,
+      "signal": null,
+      "status": "passed"
+    }
+  ],
+  "finishedAt": "2026-12-09T19:44:27.348Z",
+  "artifactAtEnd": null,
+  "summary": {
+    "passed": 107,
+    "failed": 0,
+    "blocked": 0,
+    "timed-out": 0
+  },
+  "regressionStatus": "passed",
+  "unmetRequirements": [
+    "F01",
+    "F02",
+    "F03",
+    "F04",
+    "F05",
+    "F06",
+    "F07",
+    "F08",
+    "F09",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15"
+  ],
+  "unmetScenarios": [
+    "T02",
+    "T03",
+    "T04",
+    "T05",
+    "T08",
+    "T09",
+    "T10",
+    "T12",
+    "T13",
+    "T14",
+    "T15",
+    "T16"
+  ],
+  "fullPrdAccepted": false
+}

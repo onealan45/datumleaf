@@ -1,0 +1,396 @@
+{
+  "schema": "formcad.assembly-scale/v1",
+  "timestamp": "2026-12-09T17:55:01.671Z",
+  "node": "v24.22.3",
+  "platform": "linux",
+  "architecture": "x64",
+  "limits": {
+    "bytes": 20971520,
+    "fileBytes": 167772160,
+    "resourcesBytes": 104857600,
+    "partDefinitions": 1000,
+    "assemblyDefinitions": 1000,
+    "occurrences": 10000,
+    "generatedOccurrences": 10000,
+    "expandedOccurrences": 10000,
+    "assemblyDepth": 100,
+    "featuresPerPart": 2000,
+    "sketchEntities": 25000,
+    "parameters": 5000,
+    "materials": 1000,
+    "resources": 1000,
+    "treeDepth": 100
+  },
+  "rounds": 3,
+  "mode": "acceptance",
+  "data": [
+    {
+      "definitions": 1,
+      "occurrences": 10000,
+      "status": "passed",
+      "documentBytes": 2201270,
+      "validation": {
+        "samplesMs": [
+          147.605,
+          203.603,
+          169.594
+        ],
+        "medianMs": 169.594
+      },
+      "canonicalSerialization": {
+        "samplesMs": [
+          142.551,
+          231.129,
+          241.073
+        ],
+        "medianMs": 231.129
+      },
+      "reopen": {
+        "samplesMs": [
+          100.214,
+          87.679,
+          102.3
+        ],
+        "medianMs": 100.214
+      },
+      "assemblySolve": {
+        "samplesMs": [
+          70.727,
+          40.184,
+          38.61
+        ],
+        "medianMs": 40.184
+      },
+      "bomPlan": {
+        "samplesMs": [
+          180.09,
+          167.989,
+          296.127
+        ],
+        "medianMs": 180.09,
+        "rows": 1,
+        "quantity": 10000
+      },
+      "memoryBefore": {
+        "rss": 51834880,
+        "mainThreadHeapUsed": 14286104,
+        "external": 4052723,
+        "arrayBuffers": 212151
+      },
+      "memoryAfter": {
+        "rss": 347500544,
+        "mainThreadHeapUsed": 163331224,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "geometry": {
+        "shape": "rectangular extrusion",
+        "featuresPerDefinition": 1,
+        "widthMm": 20,
+        "depthMm": 10,
+        "heightMm": "8 + definitionIndex / 1000",
+        "allOccurrencesFixed": true,
+        "activeMates": 0
+      }
+    },
+    {
+      "definitions": 100,
+      "occurrences": 1000,
+      "status": "passed",
+      "documentBytes": 348051,
+      "validation": {
+        "samplesMs": [
+          40.423,
+          17.423,
+          16.066
+        ],
+        "medianMs": 17.423
+      },
+      "canonicalSerialization": {
+        "samplesMs": [
+          22.969,
+          21.116,
+          24.85
+        ],
+        "medianMs": 22.969
+      },
+      "reopen": {
+        "samplesMs": [
+          16.875,
+          20.886,
+          16.963
+        ],
+        "medianMs": 16.963
+      },
+      "assemblySolve": {
+        "samplesMs": [
+          4.081,
+          2.973,
+          2.058
+        ],
+        "medianMs": 2.973
+      },
+      "bomPlan": {
+        "samplesMs": [
+          20.501,
+          18.173,
+          14.81
+        ],
+        "medianMs": 18.173,
+        "rows": 100,
+        "quantity": 1000
+      },
+      "memoryBefore": {
+        "rss": 351694848,
+        "mainThreadHeapUsed": 169287728,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "memoryAfter": {
+        "rss": 362577920,
+        "mainThreadHeapUsed": 146008184,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "geometry": {
+        "shape": "rectangular extrusion",
+        "featuresPerDefinition": 1,
+        "widthMm": 20,
+        "depthMm": 10,
+        "heightMm": "8 + definitionIndex / 1000",
+        "allOccurrencesFixed": true,
+        "activeMates": 0
+      }
+    },
+    {
+      "definitions": 100,
+      "occurrences": 10000,
+      "status": "passed",
+      "documentBytes": 2337644,
+      "validation": {
+        "samplesMs": [
+          115.705,
+          102.806,
+          101.185
+        ],
+        "medianMs": 102.806
+      },
+      "canonicalSerialization": {
+        "samplesMs": [
+          148.245,
+          158.275,
+          166.385
+        ],
+        "medianMs": 158.275
+      },
+      "reopen": {
+        "samplesMs": [
+          131.388,
+          131.704,
+          119.769
+        ],
+        "medianMs": 131.388
+      },
+      "assemblySolve": {
+        "samplesMs": [
+          40.025,
+          112.519,
+          50.724
+        ],
+        "medianMs": 50.724
+      },
+      "bomPlan": {
+        "samplesMs": [
+          197.036,
+          207.649,
+          240.945
+        ],
+        "medianMs": 207.649,
+        "rows": 100,
+        "quantity": 10000
+      },
+      "memoryBefore": {
+        "rss": 365723648,
+        "mainThreadHeapUsed": 154435680,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "memoryAfter": {
+        "rss": 447021056,
+        "mainThreadHeapUsed": 113166080,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "geometry": {
+        "shape": "rectangular extrusion",
+        "featuresPerDefinition": 1,
+        "widthMm": 20,
+        "depthMm": 10,
+        "heightMm": "8 + definitionIndex / 1000",
+        "allOccurrencesFixed": true,
+        "activeMates": 0
+      }
+    },
+    {
+      "definitions": 1000,
+      "occurrences": 10000,
+      "status": "passed",
+      "documentBytes": 3519629,
+      "validation": {
+        "samplesMs": [
+          147.537,
+          131.993,
+          140.311
+        ],
+        "medianMs": 140.311
+      },
+      "canonicalSerialization": {
+        "samplesMs": [
+          166.925,
+          174.149,
+          228.633
+        ],
+        "medianMs": 174.149
+      },
+      "reopen": {
+        "samplesMs": [
+          154.669,
+          165.546,
+          177.261
+        ],
+        "medianMs": 165.546
+      },
+      "assemblySolve": {
+        "samplesMs": [
+          54.863,
+          55.109,
+          102.787
+        ],
+        "medianMs": 55.109
+      },
+      "bomPlan": {
+        "samplesMs": [
+          156.616,
+          167.034,
+          158.804
+        ],
+        "medianMs": 158.804,
+        "rows": 1000,
+        "quantity": 10000
+      },
+      "memoryBefore": {
+        "rss": 451608576,
+        "mainThreadHeapUsed": 133636312,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "memoryAfter": {
+        "rss": 531718144,
+        "mainThreadHeapUsed": 131033528,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "geometry": {
+        "shape": "rectangular extrusion",
+        "featuresPerDefinition": 1,
+        "widthMm": 20,
+        "depthMm": 10,
+        "heightMm": "8 + definitionIndex / 1000",
+        "allOccurrencesFixed": true,
+        "activeMates": 0
+      }
+    }
+  ],
+  "memoryInterpretation": "RSS is sampled for the entire Node process including worker threads; JS heap is main thread only. These are before/after samples, not peak usage.",
+  "expansionBounds": {
+    "exceededExplicitRejected": true,
+    "exceededDefinitionsRejected": true,
+    "multipliedPatternRejected": true,
+    "nestedExpansionRejected": true,
+    "nested10000Valid": true,
+    "parentChain10000ValidationMs": 95.544,
+    "parentCycleRejected": true
+  },
+  "independentMateComponents": {
+    "occurrences": 2000,
+    "mates": 1000,
+    "independentComponents": 1000,
+    "rank": 3000,
+    "perMovingOccurrenceDof": 3,
+    "elapsedMs": 353.195
+  },
+  "exactKernel": [
+    {
+      "definitions": 1,
+      "occurrences": 10000,
+      "status": "passed",
+      "exactRebuildMs": 1571.827,
+      "exactVolumeChecks": 10000,
+      "serializedSourceMeshes": 1,
+      "sharedGeometryInstances": 9999,
+      "transferredTypedMeshBytes": 720,
+      "geometryShareRatio": 10000,
+      "memoryBefore": {
+        "rss": 617861120,
+        "mainThreadHeapUsed": 140118344,
+        "external": 4084199,
+        "arrayBuffers": 212115
+      },
+      "memoryAfter": {
+        "rss": 731103232,
+        "mainThreadHeapUsed": 177118296,
+        "external": 4085207,
+        "arrayBuffers": 212115
+      },
+      "sceneDisplay": "not measured; this is the production exact worker in Node, not browser FPS"
+    },
+    {
+      "definitions": 100,
+      "occurrences": 10000,
+      "status": "passed",
+      "exactRebuildMs": 5266.416,
+      "exactVolumeChecks": 10000,
+      "serializedSourceMeshes": 100,
+      "sharedGeometryInstances": 9900,
+      "transferredTypedMeshBytes": 72000,
+      "geometryShareRatio": 100,
+      "memoryBefore": {
+        "rss": 739516416,
+        "mainThreadHeapUsed": 177263160,
+        "external": 4085207,
+        "arrayBuffers": 212115
+      },
+      "memoryAfter": {
+        "rss": 852881408,
+        "mainThreadHeapUsed": 166977392,
+        "external": 4186007,
+        "arrayBuffers": 212115
+      },
+      "sceneDisplay": "not measured; this is the production exact worker in Node, not browser FPS"
+    },
+    {
+      "definitions": 1000,
+      "occurrences": 10000,
+      "status": "passed",
+      "exactRebuildMs": 43122.415,
+      "exactVolumeChecks": 10000,
+      "serializedSourceMeshes": 1000,
+      "sharedGeometryInstances": 9000,
+      "transferredTypedMeshBytes": 720000,
+      "geometryShareRatio": 10,
+      "memoryBefore": {
+        "rss": 758575104,
+        "mainThreadHeapUsed": 56535104,
+        "external": 4184999,
+        "arrayBuffers": 212115
+      },
+      "memoryAfter": {
+        "rss": 1653481472,
+        "mainThreadHeapUsed": 132716984,
+        "external": 5192999,
+        "arrayBuffers": 212115
+      },
+      "sceneDisplay": "not measured; this is the production exact worker in Node, not browser FPS"
+    }
+  ]
+}

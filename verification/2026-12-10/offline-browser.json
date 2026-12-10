@@ -1,0 +1,275 @@
+{
+  "schema": "formcad.offline-browser/v1",
+  "ok": true,
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "protocol": "file:",
+    "freshContext": true,
+    "browserContextOffline": true,
+    "args": [
+      "--disable-dev-shm-usage",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--no-sandbox"
+    ],
+    "browser": "158.0.8127.0"
+  },
+  "html": {
+    "path": "/workspace/scratch/5543c02fcd71/formcad/dist/CAD.html",
+    "bytes": 18807809,
+    "sha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+  },
+  "checks": {
+    "startup": {
+      "title": "FORMCAD｜離線機械設計",
+      "mode": "idle",
+      "viewports": [
+        "1920×1080",
+        "1366×768"
+      ]
+    },
+    "template": {
+      "projectId": "4cfae3b6-c2c3-4897-b537-9ae26ed043ab",
+      "revision": 2,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 23321.415986824595,
+            "surfaceArea": 9786.194671058456,
+            "centerOfMass": [
+              9.749565616928514e-17,
+              -5.849739370157109e-17,
+              3.000000000000001
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -40,
+                -25,
+                -4.235164736271502e-22
+              ],
+              [
+                40,
+                25,
+                6
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "plate100": {
+      "projectId": "4cfae3b6-c2c3-4897-b537-9ae26ed043ab",
+      "revision": 5,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 47095.22131576613,
+            "surfaceArea": 14936.991118430768,
+            "centerOfMass": [
+              1.1780213630629182e-15,
+              5.696988559074769e-16,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -50,
+                -30,
+                -4.235164736271502e-22
+              ],
+              [
+                50,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "plate150": {
+      "projectId": "4cfae3b6-c2c3-4897-b537-9ae26ed043ab",
+      "revision": 6,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 71095.22131576613,
+            "surfaceArea": 21736.99111843077,
+            "centerOfMass": [
+              1.9061015361677264e-15,
+              -3.1981569398787354e-17,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -75,
+                -30,
+                -4.235164736271502e-22
+              ],
+              [
+                75,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "projectDownload": {
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-roundtrip.mcad",
+      "suggestedFilename": "Four-hole mounting plate.mcad",
+      "schemaVersion": 5
+    },
+    "stepDownload": {
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-plate.step",
+      "suggestedFilename": "selected-body.step",
+      "bytes": 35086
+    },
+    "repeatedStepOwnership": {
+      "exports": 2,
+      "collectedWorkers": [
+        1,
+        1
+      ],
+      "identicalBytes": true
+    },
+    "projectReopen": {
+      "projectId": "4cfae3b6-c2c3-4897-b537-9ae26ed043ab",
+      "revision": 2,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 71095.22131576613,
+            "surfaceArea": 21736.99111843077,
+            "centerOfMass": [
+              1.9061015361677264e-15,
+              -3.1981569398787354e-17,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -75,
+                -30,
+                -4.235164736271502e-22
+              ],
+              [
+                75,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "sameProjectIdReopen": {
+      "projectId": "4cfae3b6-c2c3-4897-b537-9ae26ed043ab",
+      "commandRevision": 0,
+      "beforeHash": "a5d570586c39380ee5fc86aacb4581f76d515459d800537881aa55db8648f04a",
+      "afterHash": "5512e9a3441181d9231eba6811d3ade52ee1633f21c858d8c385dfd214a9e71c",
+      "rendererMatchesCanonical": true,
+      "volume": 47095.22131576613
+    },
+    "stepRoundTrip": {
+      "projectId": "project-step-3d386097-a954-471b-9a40-d1036a749608",
+      "revision": 4,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "occurrence-step-flat:body-step-1",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 71095.2213157661,
+            "surfaceArea": 21736.9911184308,
+            "centerOfMass": [
+              -1.4166555980886853e-13,
+              6.396313879757473e-18,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -75,
+                -30,
+                0
+              ],
+              [
+                75,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    }
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "networkRequests": [],
+  "screenshots": [
+    "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-fresh-1920.png",
+    "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-fresh-1366.png",
+    "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-plate-1366.png",
+    "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-plate-1920.png",
+    "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-browser/offline-step-reimport-1920.png"
+  ]
+}

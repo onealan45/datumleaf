@@ -1,0 +1,405 @@
+{
+  "schema": "formcad.offline-surfaces/v1",
+  "ok": true,
+  "environment": {
+    "platform": "linux",
+    "protocol": "file:",
+    "freshContext": true,
+    "offline": true,
+    "browser": "158.0.8127.0"
+  },
+  "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784",
+  "checks": {
+    "initial": {
+      "kind": "rebuild-result",
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "plane",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 6000,
+            "centerOfMass": null,
+            "centerOfArea": [
+              0,
+              1.1368683772161603e-15,
+              0
+            ],
+            "shellCount": 0,
+            "faceCount": 1,
+            "edgeCount": 4,
+            "vertexCount": 4,
+            "bounds": [
+              [
+                -50.0000001,
+                -30.0000001,
+                -1e-7
+              ],
+              [
+                50.0000001,
+                30.0000001,
+                1e-7
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 6,
+          "exactBrepSha256": "874cdc77e6bfb6becfd0ccc6e562259bec0f84e7728548dfb97d63066224d319"
+        },
+        {
+          "bodyId": "offset",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 6000,
+            "centerOfMass": null,
+            "centerOfArea": [
+              0,
+              1.1368683772161603e-15,
+              2
+            ],
+            "shellCount": 1,
+            "faceCount": 1,
+            "edgeCount": 4,
+            "vertexCount": 4,
+            "bounds": [
+              [
+                -50.0000001,
+                -30.0000001,
+                1.9999999
+              ],
+              [
+                50.0000001,
+                30.0000001,
+                2.0000001
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 6,
+          "exactBrepSha256": "f885fe756432c9c4e38c6930653f010edcdc6e24693e1744b25d1df4e9484405"
+        },
+        {
+          "bodyId": "thick",
+          "kind": "solid",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 12000,
+            "surfaceArea": 12640,
+            "centerOfMass": [
+              0,
+              -3.552713678800501e-17,
+              1
+            ],
+            "shellCount": 1,
+            "faceCount": 6,
+            "edgeCount": 12,
+            "vertexCount": 8,
+            "bounds": [
+              [
+                -50,
+                -30,
+                0
+              ],
+              [
+                50,
+                30,
+                2
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 36,
+          "exactBrepSha256": "577a7f70ab563f0d123c7bc5ffec283be26f00346e421ea42bcd14394166d858"
+        },
+        {
+          "bodyId": "loft",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 1884.9555921538756,
+            "centerOfMass": null,
+            "centerOfArea": [
+              1.7763568394002505e-15,
+              -6.634401468889822e-16,
+              15
+            ],
+            "shellCount": 1,
+            "faceCount": 1,
+            "edgeCount": 3,
+            "vertexCount": 2,
+            "bounds": [
+              [
+                -10.0000001,
+                -10.0000001,
+                -1e-7
+              ],
+              [
+                10.0000001,
+                10.0000001,
+                30.0000001
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 270,
+          "exactBrepSha256": "e6e503b304781b502b6e8d4ee5472e671f87b8b9da0e744ee293f6ad5d37dabb"
+        },
+        {
+          "bodyId": "lower-cap",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 314.15926535898,
+            "centerOfMass": null,
+            "centerOfArea": [
+              1.7763568394002505e-15,
+              1.0856293312728809e-15,
+              0
+            ],
+            "shellCount": 0,
+            "faceCount": 1,
+            "edgeCount": 1,
+            "vertexCount": 1,
+            "bounds": [
+              [
+                -10.0000001,
+                -10.0000001,
+                -1e-7
+              ],
+              [
+                10.0000001,
+                10.0000001,
+                1e-7
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 129,
+          "exactBrepSha256": "a8f48d7bcc362dc97c21b847141ad20eb5698e8f22df315d30e85df86b5ddaf4"
+        },
+        {
+          "bodyId": "upper-cap",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 314.15926535898,
+            "centerOfMass": null,
+            "centerOfArea": [
+              1.7763568394002505e-15,
+              1.0856293312728809e-15,
+              29.999999999999996
+            ],
+            "shellCount": 0,
+            "faceCount": 1,
+            "edgeCount": 1,
+            "vertexCount": 1,
+            "bounds": [
+              [
+                -10.0000001,
+                -10.0000001,
+                29.9999999
+              ],
+              [
+                10.0000001,
+                10.0000001,
+                30.0000001
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 129,
+          "exactBrepSha256": "376931f457f50736ee5a080f919cc32e2bc64047d0768bf99bd1a62e5117f19d"
+        },
+        {
+          "bodyId": "sewn",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 2513.2741228718355,
+            "centerOfMass": null,
+            "centerOfArea": [
+              1.7763568394002505e-15,
+              -2.2617277734851665e-16,
+              14.999999999999998
+            ],
+            "shellCount": 1,
+            "faceCount": 3,
+            "edgeCount": 3,
+            "vertexCount": 2,
+            "bounds": [
+              [
+                -10.0000001,
+                -10.0000001,
+                -1e-7
+              ],
+              [
+                10.0000001,
+                10.0000001,
+                30.0000001
+              ]
+            ],
+            "brepValid": true,
+            "closed": true,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 528,
+          "exactBrepSha256": "c652d1bbab6d3ccab4fa27b7e300ca4cadc7de8a035011df432b11d8d1c5a325"
+        },
+        {
+          "bodyId": "solid",
+          "kind": "solid",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 9424.777960769386,
+            "surfaceArea": 2513.2741228718355,
+            "centerOfMass": [
+              1.6405065450345735e-15,
+              -1.0835776720341533e-16,
+              14.999999999999998
+            ],
+            "shellCount": 1,
+            "faceCount": 3,
+            "edgeCount": 3,
+            "vertexCount": 2,
+            "bounds": [
+              [
+                -10.0000001,
+                -10.0000001,
+                -1e-7
+              ],
+              [
+                10.0000001,
+                10.0000001,
+                30.0000001
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 528,
+          "exactBrepSha256": "24a4d49bf2d5717e473eeeec2e0b1402e681bf2c2098aa0b21137f32381c8ae2"
+        },
+        {
+          "bodyId": "sweep",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 1256.6370614359173,
+            "centerOfMass": null,
+            "centerOfArea": [
+              29.999999999999996,
+              -2.9059725833412074e-16,
+              25
+            ],
+            "shellCount": 1,
+            "faceCount": 1,
+            "edgeCount": 3,
+            "vertexCount": 2,
+            "bounds": [
+              [
+                25.9999999,
+                -4.0000001,
+                -1e-7
+              ],
+              [
+                34.0000001,
+                4.0000001,
+                50.0000001
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          },
+          "error": null,
+          "triangles": 252,
+          "exactBrepSha256": "64d839d2cbcb6cc50b02c275593be58308dd4a65597941c414d4eb7ebbf4a552"
+        }
+      ],
+      "evaluation": {
+        "evaluatedBodyIds": [
+          "plane",
+          "offset",
+          "thick",
+          "loft",
+          "lower-cap",
+          "upper-cap",
+          "sewn",
+          "solid",
+          "sweep"
+        ],
+        "reusedBodyIds": [],
+        "evaluatedFeatureIds": [
+          "feature-plane",
+          "feature-offset",
+          "feature-thick",
+          "feature-loft",
+          "feature-lower-cap",
+          "feature-upper-cap",
+          "feature-sewn",
+          "feature-solid",
+          "feature-sweep"
+        ],
+        "reusedFeatureIds": [],
+        "evaluatedPatternInstanceIds": [],
+        "reusedPatternInstanceIds": []
+      }
+    },
+    "unchangedRebuild": {
+      "bodyCount": 9,
+      "byteStable": true
+    },
+    "parameterDependency": {
+      "planeArea": 9000,
+      "offsetArea": 9000,
+      "thickVolume": 18000
+    },
+    "inspection": {
+      "surfaceRejected": "SURFACE_INSPECTION_UNSUPPORTED",
+      "mixedRejected": "SURFACE_INSPECTION_UNSUPPORTED",
+      "solidVolume": 18000
+    },
+    "ui": {
+      "triangles": 628,
+      "projectRoundTrip": true,
+      "savedPath": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-surfaces/surface-roundtrip.mcad"
+    }
+  },
+  "errors": [],
+  "networkRequests": []
+}

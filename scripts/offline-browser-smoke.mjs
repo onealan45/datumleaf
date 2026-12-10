@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { chromium } from 'playwright-core';
+import puppeteer from 'puppeteer';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const options = {};
+for (let i = 2; i < process.argv.length; i += 2) {
+  const key = process.argv[i];
+  if (!['--html', '--report', '--executable', '--channel'].includes(key) || !process.argv[i + 1]) {
+    throw new Error('Usage: node scripts/offline-browser-smoke.mjs [--executable PATH | --channel chrome|msedge] [--html PATH] [--report PATH]');
+  }
+  options[key.slice(2)] = process.argv[i + 1];
+}
+assert(!(options.executable && options.channel), 'Choose --executable or --channel, not both.');
+const htmlPath = resolve(root, options.html || 'dist/CAD.html');
+const reportPath = resolve(root, options.report || 'artifacts/offline-browser.json');
+const artifactRoot = dirname(reportPath);
+await mkdir(artifactRoot, { recursive: true });
+const html = await readFile(htmlPath);
+const args = ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+if (process.platform === 'linux') args.push('--no-sandbox');
+const report = {
+  schema: 'formcad.offline-browser/v1', ok: false,
+  environment: { platform: process.platform, architecture: process.arch, protocol: 'file:', freshContext: true, browserContextOffline: true, args },
+  html: { path: htmlPath, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex') },
+  checks: {}, pageErrors: [], consoleErrors: [], networkRequests: [], screenshots: [],
+};
+let browser;
+let activePage;
+const snapshot = async (page, name) => {
+  const path = resolve(artifactRoot, name);
+  await page.waitForFunction(() => {
+    const state = window.__bwStudio?.renderResolutionState?.();
+    return !state || state.currentPixelRatio === state.fullPixelRatio;
+  }, null, { timeout: 10000 });
+  await page.screenshot({ path, fullPage: false });
+  report.screenshots.push(path);
+};
+const createPage = async (viewport = { width: 1920, height: 1080 }) => {
+  const context = await browser.newContext({ viewport, offline: true, acceptDownloads: true });
+  context.on('request', (request) => {
+    if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url());
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => report.pageErrors.push(String(error)));
+  page.on('console', (message) => { if (message.type() === 'error') report.consoleErrors.push(message.text()); });
+  page.on('dialog', async (dialog) => {
+    report.pageErrors.push(`Unexpected ${dialog.type()} dialog: ${dialog.message()}`);
+    await dialog.dismiss();
+  });
+  page.setDefaultTimeout(30_000);
+  await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle', null, { timeout: 60_000 });
+  assert.equal(await page.evaluate(() => window.__FORMCAD_OFFLINE__), true);
+  assert.equal(new URL(page.url()).protocol, 'file:');
+  return page;
+};
+const settled = async (page, previous = null) => {
+  await page.waitForFunction((prior) => {
+    const studio = window.__bwStudio;
+    if (!studio || studio.mode().kind !== 'idle' || studio.appliedRevision() !== studio.documentRevision()) return false;
+    if (prior && studio.projectId() === prior.projectId && studio.appliedRevision() <= prior.revision) return false;
+    return studio.triCount() > 0 || studio.errors().length > 0;
+  }, previous, { timeout: 90_000 });
+  const state = await page.evaluate(() => ({
+    projectId: window.__bwStudio.projectId(), revision: window.__bwStudio.appliedRevision(),
+    triangles: window.__bwStudio.triCount(), errors: window.__bwStudio.errors(),
+    bodies: window.__bwStudio.bodyResults().map((body) => ({ bodyId: body.bodyId, geometry: body.geometry, error: body.error, lastValid: body.lastValid })),
+  }));
+  assert.deepEqual(state.errors, [], 'The production CAD runtime reported feature errors.');
+  assert(state.triangles > 0, 'The renderer must contain actual geometry.');
+  return state;
+};
+const assertSolid = (state, expected) => {
+  assert.equal(state.bodies.length, 1);
+  const body = state.bodies[0];
+  assert.equal(body.geometry?.valid, true);
+  assert.equal(body.geometry?.brepValid, true);
+  assert.equal(body.geometry?.solidCount, 1);
+  assert(!body.lastValid, 'A stale retained body cannot satisfy geometry acceptance.');
+  assert(Math.abs(body.geometry.volume - expected) < 1e-6, `Exact volume ${body.geometry.volume} differs from ${expected}.`);
+};
+const setParameter = async (page, name, value, previous) => {
+  const index = await page.evaluate((parameterName) => JSON.parse(window.__bwStudio.docJson()).parameters.findIndex((entry) => entry.name === parameterName), name);
+  assert(index >= 0, `Missing parameter ${name}.`);
+  const input = page.locator(`[data-pval="${index}"]`);
+  await input.fill(String(value));
+  await input.press('Tab');
+  return settled(page, previous);
+};
+const download = async (page, selector, filename) => {
+  const [item] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
+  assert.equal(await item.failure(), null);
+  const path = resolve(artifactRoot, filename || item.suggestedFilename());
+  await item.saveAs(path);
+  return { path, suggestedFilename: item.suggestedFilename() };
+};
+const collectWorkerGarbage = async () => {
+  // A normal DevTools collection makes native ownership regressions repeatable.
+  // No browser security, filesystem or network policy is changed by this call.
+  const cdp = await browser.newBrowserCDPSession();
+  const { targetInfos } = await cdp.send('Target.getTargets');
+  let count = 0;
+  for (const target of targetInfos.filter((entry) => entry.type === 'worker' && entry.url.startsWith('blob:'))) {
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: false });
+    await new Promise((resolveCollection, reject) => {
+      const timeout = setTimeout(() => { cdp.off('Target.receivedMessageFromTarget', onMessage); reject(new Error('Worker garbage collection timed out.')); }, 15000);
+      const onMessage = (event) => {
+        if (event.sessionId !== sessionId) return;
+        const result = JSON.parse(event.message);
+        if (result.id !== 1) return;
+        clearTimeout(timeout); cdp.off('Target.receivedMessageFromTarget', onMessage);
+        if (result.error) reject(new Error(JSON.stringify(result.error))); else resolveCollection();
+      };
+      cdp.on('Target.receivedMessageFromTarget', onMessage);
+      cdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: 1, method: 'HeapProfiler.collectGarbage' }) }).catch(reject);
+    });
+    await cdp.send('Target.detachFromTarget', { sessionId });
+    count++;
+  }
+  await cdp.detach();
+  assert(count > 0, 'The real kernel Worker must be present for native ownership verification.');
+  return count;
+};
+
+try {
+  browser = await chromium.launch({
+    headless: true, args,
+    ...(options.channel ? { channel: options.channel } : { executablePath: options.executable || puppeteer.executablePath() }),
+  });
+  report.environment.browser = browser.version();
+  activePage = await createPage();
+  await snapshot(activePage, 'offline-fresh-1920.png');
+  await activePage.setViewportSize({ width: 1366, height: 768 });
+  await snapshot(activePage, 'offline-fresh-1366.png');
+  report.checks.startup = { title: await activePage.title(), mode: 'idle', viewports: ['1920×1080', '1366×768'] };
+
+  await activePage.locator('[data-welcome-template="four-hole-plate"]').click();
+  let state = await settled(activePage);
+  assertSolid(state, 80 * 50 * 6 - 4 * Math.PI * 3 ** 2 * 6);
+  report.checks.template = state;
+  state = await setParameter(activePage, 'width', 100, state);
+  state = await setParameter(activePage, 'depth', 60, state);
+  state = await setParameter(activePage, 'height', 8, state);
+  assertSolid(state, 100 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  report.checks.plate100 = state;
+  await snapshot(activePage, 'offline-plate-1366.png');
+  state = await setParameter(activePage, 'width', 150, state);
+  assertSolid(state, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  report.checks.plate150 = state;
+  await activePage.setViewportSize({ width: 1920, height: 1080 });
+  await snapshot(activePage, 'offline-plate-1920.png');
+
+  const documentBeforeSave = await activePage.evaluate(() => window.__bwStudio.docJson());
+  const projectDownload = await download(activePage, '#bw-save-file', 'offline-roundtrip.mcad');
+  assert.match(projectDownload.suggestedFilename, /\.mcad$/);
+  const saved = JSON.parse(await readFile(projectDownload.path, 'utf8'));
+  assert.deepEqual(saved, JSON.parse(documentBeforeSave), 'The downloaded project differs from the live canonical document.');
+  report.checks.projectDownload = { ...projectDownload, schemaVersion: saved.schemaVersion };
+  await activePage.locator('[data-workspace="output"]').click();
+  const stepControl = '[data-command-target="bw-export-step"]:visible';
+  const stepDownload = await download(activePage, stepControl, 'offline-plate.step');
+  const stepBytes = await readFile(stepDownload.path, 'utf8');
+  assert.match(stepBytes, /ISO-10303-21/);
+  assert.match(stepBytes, /MANIFOLD_SOLID_BREP/);
+  report.checks.stepDownload = { ...stepDownload, bytes: Buffer.byteLength(stepBytes) };
+  const firstCollection = await collectWorkerGarbage();
+  const repeatedStep = await download(activePage, stepControl, 'offline-plate-repeat.step');
+  assert.equal(await readFile(repeatedStep.path, 'utf8'), stepBytes, 'Repeated deterministic STEP export changed exact geometry.');
+  const secondCollection = await collectWorkerGarbage();
+  report.checks.repeatedStepOwnership = { exports: 2, collectedWorkers: [firstCollection, secondCollection], identicalBytes: true };
+
+  const reopened = await createPage();
+  activePage = reopened;
+  await reopened.locator('#bw-open-file').setInputFiles(projectDownload.path);
+  const reopenedState = await settled(reopened);
+  assertSolid(reopenedState, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), saved, 'Fresh-context reopen changed the saved project.');
+  report.checks.projectReopen = reopenedState;
+  const firstSettlement = await reopened.evaluate(() => window.__bwStudio.latestDocumentSettlementForTest());
+  const sameIdDocument = structuredClone(saved);
+  sameIdDocument.parameters.find((entry) => entry.name === 'width').value = 100;
+  const sameIdPath = resolve(artifactRoot, 'offline-same-id-modified.mcad');
+  await writeFile(sameIdPath, JSON.stringify(sameIdDocument));
+  await reopened.locator('#bw-open-file').setInputFiles(sameIdPath);
+  const sameIdState = await settled(reopened, reopenedState);
+  assertSolid(sameIdState, 100 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  const secondSettlement = await reopened.evaluate(() => window.__bwStudio.latestDocumentSettlementForTest());
+  const sameIdHash = await reopened.evaluate(() => window.__bwStudio.canonicalHash());
+  assert.equal(firstSettlement.target.projectId, secondSettlement.target.projectId);
+  assert.equal(firstSettlement.target.commandRevision, 0);
+  assert.equal(secondSettlement.target.commandRevision, 0);
+  assert.notEqual(firstSettlement.renderer.documentHash, sameIdHash);
+  assert.equal(secondSettlement.renderer.documentHash, sameIdHash, 'Same-ID reopen retained a stale rendered document hash.');
+  assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), sameIdDocument);
+  report.checks.sameProjectIdReopen = { projectId: sameIdState.projectId, commandRevision: 0, beforeHash: firstSettlement.renderer.documentHash, afterHash: sameIdHash, rendererMatchesCanonical: true, volume: sameIdState.bodies[0].geometry.volume };
+  await reopened.locator('#bw-open-file').setInputFiles(stepDownload.path);
+  const importedState = await settled(reopened, sameIdState);
+  assertSolid(importedState, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  report.checks.stepRoundTrip = importedState;
+  const importDocument = JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson()));
+  assert(importDocument.resources.some((entry) => typeof entry.data === 'string' && entry.data.length > 0), 'Imported exact geometry must be embedded in the project.');
+  await snapshot(reopened, 'offline-step-reimport-1920.png');
+  assert.deepEqual(report.pageErrors, []);
+  assert.deepEqual(report.consoleErrors, []);
+  assert.deepEqual(report.networkRequests, [], 'Offline startup/workflows attempted an HTTP resource.');
+  report.ok = true;
+} catch (error) {
+  report.failure = { message: String(error), stack: error?.stack };
+  if (activePage) {
+    report.failure.liveState = await activePage.evaluate(() => ({ message: document.getElementById('bw-studio-msg')?.textContent, mode: window.__bwStudio?.mode(), errors: window.__bwStudio?.errors(), body: document.body.innerText.slice(0,1000) })).catch(() => null);
+    await snapshot(activePage, 'offline-failure.png').catch(() => {});
+  }
+} finally {
+  await browser?.close();
+  await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
+}
+console.log(JSON.stringify({ ok: report.ok, report: reportPath, browser: report.environment.browser, checks: Object.keys(report.checks), pageErrors: report.pageErrors, consoleErrors: report.consoleErrors, networkRequests: report.networkRequests, failure: report.failure?.message }, null, 2));
+if (!report.ok) process.exitCode = 1;

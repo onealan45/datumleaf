@@ -1,0 +1,210 @@
+name: FORM CAD regression and offline compatibility
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formcad-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exact-kernel:
+    name: Exact geometry and document regressions (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.13.1
+          cache: npm
+      - run: npm ci
+      - name: Compile TypeScript and application
+        run: npm run build
+      - name: Check built static integrity
+        run: npm run check:integrity
+      - name: Build standalone HTML
+        run: node scripts/build-offline.mjs
+      - name: Run exact worker and document regressions
+        run: node scripts/formcad-ci.mjs --suite document,kernel --require-stable
+      - name: Save regression evidence and candidate HTML
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-kernel-${{ github.sha }}
+          path: |
+            reports/
+            test-results/
+            artifacts/
+            dist/CAD.html
+            dist/offline-build.json
+            tests/formcad-acceptance.json
+          if-no-files-found: error
+          retention-days: 14
+
+  browser-regression:
+    name: Existing browser CAD workflows (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.13.1
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/build-offline.mjs
+      - name: Run bounded browser workflows
+        run: node scripts/formcad-ci.mjs --suite browser --require-stable
+      - name: Verify real offline file launch and STEP round trip
+        run: node scripts/offline-browser-smoke.mjs --report reports/offline-browser/report.json
+      - name: Verify offline surface worker, surface UI and single-solid BREP
+        run: |
+          node scripts/offline-surfaces-smoke.mjs --report reports/offline-surfaces/report.json
+          node scripts/offline-surface-ui-smoke.mjs --report reports/offline-surface-ui/report.json
+          node scripts/offline-brep-smoke.mjs --report reports/offline-brep/report.json
+      - name: Verify offline occurrence placement and pointer selection
+        run: |
+          browser_path="$(node --input-type=module -e 'import puppeteer from "puppeteer"; process.stdout.write(puppeteer.executablePath())')"
+          node scripts/formcad-coordinates-browser.mjs --executable "$browser_path" --gpu software --report reports/offline-coordinates/results.json
+      - name: Verify one-definition 10000-instance functional workflow
+        run: |
+          browser_path="$(node --input-type=module -e 'import puppeteer from "puppeteer"; process.stdout.write(puppeteer.executablePath())')"
+          node scripts/formcad-assembly-browser.mjs --executable "$browser_path" --gpu software --case boxes-1x10000 --report reports/offline-10000-functional/results.json
+      - name: Save bounded 10000-instance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-10000-functional-${{ github.sha }}
+          path: |
+            reports/offline-10000-functional/
+            dist/offline-build.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Prepare independent CAD and PDF inspection tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/formcad-native"
+          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6
+          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-native/bin/python" >> "$GITHUB_ENV"
+      - name: Provide system CJK fonts in the Linux test image
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fonts-noto-cjk
+      - name: Verify offline PDF, SVG, sheets and BOM
+        run: node scripts/formcad-offline-output.mjs --report reports/offline-output/report.json
+      - name: Read browser STEP in independent native CadQuery
+        run: |
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-independent-cad.py --step reports/offline-browser/offline-plate.step --report reports/independent-cad/report.json
+      - name: Verify bounded external STEP modification and native readback
+        run: node scripts/formcad-external-direct-edit.mjs --python "$FORMCAD_PDF_PYTHON" --report reports/formcad-external-direct-edit/native-readback.json
+      - name: Save browser regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-browser-regression-${{ github.sha }}
+          path: |
+            reports/
+            test-results/
+            artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-offline:
+    name: Fresh offline file launch (Windows ${{ matrix.channel }})
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [chrome, msedge]
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.13.1
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/build-offline.mjs
+      - name: Locate the installed target browser
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          $candidates = if ($env:FORMCAD_CHANNEL -eq 'chrome') {
+            @($env:CHROME_PATH,
+              "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe",
+              "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
+          } else {
+            @($env:EDGE_PATH,
+              "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
+              "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")
+          }
+          $browserPath = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (-not $browserPath) { throw "Installed target browser not found: $env:FORMCAD_CHANNEL" }
+          "FORMCAD_BROWSER_PATH=$browserPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Browser: $browserPath"
+          (Get-Item -LiteralPath $browserPath).VersionInfo | Select-Object ProductVersion, FileVersion
+      - name: Verify standalone HTML with a fresh offline browser profile
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-browser-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/CAD.html --report "reports/offline-$env:FORMCAD_CHANNEL.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify offline occurrence placement and pointer selection
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/formcad-coordinates-browser.mjs --executable $env:FORMCAD_BROWSER_PATH --gpu software --html dist/CAD.html --report "reports/coordinates-$env:FORMCAD_CHANNEL/results.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare independent PDF inspection
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP\formcad-pdf"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pdfPython = "$env:RUNNER_TEMP\formcad-pdf\Scripts\python.exe"
+          & $pdfPython -m pip install --disable-pip-version-check PyMuPDF==1.26.6
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "FORMCAD_PDF_PYTHON=$pdfPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify offline drawing output
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/formcad-offline-output.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/CAD.html --report "reports/output-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify offline surfaces and single-solid BREP
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-surfaces-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/surfaces-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-surface-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/surface-ui-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-brep-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/brep-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save offline browser evidence and candidate HTML
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-windows-${{ matrix.channel }}-${{ github.sha }}
+          path: |
+            reports/
+            dist/CAD.html
+            dist/offline-build.json
+            tests/formcad-acceptance.json
+          if-no-files-found: error
+          retention-days: 14

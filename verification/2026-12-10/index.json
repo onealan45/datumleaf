@@ -1,0 +1,114 @@
+{
+  "schema": "formcad.delivery-evidence/v1",
+  "date": "2026-12-10",
+  "timezone": "Asia/Taipei",
+  "version": "0.1.0-engineering.1",
+  "fullPrdAccepted": false,
+  "productTestedCommit": "7d70752acef3b12183f9c1c4a16e0235422a0766",
+  "coreRegression": {
+    "path": "core-regression.json",
+    "sha256": "304b75a9dd3447fc4ec942128cff261517572ec406f8de9df11ae225c8c8b164",
+    "summary": {
+      "passed": 107,
+      "failed": 0,
+      "blocked": 0,
+      "timed-out": 0
+    },
+    "inputsStable": true,
+    "inputFingerprint": {
+      "algorithm": "sha256-path-and-content-v1",
+      "digest": "77dd8299f57a19097c1c7d28baca456f57f0159943b0f285da11179f86d6ead8",
+      "fileCount": 289
+    },
+    "htmlArtifactAtStart": null,
+    "htmlArtifactAtEnd": null
+  },
+  "html": {
+    "filename": "CAD.html",
+    "bytes": 18807809,
+    "sha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784",
+    "embeddedSourcesRechecked": 88
+  },
+  "reports": [
+    {
+      "path": "offline-browser.json",
+      "sha256": "92d97f699d578eab859fb90edcba47e3d280d29ebe00a0bf1d668d38e2de6ce5",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "offline-output.json",
+      "sha256": "a3af15bee625fb4ed4b33e405a678799e66274ef0136d4877481563d45748636",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "offline-surfaces.json",
+      "sha256": "d927113fa534e08cff5a21d1498557e9e2a97169b47479338f9f711cda7ff9d1",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "offline-surface-ui.json",
+      "sha256": "8872f154b3acd82c538a54e042c8d2b1c9525513a0a7dc4c86fa7fb3e66d6387",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "offline-brep.json",
+      "sha256": "a6fb4dc5f4847ab60d8413fe3679cb6fdf72e80e651d3572de040a1e598085e1",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "coordinates.json",
+      "sha256": "9feb9ac2cfa87f00fb27bf0f14ebabc703fe2c49a512649a13a848f26da86174",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "assembly-browser.json",
+      "sha256": "8ff7d3a46010ff9233d48fbb3c5df7d77853780185fa611bd310ee249f9237ab",
+      "scope": "file-offline",
+      "ok": true,
+      "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+    },
+    {
+      "path": "external-direct-edit.json",
+      "sha256": "d2132d9990fba4df2d1aeb978301a8e912d22c19e1f5e860048ede93edc301b7",
+      "scope": "production-worker-and-native-cad",
+      "ok": true,
+      "htmlSha256": null
+    },
+    {
+      "path": "independent-cad.json",
+      "sha256": "9af82e82a203952ea41140a8412ed04bc1e812f347578f8557cad7943fe4fb37",
+      "scope": "native-cad-readback",
+      "ok": true,
+      "htmlSha256": null
+    }
+  ],
+  "subsequentChanges": {
+    "productSourceChanges": [],
+    "standaloneBenchmarkScript": "scripts/formcad-assembly-browser.mjs",
+    "benchmarkScriptSha256": "0a6764402f24c4387aa207cd787ff2ebcee9902e562ab11ce24acbfff199cde8",
+    "reason": "A closed gesture can return to the polar direction. The benchmark now verifies movement across completed rendered frames and starts from the UI isometric view; original performance thresholds are unchanged. Documentation and CI configuration were also updated."
+  },
+  "platforms": {
+    "linuxFileOffline": "verified-bounded-flows",
+    "windowsChromeEdge": "not-executed",
+    "windowsRepresentative10000PartEquipment": "not-verified"
+  },
+  "rawEvidenceArchive": "FORMCAD-verification.zip",
+  "notes": [
+    "Raw reports are byte-for-byte copies; their original absolute paths and HTML artifact nulls are not rewritten.",
+    "Only the file-offline reports directly execute the delivery HTML; worker/native reports are distinct evidence.",
+    "Functional case passes do not establish the proposed hardware performance targets."
+  ]
+}

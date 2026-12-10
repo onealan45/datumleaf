@@ -1,0 +1,173 @@
+// FORMCAD offline presentation. Geometry and commands remain in the CAD modules.
+// User-authored names, parameter expressions and document values are not translated.
+if (window.__FORMCAD_OFFLINE__ === true) {
+  document.documentElement.lang = 'zh-Hant-TW';
+  document.title = 'FORMCAD｜離線機械設計';
+  document.body.classList.add('formcad-offline');
+  const byId = (id) => document.getElementById(id);
+  const brand = document.querySelector('.ws-brand');
+  if (brand) {
+    brand.href = '#';
+    brand.setAttribute('aria-label', 'FORMCAD 離線說明');
+    brand.querySelector('.ws-brand-mark').textContent = 'FC';
+    brand.querySelector('b').textContent = 'FORMCAD';
+    brand.querySelector('small').textContent = '離線機械設計 · PartMode 核心';
+  }
+  document.querySelector('.ws-document-kind').textContent = 'MCAD';
+  byId('bw-open-file').accept = '.mcad,.json,.step,.stp,.brep,.dxf';
+  byId('bw-save-file').title = '下載完整 .mcad 專案檔（含設計資料與內嵌資源）';
+  byId('bw-open-btn').title = '開啟設備專案、STEP 精確幾何或 DXF 草圖';
+  for (const selector of ['#pm-agent-access', '[data-help-audience="agent"]', '#bw-help-agent']) {
+    document.querySelectorAll(selector).forEach((element) => { element.hidden = true; });
+  }
+
+  const translations = new Map(Object.entries({
+    'Home':'常用', 'Sketch':'草圖', '3D Tools':'實體建模', 'Assembly':'組合件',
+    'View':'檢視', 'Manage':'管理', 'Output':'輸出', 'Part':'零件', 'Drawing':'工程圖',
+    'Undo':'復原', 'Redo':'重做', 'Save':'儲存專案', 'Open':'開啟', 'New':'新增',
+    'Help':'說明', 'Close':'關閉', 'Cancel':'取消', 'Apply':'套用', 'Confirm':'確認',
+    'Done':'完成', 'Delete':'刪除', 'Remove':'移除', 'Edit':'編輯', 'Rename':'重新命名',
+    'Add':'新增', 'Update':'更新', 'Reset':'重設', 'Clear':'清除', 'Search':'搜尋',
+    'Templates':'零件庫', 'Template library':'零件庫與範例', 'Open Template library':'開啟零件庫',
+    'Project file':'設備專案', 'Save project':'儲存專案', 'Open project':'開啟專案',
+    'Recovery':'復原記錄', 'Recover':'復原記錄', 'New part':'新建零件', 'New assembly':'新建組合件',
+    'Extrude':'伸長', 'Cut':'伸長除料', 'Revolve':'旋轉', 'Sweep':'掃掠', 'Loft':'疊層',
+    'Fillet':'圓角', 'Fillet edge':'邊線圓角', 'Chamfer':'倒角', 'Chamfer edge':'邊線倒角',
+    'Shell':'薄殼', 'Shell body':'薄殼', 'Draft':'拔模', 'Boolean':'布林運算',
+    'Mirror':'鏡射', 'Pattern':'陣列', 'Linear pattern':'線性陣列', 'Circular pattern':'環狀陣列',
+    'Hole':'孔', 'Hole wizard':'異型孔', 'Thread':'螺紋', 'Press / Pull':'推拉面',
+    'Move face':'移動面', 'Offset face':'偏移面', 'Delete face':'刪面修補', 'Replace face':'取代面',
+    'Split body':'分割實體', 'Direct edit':'直接建模', 'Structural member':'結構構件',
+    'Sheet metal':'鈑金', 'Base flange':'基板', 'Edge flange':'邊緣翻邊', 'Flat pattern':'展開',
+    'Weld bead':'焊道', 'Cut list':'切割清單', 'Trim / Extend':'修剪／延伸',
+    'Rectangle':'矩形', 'Rect':'矩形', 'Circle':'圓', 'Line':'直線', 'Arc':'圓弧',
+    'Ellipse':'橢圓', 'Spline':'樣條', 'Polygon':'多邊形', 'Polyline':'折線', 'Point':'點',
+    'Select':'選取', 'Pan':'平移', 'Trim':'修剪', 'Extend':'延伸', 'Offset':'偏移',
+    'Dimension':'尺寸', 'Constraint':'約束', 'Constraints':'約束', 'Construction':'建構線',
+    'Coincident':'重合', 'Concentric':'同心', 'Parallel':'平行', 'Perpendicular':'垂直',
+    'Tangent':'相切', 'Equal':'等長', 'Symmetric':'對稱', 'Horizontal':'水平', 'Vertical':'垂直',
+    'Fixed':'固定', 'Distance':'距離', 'Angle':'角度', 'Radius':'半徑', 'Diameter':'直徑',
+    'Width':'寬度', 'Height':'高度', 'Depth':'深度', 'Length':'長度', 'Thickness':'厚度',
+    'Insert component':'插入零組件', 'Component':'零組件', 'Mate':'配合', 'Mates':'配合',
+    'Add mate':'新增配合', 'Edit in context':'組合件內編輯', 'Exploded view':'爆炸圖',
+    'Section view':'剖面視圖', 'Interference':'干涉檢查', 'Clearance':'間隙', 'Measure':'量測',
+    'Inspect':'檢查', 'Inspection':'工程檢查', 'Fit':'縮放至適當大小', 'Fit view':'縮放至適當大小',
+    'Front':'前視', 'Top':'上視', 'Right':'右視', 'Left':'左視', 'Back':'後視', 'Bottom':'下視',
+    'Isometric':'等角', 'Perspective':'透視', 'Orthographic':'正交', 'Grid':'格線',
+    'Hide':'隱藏', 'Show':'顯示', 'Isolate':'隔離', 'Show all':'全部顯示', 'Transparent':'透明',
+    'Shaded':'著色', 'Edges':'邊線', 'Wireframe':'線架', 'Section':'剖切',
+    'Parameters':'參數', 'Properties':'屬性', 'History':'特徵歷程', 'Features':'特徵',
+    'Name':'名稱', 'Part number':'料號 PN', 'Material':'材質', 'Materials':'材質',
+    'Quantity':'數量', 'Description':'說明', 'Configuration':'組態', 'Configurations':'組態',
+    'BOM':'BOM', 'Bill of materials':'材料清單 BOM', 'Export BOM':'匯出 BOM',
+    'Balloon':'件號球標', 'Note':'註記', 'Scale':'比例', 'Projection':'投影法',
+    'Tolerance':'公差', 'Symmetric tolerance':'對稱公差', 'Limits':'極限尺寸',
+    'Front view':'前視圖', 'Top view':'上視圖', 'Right view':'右視圖', 'Section cut':'剖視圖',
+    'Export':'匯出', 'Print':'列印', 'Download':'下載', 'Load':'載入',
+    'All parts':'全部零件', 'Standard parts':'標準件', 'Basics':'基本零件', 'Mounting':'固定件',
+    'Mechanical':'機械', 'Enclosures':'外殼', 'Workshop':'工場', 'Equipment':'設備元件',
+    'For people':'開始操作', 'Keyboard and pointer':'鍵盤與滑鼠',
+    'Show guided walkthrough':'操作導覽', 'Open full Help':'離線操作說明', 'About PartMode':'關於 FORMCAD',
+    'Reset keyboard shortcuts':'重設快捷鍵', 'Selection':'選取', 'Face':'面', 'Edge':'邊',
+    'Vertex':'頂點', 'Body':'實體', 'Suppressed':'抑制', 'Suppress':'抑制', 'Unsuppress':'解除抑制',
+    'Through all':'完全貫穿', 'Blind':'給定深度', 'Up to face':'到指定面',
+    'Hole Wizard':'異型孔', 'Direct Push/Pull':'直接推拉', 'Replace Face':'取代面', 'Delete Face':'刪面修補',
+    'Structural treatment':'構件接合', 'Plane':'基準面', 'Coordinates':'座標系', 'Curve point':'曲線點',
+    'Reference curve':'參考曲線', 'Sketch reuse':'草圖重用', 'Align':'對齊', 'Profile':'輪廓', 'Path':'路徑',
+    'Partial revolve':'部分旋轉', 'Thicken':'加厚', 'Variable fillet':'變半徑圓角', 'Face fillet':'面圓角',
+    'Modeling':'建模', 'Solid editing':'實體編輯', 'Advanced shape':'進階形狀', 'Reference':'基準',
+    'Start':'開始', 'Filter':'過濾', 'Auto':'自動', 'Select other':'選取其他', 'Box select':'框選',
+  }));
+  const originalTexts = new WeakMap();
+  let language = 'zh-Hant';
+  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, .ws-help h3, button[data-v5-command], button[data-command-target]';
+  const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
+  function translateControl(element) {
+    if (element.closest(documentSelector)) return;
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement.closest('script, style, svg, code, input, textarea')) continue;
+      const current = node.nodeValue.trim();
+      const old = originalTexts.get(node);
+      const original = old && (current === old || current === translations.get(old)) ? old : current;
+      if (!translations.has(original)) continue;
+      originalTexts.set(node, original);
+      const translated = language === 'en' ? original : translations.get(original);
+      if (current !== translated) node.nodeValue = node.nodeValue.replace(current, translated);
+    }
+  }
+  function translateTree(root) {
+    if (!(root instanceof Element)) return;
+    if (root.matches(controlSelector)) translateControl(root);
+    root.querySelectorAll(controlSelector).forEach(translateControl);
+  }
+  const observer = new MutationObserver((records) => {
+    const roots = new Set();
+    for (const record of records) {
+      if (record.type === 'characterData') {
+        const control = record.target.parentElement?.closest(controlSelector);
+        if (control) roots.add(control);
+      } else for (const node of record.addedNodes) {
+        if (node instanceof Element) roots.add(node);
+        else if (node.parentElement?.matches(controlSelector)) roots.add(node.parentElement);
+      }
+    }
+    for (const root of roots) translateTree(root);
+  });
+
+  const tools = document.createElement('div');
+  tools.className = 'formcad-tools';
+  tools.innerHTML = '<span class="formcad-offline-tag" title="程式與幾何核心已內嵌，不需連線；專案單位顯示於狀態列">● 完全離線</span><button type="button" id="formcad-language" title="Switch interface language">EN</button><button type="button" id="formcad-about-open" title="離線說明與版本狀態">說明</button>';
+  document.querySelector('.ws-app-actions').appendChild(tools);
+  byId('formcad-language').addEventListener('click', () => {
+    language = language === 'en' ? 'zh-Hant' : 'en';
+    document.documentElement.lang = language === 'en' ? 'en' : 'zh-Hant-TW';
+    byId('formcad-language').textContent = language === 'en' ? '繁中' : 'EN';
+    translateTree(document.body);
+  });
+
+  const about = document.createElement('dialog');
+  about.id = 'formcad-about';
+  about.setAttribute('aria-labelledby', 'formcad-about-title');
+  about.innerHTML = `<form method="dialog" class="formcad-about-head"><div><small>FORMCAD · OFFLINE MECHANICAL CAD</small><h2 id="formcad-about-title">離線機械設計工作區</h2></div><button value="close" aria-label="關閉說明">×</button></form>
+    <div class="formcad-about-content">
+      <p>在同一個工作區建立參數化零件、組合件、配合與工程圖。計算由內嵌的 OpenCascade 幾何核心執行，資料留在此裝置。</p>
+      <h3>開始設計</h3><ol><li>從「零件庫與範例」選取可編輯範例，或新增空白零件。</li><li>建立草圖、輸入尺寸，選擇伸長、除料或旋轉；特徵歷程保留後續修改能力。</li><li>組合件中插入零組件，設定固定件與配合，再檢查活動自由度、行程、間隙和干涉。</li><li>從「輸出」匯出 STEP、網格或工程圖。每台設備使用獨立的 .mcad 專案檔。</li></ol>
+      <h3>儲存與復原</h3><p>「儲存專案」會下載自包含的 <b>.mcad</b> 檔，含設計結構及內嵌匯入資源。請確認下載成功，再關閉工作。瀏覽器復原記錄只是便利副本，清除瀏覽器資料可能移除它。離線版不把專案傳到網路。</p>
+      <h3>資料交換</h3><p>可開啟 .mcad、相容的 PartMode 專案 JSON、STEP 精確幾何、單一實體 BREP 與受支援的 DXF 草圖。STEP 匯入保留可讀取的精確形狀；不會重建其他 CAD 的原始特徵歷程。BREP 沒有單位資訊，本程式以毫米讀寫，匯入後請核對尺寸。未知格式會回報錯誤。</p>
+      <h3>目前版本範圍</h3><p>這是持續驗收中的工程版本。曲面提供平面、放樣、掃掠、縫合、偏移、加厚與封閉成實體；修剪、延伸和邊界曲面尚未提供。鈑金支援基板邊緣的 90° 翻邊及對應展開。任意連續折彎、所有原生 CAD 格式與大型設備效能仍須依驗收報告確認。</p><p>曲面幾何改變時，舊的面／邊參照可能失效，系統會明確回報，請重新選取；以曲面本體為來源的操作會保留參數相依。</p>
+      <h3>操作提示</h3><p>滑鼠拖曳旋轉／平移，滾輪縮放；<kbd>F</kbd> 縮放至適當大小，<kbd>Esc</kbd> 取消命令，<kbd>Ctrl Z</kbd> 復原。選取面或邊後，右鍵可使用情境工具。主說明可檢視完整快捷鍵並自訂。</p>
+      <h3>來源與授權</h3><p>以 <a href="https://github.com/BOMWiki/partmode" target="_blank" rel="noopener noreferrer">PartMode</a> 為基礎（Sphinx／BOMWiki，AGPL-3.0-only），保留原始授權。使用 OpenCascade、Replicad 與 Three.js；以下授權文字直接內嵌於 HTML。</p>
+      <details><summary>第三方授權與聲明</summary><div id="formcad-licenses"></div></details>
+    </div>`;
+  document.body.appendChild(about);
+  const openAbout = (event) => {
+    event?.preventDefault();
+    if (!about.open) about.showModal();
+  };
+  brand?.addEventListener('click', openAbout);
+  byId('formcad-about-open').addEventListener('click', openAbout);
+  for (const id of ['bw-help-full', 'bw-help-about']) byId(id)?.addEventListener('click', openAbout);
+  const faq = document.querySelector('#bw-help .cs-faq');
+  if (faq) {
+    faq.replaceChildren();
+    const note = document.createElement('p');
+    note.textContent = 'FORMCAD 是 PartMode 的離線衍生版本。點選右上角「說明」可查看儲存方式、目前驗收範圍及完整授權。';
+    faq.appendChild(note);
+  }
+  const licenseContainer = byId('formcad-licenses');
+  try {
+    for (const notice of JSON.parse(byId('formcad-license-notices')?.textContent || '[]')) {
+      const section = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = notice.name;
+      const text = document.createElement('pre');
+      text.textContent = notice.text;
+      section.append(summary, text);
+      licenseContainer.appendChild(section);
+    }
+  } catch { licenseContainer.textContent = '授權文字無法顯示，請參閱原始碼中的 LICENSE 與 vendor 授權檔。'; }
+  translateTree(document.body);
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+}
