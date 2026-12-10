@@ -248,6 +248,21 @@ assert.ok(Math.abs(distanceUpper.transforms.get('distance-follower-upper')[14] -
 assert.equal(distanceInactive.transforms.get('distance-follower-inactive')[14], 2,
   'in-range distance limit changed an admissible placement');
 assert.equal(distanceInactive.rank, 0, 'inactive distance limit contributed a constraint row');
+for (const [result, suffix, bound] of [[distanceLower, 'lower', 'minimum'], [distanceUpper, 'upper', 'maximum']] as const) {
+  assert.equal(result.rank, 0, 'a unilateral distance stop removed mechanism freedom');
+  assert.equal(result.degreesOfFreedom.get(`distance-follower-${suffix}`), 6);
+  assert.equal(result.activeLimitRank, 1);
+  assert.equal(result.activeLimits[0].bound, bound);
+  assert.deepEqual(result.redundantMateIds, [], 'a travel limit was mislabeled as a redundant equality');
+}
+assert.deepEqual(distanceInactive.activeLimits, []);
+const distanceLockedInput = distanceLimitInput('locked', 2);
+distanceLockedInput.mates[0]!.advanced = { minimum: 1, maximum: 1 };
+const distanceLocked = solveAssemblyConstraintSystem(distanceLockedInput);
+assert.equal(distanceLocked.rank, 1, 'zero-width distance bounds must remain a bilateral constraint');
+assert.equal(distanceLocked.degreesOfFreedom.get('distance-follower-locked'), 5);
+assert.ok(Math.abs(distanceLocked.transforms.get('distance-follower-locked')[14] - 1) < 1e-5);
+assert.deepEqual(distanceLocked.activeLimits, []);
 assert.deepEqual(distanceInactive.residuals[0].equations, [{ semantic: 'limit-distance', unit: 'linear', residual: 0 }],
   'inactive distance limit did not retain its zero equation row');
 
@@ -285,6 +300,13 @@ assert.ok(Math.abs(solvedAngle(angleUpper, 'angle-follower-upper') - 60) < 1e-5,
 assert.ok(Math.abs(solvedAngle(angleInactive, 'angle-follower-inactive') - 45) < 1e-10,
   'in-range angle limit changed an admissible orientation');
 assert.equal(angleInactive.rank, 0, 'inactive angle limit contributed a constraint row');
+for (const [result, suffix, bound] of [[angleLower, 'lower', 'minimum'], [angleUpper, 'upper', 'maximum']] as const) {
+  assert.equal(result.rank, 0, 'a unilateral angular stop removed mechanism freedom');
+  assert.equal(result.degreesOfFreedom.get(`angle-follower-${suffix}`), 6);
+  assert.equal(result.activeLimitRank, 1);
+  assert.equal(result.activeLimits[0].bound, bound);
+}
+assert.deepEqual(angleInactive.activeLimits, []);
 assert.deepEqual(angleInactive.residuals[0].equations, [{ semantic: 'limit-angle', unit: 'angular', residual: 0 }],
   'inactive angle limit did not retain its zero equation row');
 assert.ok(Math.abs(solvedAngle(angleZero, 'angle-follower-zero') - 30) < 1e-5,

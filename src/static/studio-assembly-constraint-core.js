@@ -326,7 +326,7 @@ function mateRows(mate, transforms) {
         : distance > mate.advanced.maximum
           ? distance - mate.advanced.maximum
           : 0;
-      return [row(residual, 'linear', 'limit-distance')];
+      return [{ ...row(residual, 'linear', 'limit-distance'), limit: { value: distance, ...mate.advanced } }];
     }
     case 'limit-angle': {
       const cosine = Math.max(-1, Math.min(1, dot(targetDirection, moving.direction)));
@@ -334,7 +334,7 @@ function mateRows(mate, transforms) {
       const minimum = mate.advanced.minimum * Math.PI / 180;
       const maximum = mate.advanced.maximum * Math.PI / 180;
       const residual = angle < minimum ? angle - minimum : angle > maximum ? angle - maximum : 0;
-      return [row(residual, 'angular', 'limit-angle')];
+      return [{ ...row(residual, 'angular', 'limit-angle'), limit: { value: angle, minimum, maximum } }];
     }
     case 'gear': {
       // theta2 = -ratio * theta1 + offset. The gear couples only rotation;
@@ -360,7 +360,7 @@ function mateRows(mate, transforms) {
         const minimum = mate.advanced.minimum * Math.PI / 180;
         const maximum = mate.advanced.maximum * Math.PI / 180;
         const residual = twist < minimum ? twist - minimum : twist > maximum ? twist - maximum : 0;
-        rows.push(row(residual, 'angular', 'hinge-limit-angle'));
+        rows.push({ ...row(residual, 'angular', 'hinge-limit-angle'), limit: { value: twist, minimum, maximum } });
       }
       return rows;
     }
@@ -543,6 +543,7 @@ function evaluateRows(mates, transforms, characteristicLength) {
       unit: entry.unit,
       rawResidual: entry.value,
       residual: scaledValue(entry, characteristicLength),
+      ...(entry.limit ? { limit: entry.limit } : {}),
       values: new Map(),
     }));
   }
@@ -1000,18 +1001,31 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   const finalMaxResidual = maxResidual(finalRows);
   const residuals = mateResidualSummary(finalRows, options.residualTolerance);
   const residualByMate = new Map(residuals.map((entry) => [entry.mateId, entry]));
+  const travelLimitRows = new Set(finalRows.filter((entry) => entry.limit && entry.limit.minimum < entry.limit.maximum));
+  const structuralRows = finalRows.filter((entry) => !travelLimitRows.has(entry));
+  const travelLimitMateIds = new Set([...travelLimitRows].map((entry) => entry.mateId));
+  const activeLimits = [...travelLimitRows].flatMap((entry) => {
+    const tolerance = options.residualTolerance / (entry.unit === 'angular' ? options.characteristicLength : 1);
+    const { value, minimum, maximum } = entry.limit;
+    const bound = value <= minimum + tolerance ? 'minimum' : value >= maximum - tolerance ? 'maximum' : null;
+    return bound ? [{ mateId: entry.mateId, semantic: entry.semantic, unit: entry.unit, bound, value, minimum, maximum }] : [];
+  });
   const components = graphComponents(occurrences.map((entry) => entry.id), mates, fixedIds);
   let globalRank = 0;
   const degreesOfFreedom = new Map();
   for (const occurrence of occurrences) if (fixedIds.has(occurrence.id)) degreesOfFreedom.set(occurrence.id, 0);
   for (const component of components) {
     const componentMateIds = new Set(component.mateIds);
-    const componentRows = finalRows.filter((entry) => componentMateIds.has(entry.mateId));
+    const componentRows = structuralRows.filter((entry) => componentMateIds.has(entry.mateId));
     const componentColumns = new Set(component.occurrenceIds.flatMap((id) => {
       const offset = variableOffsets.get(id);
       return offset == null ? [] : [0, 1, 2, 3, 4, 5].map((axis) => offset + axis);
     }));
     component.rank = rankOf(componentRows, componentColumns, options, false);
+    component.activeLimits = activeLimits.filter((entry) => componentMateIds.has(entry.mateId));
+    component.activeLimitRank = component.activeLimits.length
+      ? rankOf(finalRows.filter((entry) => componentMateIds.has(entry.mateId)), componentColumns, options, false) - component.rank
+      : 0;
     component.variableCount = componentColumns.size;
     component.degreesOfFreedom = Math.max(0, component.variableCount - component.rank);
     component.state = component.degreesOfFreedom === 0 ? 'fully-constrained' : 'under-constrained';
@@ -1039,10 +1053,10 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   const redundantMateIds = [];
   const acceptedEchelon = { rank: 0, basis: new Map(), pivotColumns: [] };
   for (const mate of [...mates].sort((left, right) => left.id.localeCompare(right.id))) {
-    const mateRowsForRank = finalRows.filter((entry) => entry.mateId === mate.id);
+    const mateRowsForRank = structuralRows.filter((entry) => entry.mateId === mate.id);
     const previousRank = acceptedEchelon.rank;
     extendSparseEchelon(acceptedEchelon, mateRowsForRank, null, options, false);
-    if (acceptedEchelon.rank === previousRank && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    if (!travelLimitMateIds.has(mate.id) && acceptedEchelon.rank === previousRank && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
   }
   const conflicts = conflictSets(finalRows, components, residualByMate, options);
   const nullity = Math.max(0, variableCount - globalRank);
@@ -1064,6 +1078,8 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     maxScaledResidual: finalMaxResidual,
     iterations,
     rank: globalRank,
+    activeLimitRank: components.reduce((sum, component) => sum + component.activeLimitRank, 0),
+    activeLimits,
     variableCount,
     degreesOfFreedom,
     components,
@@ -1071,6 +1087,11 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     redundantMateIds,
     conflicts,
     diagnostics: [
+      ...activeLimits.map((entry) => ({
+        code: 'ASSEMBLY_TRAVEL_LIMIT_ACTIVE',
+        ...entry,
+        message: 'The ' + entry.bound + ' travel limit is active; inward motion remains available unless other mates constrain it.',
+      })),
       ...components.filter((component) => component.degreesOfFreedom > 0).map((component) => ({
         code: 'ASSEMBLY_UNDER_CONSTRAINED_COMPONENT',
         occurrenceIds: component.occurrenceIds,
