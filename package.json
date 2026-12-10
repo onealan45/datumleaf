@@ -153,7 +153,7 @@
     "test:instancing": "node scripts/formcad-render-batches.mjs",
     "test:prd": "node scripts/formcad-ci.mjs --suite all --require-stable --require-complete-prd",
     "release:check": "node scripts/formcad-release-evidence.mjs",
-    "test:release-evidence": "node --test scripts/formcad-release-evidence.test.mjs scripts/representative-scale-report.test.mjs"
+    "test:release-evidence": "node --test scripts/formcad-release-evidence.test.mjs scripts/representative-scale-report.test.mjs scripts/g7-workflow-report.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

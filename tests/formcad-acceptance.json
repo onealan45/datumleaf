@@ -676,6 +676,30 @@
       "remainingAcceptance": [
         "已有簡單固定塊 1,000 定義／10,000 實例 exact worker 數據與 10,000 instances CPU render-batch 測試；沒有 Windows 真實設備、GPU p95與30分鐘長時間驗收。"
       ]
+    },
+    {
+      "id": "G7-A",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "formcad-g7-automation-kernel",
+        "formcad-configured-assembly-test"
+      ],
+      "remainingAcceptance": [
+        "Final integrated HTML must pass the cumulative equipment workflow in actual offline Windows Chrome and Edge."
+      ]
+    },
+    {
+      "id": "G7-B",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "formcad-equipment-workflow-1000",
+        "formcad-equipment-workflow-10000",
+        "formcad-inspection-equivalence",
+        "formcad-drawing-composition"
+      ],
+      "remainingAcceptance": [
+        "Final integrated HTML must pass the cumulative equipment workflow in actual offline Windows Chrome and Edge."
+      ]
     }
   ],
   "externalGates": [
@@ -1153,6 +1177,54 @@
       "status": "requires-run",
       "command": "node scripts/offline-transfer-smoke.mjs --source-report <source-windows-report> --project <actual-source-download> --html <identical-html> --report <target-report>",
       "scope": "Separate Windows hosts with distinct hashed host identities; exact files and original source report bound by SHA-256. CI target is an independent virtual Windows machine, not a second physical GPU benchmark."
+    },
+    {
+      "id": "windows-chrome-offline-g7-automation",
+      "requiredFor": [
+        "G7-A"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-g7-automation.mjs --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-chrome-offline-equipment-1000",
+      "requiredFor": [
+        "G7-B"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-equipment-workflow.mjs --source tests/fixtures/equipment-workflow/equipment-ap242-mm.step --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-chrome-offline-equipment-10000",
+      "requiredFor": [
+        "G7-B"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-equipment-workflow.mjs --source tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-edge-offline-g7-automation",
+      "requiredFor": [
+        "G7-A"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-g7-automation.mjs --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-edge-offline-equipment-1000",
+      "requiredFor": [
+        "G7-B"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-equipment-workflow.mjs --source tests/fixtures/equipment-workflow/equipment-ap242-mm.step --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-edge-offline-equipment-10000",
+      "requiredFor": [
+        "G7-B"
+      ],
+      "status": "requires-run",
+      "command": "node scripts/offline-equipment-workflow.mjs --source tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step --executable <browser> --report <report.json>"
     }
   ],
   "testRegistry": [
@@ -2235,6 +2307,66 @@
       "entry": "scripts/representative-scale-report.test.mjs",
       "timeoutSeconds": 120,
       "evidence": "Reject stale sources, duplicate geometry, software rendering, incomplete soak/cycles, retained native shapes, invalid percentiles and crash reports."
+    },
+    {
+      "id": "formcad-configured-assembly-test",
+      "suite": "kernel",
+      "source": "scripts/formcad-configured-assembly-test.mjs",
+      "entry": "scripts/formcad-configured-assembly-test.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Active part configurations and instance overrides drive exact geometry, datum mates, imported holes and BOM; authored defaults stay unchanged."
+    },
+    {
+      "id": "formcad-g7-automation-kernel",
+      "suite": "kernel",
+      "source": "scripts/formcad-g7-automation-kernel.mjs",
+      "entry": "scripts/formcad-g7-automation-kernel.mjs",
+      "timeoutSeconds": 600,
+      "evidence": "Cumulative automation machine from blank: frame, enclosure, carriage, catalog, associative holes, constrained stroke, exact interference control, two physical-scale PDFs/BOM and fresh reopen."
+    },
+    {
+      "id": "formcad-drawing-composition",
+      "suite": "kernel",
+      "source": "scripts/formcad-drawing-composition.mjs",
+      "entry": "scripts/formcad-drawing-composition.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Six assembly compositions across five view directions compare the production composition proof with original whole-compound native evidence and HLR."
+    },
+    {
+      "id": "formcad-hlr-lifecycle",
+      "suite": "kernel",
+      "source": "scripts/formcad-hlr-lifecycle.mjs",
+      "entry": "scripts/formcad-hlr-lifecycle.mjs",
+      "timeoutSeconds": 60,
+      "evidence": "Actual HLR native extractor reference-count release and deterministic projected line, circle, ellipse, Bezier and B-spline owner disposal."
+    },
+    {
+      "id": "formcad-equipment-workflow-1000",
+      "suite": "kernel",
+      "source": "scripts/formcad-equipment-workflow.mjs",
+      "entry": "scripts/formcad-equipment-workflow.mjs",
+      "args": [
+        "--source",
+        "tests/fixtures/equipment-workflow/equipment-ap242-mm.step",
+        "--report",
+        "reports/g7-equipment-1000/report.json"
+      ],
+      "timeoutSeconds": 900,
+      "evidence": "Same 1000-instance native STEP equipment: PN, section/measurement, direct edit, replacement, all-instance interference, whole-machine exact drawings/BOM and fresh reopen."
+    },
+    {
+      "id": "formcad-equipment-workflow-10000",
+      "suite": "kernel",
+      "source": "scripts/formcad-equipment-workflow.mjs",
+      "entry": "scripts/formcad-equipment-workflow.mjs",
+      "args": [
+        "--source",
+        "tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step",
+        "--report",
+        "reports/g7-equipment-10000/report.json"
+      ],
+      "timeoutSeconds": 900,
+      "evidence": "Same 10000-instance native STEP equipment: PN, section/measurement, direct edit, replacement, all-instance interference, whole-machine exact drawings/BOM and fresh reopen."
     }
   ]
 }

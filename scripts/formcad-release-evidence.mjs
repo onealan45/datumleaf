@@ -3,6 +3,7 @@ import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { representativeScaleEvidenceErrors } from './representative-scale-report.mjs';
+import { automationEvidenceErrors, equipmentEvidenceErrors } from './g7-workflow-report.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalized = value => value.split(path.sep).join('/');
@@ -94,6 +95,10 @@ const kinds = {
     dependencies: ['tests/fixtures/step-xcaf/fixtures.json', 'tests/fixtures/step-xcaf/ap214-mm.step',
       'tests/fixtures/step-xcaf/ap242-mm.step', 'tests/fixtures/step-xcaf/ap214-inch.step'],
     checks: ['ap214-mm', 'ap242-mm', 'ap214-inch', 'rejectMalformedPreservesProject'] },
+  g7Automation: { schema: 'datumleaf.offline-g7-automation/v1', verifier: 'scripts/offline-g7-automation.mjs',
+    dependencies: ['tests/fixtures/g7-automation.mjs', 'scripts/formcad-inspect-print.py'],
+    checks: ['initialExternalHoles', 'changedExternalHoles', 'pointerOrbit', 'strokeAndInterference',
+      'interferencePositiveControl', 'bom', 'freshOfflineReopen'] },
   sketch: { schema: 'datumleaf.offline-sketch/v1', verifier: 'scripts/offline-sketch-acceptance.mjs',
     checks: ['initial', 'widthEdit', 'fullyConstrained', 'contradiction', 'lastValid', 'freshReopen'] },
   spline: { schema: 'datumleaf.offline-spline/v1', verifier: 'scripts/offline-spline-profile.mjs',
@@ -114,6 +119,14 @@ const kinds = {
   iges: { schema: 'formcad.offline-iges/v1', verifier: 'scripts/offline-iges-smoke.mjs',
     checks: ['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm', 'refusals'] },
 };
+for (const count of [1000, 10000]) {
+  const directory = 'tests/fixtures/equipment-workflow' + (count === 10000 ? '-10000' : '');
+  kinds['equipment' + count] = { schema: 'datumleaf.offline-equipment-workflow/v1',
+    verifier: 'scripts/offline-equipment-workflow.mjs', expectedInstances: count,
+    dependencies: [directory + '/equipment-ap242-mm.step', directory + '/fixtures.json'],
+    checks: ['import', 'pnSearch', 'isolation', 'sectionAndMeasurement', 'directEdit', 'replace',
+      'clearanceAndInterference', 'drawingAndBom', 'reopen'] };
+}
 const contracts = {
   'linux-offline-mesh-ui': ['meshUi', 'linux'],
   'windows-chrome-offline-mesh-ui': ['meshUi', 'win32', 'chrome'],
@@ -139,7 +152,9 @@ const contracts = {
   'windows-chrome-offline-brep': ['brep', 'win32', 'chrome'],
   'windows-edge-offline-brep': ['brep', 'win32', 'msedge'],
 };
-for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'], ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
+for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'],
+  ['g7-automation', 'g7Automation'], ['equipment-1000', 'equipment1000'], ['equipment-10000', 'equipment10000'],
+  ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
   ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
   contracts['windows-chrome-offline-' + suffix] = [kind, 'win32', 'chrome'];
   contracts['windows-edge-offline-' + suffix] = [kind, 'win32', 'msedge'];
@@ -189,6 +204,11 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel) 
         || !/^[a-f0-9]{64}$/.test(report.checks?.freshOfflineReopen?.projectSha256 || '')
         || report.checks?.sourceEditAndAtomicFailure?.invalidPlaneRejectedBeforeMutation !== true
         || report.checks?.detach?.sourceEditNoLongerChangesTarget !== true) errors.push('Persistent external-hole association and independent detachment evidence is absent');
+  }
+  if (kind === 'g7Automation') errors.push(...automationEvidenceErrors(report));
+  if (kind === 'equipment1000' || kind === 'equipment10000') {
+    const oracle = JSON.parse(await readFile(path.join(root, contract.dependencies[1]), 'utf8'));
+    errors.push(...equipmentEvidenceErrors(report, oracle, contract.expectedInstances));
   }
   if (kind === 'stepXcaf') {
     const fixtures = JSON.parse(await readFile(path.join(root, 'tests/fixtures/step-xcaf/fixtures.json'), 'utf8'));

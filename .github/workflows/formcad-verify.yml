@@ -294,6 +294,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/formcad-drawing-t12.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/drawing-t12-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify both complete G7 equipment workflows offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-g7-automation.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/g7-automation-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-equipment-workflow.mjs --executable $env:FORMCAD_BROWSER_PATH --source tests/fixtures/equipment-workflow/equipment-ap242-mm.step --report "reports/g7-equipment-1000-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-equipment-workflow.mjs --executable $env:FORMCAD_BROWSER_PATH --source tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step --report "reports/g7-equipment-10000-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save offline browser evidence and candidate HTML
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
