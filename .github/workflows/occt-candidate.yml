@@ -64,7 +64,7 @@ jobs:
                 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
                   --exclude="occt/occt.tar.gz" --exclude="*/.git" --exclude="*/__pycache__" --exclude="*.pyc" \
                   -cf - -C / occt opencascade.js/src rapidjson freetype \
-                  -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp \
+                  -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp stepcaf-bindings.cpp \
                   Dockerfile.upstream provenance.json candidate-inputs.json candidate.py verify-wasm.mjs \
                   deterministic-build.py test-deterministic-build.py determinism-inputs.json \
                   builder-original builder-patched LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt \

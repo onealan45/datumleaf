@@ -20,6 +20,15 @@ from OCP.GeomAbs import GeomAbs_Cylinder
 from OCP.IGESControl import IGESControl_Reader, IGESControl_Writer
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.Interface import Interface_Static
+from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
+from OCP.STEPControl import STEPControl_AsIs
+from OCP.TCollection import TCollection_ExtendedString
+from OCP.TColStd import TColStd_SequenceOfAsciiString
+from OCP.TDataStd import TDataStd_Name
+from OCP.TDF import TDF_LabelSequence
+from OCP.TDocStd import TDocStd_Document
+from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool, XCAFDoc_ColorTool, XCAFDoc_ColorSurf
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -112,6 +121,50 @@ def read_iges(path):
     return cq.Shape.cast(shape)
 
 
+def native_step_fixture(shape, expected):
+    name, rgb = "Native plate 原生板", [0.2, 0.6, 0.9]
+    document = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+    shapes = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
+    colors = XCAFDoc_DocumentTool.ColorTool_s(document.Main())
+    XCAFDoc_DocumentTool.SetLengthUnit_s(document, 0.001)
+    label = shapes.AddShape(shape.wrapped, False, False)
+    TDataStd_Name.Set_s(label, TCollection_ExtendedString(name, True))
+    colors.SetColor(label, Quantity_Color(*rgb, Quantity_TOC_RGB), XCAFDoc_ColorSurf)
+    writer = STEPCAFControl_Writer()
+    writer.SetNameMode(True); writer.SetColorMode(True)
+    writer.Writer().Model().SetLocalLengthUnit(1.0)
+    writer.Writer().Model().SetWriteLengthUnit(1.0)
+    assert writer.Transfer(document, STEPControl_AsIs)
+    path = out / "native-named-plate.step"
+    assert writer.Write(str(path)) == IFSelect_RetDone
+    reopened = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+    reader = STEPCAFControl_Reader()
+    reader.SetNameMode(True); reader.SetColorMode(True)
+    assert reader.ReadFile(str(path)) == IFSelect_RetDone
+    lengths, angles, solid_angles = [TColStd_SequenceOfAsciiString() for _ in range(3)]
+    reader.ChangeReader().FileUnits(lengths, angles, solid_angles)
+    source_length_units = [lengths.Value(index).ToCString() for index in range(1, lengths.Length()+1)]
+    assert source_length_units == ["millimetre"]
+    reader.ChangeReader().SetSystemLengthUnit(1.0)
+    assert reader.Transfer(reopened)
+    roots = TDF_LabelSequence()
+    XCAFDoc_DocumentTool.ShapeTool_s(reopened.Main()).GetFreeShapes(roots)
+    assert roots.Length() == 1
+    root = roots.Value(1)
+    attribute = TDataStd_Name()
+    assert root.FindAttribute(TDataStd_Name.GetID_s(), attribute)
+    assert attribute.Get().ToExtString() == name
+    color = Quantity_Color()
+    assert XCAFDoc_ColorTool.GetColor_s(root, XCAFDoc_ColorSurf, color)
+    actual_rgb = [color.Red(), color.Green(), color.Blue()]
+    for actual, target in zip(actual_rgb, rgb):
+        near(actual, target, "native STEP colour", 1e-7)
+    actual_geometry = inspect(cq.Shape.cast(XCAFDoc_ShapeTool.GetShape_s(root)))
+    assert_geometry(actual_geometry, expected, "native named STEP fixture")
+    return {"source": digest(path), "name": name, "rgbLinear": rgb, "sourceLengthUnits": source_length_units, "expected": expected,
+            "nativeSelfCheck": {"name": name, "rgbLinear": actual_rgb, "geometry": actual_geometry}}
+
+
 report = {"schema": "datumleaf.occt-candidate-native/v1", "stage": args.stage, "ok": False,
           "startedAt": datetime.now(timezone.utc).isoformat(), "verifier": digest(__file__),
           "environment": {"python": sys.version, "platform": platform.platform(),
@@ -124,7 +177,7 @@ try:
     if args.stage == "prepare":
         assert not (out / "replicad_iges_candidate.wasm").exists(), "Refusing to reuse an old candidate output directory"
         original = (HERE.parent / "custom_build_single.yml").read_text(encoding="utf-8")
-        cpp = (HERE / "face-offset-bindings.cpp").read_text(encoding="utf-8")
+        cpp = "\n".join((HERE / name).read_text(encoding="utf-8") for name in ["face-offset-bindings.cpp", "stepcaf-bindings.cpp"])
         expected = original.replace("name: replicad_single.js", "name: replicad_iges_candidate.js", 1)
         expected = expected.replace("  emccFlags:\n", "".join(f"  - symbol: {name}\n" for name in ADDED) + "  emccFlags:\n", 1)
         expected = expected.replace("additionalCppCode: |\n", "  additionalBindCode: |\n" + "".join(("    " + line if line else "") + "\n" for line in cpp.splitlines()) + "additionalCppCode: |\n", 1)
@@ -155,13 +208,17 @@ try:
             assert_geometry(actual, geometry, name + " native fixture self-check")
             cases.append({"id": name, "source": digest(path), "declaredUnit": unit, "expected": geometry, "nativeSelfCheck": actual})
         (out / "invalid.igs").write_text("This is not an IGES model.\n", encoding="ascii")
+        native_step = native_step_fixture(solid, solid_expected)
         save("candidate-inputs.json", {"schema": "datumleaf.occt-candidate-inputs/v1", "image": IMAGE,
                                       "mode": "pinned-image-relink", "occtRecompiledFromSource": False,
-                                      "config": digest(HERE / "custom_build_iges.yml"), "manualBinding": digest(HERE / "face-offset-bindings.cpp"),
-                                      "addedGeneratedBindings": ADDED, "addedManualBinding": "BRepOffset_MakeOffset",
-                                      "cases": cases, "invalid": digest(out / "invalid.igs")})
+                                      "config": digest(HERE / "custom_build_iges.yml"),
+                                      "manualBindings": [digest(HERE / name) for name in ["face-offset-bindings.cpp", "stepcaf-bindings.cpp"]],
+                                      "addedGeneratedBindings": ADDED,
+                                      "addedManualBindings": ["BRepOffset_MakeOffset", "STEPCAFControl_Reader", "TDF_LabelSequence", "datumleafLabelName"],
+                                      "nativeStep": native_step, "cases": cases, "invalid": digest(out / "invalid.igs")})
         report["checks"]["originalSelectionPreserved"] = True
         report["checks"]["nativeFixtures"] = cases
+        report["checks"]["nativeNamedStep"] = native_step
     else:
         inputs = json.loads((out / "candidate-inputs.json").read_text())
         wasm_report = json.loads((out / "wasm-report.json").read_text())
