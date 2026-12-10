@@ -111,7 +111,11 @@ try {
     active = await openFile(savedPath, fixture.source.sha256);
     const reopened = await inspect(active.page, fixture);
     assert.deepEqual(reopened.project.resources, persisted.resources);
-    for (const body of reopened.bodies) await active.page.locator(`input[data-body-export="${body.id}"]:visible`).first().check();
+    const rootAssembly = reopened.project.assemblyDefinitions.find(item => item.id === reopened.project.rootDocument.assemblyId);
+    for (const occurrence of rootAssembly.occurrences) {
+      await active.page.locator(`[data-occurrence-id="${occurrence.id}"] > [data-occurrence-action="select"]`).click();
+      await active.page.locator('[data-occurrence-context="export"]').click();
+    }
     await active.page.locator('[data-workspace="output"]').click();
     const [stepDownload] = await Promise.all([active.page.waitForEvent('download'), active.page.locator('[data-command-target="bw-export-step"]:visible').first().click()]);
     assert.match(stepDownload.suggestedFilename(), /\.step$/i);
