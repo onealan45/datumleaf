@@ -459,8 +459,9 @@ try {
     catalogBook, catalog.extensions.drawingTables, catalogBook.sheets[0].id, catalogDrawing, catalog,
   );
   const catalogTable = catalogResolved.tables[0];
+  const presetCount = structural.STUDIO_STRUCTURAL_PROFILE_FAMILIES.reduce((sum: number, family: JsonRecord) => sum + family.presets.length, 0);
   check('full structural catalog did not resolve one exact row per shipped preset',
-    catalogTable.rows.length === 15 && catalogTable.evidence.members.length === 15);
+    catalogTable.rows.length === presetCount && catalogTable.evidence.members.length === presetCount);
   for (const row of catalogTable.rows) {
     check(`catalog row drifted: ${JSON.stringify(row)}`,
       row[4] === 1 && closeTo(row[5], 80) && closeTo(row[6], 0) && closeTo(row[7], 0));
@@ -577,7 +578,7 @@ console.log(JSON.stringify({
   exactProductionWorkerEvaluations: 16,
   exactCases: [
     'square', 'trim', 'extend', 'start miter', 'end miter', 'reciprocal-miter', 'rotated-miter', 'cope', 'Path edit',
-    'all 15 shipped structural profile presets',
+    'all shipped structural profile presets',
     'active part configuration',
   ],
   lengthBasis: 'exact-brep-axial-envelope',

@@ -122,13 +122,13 @@ function independentPolygonArea(points: number[][]): number {
 }
 
 const families = structural.STUDIO_STRUCTURAL_PROFILE_FAMILIES as JsonRecord[];
-check('catalog must contain exactly five profile families', families.length === 5);
+check('catalog must contain exactly six profile families', families.length === 6);
 check('catalog family IDs changed', JSON.stringify(families.map((family) => family.id))
-  === JSON.stringify(['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee']));
-check('every profile family must expose exactly three presets', families.every((family) => family.presets?.length === 3));
+  === JSON.stringify(['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion']));
+check('catalog profile counts changed', families.every((family) => family.presets?.length === (family.id === 't-slot-extrusion' ? 1 : 3)));
 const catalogEntries = families.flatMap((family) => family.presets.map((preset: JsonRecord) => ({ family, preset })));
-check('catalog must contain exactly 15 presets', catalogEntries.length === 15);
-check('catalog preset IDs must be globally unique', new Set(catalogEntries.map(({ preset }) => preset.id)).size === 15);
+check('catalog must contain exactly 16 presets', catalogEntries.length === 16);
+check('catalog preset IDs must be globally unique', new Set(catalogEntries.map(({ preset }) => preset.id)).size === catalogEntries.length);
 check('catalog version changed', structural.STUDIO_STRUCTURAL_PROFILE_CATALOG_VERSION === 1);
 check('catalog provenance changed', JSON.stringify(structural.STUDIO_STRUCTURAL_PROFILE_SOURCE) === JSON.stringify({
   id: 'partmode-generic-metric-structural-profiles',
@@ -358,7 +358,7 @@ check('same-family preset edit lost owned IDs or reference frame', presetChecked
   && JSON.stringify(presetChecked.recipe.profileFrame) === JSON.stringify(baselineRecipe.profileFrame)
   && presetChecked.recipe.profileArea === presetProfile.area);
 
-const sameFamilyPresetEdits: SameFamilyPresetEdit[] = families.map((family) => {
+const sameFamilyPresetEdits: SameFamilyPresetEdit[] = families.filter((family) => family.presets.length > 1).map((family) => {
   const baseline = cases.find((entry) => entry.familyId === family.id && entry.presetId === family.presets[0].id);
   check(`${family.id} baseline case is missing`, baseline);
   const targetPreset = family.presets[1];
@@ -604,9 +604,9 @@ try {
       entry.presetId,
     ));
   }
-  check('15 catalog presets did not produce 15 distinct exact B-reps', new Set(
+  check('catalog presets did not produce distinct exact B-reps', new Set(
     [...evidenceByPreset.values()].map((entry) => entry.brepSha256),
-  ).size === 15);
+  ).size === catalogEntries.length);
 
   const baselineEvidence = evidenceByPreset.get(representative.presetId)!;
   revision += 1;

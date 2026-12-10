@@ -67,6 +67,16 @@ const FAMILIES = Object.freeze([
       preset('tee-90x60x6', 'T 90 × 60 × 6', { height: 90, width: 60, webThickness: 6, flangeThickness: 6 }),
     ]),
   }),
+  Object.freeze({
+    id: 't-slot-extrusion',
+    name: 'Generic T-slot extrusion — solid center',
+    dimensionKeys: Object.freeze(['width', 'height', 'slotWidth', 'slotDepth', 'cavityWidth', 'cavityDepth']),
+    presets: Object.freeze([
+      preset('t-slot-40x40-solid', 'T-slot 40 × 40 · solid center, no bore', {
+        width: 40, height: 40, slotWidth: 8, slotDepth: 12, cavityWidth: 14, cavityDepth: 5,
+      }),
+    ]),
+  }),
 ]);
 
 export const STUDIO_STRUCTURAL_PROFILE_FAMILIES = FAMILIES;
@@ -108,6 +118,11 @@ function profileDimensions(family, dimensions) {
   if (thicknesses.some((value) => value * 2 >= result.width || value * 2 >= result.height)) {
     throw new Error(family.name + ' thickness must remain below half of both overall dimensions.');
   }
+  if (family.id === 't-slot-extrusion' && (result.width !== result.height
+      || result.slotWidth >= result.cavityWidth || result.cavityDepth >= result.slotDepth
+      || 2 * result.slotDepth + result.cavityWidth >= result.width)) {
+    throw new Error('T-slot dimensions must preserve a square section with separated, open slots.');
+  }
   return result;
 }
 
@@ -136,6 +151,12 @@ function rawProfilePoints(familyId, dimensions) {
     const web = dimensions.webThickness / 2;
     const flange = dimensions.flangeThickness;
     return [[-x, y], [x, y], [x, y - flange], [web, y - flange], [web, -y], [-web, -y], [-web, y - flange], [-x, y - flange]];
+  }
+  if (familyId === 't-slot-extrusion') {
+    const { slotWidth: sw, slotDepth: sd, cavityWidth: cw, cavityDepth: cd } = dimensions;
+    const side = [[-x, y], [-sw / 2, y], [-sw / 2, y - sd + cd], [-cw / 2, y - sd + cd],
+      [-cw / 2, y - sd], [cw / 2, y - sd], [cw / 2, y - sd + cd], [sw / 2, y - sd + cd], [sw / 2, y]];
+    return [...side, ...side.map(([u, v]) => [v, -u]), ...side.map(([u, v]) => [-u, -v]), ...side.map(([u, v]) => [-v, u])];
   }
   throw new Error('Structural profile polygon is unavailable.');
 }
