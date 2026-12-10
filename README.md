@@ -1,4 +1,8 @@
-# FORMCAD — 單檔離線機械 CAD
+# Datumleaf — 單檔離線機械 CAD
+
+**One file. No installation. No cloud.**
+
+Datumleaf（原 FORMCAD）是開放原始碼的自包含式機械 CAD。現有版本的 `CAD.html`、`.mcad` 專案格式與歷史文件名稱維持不變；不需要網站或網域即可離線使用。
 
 以 [PartMode](https://github.com/BOMWiki/partmode) 的真實 OpenCascade B-rep 建模核心為基礎，製作以 Windows Chrome／Edge 直接開啟為目標的離線機械設計工具；**目前已實測 Linux，Windows 待驗**。程式、幾何核心、Worker、樣式、圖示與授權文字全部內嵌在 `CAD.html`；每台設備保存為獨立的 `.mcad` 專案。
 
