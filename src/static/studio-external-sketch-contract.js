@@ -1,3 +1,5 @@
+import { studioPartConfigurationSettings } from './studio-part-configurations.js';
+
 export const STUDIO_EXTERNAL_SKETCH_SCHEMA = 'datumleaf.external-hole-projection/v1';
 
 export class StudioExternalSketchError extends Error {
@@ -89,7 +91,9 @@ export function assertStudioExternalSketchProject(project) {
     }
     const sourceBodies = sourcePart.bodies.filter((body) => body.featureIds.includes(sourceFeature.id));
     const rollback = sourcePart.metadata?.rollbackFeatureId;
-    if (sourceFeature.suppressed || !sourceBodies.length || sourceBodies.every((body) => body.suppressed)
+    const sourceSuppression = studioPartConfigurationSettings(project, sourcePart, sourceOccurrence.parameterOverrides || {}).featureSuppressionOverrides;
+    const suppressed = Object.hasOwn(sourceSuppression, sourceFeature.id) ? sourceSuppression[sourceFeature.id] : sourceFeature.suppressed;
+    if (suppressed || !sourceBodies.length || sourceBodies.every((body) => body.suppressed)
         || (rollback && sourcePart.featureOrder.indexOf(sourceFeature.id) > sourcePart.featureOrder.indexOf(rollback))) {
       fail('EXTERNAL_REFERENCE_SUPPRESSED', 'The referenced source hole is suppressed or outside the active feature history.');
     }

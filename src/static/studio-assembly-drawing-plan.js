@@ -87,7 +87,7 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     const instanceId = String(leaf.id || occurrencePath.join('/'));
     if (!instanceId || instanceIds.has(instanceId)) throw new Error('Assembly drawing occurrence instance ids are missing or ambiguous.');
     instanceIds.add(instanceId);
-    const identity = studioBomIdentity(part, leaf.parameterOverrides || {});
+    const identity = studioBomIdentity(part, leaf.parameterOverrides || {}, 'part', project);
     instances.push({
       instanceId,
       occurrencePath,

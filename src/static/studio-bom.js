@@ -1,5 +1,6 @@
 import { prepareStudioV5Project } from './studio-project-v5.js';
 import { solveStudioV5Assembly } from './studio-v5-assembly.js';
+import { studioPartConfigurationSettings } from './studio-part-configurations.js';
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -9,7 +10,11 @@ function canonical(value) {
 const keyOf = (value) => JSON.stringify(canonical(value));
 const compare = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' }) || String(a).localeCompare(String(b), 'en');
 
-export function studioBomIdentity(definition, parameterOverrides = {}, kind = 'part') {
+export function studioBomIdentity(definition, parameterOverrides = {}, kind = 'part', project = null) {
+  const explicitOccurrenceConfiguration = Object.keys(parameterOverrides).length > 0;
+  if (kind === 'part' && project?.partConfigurationSets?.some((entry) => entry.partId === definition.id)) {
+    parameterOverrides = studioPartConfigurationSettings(project, definition, parameterOverrides).parameterOverrides;
+  }
   const metadata = definition.metadata || {};
   const extensions = definition.extensions || {};
   let partNumber = String(metadata.partNumber || extensions.partNumber || definition.id).trim();
@@ -18,7 +23,9 @@ export function studioBomIdentity(definition, parameterOverrides = {}, kind = 'p
   if (catalog?.configurationData && configurationKey !== '{}') {
     const match = Object.values(catalog.configurationData).find((entry) => entry && keyOf(entry.dimensions || {}) === configurationKey);
     if (!match) throw new Error('Standard-part occurrence overrides for family "' + catalog.familyId + '" match no catalog configuration; the BOM cannot assign an orderable part number.');
-    partNumber = String(match.partNumber);
+    // Preserve an authored custom PN. The family's original catalog PN follows
+    // the active row, as do explicitly selected per-occurrence catalog sizes.
+    if (explicitOccurrenceConfiguration || Object.values(catalog.configurationData).some((entry) => entry?.partNumber === partNumber)) partNumber = String(match.partNumber);
   }
   const revision = String(metadata.revision || extensions.revision || '');
   return {
@@ -56,7 +63,7 @@ function groupParts(instances) {
 function pnDiagnostics(project, rows) {
   const byPn = new Map();
   const definitions = [
-    ...project.partDefinitions.map((entry) => studioBomIdentity(entry)),
+    ...project.partDefinitions.map((entry) => studioBomIdentity(entry, {}, 'part', project)),
     ...(project.assemblyDefinitions || []).map((entry) => studioBomIdentity(entry, {}, 'assembly')),
     ...rows,
   ];
@@ -106,7 +113,7 @@ export function createStudioBom(project, options = {}) {
   if (project.rootDocument.kind === 'part' && !options.assemblySolution && !options.assemblyId) {
     const part = parts.get(project.rootDocument.partId);
     if (!part) throw new Error('The active part definition is missing.');
-    const row = { ...studioBomIdentity(part), itemNumber: 1, quantity: 1, instanceIds: [part.id], occurrencePaths: [[]], depth: 0 };
+    const row = { ...studioBomIdentity(part, {}, 'part', project), itemNumber: 1, quantity: 1, instanceIds: [part.id], occurrencePaths: [[]], depth: 0 };
     return { schema: 'datumleaf.bom/v1', flatRows: [row], hierarchyRows: [row], excludedRows: [], diagnostics: pnDiagnostics(project, [row]), includedQuantity: 1 };
   }
   const assemblyId = options.assemblyId || options.assemblySolution?.assembly?.id || project.rootDocument.assemblyId;
@@ -121,7 +128,7 @@ export function createStudioBom(project, options = {}) {
     if (!part) throw new Error('BOM references a missing part definition: ' + leaf.definition.partId);
     if (seen.has(leaf.id)) throw new Error('BOM occurrence identity is ambiguous: ' + leaf.id);
     seen.add(leaf.id);
-    const instance = { ...leaf, identity: studioBomIdentity(part, leaf.parameterOverrides || {}) };
+    const instance = { ...leaf, identity: studioBomIdentity(part, leaf.parameterOverrides || {}, 'part', project) };
     (leaf.bomExcluded ? excluded : included).push(instance);
   }
   const flatRows = groupParts(included);

@@ -577,6 +577,40 @@ export function applyStudioPartConfiguration(project, configurationSet, configur
   };
 }
 
+/** Effective settings for a schema-validated definition. Instance values take
+ * precedence over the active configuration; authored defaults stay unchanged. */
+export function studioPartConfigurationSettings(project, part, occurrenceOverrides = {}) {
+  const sets = (project.partConfigurationSets || []).filter((entry) => entry.partId === part.id);
+  if (sets.length > 1) fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.duplicatePart, 'Part has multiple configuration sets.', { partId: part.id });
+  const set = sets[0];
+  const configuration = set?.configurations.find((entry) => entry.id === set.activeConfigurationId) || null;
+  if (set && !configuration) fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.unknownId, 'Active part configuration no longer exists.', { partId: part.id, configurationId: set.activeConfigurationId });
+  if (!isRecord(occurrenceOverrides)) fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.invalidParameterValue, 'Occurrence parameter overrides must be an object.', { partId: part.id });
+  const parameterOverrides = { ...(configuration?.parameterOverrides || {}), ...occurrenceOverrides };
+  const names = Object.keys(parameterOverrides);
+  if (names.length) {
+    const parameters = new Set(part.parameters.map((entry) => entry.name));
+    for (const name of names) if (!parameters.has(name)) {
+      fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.unknownParameter, 'Component parameter "' + name + '" no longer exists in part "' + part.id + '".', { partId: part.id, parameterName: name });
+    }
+  }
+  return { configuration, parameterOverrides, featureSuppressionOverrides: configuration?.featureSuppressionOverrides || {} };
+}
+
+/** Share an unchanged definition, otherwise copy only that definition's changed
+ * fields. Never clone the whole assembly for each component or bake defaults. */
+export function studioEffectivePartDefinition(project, part, occurrenceOverrides = {}) {
+  const settings = studioPartConfigurationSettings(project, part, occurrenceOverrides);
+  if (!Object.keys(settings.parameterOverrides).length && !Object.keys(settings.featureSuppressionOverrides).length) return part;
+  return {
+    ...part,
+    parameters: part.parameters.map((parameter) => Object.hasOwn(settings.parameterOverrides, parameter.name)
+      ? { ...parameter, value: settings.parameterOverrides[parameter.name] } : parameter),
+    features: part.features.map((feature) => Object.hasOwn(settings.featureSuppressionOverrides, feature.id)
+      ? { ...feature, suppressed: settings.featureSuppressionOverrides[feature.id] } : feature),
+  };
+}
+
 function hashName32(source, seed) {
   let hash = seed >>> 0;
   for (let index = 0; index < source.length; index++) {

@@ -3,6 +3,7 @@ import { evaluateStudioV5Expression, studioV5ParameterValues } from './studio-v5
 import { solveStudioV5Assembly, studioV5IdentityMatrix, studioV5MultiplyMatrices, studioV5RigidInverse, studioV5TransformPoint, studioV5TransformVector } from './studio-v5-assembly.js';
 import { studioSha256BytesHex } from './studio-sha256.js';
 import { assertStudioExternalSketchProject, studioExternalSketchOccurrence, StudioExternalSketchError } from './studio-external-sketch-contract.js';
+import { studioEffectivePartDefinition } from './studio-part-configurations.js';
 
 const fail = (code, message) => { throw new StudioExternalSketchError(code, message); };
 const frame = (plane) => plane === 'YZ' ? [[0, 1, 0], [0, 0, 1], [1, 0, 0]]
@@ -46,11 +47,7 @@ export function resolveStudioExternalSketchPart(project, partId) {
     const authoredSource = project.partDefinitions.find((entry) => entry.id === reference.source.partId);
     const occurrence = studioExternalSketchOccurrence(project, reference.assemblyId, reference.source.occurrencePath).occurrence;
     const overrides = occurrence.parameterOverrides || {};
-    const sourcePart = Object.keys(overrides).length ? {
-      ...authoredSource,
-      parameters: authoredSource.parameters.map((parameter) => Object.hasOwn(overrides, parameter.name)
-        ? { ...parameter, value: overrides[parameter.name] } : parameter),
-    } : authoredSource;
+    const sourcePart = studioEffectivePartDefinition(project, authoredSource, overrides);
     const sourceSketch = sourcePart.sketches.find((entry) => entry.id === reference.source.sketchId);
     const sourceValues = studioV5ParameterValues(project, sourcePart);
     const evaluate = (value) => evaluateStudioV5Expression(value, sourceValues);

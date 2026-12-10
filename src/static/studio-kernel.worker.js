@@ -36,7 +36,7 @@ import {
   studioV5TransformVector,
 } from '/static/studio-v5-assembly.js';
 import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js';
-import { applyStudioPartConfiguration } from '/static/studio-part-configurations.js';
+import { applyStudioPartConfiguration, studioEffectivePartDefinition } from '/static/studio-part-configurations.js';
 import { prepareStudioV5Project, STUDIO_V5_PROJECT_LIMITS } from '/static/studio-project-v5.js';
 import { resolveStudioExternalSketchPart } from '/static/studio-external-sketch.js';
 import {
@@ -8774,15 +8774,11 @@ async function buildV5Assembly(document, options = {}) {
     // every edit. Exact document evaluation is read-only, so share the
     // canonical document unless this variant genuinely needs an isolated
     // parameter patch.
-    const variantDocument = Object.keys(parameterOverrides).length ? structuredClone(document) : document;
-    if (variantDocument !== document) {
-      const variantPart = variantDocument.partDefinitions.find((entry) => entry.id === partId);
-      for (const [name, value] of Object.entries(parameterOverrides)) {
-        const parameter = variantPart?.parameters?.find((entry) => entry.name === name);
-        if (!parameter) throw new Error('Component variant parameter "' + name + '" no longer exists in part "' + partId + '".');
-        parameter.value = value;
-      }
-    }
+    const authoredPart = document.partDefinitions.find((entry) => entry.id === partId);
+    const variantPart = studioEffectivePartDefinition(document, authoredPart, parameterOverrides);
+    const variantDocument = variantPart === authoredPart ? document : {
+      ...document, partDefinitions: document.partDefinitions.map((entry) => entry.id === partId ? variantPart : entry),
+    };
     const built = await buildV5Document(variantDocument, {
       ...options,
       partId,
