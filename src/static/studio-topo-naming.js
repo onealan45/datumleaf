@@ -123,17 +123,17 @@ export function createStudioTopoNaming(rc) {
       oc.TopAbs_ShapeEnum.TopAbs_SHAPE,
     );
     const wrappers = [];
+    const exactShapes = [];
     try {
       while (explorer.More()) {
         let current = null;
         let wrapper = null;
         try {
           current = explorer.Current();
-          wrapper = rc.cast(current);
-          if (wrappers.some((candidate) => candidate.wrapped.IsSame(wrapper.wrapped))) {
-            safeDelete(wrapper);
-          } else {
+          if (!exactShapes.some((candidate) => candidate.IsSame(current))) {
+            wrapper = rc.cast(current);
             wrappers.push(wrapper);
+            exactShapes.push(wrapper.wrapped);
             wrapper = null;
           }
         } finally {
@@ -826,11 +826,16 @@ export function createStudioTopoNaming(rc) {
     const claimed = new Set();
     const planeOrigin = toWorld([0, 0]);
     try {
+      const surfaceByFace = new Map(faces.map((face) => {
+        const type = face.geomType;
+        return [face, { type, geometry: type === 'PLANE' ? planeGeometry(face) : type === 'CYLINDRE' ? cylinderGeometry(face) : null }];
+      }));
       // Caps: planar faces whose normal is parallel to the sweep direction.
       const capCandidates = [];
       for (const face of faces) {
-        if (face.geomType !== 'PLANE') continue;
-        const { origin, normal } = planeGeometry(face);
+        const surface = surfaceByFace.get(face);
+        if (surface.type !== 'PLANE') continue;
+        const { origin, normal } = surface.geometry;
         if (Math.abs(dot(normal, sweepDirection)) < DIRECTION_TOLERANCE) continue;
         capCandidates.push({ face, offset: dot(sub(origin, planeOrigin), sweepDirection) });
       }
@@ -859,8 +864,9 @@ export function createStudioTopoNaming(rc) {
           if (norm(segment) < POSITION_TOLERANCE) continue;
           const expectedNormal = normalize(cross(normalize(segment), sweepDirection));
           matches = faces.filter((face) => {
-            if (face.geomType !== 'PLANE' || claimed.has(face)) return false;
-            const { origin, normal } = planeGeometry(face);
+            const surface = surfaceByFace.get(face);
+            if (surface.type !== 'PLANE' || claimed.has(face)) return false;
+            const { origin, normal } = surface.geometry;
             if (Math.abs(dot(normal, expectedNormal)) < DIRECTION_TOLERANCE) return false;
             return Math.abs(dot(sub(start, origin), normal)) < POSITION_TOLERANCE
               && Math.abs(dot(sub(end, origin), normal)) < POSITION_TOLERANCE;
@@ -886,8 +892,9 @@ export function createStudioTopoNaming(rc) {
           if (!(entity.radius > 0)) continue;
           matches = faces.filter((face) => {
             // replicad reports cylindrical surfaces as 'CYLINDRE'.
-            if (face.geomType !== 'CYLINDRE' || claimed.has(face)) return false;
-            const cylinder = cylinderGeometry(face);
+            const surface = surfaceByFace.get(face);
+            if (surface.type !== 'CYLINDRE' || claimed.has(face)) return false;
+            const cylinder = surface.geometry;
             if (!cylinder) return false;
             return Math.abs(cylinder.radius - entity.radius) < POSITION_TOLERANCE
               && Math.abs(dot(cylinder.axisDirection, sweepDirection)) > DIRECTION_TOLERANCE

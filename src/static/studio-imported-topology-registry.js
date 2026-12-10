@@ -239,17 +239,17 @@ export function createStudioImportedTopologyRegistry(rc) {
       oc.TopAbs_ShapeEnum.TopAbs_SHAPE,
     );
     const wrappers = [];
+    const exactShapes = [];
     try {
       while (explorer.More()) {
         let current = null;
         let wrapper = null;
         try {
           current = explorer.Current();
-          wrapper = rc.cast(current);
-          if (wrappers.some((candidate) => candidate.wrapped.IsSame(wrapper.wrapped))) {
-            safeDelete(wrapper);
-          } else {
+          if (!exactShapes.some((candidate) => candidate.IsSame(current))) {
+            wrapper = rc.cast(current);
             wrappers.push(wrapper);
+            exactShapes.push(wrapper.wrapped);
             wrapper = null;
           }
         } finally {
