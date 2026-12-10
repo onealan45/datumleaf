@@ -28,7 +28,7 @@ export function createFlatPatternWithBendLines(project, flatFeatureId) {
       { layer: 'FC-BEND-TANGENT', a: [...out.a2], b: [...back.b2] },
       { layer: 'FC-BEND-TANGENT', a: shifted(out.a2, bend.bendAllowance), b: shifted(back.b2, bend.bendAllowance) });
     bends.push({
-      featureId: feature.id, side: bend.side, angleDegrees: 90,
+      featureId: feature.id, side: bend.side, angleDegrees: bend.bendAngleDegrees,
       bendAllowanceMm: bend.bendAllowance, bendRadiusMm: bend.bendRadius,
       kFactor: bend.kFactor, straightLegMm: bend.flangeLength,
       developedLengthMm: developed.developedLength,

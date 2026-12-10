@@ -9889,9 +9889,10 @@
         const thickness = baseFeature?.extensions?.sheetMetal?.thickness;
         const radius = Number(sheetMetalForm.elements.namedItem('edgeBendRadius')?.value);
         const factor = Number(sheetMetalForm.elements.namedItem('edgeKFactor')?.value);
-        if (thickness && Number.isFinite(radius) && Number.isFinite(factor) && radius > 0 && factor > 0) {
-          const allowance = sheetMetalTools.studioSheetMetalBendAllowance(radius, factor, thickness, 90);
-          $('bw-sheet-metal-summary').textContent = '90-degree bend · thickness ' + thickness
+        const angle = Number(sheetMetalForm.elements.namedItem('bendAngleDegrees')?.value);
+        if (thickness && Number.isFinite(radius) && Number.isFinite(factor) && radius > 0 && factor > 0 && angle >= 1 && angle <= 179) {
+          const allowance = sheetMetalTools.studioSheetMetalBendAllowance(radius, factor, thickness, angle);
+          $('bw-sheet-metal-summary').textContent = angle + '-degree bend · thickness ' + thickness
             + ' mm · exact bend allowance (R + K·t)·θ = ' + Number(allowance.toFixed(6)) + ' mm';
         } else {
           $('bw-sheet-metal-summary').textContent = '';
@@ -9947,11 +9948,13 @@
         sheetMetalForm.elements.namedItem('edgeBendRadius').value = recipe.bendRadius;
         sheetMetalForm.elements.namedItem('edgeKFactor').value = recipe.kFactor;
         sheetMetalForm.elements.namedItem('flangeLength').value = recipe.flangeLength;
+        sheetMetalForm.elements.namedItem('bendAngleDegrees').value = recipe.bendAngleDegrees;
       } else {
         if (recipe) sheetMetalProfile.value = recipe.profileSketchId;
         sheetMetalForm.elements.namedItem('thickness').value = recipe?.thickness ?? 2;
         sheetMetalForm.elements.namedItem('kFactor').value = recipe?.kFactor ?? 0.44;
         sheetMetalForm.elements.namedItem('bendRadius').value = recipe?.bendRadius ?? 2;
+        sheetMetalForm.elements.namedItem('bendAngleDegrees').value = 90;
         renderSheetMetalSegments(bases[0] || null);
       }
       for (const name of ['profileSketchId', 'baseFeatureId', 'segmentIndex', 'side']) {
@@ -9981,7 +9984,7 @@
     renderSheetMetalSegments(sheetMetalBaseFlanges(prepared).find((entry) => entry.id === sheetMetalBase.value) || null);
     renderSheetMetalSummary();
   });
-  for (const name of ['thickness', 'kFactor', 'bendRadius', 'edgeBendRadius', 'edgeKFactor', 'flangeLength']) {
+  for (const name of ['thickness', 'kFactor', 'bendRadius', 'edgeBendRadius', 'edgeKFactor', 'flangeLength', 'bendAngleDegrees']) {
     sheetMetalForm?.elements.namedItem(name)?.addEventListener('input', () => renderSheetMetalSummary());
   }
   $('bw-sheet-metal-open')?.addEventListener('click', () => openSheetMetal());
@@ -10000,7 +10003,7 @@
       let operation;
       if (existingId) {
         const patch = kind === 'edge-flange'
-          ? { name, bendRadius: literal('edgeBendRadius'), kFactor: literal('edgeKFactor'), flangeLength: literal('flangeLength') }
+          ? { name, bendRadius: literal('edgeBendRadius'), kFactor: literal('edgeKFactor'), flangeLength: literal('flangeLength'), bendAngleDegrees: literal('bendAngleDegrees') }
           : { name, thickness: literal('thickness'), kFactor: literal('kFactor'), bendRadius: literal('bendRadius') };
         operation = { kind: 'sheetMetal.flange.update', input: { featureId: existingId, patch } };
       } else if (kind === 'edge-flange') {
@@ -10016,6 +10019,7 @@
             bendRadius: literal('edgeBendRadius'),
             kFactor: literal('edgeKFactor'),
             flangeLength: literal('flangeLength'),
+            bendAngleDegrees: literal('bendAngleDegrees'),
           },
         };
       } else {

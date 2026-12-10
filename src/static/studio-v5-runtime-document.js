@@ -1960,6 +1960,7 @@ export function createStudioSheetMetalFeature(project, input) {
       bendRadius,
       kFactor,
       flangeLength: input?.flangeLength,
+      bendAngleDegrees: input?.bendAngleDegrees,
     });
     feature = {
       id,
@@ -2072,6 +2073,7 @@ export function updateStudioSheetMetalFeature(project, featureId, patch = {}) {
               ? studioSheetMetalBendTableLookup(bendTable, nextRecipe.thickness, dependentRecipe.bendRadius, 'Edge flange "' + dependent.id + '"')
               : dependentRecipe.kFactor,
             flangeLength: dependentRecipe.flangeLength,
+            bendAngleDegrees: dependentRecipe.bendAngleDegrees,
           }),
         };
       } else if (dependentRecipe.kind === 'corner-relief') {
@@ -2188,6 +2190,7 @@ export function setStudioSheetMetalBendTable(project, input) {
           bendRadius: recipe.bendRadius,
           kFactor,
           flangeLength: recipe.flangeLength,
+          bendAngleDegrees: recipe.bendAngleDegrees,
         }),
       };
     }

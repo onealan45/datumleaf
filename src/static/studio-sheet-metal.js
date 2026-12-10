@@ -12,12 +12,14 @@ export const STUDIO_SHEET_METAL_LIMITS = Object.freeze({
   bendRadius: Object.freeze({ minimum: 0.05, maximum: 1000 }),
   kFactor: Object.freeze({ minimum: 0.01, maximum: 1 }),
   flangeLength: Object.freeze({ minimum: 0.05, maximum: 10_000 }),
+  bendAngleDegrees: Object.freeze({ minimum: 1, maximum: 179 }),
   profilePoints: Object.freeze({ minimum: 3, maximum: 64 }),
   bendTableRows: Object.freeze({ minimum: 1, maximum: 64 }),
 });
 
 export const STUDIO_SHEET_METAL_BASE_POLICY = 'single-closed-profile-flat-sheet';
 export const STUDIO_SHEET_METAL_EDGE_POLICY = 'single-full-edge-90-degree-bend';
+export const STUDIO_SHEET_METAL_ANGLE_POLICY = 'single-full-edge-angle-bend';
 export const STUDIO_SHEET_METAL_RELIEF_POLICY = 'single-90-degree-shared-corner-base-cutout';
 export const STUDIO_SHEET_METAL_FLAT_POLICY = 'derived-read-only-exact-flat-pattern';
 export const STUDIO_SHEET_METAL_COMPLIANCE =
@@ -36,7 +38,7 @@ function exactKeys(record, keys, label) {
 
 function literalInRange(value, range, label) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < range.minimum || value > range.maximum) {
-    throw new Error(label + ' must be a literal finite number between ' + range.minimum + ' and ' + range.maximum + ' mm-scale units.');
+    throw new Error(label + ' must be a literal finite number between ' + range.minimum + ' and ' + range.maximum + '.');
   }
   return value;
 }
@@ -195,6 +197,7 @@ export function studioSheetMetalEdgeRecipe(featureId, base, input) {
   const bendRadius = literalInRange(input?.bendRadius, STUDIO_SHEET_METAL_LIMITS.bendRadius, 'Bend radius');
   const kFactor = literalInRange(input?.kFactor, STUDIO_SHEET_METAL_LIMITS.kFactor, 'K-factor');
   const flangeLength = literalInRange(input?.flangeLength, STUDIO_SHEET_METAL_LIMITS.flangeLength, 'Flange length');
+  const bendAngleDegrees = literalInRange(input?.bendAngleDegrees === undefined ? STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES : input.bendAngleDegrees, STUDIO_SHEET_METAL_LIMITS.bendAngleDegrees, 'Bend angle (degrees)');
   return {
     schema: STUDIO_SHEET_METAL_SCHEMA,
     version: 1,
@@ -204,7 +207,7 @@ export function studioSheetMetalEdgeRecipe(featureId, base, input) {
     baseBodyId: base.baseBodyId,
     segmentIndex: (studioSheetMetalSegmentEntityId(segmentIndex), segmentIndex),
     side,
-    bendAngleDegrees: STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES,
+    bendAngleDegrees,
     bendRadius,
     kFactor,
     flangeLength,
@@ -212,12 +215,12 @@ export function studioSheetMetalEdgeRecipe(featureId, base, input) {
       bendRadius,
       kFactor,
       base.baseThickness,
-      STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES,
+      bendAngleDegrees,
     ),
     edgeName: studioSheetMetalBendEdgeName(base.baseFeatureId, segmentIndex, side),
     sheetFaceName: studioSheetMetalCapFaceName(base.baseFeatureId, side),
     attachmentFaceName: studioSheetMetalSideFaceName(base.baseFeatureId, segmentIndex),
-    flangePolicy: STUDIO_SHEET_METAL_EDGE_POLICY,
+    flangePolicy: bendAngleDegrees === 90 ? STUDIO_SHEET_METAL_EDGE_POLICY : STUDIO_SHEET_METAL_ANGLE_POLICY,
     complianceStatus: STUDIO_SHEET_METAL_COMPLIANCE,
   };
 }
@@ -369,10 +372,9 @@ export function assertStudioSheetMetalFeature(feature, path = 'feature') {
     'bendAngleDegrees', 'bendRadius', 'kFactor', 'flangeLength', 'bendAllowance',
     'edgeName', 'sheetFaceName', 'attachmentFaceName', 'flangePolicy', 'complianceStatus',
   ], path + '.extensions.sheetMetal');
-  if (recipe.flangePolicy !== STUDIO_SHEET_METAL_EDGE_POLICY) throw new Error(path + ' edge-flange policy evidence is invalid.');
-  if (recipe.bendAngleDegrees !== STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES) {
-    throw new Error(path + ' edge flange supports exactly the 90-degree bend in this slice.');
-  }
+  literalInRange(recipe.bendAngleDegrees, STUDIO_SHEET_METAL_LIMITS.bendAngleDegrees, path + ' bend angle (degrees)');
+  const expectedPolicy = recipe.bendAngleDegrees === 90 ? STUDIO_SHEET_METAL_EDGE_POLICY : STUDIO_SHEET_METAL_ANGLE_POLICY;
+  if (recipe.flangePolicy !== expectedPolicy) throw new Error(path + ' edge-flange policy evidence is invalid.');
   assertStudioSheetMetalId(recipe.baseFeatureId);
   if (typeof recipe.baseBodyId !== 'string' || !recipe.baseBodyId) throw new Error(path + ' edge flange requires its base body reference.');
   if (!STUDIO_SHEET_METAL_EDGE_SIDES.includes(recipe.side)) throw new Error(path + ' edge-flange side must be up or down.');
@@ -893,22 +895,21 @@ export function studioSheetMetalFlatSketch(plan) {
   return { entities, constraints: [] };
 }
 
-// Exact cross-section constants for the 90-degree edge-flange increment. The
-// added material per unit edge length is one quarter annulus plus the flat
-// wall: (pi/4) * ((R + t)^2 - R^2) + flangeLength * t.
-export function studioSheetMetalEdgeSectionArea(bendRadius, thickness, flangeLength) {
+// Annular sector plus the straight leg; theta is the material's bend angle.
+export function studioSheetMetalEdgeSectionArea(bendRadius, thickness, flangeLength, bendAngleDegrees = 90) {
   const radius = Number(bendRadius);
   const sheet = Number(thickness);
   const wall = Number(flangeLength);
   if (![radius, sheet, wall].every(Number.isFinite) || radius <= 0 || sheet <= 0 || wall <= 0) {
     throw new Error('Edge-flange section area requires finite positive bend radius, thickness, and flange length.');
   }
-  return (Math.PI / 4) * ((radius + sheet) ** 2 - radius ** 2) + wall * sheet;
+  const angle = literalInRange(bendAngleDegrees, STUDIO_SHEET_METAL_LIMITS.bendAngleDegrees, 'Bend angle (degrees)');
+  return (angle * Math.PI / 360) * ((radius + sheet) ** 2 - radius ** 2) + wall * sheet;
 }
 
 export function studioSheetMetalEdgePatch(previous, patch = {}) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Edge-flange patch must be an object.');
-  for (const immutable of ['kind', 'baseFeatureId', 'baseBodyId', 'segmentIndex', 'side', 'bendAngleDegrees', 'bendAllowance', 'edgeName', 'sheetFaceName', 'attachmentFaceName']) {
+  for (const immutable of ['kind', 'baseFeatureId', 'baseBodyId', 'segmentIndex', 'side', 'bendAllowance', 'edgeName', 'sheetFaceName', 'attachmentFaceName']) {
     if (owns(patch, immutable)) {
       throw new Error('Edge-flange ' + immutable + ' is immutable; delete the flange and create a new one instead.');
     }
@@ -916,6 +917,7 @@ export function studioSheetMetalEdgePatch(previous, patch = {}) {
   return {
     segmentIndex: previous.segmentIndex,
     side: previous.side,
+    bendAngleDegrees: owns(patch, 'bendAngleDegrees') ? patch.bendAngleDegrees : previous.bendAngleDegrees,
     bendRadius: owns(patch, 'bendRadius') ? patch.bendRadius : previous.bendRadius,
     kFactor: owns(patch, 'kFactor') ? patch.kFactor : previous.kFactor,
     flangeLength: owns(patch, 'flangeLength') ? patch.flangeLength : previous.flangeLength,
@@ -924,6 +926,7 @@ export function studioSheetMetalEdgePatch(previous, patch = {}) {
 
 export function studioSheetMetalBasePatch(previous, patch = {}) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Base-flange patch must be an object.');
+  if (owns(patch, 'bendAngleDegrees')) throw new Error('A base flange has no bend angle; edit an edge flange instead.');
   for (const immutable of ['kind', 'profileSketchId']) {
     if (owns(patch, immutable)) {
       throw new Error('Base-flange ' + immutable + ' is immutable; delete the flange and create a new one instead.');

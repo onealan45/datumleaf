@@ -5472,27 +5472,33 @@ function buildStudioSheetMetalModifier(document, part, feature, shape, names, N)
     if (cornerKeys.size !== 4) {
       throw new Error('Edge flange attachment face is not the exact full-edge-by-thickness sheet boundary.');
     }
-    const diagonal = Math.SQRT1_2;
+    const angle = recipe.bendAngleDegrees * Math.PI / 180;
     const outerRadius = bendRadius + thickness;
+    const onArc = (radius, theta) => [radius * Math.sin(theta), bendRadius - radius * Math.cos(theta)];
+    const innerEnd = onArc(bendRadius, angle);
+    const outerEnd = onArc(outerRadius, angle);
+    const tip = (point) => [point[0] + wall * Math.cos(angle), point[1] + wall * Math.sin(angle)];
+    const innerTip = tip(innerEnd);
+    const outerTip = tip(outerEnd);
     const entities = [
       {
         kind: 'arc',
         id: 'bend-inner',
         a2: [0, 0],
-        b2: [bendRadius, bendRadius],
-        mid2: [bendRadius * diagonal, bendRadius * (1 - diagonal)],
+        b2: innerEnd,
+        mid2: onArc(bendRadius, angle / 2),
         center2: [0, bendRadius],
         radius: bendRadius,
       },
-      { kind: 'line', id: 'wall-inner', a2: [bendRadius, bendRadius], b2: [bendRadius, bendRadius + wall] },
-      { kind: 'line', id: 'flange-tip', a2: [bendRadius, bendRadius + wall], b2: [outerRadius, bendRadius + wall] },
-      { kind: 'line', id: 'wall-outer', a2: [outerRadius, bendRadius + wall], b2: [outerRadius, bendRadius] },
+      { kind: 'line', id: 'wall-inner', a2: innerEnd, b2: innerTip },
+      { kind: 'line', id: 'flange-tip', a2: innerTip, b2: outerTip },
+      { kind: 'line', id: 'wall-outer', a2: outerTip, b2: outerEnd },
       {
         kind: 'arc',
         id: 'bend-outer',
-        a2: [outerRadius, bendRadius],
+        a2: outerEnd,
         b2: [0, -thickness],
-        mid2: [outerRadius * diagonal, bendRadius - outerRadius * diagonal],
+        mid2: onArc(outerRadius, angle / 2),
         center2: [0, bendRadius],
         radius: outerRadius,
       },
@@ -5506,7 +5512,7 @@ function buildStudioSheetMetalModifier(document, part, feature, shape, names, N)
       normal: tangent,
       extent: length,
     });
-    const expected = studioSheetMetalEdgeSectionArea(bendRadius, thickness, wall) * length;
+    const expected = studioSheetMetalEdgeSectionArea(bendRadius, thickness, wall, recipe.bendAngleDegrees) * length;
     sheetMetalExpectedVolume(tool.shape, expected, 'Edge flange increment', feature.id);
     const outcome = sheetMetalBooleanOutcome('fuse', feature, shape, names, tool, 'Edge flange');
     if (Math.abs(outcome.volumeDelta - expected) > Math.max(1e-6, expected * 1e-7)) {
@@ -5514,7 +5520,7 @@ function buildStudioSheetMetalModifier(document, part, feature, shape, names, N)
       disposeNameTable(outcome.names);
       throw codedFeatureError(
         'SHEET_METAL_VOLUME_INVALID',
-        'Edge flange fused volume does not equal the exact quarter-annulus-plus-wall increment. No geometry was published.',
+        'Edge flange fused volume does not equal the exact annular-sector-plus-wall increment. No geometry was published.',
         { featureId: feature.id, expectedVolumeDelta: expected, actualVolumeDelta: outcome.volumeDelta },
       );
     }

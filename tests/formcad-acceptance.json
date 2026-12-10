@@ -169,12 +169,13 @@
       "implementationStatus": "partial",
       "validationStatus": "requires-current-run",
       "supportedScope": [
-        "新增獨立 surface feature 與 production worker 路徑：平面、掃掠、疊層、偏移、縫合、加厚與封閉成實體七種操作；有參數與來源依存",
+        "獨立 surface feature 與 production worker：平面、邊界、掃掠、疊層、修剪、延伸、偏移、縫合、加厚與封閉成實體十種操作；有參數與來源依存",
         "以矩形／圓形截面及明確路徑為主的有界曲面；曲面面積、面積重心、有效 B-rep 與實體體積分開表示",
-        "離線 production worker 子案例包含 9 個 bodies、解析面積／體積、參數重算、不變重建與真實專案開啟／渲染／保存"
+        "離線 production worker 子案例包含 9 個 bodies、解析面積／體積、參數重算、不變重建與真實專案開啟／渲染／保存",
+        "邊界曲面支援3～32點封閉直線輪廓及G0位置容差；修剪/延伸支援無孔的平面或圓柱面矩形參數區域，拒絕跨週期、自交與不支援邊界"
       ],
       "remainingAcceptance": [
-        "邊界曲面、修剪、延伸及自由曲面操控仍未完成",
+        "一般自由曲面延伸、任意修剪輪廓與切向/曲率連續邊界仍未完成",
         "任意曲線截面、連續性條件與複雜曲面組合未全面驗收",
         "最終 HTML 的 Windows 平台與各曲面操作完整 GUI 建立流程仍需逐項證據；已有平面＋加厚 UI smoke。"
       ],
@@ -196,12 +197,13 @@
       "implementationStatus": "partial",
       "validationStatus": "requires-current-run",
       "supportedScope": [
-        "等厚基板、基板邊 90° 翻邊、K-factor／精確查表、直角避讓與導出平板",
+        "等厚基板、1°～179°完整基板直邊翻邊、K-factor／精確查表、直角避讓與導出平板；90°舊專案維持原始policy",
         "有限範圍的 exact folded／flat B-rep 與 DXF 輪廓",
-        "Datumleaf 新增展開／避讓對話框、折彎／展開顯示切換與分層 DXF 折彎參照線"
+        "Datumleaf 新增展開／避讓對話框、折彎／展開顯示切換與分層 DXF 折彎參照線",
+        "1°/45°/120°/179°折彎與展開有解析體積oracle，角度修改與板厚相依會重算補償長度；獨立離線UI案例包含45→120°、undo/redo、DXF折彎線與重開"
       ],
       "remainingAcceptance": [
-        "非 90°、鍊式翻邊、局部寬度、通用展開／折回及完整展開工程圖未完成",
+        "鍊式翻邊、局部寬度、通用展開／折回及完整展開工程圖未完成",
         "新增展開／避讓 UI 的最終單檔 Windows 操作仍需驗收"
       ],
       "supportingTests": [
@@ -766,6 +768,33 @@
       "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T04",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "linux-offline-sheetmetal-ui",
+      "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T07",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-sheetmetal-ui",
+      "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T07",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-sheetmetal-ui",
+      "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T07",
         "T14"
       ],
       "status": "requires-run"
