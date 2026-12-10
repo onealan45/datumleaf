@@ -216,6 +216,72 @@ try {
   assert.equal(secondSettlement.renderer.documentHash, sameIdHash, 'Same-ID reopen retained a stale rendered document hash.');
   assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), sameIdDocument);
   report.checks.sameProjectIdReopen = { projectId: sameIdState.projectId, commandRevision: 0, beforeHash: firstSettlement.renderer.documentHash, afterHash: sameIdHash, rendererMatchesCanonical: true, volume: sameIdState.bodies[0].geometry.volume };
+
+  const invalidProjects = [
+    { name: 'corrupt.mcad', text: '{"schemaVersion":', message: /not valid JSON/ },
+    { name: 'future.mcad', text: JSON.stringify({ ...saved, schemaVersion: 999 }), message: /schema 5/ },
+    { name: 'missing-definition.mcad', text: JSON.stringify({ ...saved, partDefinitions: [] }), message: /root|part|definition/i },
+  ];
+  for (const invalid of invalidProjects) {
+    await reopened.locator('#bw-open-file').setInputFiles({ name: invalid.name, mimeType: 'application/json', buffer: Buffer.from(invalid.text) });
+    await reopened.waitForFunction(() => document.getElementById('bw-studio-msg')?.textContent.startsWith('Could not open project:'));
+    assert.match(await reopened.locator('#bw-studio-msg').textContent(), invalid.message);
+    assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), sameIdDocument, `${invalid.name} replaced the active project.`);
+    assertSolid(await settled(reopened), 100 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  }
+  await reopened.locator('#bw-open-file').setInputFiles([]);
+  assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), sameIdDocument);
+  report.checks.rejectedProjects = { cases: invalidProjects.map(({ name }) => name), cancelledSelectionPreserved: true, documentAndGeometryPreserved: true };
+
+  await reopened.evaluate(() => {
+    const original = File.prototype.arrayBuffer;
+    window.__fileReadProbe = { original, reads: [], pending: null, release: null };
+    File.prototype.arrayBuffer = async function () {
+      window.__fileReadProbe.reads.push(this.name);
+      if (this.name.startsWith('slow-')) {
+        window.__fileReadProbe.pending = this.name;
+        await new Promise((resolve) => { window.__fileReadProbe.release = resolve; });
+      }
+      return original.call(this);
+    };
+  });
+  const staleProject = { ...saved, projectId: 'stale-file-read', name: 'Stale file read' };
+  await reopened.locator('#bw-open-file').setInputFiles({ name: 'slow-edit-race.mcad', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(staleProject)) });
+  await reopened.waitForFunction(() => window.__fileReadProbe.pending === 'slow-edit-race.mcad');
+  const editedState = await setParameter(reopened, 'width', 125, sameIdState);
+  const editedDocument = JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson()));
+  await reopened.evaluate(() => window.__fileReadProbe.release());
+  await reopened.waitForFunction(() => window.__bwStudio.projectId() === 'stale-file-read'
+    || /changed.*import|import.*changed/i.test(document.getElementById('bw-studio-msg')?.textContent || ''));
+  assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), editedDocument, 'A file read that started before an edit overwrote the newer document.');
+  assertSolid(await settled(reopened), 125 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  report.checks.editDuringFileRead = { newerDocumentPreserved: true, volume: editedState.bodies[0].geometry.volume };
+
+  await reopened.locator('#bw-open-file').setInputFiles({ name: 'slow-first.mcad', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(staleProject)) });
+  await reopened.waitForFunction(() => window.__fileReadProbe.pending === 'slow-first.mcad');
+  const latestProject = { ...saved, projectId: 'latest-file-selection', name: 'Latest file selection' };
+  await reopened.locator('#bw-open-file').setInputFiles({ name: 'latest.mcad', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(latestProject)) });
+  await settled(reopened, editedState);
+  assert.equal(await reopened.evaluate(() => window.__bwStudio.projectId()), latestProject.projectId);
+  await reopened.evaluate(() => window.__fileReadProbe.release());
+  await reopened.waitForFunction(() => window.__bwStudio.projectId() === 'stale-file-read'
+    || /newer file|superseded/i.test(document.getElementById('bw-studio-msg')?.textContent || ''));
+  assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), latestProject, 'An earlier file selection overwrote the later selection.');
+  report.checks.concurrentFileSelection = { latestSelectionPreserved: true };
+
+  await reopened.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(160 * 1024 * 1024 + 1)], 'oversized.mcad', { type: 'application/json' }));
+    const input = document.getElementById('bw-open-file');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await reopened.waitForFunction(() => /limit|too large/i.test(document.getElementById('bw-studio-msg')?.textContent || ''));
+  assert.equal(await reopened.evaluate(() => window.__fileReadProbe.reads.includes('oversized.mcad')), false, 'An oversized project was allocated before checking its file size.');
+  assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), latestProject);
+  await reopened.evaluate(() => { File.prototype.arrayBuffer = window.__fileReadProbe.original; delete window.__fileReadProbe; });
+  report.checks.oversizedProject = { bytes: 160 * 1024 * 1024 + 1, rejectedBeforeReading: true, documentPreserved: true };
+
   await reopened.locator('#bw-open-file').setInputFiles(stepDownload.path);
   const importedState = await settled(reopened, sameIdState);
   assertSolid(importedState, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
