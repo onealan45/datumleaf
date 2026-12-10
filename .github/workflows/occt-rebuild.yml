@@ -2,6 +2,11 @@ name: Reproduce pinned OCCT binding package
 
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/release-readiness-20261210]
+    paths:
+      - .github/workflows/occt-rebuild.yml
+      - vendor-source/occt/**
 
 permissions:
   contents: read

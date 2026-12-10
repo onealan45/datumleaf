@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -35,6 +36,7 @@ const report = {
 };
 let browser;
 let activePage;
+let portableDirectory;
 const snapshot = async (page, name) => {
   const path = resolve(artifactRoot, name);
   await page.waitForFunction(() => {
@@ -44,7 +46,7 @@ const snapshot = async (page, name) => {
   await page.screenshot({ path, fullPage: false });
   report.screenshots.push(path);
 };
-const createPage = async (viewport = { width: 1920, height: 1080 }) => {
+const createPage = async (viewport = { width: 1920, height: 1080 }, programPath = htmlPath) => {
   const context = await browser.newContext({ viewport, offline: true, acceptDownloads: true });
   context.on('request', (request) => {
     if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url());
@@ -57,7 +59,7 @@ const createPage = async (viewport = { width: 1920, height: 1080 }) => {
     await dialog.dismiss();
   });
   page.setDefaultTimeout(30_000);
-  await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.goto(pathToFileURL(programPath).href, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => {
     const studio = window.__bwStudio;
     return studio?.mode().kind === 'idle' && studio.documentRevision() > 0 && studio.appliedRevision() === studio.documentRevision();
@@ -301,6 +303,23 @@ try {
   const importDocument = JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson()));
   assert(importDocument.resources.some((entry) => typeof entry.data === 'string' && entry.data.length > 0), 'Imported exact geometry must be embedded in the project.');
   await snapshot(reopened, 'offline-step-reimport-1920.png');
+  const portableProject = await download(reopened, '#bw-save-file', 'offline-imported-portable.mcad');
+  portableDirectory = await mkdtemp(resolve(tmpdir(), 'datumleaf-portable-'));
+  const portableHtml = resolve(portableDirectory, 'Datumleaf.html');
+  const movedProject = resolve(portableDirectory, 'equipment.mcad');
+  await copyFile(htmlPath, portableHtml);
+  await copyFile(portableProject.path, movedProject);
+  const portablePage = await createPage(undefined, portableHtml);
+  activePage = portablePage;
+  await portablePage.locator('#bw-open-file').setInputFiles(movedProject);
+  const portableState = await settled(portablePage);
+  assertSolid(portableState, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  assert.deepEqual(JSON.parse(await portablePage.evaluate(() => window.__bwStudio.docJson())), importDocument, 'Moving the HTML and project lost imported resources or design data.');
+  const movedHtmlSha256 = createHash('sha256').update(await readFile(portableHtml)).digest('hex');
+  assert.equal(movedHtmlSha256, report.html.sha256);
+  report.checks.portableProject = { freshContext: true, differentProgramPath: portableHtml !== htmlPath,
+    htmlSha256: movedHtmlSha256, embeddedResourceCount: importDocument.resources.length,
+    documentAndExactGeometryPreserved: true, volume: portableState.bodies[0].geometry.volume };
   const legacyPath = resolve(root, 'examples/sheet-metal-enclosure.mcad');
   const legacy = JSON.parse(await readFile(legacyPath, 'utf8'));
   const legacyPage = await createPage();
@@ -322,6 +341,7 @@ try {
   }
 } finally {
   await browser?.close();
+  if (portableDirectory) await rm(portableDirectory, { recursive: true, force: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
 }
 console.log(JSON.stringify({ ok: report.ok, report: reportPath, browser: report.environment.browser, checks: Object.keys(report.checks), pageErrors: report.pageErrors, consoleErrors: report.consoleErrors, networkRequests: report.networkRequests, failure: report.failure?.message }, null, 2));

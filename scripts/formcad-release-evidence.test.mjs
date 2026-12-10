@@ -9,7 +9,7 @@ import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const browserChecks = ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
   'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
-  'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject'];
+  'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'];
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'datumleaf-evidence-test-'));
