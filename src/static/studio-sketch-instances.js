@@ -863,6 +863,13 @@ export function resolveStudioSketchBlockDefinitions(part, options = {}) {
   ]));
 }
 
+export function assertStudioConstrainedSolidProfile(resolved, feature) {
+  if (!resolved.exactEntities.some((entity) => entity.kind === 'spline')) return;
+  if (resolved.loops.length !== 1 || feature?.pattern) {
+    fail('SKETCH_SPLINE_PROFILE_SCOPE', 'Spline solid profiles require one connected closed contour without a profile pattern. Use a separate Cut for holes and a body pattern for repeated solids.');
+  }
+}
+
 export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
   assertStudioSketchInstancesPart(part);
   const evaluate = options.evaluate || ((value) => {

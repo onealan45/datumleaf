@@ -107,6 +107,7 @@ import { assertStudioWeldBeadPart } from '/static/studio-weld-beads.js';
 import {
   STUDIO_CONSTRAINED_2D_ROLE,
   resolveStudioConstrainedSketch,
+  assertStudioConstrainedSolidProfile,
 } from '/static/studio-sketch-instances.js';
 import {
   STUDIO_VARIABLE_PATTERN_DIMENSION_FIELDS,
@@ -627,9 +628,7 @@ function resolvedConstrainedExecutionFeature(part, feature, N) {
     evaluate: N,
     requireClosedProfile: true,
   });
-  if (resolved.exactEntities.some((entity) => entity.kind === 'spline')) {
-    throw new Error('First-class spline profiles require exact spline side-face naming before solid execution.');
-  }
+  assertStudioConstrainedSolidProfile(resolved, feature);
   return {
     ...feature,
     sketch: {
@@ -1927,8 +1926,25 @@ function solidCount(shape) {
   return count;
 }
 
+function exactVolumeProperties(shape) {
+  const oc = rc.getOC(), properties = new oc.GProp_GProps_1();
+  try {
+    // The non-adaptive overload loses measurable precision on trimmed spline
+    // faces. Integrate the exact B-rep with an explicit relative error target.
+    const relativeError = oc.BRepGProp.VolumeProperties_2(shape.wrapped, properties, 1e-8, false, false);
+    if (!Number.isFinite(relativeError) || relativeError < 0 || relativeError > 1e-8
+        || !Number.isFinite(properties.Mass())) {
+      throw new Error('Exact volume integration did not reach its required precision.');
+    }
+    return new rc.VolumePhysicalProperties(properties);
+  } catch (error) {
+    properties.delete();
+    throw error;
+  }
+}
+
 function shapeVolume(shape) {
-  const properties = rc.measureShapeVolumeProperties(shape);
+  const properties = exactVolumeProperties(shape);
   try {
     return properties.volume;
   } finally {
@@ -2069,7 +2085,7 @@ function topologyCount(shape, kind) {
 }
 
 function shapePhysicalProperties(shape, { includeInertia = false } = {}) {
-  const volumeProperties = rc.measureShapeVolumeProperties(shape);
+  const volumeProperties = exactVolumeProperties(shape);
   const surfaceProperties = rc.measureShapeSurfaceProperties(shape);
   try {
     const centerOfMass = volumeProperties.centerOfMass;
@@ -4304,6 +4320,66 @@ function disposeProfileSketch3dData(data) {
   safeDelete(data?.profile);
 }
 
+function buildConstrainedSplinePrism(part, feature, accumulated, N) {
+  const sketch = part.sketches.find((entry) => entry.id === feature.sketchId);
+  const resolved = resolveStudioConstrainedSketch(part, sketch.id, { evaluate: N, requireClosedProfile: true });
+  assertStudioConstrainedSolidProfile(resolved, feature);
+  const traced = traceSketchEntityLoop(resolved.exactEntities, N);
+  const solvedById = new Map(resolved.solved.entities.map((entity) => [entity.id, entity]));
+  const planeName = sketch.plane || 'XY', depth = exactExtrusionDepth(feature, N);
+  let normal = basePlaneNormal(planeName), extent = feature.symmetric ? depth : feature.reversed ? -depth : depth;
+  const offset = N(sketch.z ?? 0) + (feature.symmetric ? -depth / 2 : 0);
+  let plane = rc.makePlane(planeName, normal.map((value) => value * offset));
+  const sourceEdges = [];
+  let assembled = null, face = null;
+  try {
+    if (feature.type === 'cut' && feature.through) {
+      const sweep = throughAllCutSweep(accumulated, plane, normal);
+      safeDelete(plane); plane = sweep.plane; normal = sweep.normal; extent = sweep.extent;
+    }
+    const world = (point) => {
+      const value = plane.toWorldCoords(point);
+      try { return [value.x, value.y, value.z]; } finally { safeDelete(value); }
+    };
+    for (const { entity, reversed } of traced) {
+      if (entity.kind === 'spline') {
+        const source = solvedById.get(entity.id);
+        if (source?.kind !== 'spline') throw new Error('Spline construction source is unavailable.');
+        const points = source.through.map((id) => solvedById.get(id)?.at);
+        if (points.some((point) => !Array.isArray(point))) throw new Error('Spline construction knot is unavailable.');
+        const ordered = reversed ? [...entity.through].reverse() : entity.through;
+        const forward = ordered.length === points.length && ordered.every((point, index) => sameSketchPoint(point, points[index]));
+        const backward = ordered.length === points.length && ordered.every((point, index) => sameSketchPoint(point, points[points.length - 1 - index]));
+        if (!forward && !backward) throw new Error('Spline contour does not preserve its authored knot sequence.');
+        const spans = sketchSplineBeziers(points).map((span, index) => ({ span, index }));
+        if (!forward) spans.reverse();
+        for (const { span, index } of spans) {
+          const knots = [source.through[index], source.through[index + 1]].sort();
+          sourceEdges.push({ sketchId: sketch.id, entityId: entity.id + ':span:' + knots.map(encodeURIComponent).join(':'),
+            edge: rc.makeBezierCurve([span.a, span.c1, span.c2, span.b].map(world)) });
+        }
+      } else if (entity.kind === 'line') {
+        sourceEdges.push({ sketchId: sketch.id, entityId: entity.id, edge: rc.makeLine(world(entity.a), world(entity.b)) });
+      } else if (entity.kind === 'arc') {
+        const points = sketchArcPoints(entity, false, N, 2);
+        sourceEdges.push({ sketchId: sketch.id, entityId: entity.id, edge: rc.makeThreePointArc(...points.map(world)) });
+      } else {
+        throw new Error('Unsupported spline contour entity: ' + entity.kind);
+      }
+    }
+    assembled = assembleProfileWireWithSources(sourceEdges);
+    face = rc.makeFace(assembled.wire);
+    return attachProfileHistoryDiagnostics(profileFeatureHistory.extrudeWithHistory({
+      featureId: feature.id, profileId: sketch.id, profileFace: face, profileEdges: assembled.sources,
+      vector: normal.map((value) => value * extent),
+    }));
+  } finally {
+    safeDelete(face); safeDelete(assembled?.wire); safeDelete(plane);
+    for (const source of assembled?.sources || []) safeDelete(source.edge);
+    for (const source of sourceEdges) safeDelete(source.edge);
+  }
+}
+
 function attachProfileHistoryDiagnostics(outcome) {
   if (outcome?.names) outcome.names.diagnostics = [...(outcome.diagnostics || [])];
   return outcome;
@@ -6092,6 +6168,9 @@ function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, N
   if (feature.type === 'revolve' && feature.profileSketchId) return buildStudioV5Revolve(document, part, feature, N);
   const constrainedExecutionFeature = resolvedConstrainedExecutionFeature(part, feature, N);
   if (constrainedExecutionFeature) {
+    if (constrainedExecutionFeature.sketch.entities.some((entity) => entity.kind === 'spline')) {
+      return buildConstrainedSplinePrism(part, constrainedExecutionFeature, accumulated, N);
+    }
     if (constrainedExecutionFeature.pattern) {
       const patterned = buildExactProfilePatternOutcome(
         constrainedExecutionFeature, zTop, accumulated, N, NS, accumulatedNames, part,

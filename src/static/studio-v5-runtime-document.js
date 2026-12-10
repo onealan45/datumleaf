@@ -64,6 +64,7 @@ import {
   STUDIO_SKETCH_INSTANCES_SCHEMA,
   materializeStudioSketchMembers,
   resolveStudioConstrainedSketch,
+  assertStudioConstrainedSolidProfile,
   resolveStudioSketchBlockDefinitions,
   studioDerivedSketchMemberId,
   studioSketchBlockMemberId,
@@ -964,11 +965,7 @@ function finishSketchInstanceCandidate(candidate) {
         definitionSolutions,
         requireClosedProfile: solidConsumers.length > 0,
       });
-      if (solidConsumers.length && resolved.exactEntities.some((entity) => entity.kind === 'spline')) {
-        throw new Error(
-          'First-class spline profiles remain unsupported for solids until exact spline side-face naming is available.',
-        );
-      }
+      for (const consumer of solidConsumers) assertStudioConstrainedSolidProfile(resolved, consumer);
     }
   }
   return decorateStudioV5Project(prepared);

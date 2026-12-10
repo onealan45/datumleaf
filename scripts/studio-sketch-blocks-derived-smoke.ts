@@ -691,14 +691,15 @@ expectTypedRejection('consume an open first-class sketch as a solid profile', pr
     resultPolicy: { kind: 'new-body', bodyName: 'Invalid open profile' },
   },
 }], 'SKETCH_INSTANCES_PROFILE_OPEN', /does not form closed profiles/u);
-expectTypedRejection('consume a spline first-class sketch before exact side naming exists', project, [{
+const splineConsumer = apply(project, 'consume spline with exact construction history', [{
   kind: 'feature.extrude',
   input: {
-    id: 'feature-spline-profile-probe', name: 'Unsupported spline profile extrusion',
+    id: 'feature-spline-profile-probe', name: 'Spline profile extrusion',
     sketchId: 'sketch-spline-profile', height: 2,
-    resultPolicy: { kind: 'new-body', bodyName: 'Unsupported spline profile' },
+    resultPolicy: { kind: 'new-body', bodyName: 'Spline profile' },
   },
-}], 'DOCUMENT_VALIDATION_FAILED', /spline profiles remain unsupported for solids/u);
+}]);
+check('closed spline consumer was not persisted', runtimeTools.studioV5RootPart(splineConsumer).features.some((entry: JsonRecord) => entry.id === 'feature-spline-profile-probe'));
 expectTypedRejection('reinterpret a first-class sketch on an unrelated face', project, [{
   kind: 'feature.extrude',
   input: {
