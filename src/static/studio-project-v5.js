@@ -85,7 +85,7 @@ export const STUDIO_V5_PROJECT_LIMITS = Object.freeze({
   assemblyDepth: 100,
   featuresPerPart: 2000,
   sketchEntities: 25000,
-  parameters: 5000,
+  parameters: 20000,
   materials: 1000,
   resources: 1000,
   treeDepth: 100,
@@ -660,7 +660,7 @@ function validateParameter(parameter, path, seenIds, seenNames) {
 function validateParameterArray(parameters, path, counter, globalIds, inheritedValues = new Map()) {
   const entries = requireArray(parameters, path, STUDIO_V5_PROJECT_LIMITS.parameters, 'LIMIT_PARAMETERS');
   counter.count += entries.length;
-  if (counter.count > STUDIO_V5_PROJECT_LIMITS.parameters) fail('LIMIT_PARAMETERS', 'Project exceeds the 5,000-parameter limit.');
+  if (counter.count > STUDIO_V5_PROJECT_LIMITS.parameters) fail('LIMIT_PARAMETERS', 'Project exceeds the ' + STUDIO_V5_PROJECT_LIMITS.parameters.toLocaleString('en-US') + '-parameter limit.');
   const seenNames = new Set();
   entries.forEach((parameter, index) => validateParameter(parameter, path + '[' + index + ']', globalIds, seenNames));
   const allowedNames = new Set([...inheritedValues.keys(), ...seenNames]);
