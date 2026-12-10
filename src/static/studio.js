@@ -15583,8 +15583,13 @@
   }
 
   function resolveDocumentConstrainedSketch(part, sketchId, options) {
+    // Member editors pass a transient part. Resolve linked geometry against
+    // that draft so deleted/edited members cannot reappear from committed data.
+    const project = doc.partDefinitions.some((entry) => entry === part) ? doc : {
+      ...doc, partDefinitions: doc.partDefinitions.map((entry) => entry.id === part.id ? part : entry),
+    };
     return sketchInstanceTools.resolveStudioConstrainedSketch(
-      externalSketchTools.resolveStudioExternalSketchPart(doc, part.id), sketchId, options,
+      externalSketchTools.resolveStudioExternalSketchPart(project, part.id), sketchId, options,
     );
   }
 
