@@ -1,0 +1,242 @@
+// Exact, bounded surface features. This module does not emulate geometry with
+// display meshes: every result is constructed and validated by the loaded OCCT.
+export const FORMCAD_SURFACE_SCHEMA = 'formcad.surface/v1';
+export const FORMCAD_SURFACE_OPERATIONS = Object.freeze(['plane', 'loft', 'sweep', 'sew', 'offset', 'thicken', 'solidify']);
+const solidOperations = new Set(['thicken', 'solidify']);
+const sourceOperations = new Set(['sew', 'offset', 'thicken', 'solidify']);
+const fail = (message) => { const error = new Error(message); error.code = 'SURFACE_FEATURE_INVALID'; throw error; };
+const record = (value, label) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(label + ' must be an object.');
+};
+const expression = (value, label) => {
+  if (!((typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.trim() && value.length <= 500))) fail(label + ' must be a finite number or parameter expression.');
+};
+const vector = (value, label) => {
+  if (!Array.isArray(value) || value.length !== 3) fail(label + ' must contain three coordinates.');
+  value.forEach((entry, index) => expression(entry, label + '[' + index + ']'));
+};
+const keys = (value, allowed, label) => {
+  for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(label + ' contains unsupported field ' + key + '.');
+};
+const profile = (value, label) => {
+  record(value, label);
+  if (value.kind === 'rectangle') {
+    keys(value, ['kind', 'width', 'height'], label);
+    expression(value.width, label + '.width'); expression(value.height, label + '.height');
+  } else if (value.kind === 'circle') {
+    keys(value, ['kind', 'radius'], label); expression(value.radius, label + '.radius');
+  } else fail(label + '.kind must be rectangle or circle.');
+};
+const section = (value, label) => {
+  record(value, label); keys(value, ['profile', 'origin', 'normal', 'xDirection'], label);
+  profile(value.profile, label + '.profile');
+  vector(value.origin, label + '.origin'); vector(value.normal, label + '.normal'); vector(value.xDirection, label + '.xDirection');
+};
+export function formcadSurfaceSourceIds(feature) {
+  return Array.isArray(feature?.surface?.sourceBodyIds) ? [...feature.surface.sourceBodyIds] : [];
+}
+export function assertFormcadSurfaceFeature(feature, label = 'surface feature') {
+  record(feature, label);
+  if (feature.type !== 'surface' || !FORMCAD_SURFACE_OPERATIONS.includes(feature.operation)) fail(label + ' has an unsupported surface operation.');
+  const definition = feature.surface;
+  record(definition, label + '.surface');
+  if (definition.schema !== FORMCAD_SURFACE_SCHEMA) fail(label + ' has an unsupported surface schema.');
+  const expectedPolicy = solidOperations.has(feature.operation) ? 'new-body' : 'surface';
+  if (feature.resultPolicy?.kind !== expectedPolicy) fail(label + ' must use result policy ' + expectedPolicy + '.');
+  const sources = formcadSurfaceSourceIds(feature);
+  if (sourceOperations.has(feature.operation)) {
+    if (!sources.length || sources.length > 64 || new Set(sources).size !== sources.length || sources.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(id))) fail(label + ' requires 1 to 64 distinct source-body IDs.');
+    if (['offset', 'thicken'].includes(feature.operation) && sources.length !== 1) fail(label + ' requires exactly one source surface body.');
+  } else if (definition.sourceBodyIds !== undefined) fail(label + ' cannot reference source bodies for this operation.');
+  const common = ['schema', 'sourceBodyIds'];
+  if (feature.operation === 'plane') {
+    keys(definition, ['schema', 'section'], label); section(definition.section, label + '.section');
+  } else if (feature.operation === 'loft') {
+    keys(definition, ['schema', 'sections', 'ruled'], label);
+    if (!Array.isArray(definition.sections) || definition.sections.length < 2 || definition.sections.length > 16) fail(label + ' needs 2 to 16 closed sections.');
+    definition.sections.forEach((entry, index) => section(entry, label + '.sections[' + index + ']'));
+    if (typeof definition.ruled !== 'boolean') fail(label + '.ruled must be a boolean.');
+  } else if (feature.operation === 'sweep') {
+    keys(definition, ['schema', 'profile', 'path', 'xDirection'], label);
+    profile(definition.profile, label + '.profile');
+    if (!Array.isArray(definition.path) || definition.path.length < 2 || definition.path.length > 32) fail(label + ' needs a polyline path of 2 to 32 points.');
+    definition.path.forEach((point, index) => vector(point, label + '.path[' + index + ']'));
+    vector(definition.xDirection, label + '.xDirection');
+  } else if (feature.operation === 'offset') {
+    keys(definition, [...common, 'distance', 'tolerance'], label);
+    expression(definition.distance, label + '.distance'); expression(definition.tolerance, label + '.tolerance');
+  } else if (feature.operation === 'thicken') {
+    keys(definition, [...common, 'thickness'], label); expression(definition.thickness, label + '.thickness');
+  } else {
+    keys(definition, [...common, 'tolerance'], label); expression(definition.tolerance, label + '.tolerance');
+  }
+  return feature;
+}
+
+// A pure project edit helper. The caller still submits the returned document
+// through the application's canonical validator and transaction coordinator.
+export function appendFormcadSurfaceFeature(project, input) {
+  const next = structuredClone(project);
+  const part = next.partDefinitions?.find((entry) => entry.id === input.partId);
+  if (!part) fail('The target part does not exist.');
+  if (part.features.some((entry) => entry.id === input.featureId) || part.bodies.some((entry) => entry.id === input.bodyId)) fail('Surface feature and body IDs must be new.');
+  const kind = solidOperations.has(input.operation) ? 'solid' : 'surface';
+  const feature = {
+    id: input.featureId, name: input.name || input.operation + ' surface', type: 'surface', operation: input.operation,
+    suppressed: false, inputRefs: [], createdBodyId: input.bodyId,
+    resultPolicy: { kind: kind === 'solid' ? 'new-body' : 'surface', bodyName: input.name || input.operation + ' surface' },
+    surface: structuredClone(input.surface),
+  };
+  assertFormcadSurfaceFeature(feature);
+  for (const sourceId of formcadSurfaceSourceIds(feature)) {
+    if (!part.bodies.some((entry) => entry.id === sourceId && entry.kind === 'surface')) fail('Surface source ' + sourceId + ' must be an existing surface body.');
+  }
+  part.features.push(feature); part.featureOrder.push(feature.id);
+  part.bodies.push({ id: input.bodyId, name: feature.name, kind, createdByFeatureId: feature.id, featureIds: [feature.id], visible: true, suppressed: false });
+  part.metadata = { ...part.metadata, activeBodyId: input.bodyId };
+  return next;
+}
+
+const subtract = (left, right) => left.map((value, index) => value - right[index]);
+const dot = (left, right) => left.reduce((sum, value, index) => sum + value * right[index], 0);
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const normalized = (value, label) => {
+  const length = Math.hypot(...value);
+  if (!(length > 1e-10)) fail(label + ' must have a nonzero direction.');
+  return value.map((entry) => entry / length);
+};
+const dispose = (value) => { if (value) value.delete(); };
+
+export function formcadSurfaceGeometry(rc, shape) {
+  const oc = rc.getOC();
+  const count = (kind) => {
+    let count = 0;
+    for (const element of rc.iterTopo(shape.wrapped, kind)) { count++; element.delete(); }
+    return count;
+  };
+  const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
+  let brepValid;
+  try { brepValid = analyzer.IsValid_2(); } finally { analyzer.delete(); }
+  const surfaceArea = rc.measureArea(shape);
+  const solidCount = count('solid');
+  const bounds = shape.boundingBox;
+  const properties = new oc.GProp_GProps_1();
+  let centerOfArea;
+  try {
+    oc.BRepGProp.SurfaceProperties_2(shape.wrapped, properties, 1e-7, true);
+    const point = properties.CentreOfMass();
+    try { centerOfArea = [point.X(), point.Y(), point.Z()]; } finally { point.delete(); }
+  } finally { properties.delete(); }
+  try {
+    return {
+      kind: 'surface', solidCount, volume: null, surfaceArea, centerOfMass: null, centerOfArea,
+      shellCount: count('shell'), faceCount: count('face'), edgeCount: count('edge'), vertexCount: count('vertex'),
+      bounds: bounds.bounds, brepValid, closed: oc.BRep_Tool.IsClosed_1(shape.wrapped),
+      valid: brepValid && solidCount === 0 && surfaceArea > 1e-8 && (shape instanceof rc.Face || shape instanceof rc.Shell),
+    };
+  } finally { bounds.delete(); }
+}
+
+export function buildFormcadSurface(rc, feature, { evaluate = Number, getSource } = {}) {
+  assertFormcadSurfaceFeature(feature);
+  const oc = rc.getOC();
+  const data = feature.surface;
+  const number = (value, label, min = -1e6, max = 1e6) => {
+    const result = evaluate(value);
+    if (!Number.isFinite(result) || result < min || result > max) fail(label + ' must be within [' + min + ', ' + max + '].');
+    return result;
+  };
+  const point = (value, label) => value.map((entry, index) => number(entry, label + '[' + index + ']'));
+  const dimension = (value, label) => number(value, label, 1e-5, 1e5);
+  const temporary = [];
+  const keep = (value) => { temporary.push(value); return value; };
+  const profileWire = (shape, origin, normal, xDirection) => {
+    const z = normalized(normal, 'Section normal');
+    const x = normalized(subtract(xDirection, z.map((entry) => entry * dot(xDirection, z))), 'Section X direction');
+    const y = cross(z, x);
+    if (shape.kind === 'circle') {
+      const edge = keep(rc.makeCircle(dimension(shape.radius, 'Circle radius'), origin, z));
+      return keep(rc.assembleWire([edge]));
+    }
+    const w = dimension(shape.width, 'Rectangle width') / 2;
+    const h = dimension(shape.height, 'Rectangle height') / 2;
+    const points = [[-w,-h],[w,-h],[w,h],[-w,h]].map(([u,v]) => origin.map((entry,i) => entry + u*x[i] + v*y[i]));
+    const edges = points.map((entry,index) => keep(rc.makeLine(entry, points[(index+1)%4])));
+    return keep(rc.assembleWire(edges));
+  };
+  const sectionWire = (entry) => profileWire(entry.profile, point(entry.origin, 'Origin'), point(entry.normal, 'Normal'), point(entry.xDirection, 'X direction'));
+  const sources = () => formcadSurfaceSourceIds(feature).map((id) => {
+    const source = getSource?.(id);
+    if (!source?.shape || source.error || source.body?.kind !== 'surface') fail('Source body ' + id + ' is not a current valid surface.');
+    // OCCT builders may modify attached topology. Never mutate a cached source.
+    return keep(rc.deserializeShape(source.shape.serialize()));
+  });
+  const sewn = (inputs, tolerance) => {
+    const builder = keep(new oc.BRepBuilderAPI_Sewing(tolerance, true, true, true, false));
+    inputs.forEach((shape) => builder.Add(shape.wrapped));
+    const progress = keep(new oc.Message_ProgressRange_1());
+    builder.Perform(progress);
+    const shape = rc.cast(builder.SewedShape());
+    if (!(shape instanceof rc.Face || shape instanceof rc.Shell)) { shape.delete(); fail('Sewing requires one connected surface; disconnected or non-manifold results are rejected.'); }
+    return shape;
+  };
+  let result;
+  try {
+    if (feature.operation === 'plane') {
+      result = rc.makeFace(sectionWire(data.section));
+    } else if (feature.operation === 'loft') {
+      const wires = data.sections.map(sectionWire);
+      result = rc.loft(wires, { ruled: data.ruled }, true);
+    } else if (feature.operation === 'sweep') {
+      const path = data.path.map((entry) => point(entry, 'Sweep path'));
+      const edges = path.slice(1).map((entry,index) => {
+        if (Math.hypot(...subtract(entry,path[index])) < 1e-5) fail('Consecutive sweep path points must be distinct.');
+        return keep(rc.makeLine(path[index],entry));
+      });
+      const spine = keep(rc.assembleWire(edges));
+      const wire = profileWire(data.profile,path[0],subtract(path[1],path[0]),point(data.xDirection,'Sweep X direction'));
+      const builder = keep(new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped));
+      builder.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner);
+      builder.Add_1(wire.wrapped,false,true);
+      builder.Build(keep(new oc.Message_ProgressRange_1()));
+      if (!builder.IsDone()) fail('OCCT could not build this surface sweep.');
+      result = rc.cast(builder.Shape());
+    } else if (feature.operation === 'offset') {
+      const [source] = sources();
+      const distance = number(data.distance,'Offset distance');
+      if (Math.abs(distance) < 1e-5) fail('Offset distance must be nonzero.');
+      const tolerance = number(data.tolerance,'Offset tolerance',1e-9,1e-2);
+      const builder = keep(new oc.BRepOffsetAPI_MakeOffsetShape());
+      builder.PerformByJoin(source.wrapped,distance,tolerance,oc.BRepOffset_Mode.BRepOffset_Skin,false,false,oc.GeomAbs_JoinType.GeomAbs_Arc,false,keep(new oc.Message_ProgressRange_1()));
+      if (!builder.IsDone()) fail('OCCT rejected this surface offset.');
+      result = rc.cast(builder.Shape());
+    } else if (feature.operation === 'thicken') {
+      const [source] = sources();
+      const thickness = number(data.thickness,'Signed thickness',-1e5,1e5);
+      if (Math.abs(thickness) < 1e-5) fail('Thickness must be nonzero.');
+      const builder = keep(new oc.BRepOffsetAPI_MakeThickSolid());
+      builder.MakeThickSolidBySimple(source.wrapped,thickness);
+      if (!builder.IsDone()) fail('OCCT rejected this surface thickening.');
+      result = rc.cast(builder.Shape());
+    } else {
+      const shell = sewn(sources(),number(data.tolerance,'Sewing tolerance',1e-9,1e-2));
+      if (feature.operation === 'sew') result = shell;
+      else {
+        keep(shell);
+        if (!(shell instanceof rc.Shell) || !oc.BRep_Tool.IsClosed_1(shell.wrapped)) fail('Solidify requires a closed sewn shell; open boundary edges remain.');
+        result = rc.makeSolid([shell]);
+      }
+    }
+    if (solidOperations.has(feature.operation)) {
+      if (!(result instanceof rc.Solid) || !oc.BRepLib.OrientClosedSolid(result.wrapped)) fail('The operation did not produce one orientable closed solid.');
+      const analyzer = new oc.BRepCheck_Analyzer(result.wrapped,true,false);
+      let valid;
+      try { valid = analyzer.IsValid_2(); } finally { analyzer.delete(); }
+      if (!valid || !(rc.measureVolume(result) > 1e-8)) fail('The operation did not produce one valid positive-volume solid.');
+    } else if (!formcadSurfaceGeometry(rc,result).valid) fail('The operation did not produce a valid connected surface.');
+    const outcome = result; result = null; return outcome;
+  } finally {
+    dispose(result);
+    for (const entry of temporary.reverse()) dispose(entry);
+  }
+}

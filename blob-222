@@ -1,0 +1,42 @@
+.formcad-offline {
+  --formcad-accent: #12656b;
+  font-family: 'Segoe UI', 'Microsoft JhengHei', system-ui, sans-serif;
+}
+.formcad-offline .ws-brand-mark { background: #165e65; color: #fff; }
+.formcad-offline .ws-brand small { font-size: 10px; letter-spacing: .03em; }
+.formcad-tools { display: flex; align-items: center; gap: 6px; padding-inline: 10px; white-space: nowrap; }
+.formcad-offline .cadstudio-app .ws-appbar { grid-template-columns: 140px minmax(160px, 1fr) auto; }
+.formcad-offline #bw-project-actions .ws-export-btn { display: none; }
+.formcad-offline .cadstudio-app .ws-app-actions #bw-save-file > span:not(.ws-quick-icon),
+.formcad-offline .cadstudio-app .ws-app-actions #bw-open-btn > span:not(.ws-quick-icon) { display: inline; }
+.formcad-offline .cadstudio-app .ws-app-actions #bw-save-file,
+.formcad-offline .cadstudio-app .ws-app-actions #bw-open-btn { width: auto; gap: 5px; padding-inline: 7px; }
+.formcad-tools button { min-height: 24px; padding: 2px 7px; border: 1px solid #455869; border-radius: 3px; background: #253542; color: #d4e3ed; font: inherit; font-size: 11px; cursor: pointer; }
+.formcad-tools button:hover { border-color: #12656b; color: #12656b; }
+.formcad-offline-tag { color: #88d7ce; font-size: 10px; padding: 3px 4px; }
+.formcad-offline #pm-agent-access { display: none; }
+.formcad-offline .wsr-label { letter-spacing: 0; }
+.formcad-offline #bw-storage-state { font-size: 10px; }
+.formcad-offline .cadstudio-app .assembly-leaf-row > button[data-runtime-occurrence-action] {
+  display: block; width: 100%; min-width: 0; justify-self: stretch;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#formcad-about { width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid #d4dfe4; border-radius: 10px; background: #fff; color: #233744; box-shadow: 0 18px 80px #142e4a3d; }
+#formcad-about::backdrop { background: #112c435c; }
+.formcad-about-head { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 20px 26px 16px; border-bottom: 1px solid #e0e8eb; }
+.formcad-about-head small { font-size: 10px; font-weight: 700; letter-spacing: .12em; color: #12656b; }
+.formcad-about-head h2 { margin: 6px 0 0; font-size: 21px; }
+.formcad-about-head button { border: none; background: #edf2f5; color: #38515e; width: 30px; height: 30px; border-radius: 5px; font-size: 21px; cursor: pointer; }
+.formcad-about-content { padding: 8px 26px 26px; font-size: 13px; line-height: 1.85; }
+.formcad-about-content h3 { margin: 22px 0 6px; font-size: 14px; color: #174e57; }
+.formcad-about-content p { margin: 6px 0; }
+.formcad-about-content ol { padding-left: 24px; margin: 6px 0; }
+.formcad-about-content a { color: #12656b; text-decoration: underline; }
+.formcad-about-content summary { cursor: pointer; padding-block: 5px; }
+.formcad-about-content pre { max-height: 260px; overflow: auto; white-space: pre-wrap; font-size: 10px; background: #f4f7f8; padding: 12px; }
+.formcad-about-content kbd { font: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid #cfd9e0; border-radius: 3px; background: #f2f5f7; }
+@media (max-width: 1350px) {
+  .formcad-offline-tag { display: none; }
+  .formcad-tools { gap: 3px; padding-inline: 4px; }
+  .formcad-offline .ws-brand small { max-width: 140px; overflow: hidden; }
+}
