@@ -32,8 +32,8 @@ def working_directory(path):
 
 
 def traversal(reverse):
-    def walk(path):
-        for directory, directories, filenames in ORIGINAL_WALK(path):
+    def walk(path, topdown=True, onerror=None, followlinks=False):
+        for directory, directories, filenames in ORIGINAL_WALK(path, topdown, onerror, followlinks):
             directories.sort(reverse=reverse)
             yield directory, directories, sorted(filenames, reverse=reverse)
     return walk
