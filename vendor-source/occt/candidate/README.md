@@ -1,4 +1,4 @@
-# IGES and local face-offset core candidate
+# IGES, STEP XCAF and local face-offset core candidate
 
 This recipe builds a separate candidate. It does not replace the application vendor files, enable an application command, or satisfy F15 by itself. A successful workflow proves only the concrete cases below. Application integration, project persistence, UI, failure handling, offline and regression verification are separate requirements.
 
@@ -39,6 +39,21 @@ The existing `readStepShapeWithPolicy` in `src/static/studio-kernel.worker.js` i
 
 An eventual application integration must preserve that policy lifecycle and transaction behavior. The candidate test operates directly on the candidate OCCT module; it is deliberately not recorded as a passing production worker or browser test.
 
+## STEP XCAF reader additions
+
+`stepcaf-bindings.cpp` adds a narrow reader and label sequence without registering unrelated attribute-handle or collection classes. `new oc.STEPCAFControl_Reader()` exposes `ReadFile`, `Transfer(documentHandle, progress)`, name/colour/layer flags, root count and the underlying reader accessors. `SetSystemLengthUnit` and `SystemLengthUnit` directly call the owned reader, so setting millimetre target units does not depend on JavaScript reference-wrapper ownership. `SourceLengthUnits()` returns the exact root representation unit names, separated by newlines, from OCCT `FileUnits`; it does not infer units by searching arbitrary STEP text.
+
+`new oc.TDF_LabelSequence()` exposes `Length()` and one-based `Value(index)`. `Value` returns a label value with its real OCAF identity. `oc.datumleafLabelName(label)` resolves `TDataStd_Name` in C++ and converts the complete extended string to UTF-8. Missing names return an empty string. There is no lossy ASCII conversion or synthetic name recovery.
+
+These APIs were checked against the fixed OCCT 7.6.2 source used by the image:
+
+- [STEPCAFControl_Reader.hxx](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/STEPCAFControl/STEPCAFControl_Reader.hxx): document transfer and reader accessors.
+- [STEPControl_Reader.hxx](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/STEPControl/STEPControl_Reader.hxx): target length unit and non-const `FileUnits`.
+- [TDF_LabelSequence.hxx](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/TDF/TDF_LabelSequence.hxx): actual `NCollection_Sequence<TDF_Label>` type.
+- [TDataStd_Name.hxx](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/TDataStd/TDataStd_Name.hxx) and [TCollection_ExtendedString.hxx](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/TCollection/TCollection_ExtendedString.hxx): named label and bounded UTF-8 buffer conversion.
+
+The candidate verifier imports a native-generated named/coloured STEP plate through this actual API and checks its Unicode name, linear RGB, source unit names, exact solid, volume, bounds and cylinders. This bounded binding check does not certify application assembly reconstruction; nested/shared definitions, occurrence placements, instance colours, AP214/AP242 and unit round trips require the separate application exchange workflow.
+
 ## Concrete acceptance checks
 
 1. Native CadQuery 2.7.0 / OCP 7.8.1.1 creates a geometry-only plate with four cylindrical holes and a boss. It exports separate millimetre and inch IGES files in B-rep mode, reads each back natively, and verifies analytic volume, bounds and cylinder radii. It also exports and checks one finite open planar face.
@@ -47,6 +62,7 @@ An eventual application integration must preserve that policy lifecycle and tran
 4. The selective offset binding receives the actual solid extracted from the reader's compound, sets default whole-solid offset to zero and moves only the hole at `(40,20)` from radius 3 to 4 using `SetOffsetOnFace(face, -1)` and `GeomAbs_Intersection`. The solid must remain valid, bounds and the other three radii must remain unchanged, and volume must decrease by `pi * (4^2 - 3^2) * 8`. Its selected face history must contain one generated result, no modified result and no deletion. That result is also exported to IGES.
 5. Independent native OCP reads all four actual candidate exports and checks their analytic geometry. It refuses missing/failed WASM reports, changed config or binary hashes, changed export bytes, wrong image digest/platform, or missing exact source archive.
 6. Repeat the build in a second fresh container, require byte-identical core outputs, declarations, source archive and full linker-input evidence, then run checks 2–5 against both actual binaries.
+7. Native OCP creates and independently reads a named/coloured millimetre STEP plate. Both actual WASM builds must import its real XCAF label, preserve `Native plate 原生板` exactly, retain its colour, report its source units and match analytic geometry. A missing binding, invalid transfer or corrupted name fails the candidate.
 
 Native and WASM runtimes are independent builds of the OCCT family. They are not different-vendor kernels. These bounded cases do not certify arbitrary IGES entities, assemblies, product names, colours, PMI, general face edits or UI integration. A failed candidate remains a failed candidate; the workflow preserves its reports and logs.
 
@@ -54,7 +70,7 @@ Native and WASM runtimes are independent builds of the OCCT family. They are not
 
 Use the `Reproduce and independently verify candidate IGES core` workflow. It supports manual dispatch and narrowly filtered pushes to `fix/release-readiness-*` / `spike/iges-core-*` only when this candidate directory or its workflow changes. Outputs remain under `reports/occt-candidate/` and `reports/occt-candidate-repeat/`; no step copies them into `src/static/vendor/`.
 
-The artifact `occt-iges-candidate-<commit>` contains `replicad_iges_candidate.js`, `.wasm`, generated `.d.ts`, exact source archive, native input fixtures, exported IGES files, image/toolchain identity, dependency versions, linker inputs and actual check reports. `occt-iges-candidate-repeat-<commit>` retains the independent second build. Require the workflow, `reproducibility.json` and both builds' `wasm-report.json` / `native-readback.json` to pass before evaluating application integration. The first unsorted candidate's compile step took 6 minutes 29 seconds; fixed single-worker compilation and the double build have not yet been timed. Peak memory has not been measured. The 60-minute job setting is a limit, not an estimate. The pinned image's published compressed size is approximately 1.81 GB.
+The artifact `occt-iges-candidate-<commit>` contains `replicad_iges_candidate.js`, `.wasm`, generated `.d.ts`, exact source archive, native input fixtures, exported IGES files, image/toolchain identity, dependency versions, linker inputs and actual check reports. `occt-iges-candidate-repeat-<commit>` retains the independent second build. Require the workflow, `reproducibility.json` and both builds' `wasm-report.json` / `native-readback.json` to pass before evaluating application integration. The first unsorted candidate's compile step took 6 minutes 29 seconds. The sorted IGES/face-offset baseline passed two fresh builds in [run 48582305752](https://github.com/onealan45/datumleaf/actions/runs/48582305752), with identical glue, WASM, declarations, source archive and linker inputs; the whole job took about 26 minutes. That success predates these additional STEP XCAF bindings and does not verify their new binary. Peak memory has not been measured. The 60-minute job setting is a limit, not an estimate. The pinned image's published compressed size is approximately 1.81 GB.
 
 For local replay with Docker, Node 22 and the pinned native Python dependencies installed:
 

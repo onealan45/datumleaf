@@ -163,6 +163,49 @@ async function directRadius(shape, expected) {
   }
 }
 
+async function nativeStep(item) {
+  assert.deepEqual(await digest(item.source.name), item.source);
+  const path = '/' + item.source.name;
+  const format = new oc.TCollection_ExtendedString_2('XmlOcaf', true);
+  const document = new oc.TDocStd_Document(format);
+  const documentHandle = new oc.Handle_TDocStd_Document_2(document);
+  const reader = new oc.STEPCAFControl_Reader();
+  const progress = new oc.Message_ProgressRange_1(), roots = new oc.TDF_LabelSequence();
+  let main, shapeToolHandle, colorToolHandle, label, shape, color;
+  try {
+    oc.FS.writeFile(path, await readFile(resolve(out, item.source.name)));
+    reader.SetNameMode(true); reader.SetColorMode(true); reader.SetLayerMode(true);
+    assert.equal(reader.ReadFile(path).value, oc.IFSelect_ReturnStatus.IFSelect_RetDone.value);
+    assert.equal(reader.NbRootsForTransfer(), 1);
+    const sourceLengthUnits = reader.SourceLengthUnits().split('\n').filter(Boolean);
+    assert.deepEqual(sourceLengthUnits, item.sourceLengthUnits);
+    reader.SetSystemLengthUnit(1);
+    assert.equal(reader.SystemLengthUnit(), 1);
+    assert.equal(reader.Transfer(documentHandle, progress), true);
+    main = document.Main();
+    shapeToolHandle = oc.XCAFDoc_DocumentTool.ShapeTool(main);
+    colorToolHandle = oc.XCAFDoc_DocumentTool.ColorTool(main);
+    shapeToolHandle.get().GetFreeShapes(roots);
+    assert.equal(roots.Length(), 1);
+    label = roots.Value(1);
+    const name = oc.datumleafLabelName(label);
+    assert.equal(name, item.name, 'XCAF names must survive UTF-8 without replacement characters');
+    shape = oc.XCAFDoc_ShapeTool.GetShape_2(label);
+    const geometry = inspect(shape);
+    assertGeometry(geometry, item.expected, 'native named STEP import');
+    color = new oc.Quantity_Color_1();
+    assert.equal(colorToolHandle.get().GetColor_4(label, oc.XCAFDoc_ColorType.XCAFDoc_ColorSurf, color), true);
+    const rgbLinear = [color.Red(), color.Green(), color.Blue()];
+    rgbLinear.forEach((value, index) => near(value, item.rgbLinear[index], 'native STEP colour', 1e-7));
+    return { source: item.source, name, rgbLinear, geometry, sourceLengthUnits, targetUnitMm: 1 };
+  } finally {
+    try { oc.FS.unlink(path); } catch {}
+    // documentHandle owns the intrusive reference. Do not delete the raw
+    // document again after releasing that handle.
+    for (const value of [color, shape, label, roots, colorToolHandle, shapeToolHandle, main, reader, progress, documentHandle, format]) value?.delete();
+  }
+}
+
 try {
   const inputs = JSON.parse(await readFile(resolve(out, 'candidate-inputs.json'), 'utf8'));
   report.config = await digest('custom_build_iges.yml');
@@ -178,7 +221,8 @@ try {
   oc = await initialize({ instantiateWasm(imports, receive) {
     const instance = new WebAssembly.Instance(wasm, imports); receive(instance, wasm); return instance.exports;
   } });
-  for (const symbol of ['IGESControl_Reader_1', 'IGESControl_Writer_2', 'BRepOffset_MakeOffset', 'BRepOffset_Error']) {
+  for (const symbol of ['IGESControl_Reader_1', 'IGESControl_Writer_2', 'BRepOffset_MakeOffset', 'BRepOffset_Error',
+    'STEPCAFControl_Reader', 'TDF_LabelSequence', 'datumleafLabelName']) {
     assert(oc[symbol], `Required candidate binding ${symbol}`);
   }
   for (const item of inputs.cases) {
@@ -194,6 +238,7 @@ try {
   }
   assert.deepEqual(await digest(inputs.invalid.name), inputs.invalid);
   report.checks.invalidRejected = await readIges(inputs.invalid.name, { invalid: true });
+  report.checks.nativeNamedStep = await nativeStep(inputs.nativeStep);
   report.ok = true;
 } catch (error) {
   report.error = error?.stack || String(error);
