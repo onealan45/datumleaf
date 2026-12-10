@@ -1,0 +1,82 @@
+name: Build and independently verify candidate IGES core
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'fix/release-readiness-*'
+      - 'spike/iges-core-*'
+    paths:
+      - 'vendor-source/occt/candidate/**'
+      - '.github/workflows/occt-candidate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: occt-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OCCT_BUILD_IMAGE: donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.13.1
+      - name: Install independent native fixture and readback tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/occt-candidate-native"
+          "$RUNNER_TEMP/occt-candidate-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1
+          echo "CANDIDATE_PYTHON=$RUNNER_TEMP/occt-candidate-native/bin/python" >> "$GITHUB_ENV"
+      - name: Verify the complete binding selection and create native IGES fixtures
+        run: |
+          "$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py prepare
+          "$CANDIDATE_PYTHON" -m pip freeze > reports/occt-candidate/native-packages.txt
+      - name: Pull and record the immutable build image
+        run: |
+          docker pull --platform linux/amd64 "$OCCT_BUILD_IMAGE"
+          docker image inspect "$OCCT_BUILD_IMAGE" > reports/occt-candidate/image-inspect.json
+          docker run --rm --network none --platform linux/amd64 --entrypoint /bin/sh "$OCCT_BUILD_IMAGE" -c '
+            emcc --version
+            printf "OCCT_COMMIT_HASH_FULL=%s\n" "$OCCT_COMMIT_HASH_FULL"
+            printf "threading=%s\n" "$threading"
+            git -C /rapidjson rev-parse HEAD
+            git -C /freetype rev-parse HEAD
+          ' > reports/occt-candidate/toolchain.txt
+      - name: Preserve the exact source and candidate recipe inputs
+        run: |
+          docker run --rm --network none --platform linux/amd64 \
+            --mount "type=bind,source=$PWD/reports/occt-candidate,target=/src" \
+            --entrypoint /bin/sh "$OCCT_BUILD_IMAGE" -c '
+              tar --exclude="occt/occt.tar.gz" --exclude="*/.git" \
+                -czf /src/occt-source-inputs.tar.gz \
+                -C / occt opencascade.js/src rapidjson freetype \
+                -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp \
+                Dockerfile.upstream provenance.json candidate-inputs.json candidate.py verify-wasm.mjs \
+                LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt
+            '
+      - name: Build the separate IGES and face-offset candidate without network access
+        run: |
+          set -o pipefail
+          docker run --rm --network none --platform linux/amd64 \
+            --mount "type=bind,source=$PWD/reports/occt-candidate,target=/src" \
+            "$OCCT_BUILD_IMAGE" custom_build_iges.yml \
+            2>&1 | tee reports/occt-candidate/build.log
+      - name: Verify actual WASM import, export, units and cylindrical face offset
+        run: node vendor-source/occt/candidate/verify-wasm.mjs
+      - name: Independently read every candidate IGES export with native OCP
+        if: always()
+        run: '"$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py readback'
+      - name: Preserve candidates, source, actual reports and failure logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: occt-iges-candidate-${{ github.sha }}
+          path: reports/occt-candidate/
+          if-no-files-found: error
+          retention-days: 30

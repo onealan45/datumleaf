@@ -1,0 +1,59 @@
+# IGES and local face-offset core candidate
+
+This recipe builds a separate candidate. It does not replace the application vendor files, enable an application command, or satisfy F15 by itself. A successful workflow proves only the concrete cases below. The application still needs explicit integration, project persistence, UI, failure handling, offline and regression verification before it can claim IGES support.
+
+## Build identity and scope
+
+The builder is `donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d`, Linux/amd64, Emscripten 3.1.14, OCCT 7.6.2 at `bb368e271e24f63078129283148ce83db6b9670a`. The parent [provenance record](../provenance.json) records the independently checked source/image identity. The operation compiles the extra binding code and relinks the image's existing OCCT objects; it does not recompile every OCCT source file.
+
+`custom_build_iges.yml` contains the entire original Replicad selection, compiler flags and `additionalCppCode`. `candidate.py prepare` compares it with the original recipe and refuses any undocumented difference. Its only changes are the candidate output name, three additional generated symbols, and the selective face-offset binding block. The `.cpp` file and inline YAML block must match exactly.
+
+| Binding | Candidate use | Verified OCCT 7.6.2 API |
+| --- | --- | --- |
+| `IGESControl_Reader` | `new IGESControl_Reader_1()`, `SetReadVisible(false)`, inherited `ReadFile`, `TransferRoots(progress)`, `OneShape()` | [Reader header](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/IGESControl/IGESControl_Reader.hxx#L69-L98); inherited [XSControl reader](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/XSControl/XSControl_Reader.hxx) |
+| `IGESControl_Writer` | `new IGESControl_Writer_2('MM', 1)`; explicit B-rep mode; `AddShape(shape, progress)`, `ComputeModel()`, filename overload `Write_2(path, false)` | [Writer header](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/IGESControl/IGESControl_Writer.hxx#L54-L116) |
+| `BRepOffset_Error` | Native status enum for offset diagnostics | [Enum](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/BRepOffset/BRepOffset_Error.hxx) |
+| `BRepOffset_MakeOffset` (selective manual binding) | Default constructor; `Initialize`, `SetOffsetOnFace`, `MakeOffsetShape`, `IsDone`, `Shape`, `Error`, `Generated`, `Modified`, `IsDeleted` | [Exact signatures and history](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/BRepOffset/BRepOffset_MakeOffset.hxx#L53-L141) |
+
+The original recipe already supplies `XSControl_Reader`, `IFSelect_ReturnStatus`, `Message_ProgressRange`, `TopoDS_Shape`, `TopoDS_Face`, `TopTools_ListOfShape`, `BRepOffset_Mode`, `GeomAbs_JoinType` and `Interface_Static`. No extra controller binding is needed: both the [reader constructor](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/IGESControl/IGESControl_Reader.cxx#L58-L64) and [writer unit constructor](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/IGESControl/IGESControl_Writer.cxx#L65-L75) call `IGESControl_Controller::Init()` internally. Read status is compared with the actual `IFSelect_RetDone` enum, not a guessed number.
+
+The fixed builder [excludes the whole `BRepOffset_MakeOffset` class](https://github.com/donalffons/opencascade.js/blob/b5ff9847200016dce0d92fe747fc38a945771dc5/src/filter/filterClasses.py) because `GetAnalyse` is declared but is not linked. Adding its name to the generated symbol list would fail. The builder's supported [additionalBindCode mechanism](https://github.com/donalffons/opencascade.js/blob/b5ff9847200016dce0d92fe747fc38a945771dc5/src/buildFromYaml.py) instead registers only the available methods. Its `allow_raw_pointers()` policy matches the existing [binding generator](https://github.com/donalffons/opencascade.js/blob/b5ff9847200016dce0d92fe747fc38a945771dc5/src/bindings.py); it does not expose `GetAnalyse` or modify the upstream image.
+
+The manual constructor is `new oc.BRepOffset_MakeOffset()` without an overload suffix. `Initialize` requires all nine arguments; `MakeOffsetShape` requires an explicit `Message_ProgressRange`. History methods return the same bound `TopTools_ListOfShape` type used by existing builders. The generated `.d.ts` covers the generated symbols; the manual API is listed here and in the actual C++ binding block.
+
+## Correspondence with the application STEP route
+
+The existing `readStepShapeWithPolicy` in `src/static/studio-kernel.worker.js` initializes the reader before snapshotting `Interface_Static`, forces millimetres and same-parameter repair, then restores the previous values in `finally`. The candidate follows that lifecycle and also restores IGES's `read.iges.onlyvisible`, which its reader changes during root selection. It writes temporary bytes to Emscripten FS, verifies status and transferred roots, returns exact B-rep, and deletes temporary files. It does not infer a feature tree or assembly hierarchy from exchange geometry.
+
+An eventual application integration must preserve that policy lifecycle and transaction behavior. The candidate test operates directly on the candidate OCCT module; it is deliberately not recorded as a passing production worker or browser test.
+
+## Concrete acceptance checks
+
+1. Native CadQuery 2.7.0 / OCP 7.8.1.1 creates a geometry-only plate with four cylindrical holes and a boss. It exports separate millimetre and inch IGES files in B-rep mode, reads each back natively, and verifies analytic volume, bounds and cylinder radii. It also exports and checks one finite open planar face.
+2. The actual candidate WASM reads all three files using a millimetre target policy. It must preserve one valid solid for each plate, a valid open face for the surface, exact dimensional scale, analytic cylinders and bounded geometric tolerances. Policy restoration and temporary file deletion are asserted. Invalid text must be rejected with no transferred shape.
+3. The candidate exports every imported shape to actual IGES bytes. The Node report records the candidate JS/WASM hashes, config hash, input hashes and output hashes.
+4. The selective offset binding sets default whole-solid offset to zero and moves only the hole at `(40,20)` from radius 3 to 4 using `SetOffsetOnFace(face, -1)` and `GeomAbs_Intersection`. The solid must remain valid, bounds and the other three radii must remain unchanged, and volume must decrease by `pi * (4^2 - 3^2) * 8`. Its selected face history must contain one generated result, no modified result and no deletion. That result is also exported to IGES.
+5. Independent native OCP reads all four actual candidate exports and checks their analytic geometry. It refuses missing/failed WASM reports, changed config or binary hashes, changed export bytes, wrong image digest/platform, or missing exact source archive.
+
+Native and WASM runtimes are independent builds of the OCCT family. They are not different-vendor kernels. These bounded cases do not certify arbitrary IGES entities, assemblies, product names, colours, PMI, general face edits or UI integration. A failed candidate remains a failed candidate; the workflow preserves its reports and logs.
+
+## Running and artifacts
+
+Use the `Build and independently verify candidate IGES core` workflow. It supports manual dispatch and narrowly filtered pushes to `fix/release-readiness-*` / `spike/iges-core-*` only when this candidate directory or its workflow changes. Outputs remain under `reports/occt-candidate/`; no step copies them into `src/static/vendor/`.
+
+The artifact `occt-iges-candidate-<commit>` contains `replicad_iges_candidate.js`, `.wasm`, generated `.d.ts`, exact source archive, native input fixtures, exported IGES files, image/toolchain identity, dependency versions and actual check reports. Require the workflow and both `wasm-report.json` / `native-readback.json` to pass before evaluating application integration. Build duration and peak memory have not been measured; the 60-minute job setting is a limit, not an estimate. The pinned image's published compressed size is approximately 1.81 GB.
+
+For local replay with Docker, Node 22 and the pinned native Python dependencies installed:
+
+```sh
+python3 vendor-source/occt/candidate/candidate.py prepare
+```
+
+Then execute the exact image identity, source-export and no-network build steps in `.github/workflows/occt-candidate.yml`, followed by:
+
+```sh
+node vendor-source/occt/candidate/verify-wasm.mjs
+python3 vendor-source/occt/candidate/candidate.py readback
+```
+
+Use a new output directory for a repeated build so an old candidate cannot be mistaken for a new result. This source recipe does not mark the license gate, complete-PRD gate or application release gate as verified.
