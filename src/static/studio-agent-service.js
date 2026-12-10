@@ -742,6 +742,12 @@ const DIRECT_EDIT_DISTANCE_SCHEMA = Object.freeze({
     { type: 'string', minLength: 1, maxLength: 500 },
   ],
 });
+const DIRECT_EDIT_RADIUS_SCHEMA = Object.freeze({
+  oneOf: [
+    { type: 'number', exclusiveMinimum: 1e-9, maximum: STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM },
+    { type: 'string', minLength: 1, maxLength: 500 },
+  ],
+});
 const DIRECT_EDIT_PATCH_SCHEMA = Object.freeze({
   type: 'object',
   minProperties: 1,
@@ -749,6 +755,7 @@ const DIRECT_EDIT_PATCH_SCHEMA = Object.freeze({
     name: { type: 'string', minLength: 1, maxLength: 200 },
     targetFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
     distance: DIRECT_EDIT_DISTANCE_SCHEMA,
+    radius: DIRECT_EDIT_RADIUS_SCHEMA,
     replacementBodyId: ENTITY_OR_ALIAS_SCHEMA,
     replacementFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
     patchFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
@@ -1054,6 +1061,15 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'sheetMetal.flange.delete': objectSchema(['featureId'], { featureId: ENTITY_OR_ALIAS_SCHEMA }),
   'directEdit.create': {
     oneOf: [
+      objectSchema(['id', 'operation', 'targetBodyId', 'targetFace', 'radius'], {
+        id: ID_SCHEMA,
+        name: { type: 'string', minLength: 1, maxLength: 200 },
+        operation: { const: 'change-radius' },
+        targetBodyId: ENTITY_OR_ALIAS_SCHEMA,
+        targetFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
+        radius: DIRECT_EDIT_RADIUS_SCHEMA,
+        suppressed: { type: 'boolean' },
+      }),
       objectSchema(['id', 'operation', 'targetBodyId', 'targetFace', 'distance'], {
         id: ID_SCHEMA,
         name: { type: 'string', minLength: 1, maxLength: 200 },

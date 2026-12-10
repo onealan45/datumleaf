@@ -9650,6 +9650,7 @@
   const OP_LABEL = { surface: '曲面', extrude: 'Extrude', cut: 'Cut', thread: 'Thread', 'weld-bead': 'Fillet weld bead', revolve: 'Revolve', draft: 'Draft', thicken: 'Thicken', 'boolean-split-side': 'Split', 'imported-step': 'Independent B-rep', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', boolean: 'Boolean', transform: 'Transform', loft: 'Loft', sweep: 'Sweep', 'direct-edit': 'Direct edit', pattern: 'Pattern', mate: 'Mate', assembly: 'Assembly' };
   const DIRECT_EDIT_LABELS = Object.freeze({
     'push-pull': 'Direct Push/Pull',
+    'change-radius': 'Change Radius',
     'replace-face': 'Replace Face',
     'delete-face': 'Delete Face',
   });
@@ -13310,10 +13311,12 @@
   const directEditTargetBody = $('bw-direct-edit-target-body');
   const directEditTargetFace = $('bw-direct-edit-target-face');
   const directEditDistance = $('bw-direct-edit-distance');
+  const directEditRadius = $('bw-direct-edit-radius');
   const directEditReplacementBody = $('bw-direct-edit-replacement-body');
   const directEditReplacementFace = $('bw-direct-edit-replacement-face');
   const directEditPatchFace = $('bw-direct-edit-patch-face');
   const directEditError = $('bw-direct-edit-error');
+  let directEditDraftVersion = 0;
 
   function directEditPart() {
     if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'part') {
@@ -13322,12 +13325,12 @@
     return v5RuntimeTools.studioV5RootPart(doc);
   }
 
-  function selectedPersistentPlanarFaces() {
+  function selectedPersistentDirectEditFaces(geometry) {
     const selected = [];
     for (const entry of currentV6Selections()) {
       if (entry?.owner?.kind !== 'body' || entry.topologySignature?.kind !== 'face') continue;
       const live = v6TopologyInventory().find((candidate) =>
-        candidate.expectedGeometry === 'plane' && v6TopologySelectionMatches(candidate, entry));
+        candidate.expectedGeometry === geometry && v6TopologySelectionMatches(candidate, entry));
       if (!live) continue;
       try {
         selected.push({ bodyId: entry.owner.id, reference: v6StoredTopologyReference(entry) });
@@ -13339,7 +13342,7 @@
     return selected;
   }
 
-  function directEditPlanarFaceChoices(bodyId, stored = []) {
+  function directEditFaceChoices(bodyId, stored, geometry) {
     const choices = [];
     const push = (reference, live = true) => {
       if (!topologyNameOf(reference)) return;
@@ -13350,7 +13353,7 @@
     };
     for (const entry of v6TopologyInventory()) {
       if (entry.owner?.kind !== 'body' || entry.owner.id !== bodyId ||
-          entry.topologySignature?.kind !== 'face' || entry.expectedGeometry !== 'plane') continue;
+          entry.topologySignature?.kind !== 'face' || entry.expectedGeometry !== geometry) continue;
       try { push(v6StoredTopologyReference(entry), true); }
       catch { /* unnamed topology is not authorable */ }
     }
@@ -13361,6 +13364,11 @@
   function directEditFaceOptionLabel(entry, index) {
     const reference = entry.reference;
     const signature = topologySigOf(reference) || {};
+    if (signature.topologyKind === 'cylindrical-face') {
+      const axis = Array.isArray(signature.a) ? signature.a.join(', ') : 'unknown';
+      return 'Hole face ' + (index + 1) + ' · R' + signature.r + ' mm · axis '
+        + axis + ' · ' + topologyNameOf(reference) + (entry.live ? '' : ' · stored reference');
+    }
     const center = Array.isArray(signature.p) ? signature.p.join(', ') : 'unknown';
     const normal = Array.isArray(signature.n) ? signature.n.join(', ') : 'unknown';
     return 'Face ' + (index + 1) + ' · ' + topologyNameOf(reference) +
@@ -13379,8 +13387,8 @@
     else if (bodies[0]) select.value = bodies[0].id;
   }
 
-  function populateDirectEditFaceSelect(select, bodyId, preferredReference = null, stored = []) {
-    const choices = directEditPlanarFaceChoices(bodyId, stored);
+  function populateDirectEditFaceSelect(select, bodyId, preferredReference = null, stored = [], geometry = 'plane') {
+    const choices = directEditFaceChoices(bodyId, stored, geometry);
     select.replaceChildren();
     select.__directEditFaceChoices = choices;
     for (const [index, entry] of choices.entries()) {
@@ -13392,7 +13400,7 @@
     if (!choices.length) {
       const empty = document.createElement('option');
       empty.value = '';
-      empty.textContent = 'No persistently named planar faces are available';
+      empty.textContent = 'No persistently named ' + (geometry === 'cylinder' ? 'cylindrical' : 'planar') + ' faces are available';
       select.appendChild(empty);
       select.value = '';
       return;
@@ -13407,7 +13415,7 @@
   function directEditReferenceFromSelect(select, label) {
     const index = Number(select.value);
     const entry = Number.isInteger(index) ? select.__directEditFaceChoices?.[index] : null;
-    if (!entry?.reference) throw new Error(label + ' requires a persistently named planar face.');
+    if (!entry?.reference) throw new Error(label + ' requires a persistently named face.');
     return deepCopy(entry.reference);
   }
 
@@ -13422,7 +13430,8 @@
 
   function syncDirectEditTargetFaces(preferredTarget = null, preferredPatch = null, stored = []) {
     const bodyId = directEditTargetBody.value;
-    populateDirectEditFaceSelect(directEditTargetFace, bodyId, preferredTarget, stored);
+    populateDirectEditFaceSelect(directEditTargetFace, bodyId, preferredTarget, stored,
+      directEditDialog.dataset.operation === 'change-radius' ? 'cylinder' : 'plane');
     populateDirectEditFaceSelect(directEditPatchFace, bodyId, preferredPatch, stored);
     if (directEditPatchFace.value === directEditTargetFace.value && directEditPatchFace.options.length > 1) {
       directEditPatchFace.value = directEditPatchFace.value === '0' ? '1' : '0';
@@ -13531,7 +13540,7 @@
     if (feature && feature.operation !== operation) return say('A direct-edit feature cannot change operation family.');
     const bodies = part.bodies.filter((body) => !body.suppressed);
     if (!bodies.length) return say('Build a solid body before using direct face editing.');
-    const selectedFaces = selectedPersistentPlanarFaces();
+    const selectedFaces = selectedPersistentDirectEditFaces(operation === 'change-radius' ? 'cylinder' : 'plane');
     const selectedTarget = selectedFaces[0] || null;
     const targetBodyId = feature?.targetBodyId || selectedTarget?.bodyId || selectedBodyId || part.metadata?.activeBodyId;
     const targetBody = bodies.find((body) => body.id === targetBodyId) || bodies[0];
@@ -13547,6 +13556,8 @@
     const patchReference = feature?.patchFace || selectedPatch?.reference || null;
 
     directEditDialog.dataset.operation = operation;
+    directEditDraftVersion++;
+    $('bw-direct-edit-apply').disabled = false;
     directEditDialog.dataset.featureId = feature?.id || '';
     directEditDialog.dataset.sourceRevision = String(documentRevision);
     directEditDialog.dataset.sourceHash = v5RuntimeTools.studioV5CanonicalHash(doc);
@@ -13562,15 +13573,21 @@
     );
     syncDirectEditReplacementFaces(replacementReference, [feature?.replacementFace]);
     directEditDistance.value = String(feature?.distance ?? 10);
+    directEditRadius.value = String(feature?.radius ??
+      (directEditTargetFace.__directEditFaceChoices?.[Number(directEditTargetFace.value)]?.reference?.sig?.r ?? 3) + 1);
+    $('bw-direct-edit-target-face-label').textContent = operation === 'change-radius' ? 'Target cylindrical hole face' : 'Target planar face';
     $('bw-direct-edit-distance-row').hidden = operation !== 'push-pull';
+    $('bw-direct-edit-radius-row').hidden = operation !== 'change-radius';
     $('bw-direct-edit-replacement-body-row').hidden = operation !== 'replace-face';
     $('bw-direct-edit-replacement-face-row').hidden = operation !== 'replace-face';
     $('bw-direct-edit-patch-face-row').hidden = operation !== 'delete-face';
     $('bw-direct-edit-description').textContent = operation === 'push-pull'
       ? 'Move the target planar face along its outward normal. Distance is signed, finite, nonzero, and bounded to ±1,000,000 mm.'
-      : operation === 'replace-face'
-        ? 'Replace the target with a persistent parallel planar face from a distinct body.'
-        : 'Delete the target and patch the solid to a distinct persistent parallel planar face on the same body.';
+      : operation === 'change-radius'
+        ? 'Change a complete cylindrical hole between two perpendicular planar ends. Neighbouring faces and hole axis are preserved; intersecting, split, and partially trimmed holes are refused.'
+        : operation === 'replace-face'
+          ? 'Replace the target with a persistent parallel planar face from a distinct body.'
+          : 'Delete the target and patch the solid to a distinct persistent parallel planar face on the same body.';
     directEditError.textContent = '';
     $('bw-direct-edit-delete').hidden = !feature;
     $('bw-direct-edit-apply').textContent = feature ? 'Update direct edit' : 'Apply direct edit';
@@ -13588,6 +13605,7 @@
 
   function closeDirectEdit() {
     if (!directEditDialog) return;
+    directEditDraftVersion++;
     if (transformPreview?.command === 'direct-push-pull') endTransformPreview();
     if (typeof directEditDialog.close === 'function' && directEditDialog.open) directEditDialog.close();
     else directEditDialog.removeAttribute('open');
@@ -13647,6 +13665,11 @@
   });
   directEditForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const applyButton = $('bw-direct-edit-apply');
+    if (applyButton.disabled) return;
+    const draftVersion = directEditDraftVersion;
+    applyButton.disabled = true;
+    directEditError.textContent = '';
     const operation = directEditDialog.dataset.operation;
     const featureId = directEditDialog.dataset.featureId || null;
     const sourceRevision = Number(directEditDialog.dataset.sourceRevision);
@@ -13663,6 +13686,9 @@
           throw new Error('Signed distance magnitude must be above 1e-9 mm and no greater than 1,000,000 mm.');
         }
         input.distance = distance;
+      } else if (operation === 'change-radius') {
+        const authored = directEditRadius.value.trim();
+        input.radius = authored && Number.isFinite(Number(authored)) ? Number(authored) : authored;
       } else if (operation === 'replace-face') {
         const replacementBodyId = directEditReplacementBody.value;
         if (!replacementBodyId || replacementBodyId === targetBodyId) {
@@ -13685,6 +13711,7 @@
             id: 'direct-edit-' + newId(), operation, targetBodyId, ...input,
           });
       const validation = await kernelCall('validate-v5', documentRevision, { document: candidate });
+      if (directEditDraftVersion !== draftVersion) return;
       if (documentRevision !== sourceRevision || !v5RuntimeTools.isStudioV5Project(doc) ||
           v5RuntimeTools.studioV5CanonicalHash(doc) !== sourceHash) {
         throw new Error('The part changed during direct-edit validation. Reopen the command on the current revision.');
@@ -13693,7 +13720,9 @@
       commit((featureId ? 'Edit ' : 'Create ') + DIRECT_EDIT_LABELS[operation], () => candidate);
       closeDirectEdit();
     } catch (error) {
-      directEditError.textContent = String(error?.message || error);
+      if (directEditDraftVersion === draftVersion) directEditError.textContent = String(error?.message || error);
+    } finally {
+      if (directEditDraftVersion === draftVersion) applyButton.disabled = false;
     }
   });
   document.querySelectorAll('[data-direct-edit-command]').forEach((button) =>
@@ -16670,7 +16699,7 @@
     if ($('bw-tab-project-name')) $('bw-tab-project-name').textContent = doc.name;
     if ($('bw-tree-project-name')) $('bw-tree-project-name').textContent = doc.name;
     const featureMark = { surface: 'SF', extrude: 'EX', cut: 'CU', thread: 'TD', 'weld-bead': 'WB', revolve: 'RV', draft: 'DR', thicken: 'TH', 'boolean-split-side': 'SP', 'imported-step': 'BR', fillet: 'FL', chamfer: 'CH', shell: 'SH', boolean: 'BO', transform: 'TR', loft: 'LF', sweep: 'SW', 'direct-edit': 'DE' };
-    const directEditMark = { 'push-pull': 'PP', 'replace-face': 'RF', 'delete-face': 'DF' };
+    const directEditMark = { 'push-pull': 'PP', 'change-radius': 'R', 'replace-face': 'RF', 'delete-face': 'DF' };
     const treatmentMark = { 'trim-extend': 'TE', corner: 'CT', gusset: 'GU', 'end-cap': 'EC' };
     const historyPart = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'part' ? v5RuntimeTools.studioV5RootPart(doc) : null;
     const rollbackFeatureId = historyPart?.metadata?.rollbackFeatureId || null;
@@ -16724,9 +16753,11 @@
         : f.type === 'direct-edit'
           ? f.operation === 'push-pull'
             ? f.distance + ' mm signed · ' + (f.targetFace?.name || 'missing target face')
-            : f.operation === 'replace-face'
-              ? (f.targetFace?.name || 'missing target face') + ' ← ' + (f.replacementFace?.name || 'missing replacement face')
-              : (f.targetFace?.name || 'missing target face') + ' · patch ' + (f.patchFace?.name || 'missing patch face')
+            : f.operation === 'change-radius'
+              ? 'R' + f.radius + ' mm · ' + (f.targetFace?.name || 'missing target face')
+              : f.operation === 'replace-face'
+                ? (f.targetFace?.name || 'missing target face') + ' ← ' + (f.replacementFace?.name || 'missing replacement face')
+                : (f.targetFace?.name || 'missing target face') + ' · patch ' + (f.patchFace?.name || 'missing patch face')
         : f.type === 'boolean'
           ? (f.operation || f.resultPolicy?.kind || 'boolean') + ' · ' + (f.toolBodyIds?.length || 0) + ' tool body'
         : f.type === 'draft'
@@ -17898,9 +17929,23 @@
   // --- export --------------------------------------------------------------
   function selectedExportBodyIds() {
     if (!v5RuntimeTools.isStudioV5Project(doc)) return [];
-    if (exportBodyIds.size) return [...exportBodyIds];
-    if (selectedBodyId) return [selectedBodyId];
-    return lastBodyResults.filter((body) => body.visible !== false && !body.suppressed && body.geometry?.valid).map((body) => body.bodyId);
+    const explicit = exportBodyIds.size > 0 || Boolean(selectedBodyId);
+    const requested = exportBodyIds.size ? [...exportBodyIds] : selectedBodyId ? [selectedBodyId]
+      : lastBodyResults.filter((body) => body.visible !== false && !body.suppressed && body.geometry?.valid).map((body) => body.bodyId);
+    const context = assemblyEditContextTools.studioAssemblyEditContext(doc);
+    if (!context) return requested;
+    const runtimeById = new Map(lastBodyResults.map((body) => [body.bodyId, body]));
+    return [...new Set(requested.map((id) => {
+      const body = runtimeById.get(id);
+      if (!body) return id;
+      const path = body.occurrenceInstance?.occurrencePath;
+      if (Array.isArray(path) && path.length === context.occurrencePath.length
+          && path.every((value, index) => value === context.occurrencePath[index])) {
+        return body.sourceBodyId || body.bodyId;
+      }
+      if (explicit) throw new Error('Return to the assembly before exporting a surrounding component.');
+      return null;
+    }).filter(Boolean))];
   }
   async function exportBlob(kind) {
     const kernelKind = cadExportKernelKind(kind);
@@ -25430,12 +25475,13 @@
         stat('Target body', targetBody?.name || f.targetBodyId) +
         stat('Target face', f.targetFace?.name || 'missing');
       if (f.operation === 'push-pull') fields += stat('Signed distance', f.distance + ' mm');
+      else if (f.operation === 'change-radius') fields += stat('Hole radius', f.radius + ' mm');
       else if (f.operation === 'replace-face') {
         const replacementBody = part?.bodies.find((entry) => entry.id === f.replacementBodyId);
         fields += stat('Replacement body', replacementBody?.name || f.replacementBodyId) +
           stat('Replacement face', f.replacementFace?.name || 'missing');
       } else if (f.operation === 'delete-face') fields += stat('Patch face', f.patchFace?.name || 'missing');
-      fields += stat('Topology binding', 'persistent named planar faces');
+      fields += stat('Topology binding', f.operation === 'change-radius' ? 'persistent named cylindrical face' : 'persistent named planar faces');
     } else if (f.type === 'extrude') {
       fields += field('Height (mm)', 'h', f.h);
     } else if (f.type === 'thread' && thread) {

@@ -827,7 +827,7 @@ const directEditOperationKinds = Object.freeze(['directEdit.create', 'directEdit
 const directEditCommonFields = Object.freeze([
   textField('name', 'Direct-edit feature name', { required: true }),
   selectionField('targetBody', 'Target body', ['body'], { required: true, minItems: 1, maxItems: 1 }),
-  selectionField('targetFace', 'Persistent planar target face', ['face'], { required: true, minItems: 1, maxItems: 1 }),
+  selectionField('targetFace', 'Persistent target face', ['face'], { required: true, minItems: 1, maxItems: 1 }),
 ]);
 const directEditControl = (id, label, elementId, fields) => control(id, label, 'modeling', [
   idBinding(elementId),
@@ -843,6 +843,12 @@ const directEditControl = (id, label, elementId, fields) => control(id, label, '
   fields,
 });
 const directEditControls = [
+  directEditControl('model.change-radius', 'Change Radius', 'bw-change-radius-open', Object.freeze([
+    ...directEditCommonFields,
+    numberField('radius', 'Cylindrical hole radius in millimetres', {
+      required: true, minimum: 0.000001, maximum: 1_000_000,
+    }),
+  ])),
   directEditControl('model.direct-push-pull', 'Direct Push/Pull', 'bw-direct-push-pull-open', Object.freeze([
     ...directEditCommonFields,
     literalNumberField('distance', 'Signed face-normal distance in millimetres', {
@@ -1155,6 +1161,7 @@ const dialogControls = [
   ['dialog.direct-edit.target-body', 'Set direct-edit target body', 'bw-direct-edit-target-body', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.target-face', 'Rebind direct-edit target face', 'bw-direct-edit-target-face', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.distance', 'Set direct Push/Pull signed distance', 'bw-direct-edit-distance', 'control.set', 'available', directEditOperationKinds],
+  ['dialog.direct-edit.radius', 'Set cylindrical hole radius', 'bw-direct-edit-radius', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.replacement-body', 'Set Replace Face source body', 'bw-direct-edit-replacement-body', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.replacement-face', 'Rebind Replace Face source face', 'bw-direct-edit-replacement-face', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.patch-face', 'Rebind Delete Face patch face', 'bw-direct-edit-patch-face', 'control.set', 'available', directEditOperationKinds],

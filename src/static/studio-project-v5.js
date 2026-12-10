@@ -949,6 +949,7 @@ function validateFeature(feature, path, seenIds, globalIds, parameterValues) {
     ['replacementFace', new Set(['direct-edit'])],
     ['patchFace', new Set(['direct-edit'])],
     ['distance', new Set(['direct-edit'])],
+    ['radius', new Set(['direct-edit'])],
     ['toolBodyIds', new Set(['boolean', 'boolean-split-side', 'thicken', 'transform'])],
     ['transform', new Set(['transform'])],
     ['variableRadii', new Set(['fillet'])],

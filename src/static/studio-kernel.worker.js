@@ -2610,7 +2610,7 @@ function exactWrappedMatch(left, right) {
   try { return left.wrapped.IsSame(right.wrapped); } catch { return false; }
 }
 
-const STUDIO_THREAD_SUPPORT_AREA_RELATIVE_TOLERANCE = 2e-6;
+const STUDIO_CYLINDER_SUPPORT_AREA_RELATIVE_TOLERANCE = 2e-6;
 
 function threadVectorDot(left, right) {
   return left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
@@ -2669,10 +2669,10 @@ function threadPointTuple(point, label) {
 }
 
 
-function exactThreadCylinderSupport(face) {
+function exactCylindricalFaceSupport(face, label) {
   const exactSignature = exactAnalyticFaceSignature(face);
   if (exactSignature.topologyKind !== 'cylindrical-face') {
-    throw new Error('Thread target persistent face is not a current exact cylindrical face.');
+    throw new Error(label + ' target persistent face is not a current exact cylindrical face.');
   }
   const axisDirection = canonicalThreadAxisDirection(exactSignature.d);
   const rawAxisPoint = exactSignature.a;
@@ -2694,7 +2694,7 @@ function exactThreadCylinderSupport(face) {
         let point = null;
         try {
           point = face.pointOnSurface(u, v);
-          stations.push(stationOf(threadPointTuple(point, 'Thread cylinder support point')));
+          stations.push(stationOf(threadPointTuple(point, label + ' cylinder support point')));
         } finally {
           safeDelete(point);
         }
@@ -2705,12 +2705,9 @@ function exactThreadCylinderSupport(face) {
     const length = end - start;
     const radius = Number(exactSignature.r);
     if (!(Number.isFinite(radius) && radius > 0) || !(Number.isFinite(length) && length > 1e-8)) {
-      throw new Error('Thread target cylindrical face has invalid exact radius or axial bounds.');
+      throw new Error(label + ' target cylindrical face has invalid exact radius or axial bounds.');
     }
 
-    // A partial cylinder or a cylinder with trimmed-away islands is not a
-    // sound one-face thread support. Exact surface area proves that this face
-    // owns the full 2π support over the derived axial interval.
     const areaProperties = rc.measureShapeSurfaceProperties(face);
     let actualArea;
     try { actualArea = areaProperties.area; } finally { areaProperties.delete(); }
@@ -2718,27 +2715,27 @@ function exactThreadCylinderSupport(face) {
     if (
       !Number.isFinite(actualArea)
       || Math.abs(actualArea - expectedArea)
-        > Math.max(2e-7, expectedArea * STUDIO_THREAD_SUPPORT_AREA_RELATIVE_TOLERANCE)
+        > Math.max(2e-7, expectedArea * STUDIO_CYLINDER_SUPPORT_AREA_RELATIVE_TOLERANCE)
     ) {
-      throw new Error('Thread target must be one complete untrimmed exact cylindrical support face.');
+      throw new Error(label + ' target must be one complete untrimmed exact cylindrical support face.');
     }
 
     classificationPoint = face.pointOnSurface(0.25, 0.5);
     classificationNormal = face.normalAt(classificationPoint);
-    const point = threadPointTuple(classificationPoint, 'Thread support classification point');
+    const point = threadPointTuple(classificationPoint, label + ' support classification point');
     const normal = threadUnitVector(
-      threadPointTuple(classificationNormal, 'Thread support classification normal'),
-      'Thread support classification normal',
+      threadPointTuple(classificationNormal, label + ' support classification normal'),
+      label + ' support classification normal',
     );
     const station = stationOf(point);
     const onAxis = threadVectorAddScaled(axisPoint, axisDirection, station);
     const radial = threadUnitVector(
       point.map((entry, index) => entry - onAxis[index]),
-      'Thread support radial direction',
+      label + ' support radial direction',
     );
     const orientation = threadVectorDot(normal, radial);
     if (Math.abs(orientation) < 0.98) {
-      throw new Error('Thread target cylindrical-face material orientation is ambiguous.');
+      throw new Error(label + ' target cylindrical-face material orientation is ambiguous.');
     }
     return {
       exactSignature,
@@ -3404,7 +3401,7 @@ function modeledThreadV2Outcome(feature, shape, names, definition) {
   try {
     const targetFace = resolveModifierTopologyReference(definition.support.face, 'face', lookups);
     const storedSignature = assertCurrentThreadFaceReference(definition.support.face, targetFace);
-    const support = exactThreadCylinderSupport(targetFace);
+    const support = exactCylindricalFaceSupport(targetFace, 'Thread');
     if (support.classification !== definition.threadKind) {
       throw new Error(
         `Thread target is an ${support.classification} cylindrical support, not the authored ${definition.threadKind} support.`,
@@ -3586,6 +3583,111 @@ function studioDirectEditFaceOnlyNames(names) {
   return table;
 }
 
+function studioDirectEditRadiusOutcome(feature, shape, names, targetFace, N) {
+  const support = exactCylindricalFaceSupport(targetFace, 'Change Radius');
+  if (support.classification !== 'internal') {
+    throw new Error('Change Radius requires a complete cylindrical hole with two perpendicular planar ends.');
+  }
+  const radius = evaluatedFeatureValue(feature.radius, N, 'DIRECT_EDIT_RADIUS_INVALID', 'New hole radius');
+  if (!Number.isFinite(radius) || radius <= 1e-9 || radius > STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM) {
+    throw new Error('New hole radius must be positive and no greater than 1,000,000 mm.');
+  }
+  const delta = radius - support.radius;
+  if (Math.abs(delta) <= 1e-7) throw new Error('New hole radius must change the current exact radius.');
+  const before = bodyGeometry(shape);
+  if (!before.valid) throw new Error('Change Radius requires one valid source solid.');
+  const faces = offsetFeatureHistory.exactFaces(shape);
+  const boundary = offsetFeatureHistory.exactEdges(targetFace);
+  let tables = null;
+  let outcome = null;
+  let distanceTool = null;
+  let progress = null;
+  try {
+    const circles = boundary.filter((edge) => edge.geomType === 'CIRCLE');
+    if (boundary.length !== 3 || circles.length !== 2
+        || circles.some((edge) => Math.abs(edge.length - 2 * Math.PI * support.radius) > 1e-6)) {
+      throw new Error('Change Radius does not support split or partially trimmed cylindrical holes.');
+    }
+    const ends = [];
+    for (const face of faces) {
+      if (exactWrappedMatch(face, targetFace)) continue;
+      const edges = offsetFeatureHistory.exactEdges(face);
+      try {
+        const shared = circles.filter((circle) => edges.some((edge) => exactWrappedMatch(edge, circle)));
+        if (!shared.length) continue;
+        const plane = studioDirectEditPlane(face, 'Hole end');
+        if (shared.length !== 1 || Math.abs(studioV5VectorMath.dot(plane.normal, support.axisDirection))
+            < STUDIO_DIRECT_EDIT_PARALLEL_DOT) {
+          throw new Error('Change Radius requires two perpendicular planar hole ends.');
+        }
+        const station = studioV5VectorMath.dot(
+          studioV5VectorMath.subtract(plane.origin, support.axisPoint), support.axisDirection);
+        if (Math.min(Math.abs(station - support.start), Math.abs(station - support.end)) > 1e-6) {
+          throw new Error('The planar hole ends do not match the complete cylindrical support.');
+        }
+        ends.push({ face, station });
+      } finally {
+        offsetFeatureHistory.disposeWrappers(edges);
+      }
+    }
+    if (ends.length !== 2 || Math.abs(ends[0].station - ends[1].station) < support.length - 1e-6) {
+      throw new Error('Change Radius requires two distinct perpendicular planar hole ends.');
+    }
+    const oc = rc.getOC();
+    distanceTool = new oc.BRepExtrema_DistShapeShape_1();
+    progress = new oc.Message_ProgressRange_1();
+    distanceTool.LoadS1(targetFace.wrapped);
+    for (const face of faces) {
+      if (exactWrappedMatch(face, targetFace) || ends.some((end) => exactWrappedMatch(end.face, face))) continue;
+      distanceTool.LoadS2(face.wrapped);
+      distanceTool.Perform(progress);
+      if (!distanceTool.IsDone()) throw new Error('The exact clearance to a neighbouring face could not be measured.');
+      const clearance = distanceTool.Value();
+      if (!Number.isFinite(clearance)) throw new Error('The exact clearance to a neighbouring face could not be measured.');
+      if (clearance <= Math.abs(delta) + 1e-6) {
+        throw new Error('This local edit requires a radius change smaller than the available clearance to other faces.');
+      }
+    }
+    tables = completePatternTopologyTables(shape, names);
+    tables.faces.diagnostics = [...(names?.diagnostics || [])];
+    outcome = offsetFeatureHistory.faceOffsetWithHistory({
+      shape, targetFace, faceTable: tables.faces, edgeTable: tables.edges, vertexTable: tables.vertices,
+      distance: -delta,
+    });
+    const after = bodyGeometry(outcome.shape);
+    const expectedVolume = before.volume - Math.PI * (radius ** 2 - support.radius ** 2) * support.length;
+    if (!after.valid || after.shellCount !== before.shellCount || after.faceCount !== before.faceCount
+        || after.edgeCount !== before.edgeCount || after.vertexCount !== before.vertexCount
+        || Math.abs(after.volume - expectedVolume) > Math.max(1e-5, Math.abs(expectedVolume) * 1e-9)
+        || after.bounds.flat().some((value, index) => Math.abs(value - before.bounds.flat()[index]) > 1e-6)) {
+      throw new Error('The local radius edit did not preserve the solid topology, bounds, and exact expected material volume.');
+    }
+    const targetName = tables.faces.find((entry) => exactWrappedMatch(entry.face, targetFace))?.name;
+    const changedFace = outcome.names.find((entry) => entry.name === targetName)?.face;
+    const changed = exactCylindricalFaceSupport(changedFace, 'Changed hole');
+    if (changed.classification !== 'internal' || Math.abs(changed.radius - radius) > 1e-7
+        || Math.abs(changed.length - support.length) > 1e-7
+        || changed.axisPoint.some((value, index) => Math.abs(value - support.axisPoint[index]) > 1e-7)
+        || studioV5VectorMath.dot(changed.axisDirection, support.axisDirection) < STUDIO_DIRECT_EDIT_PARALLEL_DOT) {
+      throw new Error('The resulting cylindrical face does not match the requested radius and original hole axis.');
+    }
+    assertCompleteFeatureTopology(outcome.shape, outcome.names, 'Change Radius ' + feature.id);
+    const result = outcome;
+    outcome = null;
+    return result;
+  } finally {
+    safeDelete(progress);
+    safeDelete(distanceTool);
+    if (outcome) {
+      safeDelete(outcome.shape);
+      disposeNameTable(outcome.names);
+    }
+    patternFeatureHistory.disposeTables(tables);
+    offsetFeatureHistory.disposeWrappers(boundary);
+    offsetFeatureHistory.disposeWrappers(faces);
+  }
+}
+
 function buildStudioDirectEditModifier(feature, shape, names, N, evaluateBody) {
   if (!topo || !offsetFeatureHistory || !patternFeatureHistory) {
     throw new Error('Direct Edit requires the exact persistent-topology runtime.');
@@ -3611,6 +3713,9 @@ function buildStudioDirectEditModifier(feature, shape, names, N, evaluateBody) {
     const targetFace = resolveModifierTopologyReference(feature.targetFace, 'face', targetLookups);
     const targetFaceName = targetLookups.getFaceName(targetFace);
     if (!targetFaceName) throw new Error('Direct Edit target face has no current persistent name.');
+    if (feature.operation === 'change-radius') {
+      return studioDirectEditRadiusOutcome(feature, shape, names, targetFace, N);
+    }
     const targetPlane = studioDirectEditPlane(targetFace, 'Direct Edit target');
 
     let signedDistance;

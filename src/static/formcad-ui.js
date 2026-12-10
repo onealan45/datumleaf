@@ -78,7 +78,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Reset keyboard shortcuts':'重設快捷鍵', 'Selection':'選取', 'Face':'面', 'Edge':'邊',
     'Vertex':'頂點', 'Body':'實體', 'Suppressed':'抑制', 'Suppress':'抑制', 'Unsuppress':'解除抑制',
     'Through all':'完全貫穿', 'Blind':'給定深度', 'Up to face':'到指定面',
-    'Hole Wizard':'異型孔', 'Direct Push/Pull':'直接推拉', 'Replace Face':'取代面', 'Delete Face':'刪面修補',
+    'Hole Wizard':'異型孔', 'Direct Push/Pull':'直接推拉', 'Change Radius':'修改孔半徑', 'Replace Face':'取代面', 'Delete Face':'刪面修補',
     'Structural treatment':'構件接合', 'Plane':'基準面', 'Coordinates':'座標系', 'Curve point':'曲線點',
     'Reference curve':'參考曲線', 'Sketch reuse':'草圖重用', 'Align':'對齊', 'Profile':'輪廓', 'Path':'路徑',
     'Partial revolve':'部分旋轉', 'Thicken':'加厚', 'Variable fillet':'變半徑圓角', 'Face fillet':'面圓角',

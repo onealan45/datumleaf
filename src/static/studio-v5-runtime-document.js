@@ -4241,6 +4241,7 @@ export function exitStudioV5AssemblyContext(project) {
 
 function directEditDefaultName(operation, bodyName) {
   if (operation === 'push-pull') return 'Push/Pull ' + bodyName;
+  if (operation === 'change-radius') return 'Change Radius ' + bodyName;
   if (operation === 'replace-face') return 'Replace Face ' + bodyName;
   return 'Delete Face ' + bodyName;
 }
@@ -4251,16 +4252,18 @@ function buildStudioV5DirectEditFeature(candidate, part, input, updatingId = nul
   }
   if (input.id !== updatingId) requireUniquePartId(part, input.id, 'Direct-edit feature');
   if (!STUDIO_DIRECT_EDIT_OPERATIONS.includes(input.operation)) {
-    throw new Error('Direct-edit operation must be push-pull, replace-face, or delete-face.');
+    throw new Error('Direct-edit operation must be push-pull, change-radius, replace-face, or delete-face.');
   }
   const allowedFields = input.operation === 'push-pull'
     ? new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'distance', 'suppressed'])
-    : input.operation === 'replace-face'
-      ? new Set([
-        'id', 'name', 'operation', 'targetBodyId', 'targetFace',
-        'replacementBodyId', 'replacementFace', 'suppressed',
-      ])
-      : new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'patchFace', 'suppressed']);
+    : input.operation === 'change-radius'
+      ? new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'radius', 'suppressed'])
+      : input.operation === 'replace-face'
+        ? new Set([
+          'id', 'name', 'operation', 'targetBodyId', 'targetFace',
+          'replacementBodyId', 'replacementFace', 'suppressed',
+        ])
+        : new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'patchFace', 'suppressed']);
   const unsupportedFields = Object.keys(input).filter((key) => !allowedFields.has(key));
   if (unsupportedFields.length) {
     throw new Error('Direct-edit input contains unsupported fields: ' + unsupportedFields.join(', ') + '.');
@@ -4285,6 +4288,8 @@ function buildStudioV5DirectEditFeature(candidate, part, input, updatingId = nul
   };
   if (input.operation === 'push-pull') {
     feature.distance = input.distance;
+  } else if (input.operation === 'change-radius') {
+    feature.radius = input.radius;
   } else if (input.operation === 'replace-face') {
     feature.replacementBodyId = input.replacementBodyId;
     feature.replacementFace = clone(input.replacementFace);
@@ -4322,9 +4327,11 @@ export function updateStudioV5DirectEditFeature(project, featureId, patch = {}) 
   const previous = part.features[index];
   const allowed = previous.operation === 'push-pull'
     ? new Set(['name', 'targetFace', 'distance', 'suppressed'])
-    : previous.operation === 'replace-face'
-      ? new Set(['name', 'targetFace', 'replacementBodyId', 'replacementFace', 'suppressed'])
-      : new Set(['name', 'targetFace', 'patchFace', 'suppressed']);
+    : previous.operation === 'change-radius'
+      ? new Set(['name', 'targetFace', 'radius', 'suppressed'])
+      : previous.operation === 'replace-face'
+        ? new Set(['name', 'targetFace', 'replacementBodyId', 'replacementFace', 'suppressed'])
+        : new Set(['name', 'targetFace', 'patchFace', 'suppressed']);
   const unsupported = Object.keys(patch).filter((key) => !allowed.has(key));
   if (unsupported.length) {
     throw new Error(
@@ -4342,6 +4349,8 @@ export function updateStudioV5DirectEditFeature(project, featureId, patch = {}) 
   };
   if (previous.operation === 'push-pull') {
     input.distance = owns(patch, 'distance') ? patch.distance : previous.distance;
+  } else if (previous.operation === 'change-radius') {
+    input.radius = owns(patch, 'radius') ? patch.radius : previous.radius;
   } else if (previous.operation === 'replace-face') {
     input.replacementBodyId = owns(patch, 'replacementBodyId')
       ? patch.replacementBodyId
