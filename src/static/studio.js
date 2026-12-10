@@ -14929,7 +14929,7 @@
     const part = parts.get(partId);
     const body = bodies.get(partId)?.get(result?.sourceBodyId) || bodies.get(partId)?.get(result?.bodyId);
     const occurrencePath = result?.occurrenceInstance?.occurrencePath || [];
-    const occurrence = [...occurrencePath].reverse().map((id) => occurrences.get(id)).find(Boolean)
+    const occurrence = [...occurrencePath].reverse().map((id) => occurrences.get(id)).find(entry => entry?.appearanceOverrideId)
       || occurrences.get(result?.occurrenceInstance?.sourceOccurrenceId);
     const material = body?.materialId ? materials.get(body.materialId) : null;
     const appearanceId = occurrence?.appearanceOverrideId || body?.appearanceId || material?.appearanceId || part?.defaultAppearanceId || doc.metadata?.defaultAppearanceId;
@@ -17969,12 +17969,16 @@
         + Number(healing.maxToleranceMm || 0) + ' mm; '
         + Number(healing.unchangedBodyCount || 0) + ' unchanged.'
       : '';
+    const styleWarning = importManifest.limitations?.includes('per-face-and-edge-presentation-not-transferred')
+      ? ' 個別面或邊的顏色未轉入；已保留零件與實例的整體顏色。' : '';
+    const unitsSummary = importManifest.units?.sourceUnits
+      ? ' 來源單位 ' + importManifest.units.sourceUnits + '；幾何已轉為毫米。' : '';
     return 'STEP imported as ' + importManifest.bodyCount + ' exact bod' + (importManifest.bodyCount === 1 ? 'y definition' : 'y definitions') +
         (importManifest.importMode === 'partmode-solved-hierarchy'
           ? ' with solved assembly hierarchy.'
-          : importManifest.importMode === 'external-product-hierarchy'
-            ? ' with recovered external product hierarchy.'
-            : ' with a flat solid fallback; external product hierarchy was not available.') + healingSummary;
+          : importManifest.importMode === 'external-xcaf-hierarchy'
+            ? ' with source names, shared definitions, assembly placements and body/occurrence colours.'
+            : '.') + healingSummary + unitsSummary + styleWarning;
   }
 
   async function activateImportedProject(

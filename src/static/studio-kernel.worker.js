@@ -52,6 +52,7 @@ import { createStudioPatternFeatureHistory } from '/static/studio-pattern-featur
 import { createStudioImportedTopologyRegistry } from '/static/studio-imported-topology-registry.js';
 import { buildFormcadSurface, formcadSurfaceGeometry } from '/static/formcad-surfaces.js';
 import { readFormcadIges, writeFormcadIges, separateFormcadIgesBodies } from '/static/formcad-iges.js';
+import { readStudioStepXcaf } from '/static/studio-step-xcaf.js';
 import { inlineProfileCreationSources, inlineStableShapeDrawing } from '/static/studio-inline-profile-semantics.js';
 import { createStudioTopoNaming } from '/static/studio-topo-naming.js';
 import { resolveTopologyReference } from '/static/studio-topology-reference-resolver.js';
@@ -7981,50 +7982,107 @@ function ocLocationFromMatrix(oc, matrix) {
 
 function setOcLabelName(oc, label, name) {
   const wrapped = ocExtendedString(oc, name);
-  oc.TDataStd_Name.Set_1(label, wrapped);
+  const named = oc.TDataStd_Name.Set_1(label, wrapped);
+  named.delete();
   wrapped.delete();
 }
 
-function setOcLabelColor(oc, colorTool, label, color) {
+function setOcLabelColor(oc, colorTool, label, color, sourceColor = null, opacity = 1) {
   const source = String(color || '#a7b8c9').replace(/^#/, '');
   const hex = source.length === 3 ? source.replace(/(.)/g, '$1$1') : source.padEnd(6, '0').slice(0, 6);
-  const rgba = new oc.Quantity_ColorRGBA_5(
-    Number.parseInt(hex.slice(0, 2), 16) / 255,
-    Number.parseInt(hex.slice(2, 4), 16) / 255,
-    Number.parseInt(hex.slice(4, 6), 16) / 255,
-    1,
-  );
+  const sourceMatches = sourceColor?.displayHex?.toLowerCase() === '#' + hex.toLowerCase()
+    && Array.isArray(sourceColor.linearRgb) && sourceColor.linearRgb.length === 3
+    && sourceColor.linearRgb.every(value => Number.isFinite(value) && value >= 0 && value <= 1);
+  const linearRgb = sourceMatches ? sourceColor.linearRgb : [0, 2, 4].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const rgba = new oc.Quantity_ColorRGBA_5(...linearRgb, Math.max(0, Math.min(1, opacity)));
   colorTool.SetColor_3(label, rgba, oc.XCAFDoc_ColorType.XCAFDoc_ColorSurf);
   rgba.delete();
 }
 
 function writeXcafStep(oc, document) {
-  // The default writer owns its work session. Keeping that lifetime inside a
-  // single wrapper avoids dangling Handle_XSControl_WorkSession instances in
-  // the long-lived WASM worker after repeated export/import cycles.
-  const writer = new oc.STEPCAFControl_Writer_1();
+  const initializer = new oc.STEPCAFControl_Writer_1();
+  initializer.delete();
   oc.Interface_Static.SetCVal('xstep.cascade.unit', 'MM');
   oc.Interface_Static.SetCVal('write.step.unit', 'MM');
-  writer.SetColorMode(true);
-  writer.SetLayerMode(true);
-  writer.SetNameMode(true);
-  oc.Interface_Static.SetIVal('write.surfacecurve.mode', true);
+  oc.Interface_Static.SetIVal('write.surfacecurve.mode', 1);
   oc.Interface_Static.SetIVal('write.precision.mode', 0);
   oc.Interface_Static.SetIVal('write.step.assembly', 2);
-  // AP214 preserves names, colors, and hierarchy while remaining stable in
-  // the browser STEPControl reader across repeated import/re-export cycles.
-  oc.Interface_Static.SetIVal('write.step.schema', 4);
+  oc.Interface_Static.SetCVal('write.step.schema', 'AP214IS');
+  const writer = new oc.STEPCAFControl_Writer_1();
   const progress = new oc.Message_ProgressRange_1();
+  document.IncrementRefCounter();
   const documentHandle = new oc.Handle_TDocStd_Document_2(document);
-  writer.Transfer_1(documentHandle, oc.STEPControl_StepModelType.STEPControl_AsIs, null, progress);
-  documentHandle.delete(); progress.delete();
-  const filename = 'partmode-assembly-export.step';
-  const status = writer.Write(filename);
-  writer.delete();
-  if (status !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) throw new Error('Structured STEP export failed');
-  const file = oc.FS.readFile('/' + filename);
-  oc.FS.unlink('/' + filename);
-  return new Blob([file], { type: 'application/STEP' });
+  const filename = '/datumleaf-step-export-' + crypto.randomUUID() + '.step';
+  try {
+    writer.SetColorMode(true);
+    writer.SetLayerMode(true);
+    writer.SetNameMode(true);
+    if (!writer.Transfer_1(documentHandle, oc.STEPControl_StepModelType.STEPControl_AsIs, null, progress)) {
+      throw new Error('Structured STEP document transfer failed');
+    }
+    if (writer.Write(filename) !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) throw new Error('Structured STEP export failed');
+    return new Blob([oc.FS.readFile(filename)], { type: 'application/STEP' });
+  } finally {
+    writer.delete(); progress.delete(); documentHandle.delete(); document.DecrementRefCounter();
+    try { oc.FS.unlink(filename); } catch {}
+  }
+}
+
+function bodyStepPresentation(document, body, occurrencePath = []) {
+  const occurrences = new Map(document.assemblyDefinitions.flatMap(assembly => assembly.occurrences).map(occurrence => [occurrence.id, occurrence]));
+  const override = [...occurrencePath].reverse().map(id => occurrences.get(id)).find(occurrence => occurrence?.appearanceOverrideId);
+  const material = document.materials.find(entry => entry.id === body?.materialId);
+  const part = document.partDefinitions.find(entry => entry.bodies.some(item => item.id === body?.id));
+  const appearanceId = override?.appearanceOverrideId || body?.appearanceId || material?.appearanceId || part?.defaultAppearanceId || document.metadata?.defaultAppearanceId;
+  const appearanceMaterial = document.materials.find(entry => entry.appearanceId === appearanceId);
+  return { appearance: appearanceMaterial?.extensions?.studioAppearance, sourceColor: appearanceMaterial?.extensions?.sourceStepColor };
+}
+
+function flattenStepRootLocation(shape) {
+  const oc = rc.getOC();
+  const location = shape.wrapped.Location_1();
+  let transform, identity, unlocated, builder, raw;
+  try {
+    if (location.IsIdentity()) return shape.clone();
+    transform = location.Transformation();
+    identity = new oc.TopLoc_Location_1();
+    unlocated = shape.wrapped.Located(identity, false);
+    builder = new oc.BRepBuilderAPI_Transform_2(unlocated, transform, true);
+    if (!builder.IsDone()) throw new Error('Could not flatten the selected STEP placement into exact geometry.');
+    raw = builder.Shape();
+    return rc.cast(raw);
+  } finally {
+    for (const value of [raw, builder, unlocated, identity, transform, location]) safeDelete(value);
+  }
+}
+
+function createFlatXcafStep(document, entries) {
+  const oc = rc.getOC();
+  const format = ocExtendedString(oc, 'XmlOcaf');
+  const xcafDocument = new oc.TDocStd_Document(format);
+  format.delete();
+  const main = xcafDocument.Main();
+  const shapeHandle = oc.XCAFDoc_DocumentTool.ShapeTool(main);
+  const colorHandle = oc.XCAFDoc_DocumentTool.ColorTool(main);
+  try {
+    const shapes = shapeHandle.get();
+    const colors = colorHandle.get();
+    for (const entry of entries) {
+      const flat = flattenStepRootLocation(entry.shape);
+      let label;
+      try {
+        label = shapes.AddShape(flat.wrapped, false, false);
+        setOcLabelName(oc, label, entry.name);
+        const { appearance, sourceColor } = bodyStepPresentation(document, entry.body, entry.occurrencePath);
+        setOcLabelColor(oc, colors, label, appearance?.baseColor || '#a7b8c9', sourceColor, appearance?.opacity ?? 1);
+      } finally { safeDelete(label); safeDelete(flat); }
+    }
+    shapes.UpdateAssemblies();
+    return writeXcafStep(oc, xcafDocument);
+  } finally {
+    colorHandle.delete(); shapeHandle.delete(); main.delete(); xcafDocument.delete();
+  }
 }
 
 function sourcePatternOccurrenceTransform(solution, leaf) {
@@ -8086,21 +8144,26 @@ function createStructuredAssemblyStep(document, built, selected) {
         ...[...partBuild.patternResults.values()].map((result) => ({ body: result.body, result })),
       ].filter(({ body, result }) => selectedKeys.has(variantKey + ':' + body.id) && result?.shape && result.geometry?.valid);
       if (!localResults.length) continue;
-      const partLabel = shapeTool.NewShape();
+      const singleExternal = part.extensions?.studioImportedStep?.sourceXcafDefinition === true
+        && part.bodies.length === 1 && localResults.length === 1;
+      const partLabel = singleExternal ? shapeTool.AddShape(localResults[0].result.shape.wrapped, false, false) : shapeTool.NewShape();
       setOcLabelName(oc, partLabel, part.name);
       partLabels.set(variantKey, partLabel);
       const manifestBodies = [];
       for (const { body, result } of localResults) {
-        const definitionLabel = shapeTool.AddShape(result.shape.wrapped, false, false);
-        setOcLabelName(oc, definitionLabel, body.name);
+        const definitionLabel = singleExternal ? partLabel : shapeTool.AddShape(result.shape.wrapped, false, false);
+        setOcLabelName(oc, definitionLabel, singleExternal ? part.name : body.name);
         const material = body.materialId ? document.materials?.find((entry) => entry.id === body.materialId) : null;
-        const appearance = document.materials?.find((entry) => entry.appearanceId === (body.appearanceId || material?.appearanceId))?.extensions?.studioAppearance;
-        setOcLabelColor(oc, colorTool, definitionLabel, appearance?.baseColor || '#a7b8c9');
+        const appearanceMaterial = document.materials?.find((entry) => entry.appearanceId === (body.appearanceId || material?.appearanceId));
+        const appearance = appearanceMaterial?.extensions?.studioAppearance;
+        setOcLabelColor(oc, colorTool, definitionLabel, appearance?.baseColor || '#a7b8c9', appearanceMaterial?.extensions?.sourceStepColor, appearance?.opacity ?? 1);
         bodyLabels.set(variantKey + ':' + body.id, definitionLabel);
-        const location = ocLocationFromMatrix(oc, assemblyIdentityMatrix());
-        const componentLabel = shapeTool.AddComponent_1(partLabel, definitionLabel, location);
-        setOcLabelName(oc, componentLabel, body.name);
-        location.delete();
+        if (!singleExternal) {
+          const location = ocLocationFromMatrix(oc, assemblyIdentityMatrix());
+          const componentLabel = shapeTool.AddComponent_1(partLabel, definitionLabel, location);
+          setOcLabelName(oc, componentLabel, body.name);
+          location.delete();
+        }
         manifestBodies.push({ id: body.id, name: body.name, kind: body.kind, visible: body.visible !== false, materialId: body.materialId || null, appearanceId: body.appearanceId || null });
       }
       if (manifestBodies.length) manifestParts.push({
@@ -8108,6 +8171,7 @@ function createStructuredAssemblyStep(document, built, selected) {
         definitionPartId: partBuild.sourcePartId,
         name: part.name,
         parameterOverrides: partBuild.parameterOverrides,
+        sourceXcafDefinition: part.extensions?.studioImportedStep?.sourceXcafDefinition === true,
         bodies: manifestBodies,
       });
     }
@@ -8136,13 +8200,18 @@ function createStructuredAssemblyStep(document, built, selected) {
         const location = ocLocationFromMatrix(oc, transform);
         const componentLabel = shapeTool.AddComponent_1(parentLabel, definitionLabel, location);
         setOcLabelName(oc, componentLabel, occurrence.name);
+        const appearanceMaterial = document.materials?.find(entry => entry.appearanceId === occurrence.appearanceOverrideId);
+        const appearance = appearanceMaterial?.extensions?.studioAppearance;
+        if (appearance) setOcLabelColor(oc, colorTool, componentLabel, appearance.baseColor, appearanceMaterial.extensions?.sourceStepColor, appearance.opacity ?? 1);
         location.delete();
         occurrences.push({
           id: occurrence.id, name: occurrence.name,
           definition: occurrence.definition.kind === 'part'
             ? { kind: 'part', partId: publicPartVariantId(occurrence.definition.partId, occurrence.parameterOverrides || {}) }
             : occurrence.definition,
-          transform, visible: occurrence.visible !== false, extensions: { importedFromStep: true },
+          transform, visible: occurrence.visible !== false,
+          ...(occurrence.appearanceOverrideId ? { appearanceOverrideId: occurrence.appearanceOverrideId } : {}),
+          extensions: { importedFromStep: true },
         });
       }
       const generatedTopIds = new Set();
@@ -8161,6 +8230,9 @@ function createStructuredAssemblyStep(document, built, selected) {
         const location = ocLocationFromMatrix(oc, transform);
         const componentLabel = shapeTool.AddComponent_1(parentLabel, definitionLabel, location);
         setOcLabelName(oc, componentLabel, name);
+        const appearanceMaterial = document.materials?.find(entry => entry.appearanceId === source.appearanceOverrideId);
+        const appearance = appearanceMaterial?.extensions?.studioAppearance;
+        if (appearance) setOcLabelColor(oc, colorTool, componentLabel, appearance.baseColor, appearanceMaterial.extensions?.sourceStepColor, appearance.opacity ?? 1);
         location.delete();
         occurrences.push({
           id: topId, name,
@@ -8169,6 +8241,7 @@ function createStructuredAssemblyStep(document, built, selected) {
             : source.definition,
           transform,
           visible: source.visible !== false, extensions: { importedFromStep: true, sourcePatternId: leaf.patternInstance.patternId },
+          ...(source.appearanceOverrideId ? { appearanceOverrideId: source.appearanceOverrideId } : {}),
         });
       }
       manifestAssemblies.push({ id: assembly.id, name: assembly.name, occurrences });
@@ -13169,10 +13242,7 @@ async function exportV5Document(request) {
     } else if (request.kind === 'export-iges') {
       blob = writeFormcadIges(rc, selected.map(({ result }) => result.shape));
     } else if (request.kind === 'export-step') {
-      blob = rc.exportSTEP(
-        selected.map(({ body, result }) => ({ shape: result.shape, name: body.name, color: '#a7b8c9' })),
-        { unit: 'MM', modelUnit: 'MM' },
-      );
+      blob = createFlatXcafStep(context.effectiveDocument, selected.map(({ body, result }) => ({ shape: result.shape, name: body.name, body })));
     } else if (request.kind === 'export-stl') {
       const compound = rc.compoundShapes(selected.map(({ result }) => result.shape.clone()));
       try {
@@ -13303,10 +13373,8 @@ async function exportV5AssemblyDocument(request) {
         for (const runtime of selected) placed.push({ runtime, shape: applyRigidMatrix(runtime.exactShape, runtime.exactPlacement) });
       }
       if (request.kind === 'export-step' && !structuredCompleteAssembly) {
-        blob = rc.exportSTEP(
-          placed.map(({ runtime, shape }) => ({ shape, name: runtime.bodyName, color: '#a7b8c9' })),
-          { unit: 'MM', modelUnit: 'MM' },
-        );
+        blob = createFlatXcafStep(request.document, placed.map(({ runtime, shape }) => ({ shape, name: runtime.bodyName,
+          body: runtime.exactResult?.body, occurrencePath: runtime.occurrenceInstance.occurrencePath })));
       } else if (request.kind === 'export-brep') {
         blob = exportNativeSingleSolidBrep(placed[0].shape);
       } else if (request.kind === 'export-iges') {
@@ -13448,119 +13516,105 @@ function importedBodyRecord(ids, name, shape, originalBody, healingEvidence = nu
   };
 }
 
-function externalStepMetadata(text) {
-  const unit = /SI_UNIT\(\.MILLI\.,\s*\.METRE\.\)/i.test(text) ? { sourceUnits: 'mm', scaleToMm: 1 }
-    : /SI_UNIT\(\.CENTI\.,\s*\.METRE\.\)/i.test(text) ? { sourceUnits: 'cm', scaleToMm: 10 }
-      : /SI_UNIT\(\$,\s*\.METRE\.\)/i.test(text) ? { sourceUnits: 'm', scaleToMm: 1000 }
-        : /CONVERSION_BASED_UNIT\(\s*'INCH'/i.test(text) ? { sourceUnits: 'in', scaleToMm: 25.4 }
-          : { sourceUnits: 'unknown', scaleToMm: null };
-  const colors = [];
-  for (const match of text.matchAll(/COLOUR_RGB\(\s*'([^']*)'\s*,\s*([\d.+-Ee]+)\s*,\s*([\d.+-Ee]+)\s*,\s*([\d.+-Ee]+)\s*\)/gi)) {
-    const rgb = match.slice(2, 5).map(Number);
-    if (rgb.every(Number.isFinite)) colors.push({ name: match[1] || 'STEP color', rgb });
-  }
-  return { ...unit, colors };
-}
-
-function externalStepProductGraph(text) {
-  const entities = new Map();
-  for (const match of text.matchAll(/#(\d+)\s*=\s*([\s\S]*?);/g)) entities.set(Number(match[1]), match[2].trim());
-  const refs = (source) => [...String(source || '').matchAll(/#(\d+)/g)].map((match) => Number(match[1]));
-  const strings = (source) => [...String(source || '').matchAll(/'((?:''|[^'])*)'/g)].map((match) => match[1].replaceAll("''", "'"));
-  const products = new Map();
-  const formations = new Map();
-  const definitions = new Map();
-  const relations = [];
-  for (const [id, source] of entities) {
-    if (/^PRODUCT\(/i.test(source)) products.set(id, strings(source)[0] || 'Imported product');
-    else if (/^PRODUCT_DEFINITION_FORMATION(?:_WITH_SPECIFIED_SOURCE)?\(/i.test(source)) formations.set(id, refs(source).at(-1));
-    else if (/^PRODUCT_DEFINITION\(/i.test(source)) definitions.set(id, refs(source)[0]);
-    else if (/^NEXT_ASSEMBLY_USAGE_OCCURRENCE\(/i.test(source)) {
-      const relationRefs = refs(source); const values = strings(source);
-      if (relationRefs.length >= 2) relations.push({ id, name: values[1] || values[0] || 'Imported occurrence', parent: relationRefs.at(-2), child: relationRefs.at(-1) });
-    }
-  }
-  const nameForDefinition = (definitionId) => products.get(formations.get(definitions.get(definitionId))) || 'Imported product';
-  const children = new Map();
-  for (const relation of relations) {
-    if (!children.has(relation.parent)) children.set(relation.parent, []);
-    children.get(relation.parent).push(relation);
-  }
-  const childIds = new Set(relations.map((relation) => relation.child));
-  const roots = [...children.keys()].filter((id) => !childIds.has(id));
-  return { relations, children, roots, nameForDefinition };
-}
-
-function createExternalStructuredProject(filename, text, solids, healingEvidence) {
-  const graph = externalStepProductGraph(text);
-  if (graph.roots.length !== 1 || !graph.relations.length) throw new Error('external STEP has no unambiguous product root');
-  const metadata = externalStepMetadata(text);
-  const resources = []; const parts = []; const assemblies = []; let solidIndex = 0; let sequence = 0;
-  const safeId = (prefix, value) => prefix + '-' + String(value || '').replace(/[^A-Za-z0-9._:-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) + '-' + (++sequence).toString(36);
-  const materials = metadata.colors.map((color, index) => {
-    const hex = '#' + color.rgb.map((value) => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, '0')).join('');
-    return {
-      id: 'material-step-color-' + (index + 1), name: color.name || 'STEP color ' + (index + 1),
-      appearanceId: 'appearance-step-color-' + (index + 1), source: 'Imported STEP presentation style',
-      extensions: { studioAppearance: { baseColor: hex, metallic: 0.1, roughness: 0.55, opacity: 1, edgeColor: '#263746' }, sourceRgb: color.rgb },
-    };
-  });
-  const isPartWrapper = (definitionId) => {
-    const childRelations = graph.children.get(definitionId) || [];
-    return childRelations.length > 0 && childRelations.every((relation) => !(graph.children.get(relation.child)?.length));
+function createExternalStructuredProject(filename, xcaf, source) {
+  const resources = []; const parts = []; const assemblies = []; const materials = [];
+  const definitions = new Map(); const appearances = new Map(); const healingRecords = [];
+  const unsupportedStyles = []; let bodySequence = 0;
+  const id = (prefix, key) => prefix + '-step-' + String(key).replace(/:/g, '-');
+  const appearanceFor = (color) => {
+    if (!color) return null;
+    const key = JSON.stringify(color);
+    if (appearances.has(key)) return appearances.get(key);
+    const hex = '#' + color.linearRgb.map(value => value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055)
+      .map(value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0')).join('');
+    const suffix = String(materials.length + 1);
+    const material = { id: 'material-step-color-' + suffix, name: 'STEP ' + hex,
+      appearanceId: 'appearance-step-color-' + suffix, source: 'Imported STEP presentation style',
+      extensions: { studioAppearance: { baseColor: hex, metallic: 0.1, roughness: 0.55, opacity: color.alpha, edgeColor: '#263746' },
+        sourceStepColor: { ...structuredClone(color), displayHex: hex } } };
+    materials.push(material); appearances.set(key, material);
+    return material;
   };
-  const buildPart = (definitionId, occurrenceName) => {
-    const bodyRelations = graph.children.get(definitionId) || [];
+  for (const record of xcaf.definitions.values()) definitions.set(record.key, record.kind === 'part'
+    ? { kind: 'part', partId: id('part', record.key) } : { kind: 'assembly', assemblyId: id('assembly', record.key) });
+  for (const record of xcaf.definitions.values()) {
+    if (record.kind !== 'part') continue;
+    const partName = record.name || 'Imported part ' + (parts.length + 1);
+    const prepared = stepImportHealing.prepare(record.shape, { ...source,
+      maxCandidates: Math.min(STUDIO_V5_PROJECT_LIMITS.generatedOccurrences, 1000 - bodySequence) });
     const bodyRecords = [];
-    for (const relation of bodyRelations) {
-      const solid = solids[solidIndex++];
-      if (!solid) throw new Error('external STEP product hierarchy has more leaf bodies than exact solids');
-      const suffix = solidIndex.toString(36); const bodyName = graph.nameForDefinition(relation.child) || relation.name || 'Imported body ' + solidIndex;
-      const material = materials[(solidIndex - 1) % Math.max(1, materials.length)];
-      const record = importedBodyRecord({ bodyId: 'body-step-' + suffix, featureId: 'feature-step-' + suffix, resourceId: 'resource-step-' + suffix }, bodyName, solid, {
-        kind: 'solid', visible: true, ...(material ? { materialId: material.id, appearanceId: material.appearanceId } : {}),
-      }, healingEvidence);
-      resources.push(record.resource); bodyRecords.push(record);
-    }
-    const partId = safeId('part-step', occurrenceName || graph.nameForDefinition(definitionId));
-    const part = importedPartRecord(partId, graph.nameForDefinition(definitionId) || occurrenceName, bodyRecords);
-    part.metadata.sourceProductDefinitionId = definitionId;
+    try {
+      if (!prepared.solids.length) throw stepImportFailure('STEP_EMPTY_PART', 'STEP part has no accepted exact solid bodies: ' + partName);
+      for (const solid of prepared.solids) {
+        const matchedStyle = !prepared.evidence.applied
+          ? record.subshapeStyles.find(style => style.shape.IsSame(solid.wrapped)) : null;
+        const material = appearanceFor(matchedStyle?.color || record.color);
+        const bodyName = prepared.solids.length === 1 ? partName : matchedStyle?.name || partName + ' body ' + (bodyRecords.length + 1);
+        const suffix = String(++bodySequence);
+        const body = importedBodyRecord({ bodyId: 'body-step-' + suffix, featureId: 'feature-step-' + suffix, resourceId: 'resource-step-' + suffix },
+          bodyName, solid, { kind: 'solid', visible: record.visible,
+            ...(material ? { materialId: material.id, appearanceId: material.appearanceId } : {}) }, prepared.evidence);
+        resources.push(body.resource); bodyRecords.push(body);
+      }
+      for (const style of record.subshapeStyles) {
+        if (!prepared.solids.some(solid => style.shape.IsSame(solid.wrapped))) {
+          unsupportedStyles.push({ sourceLabel: record.key, name: style.name || null, color: style.color });
+        }
+      }
+      healingRecords.push({ sourceLabel: record.key, ...stepHealingManifest(prepared.evidence, prepared.solids.length) });
+    } finally { stepImportHealing.disposeSolids(prepared.solids); }
+    const part = importedPartRecord(definitions.get(record.key).partId, partName, bodyRecords);
+    part.metadata.sourceXcafLabel = record.key;
+    part.extensions.studioImportedStep.sourceXcafDefinition = true;
     parts.push(part);
-    return partId;
+    assertImportedResourceBudget(resources);
+  }
+  const occurrenceFor = (record) => {
+    const definition = definitions.get(record.definition);
+    if (!definition) throw stepImportFailure('STEP_MISSING_DEFINITION', 'STEP component definition is unavailable.');
+    const referred = xcaf.definitions.get(record.definition);
+    const appearance = appearanceFor(record.color || (referred.kind === 'assembly' ? referred.color : null));
+    return { id: id('occurrence', record.key), name: record.name || referred.name || 'Imported occurrence', definition,
+      baseTransform: record.transform, fixed: true, suppressed: false, visible: record.visible,
+      ...(appearance ? { appearanceOverrideId: appearance.appearanceId } : {}),
+      extensions: { studioImportedStep: { sourceXcafLabel: record.key, sourceDefinitionLabel: record.definition, localGeometry: true } } };
   };
-  const buildAssembly = (definitionId, occurrenceName) => {
-    const assemblyId = safeId('assembly-step', occurrenceName || graph.nameForDefinition(definitionId));
-    const occurrences = [];
-    for (const relation of graph.children.get(definitionId) || []) {
-      if (!(graph.children.get(relation.child)?.length)) continue;
-      const definition = isPartWrapper(relation.child)
-        ? { kind: 'part', partId: buildPart(relation.child, relation.name) }
-        : { kind: 'assembly', assemblyId: buildAssembly(relation.child, relation.name) };
-      occurrences.push({
-        id: safeId('occurrence-step', relation.name), name: relation.name || graph.nameForDefinition(relation.child), definition,
-        baseTransform: assemblyIdentityMatrix(), fixed: true, suppressed: false, visible: true,
-        extensions: { studioImportedStep: { sourceUsageId: relation.id, worldPlacedGeometry: true } },
-      });
-    }
-    assemblies.push({
-      id: assemblyId, name: graph.nameForDefinition(definitionId) || occurrenceName, parameters: [], occurrences,
-      mates: [], occurrencePatterns: [], explodedViews: [], sectionViews: [],
-      metadata: { importedFromStep: true, sourceProductDefinitionId: definitionId },
-      extensions: { studioImportedStep: { externalProductHierarchy: true, worldPlacedGeometry: true } },
-    });
-    return assemblyId;
-  };
-  const rootAssemblyId = buildAssembly(graph.roots[0], filename.replace(/\.(step|stp)$/i, ''));
-  if (solidIndex !== solids.length || !parts.length || !assemblies.length) throw new Error('external STEP product hierarchy does not cover every exact solid');
-  assertImportedResourceBudget(resources);
+  for (const record of xcaf.definitions.values()) {
+    if (record.kind !== 'assembly') continue;
+    assemblies.push({ id: definitions.get(record.key).assemblyId, name: record.name || 'Imported assembly ' + (assemblies.length + 1),
+      parameters: [], occurrences: record.occurrences.map(occurrenceFor), mates: [], occurrencePatterns: [], explodedViews: [], sectionViews: [],
+      metadata: { importedFromStep: true, sourceXcafLabel: record.key },
+      extensions: { studioImportedStep: { externalProductHierarchy: true, localGeometry: true } } });
+  }
+  const identity = assemblyIdentityMatrix();
+  const soleRoot = xcaf.roots.length === 1 && xcaf.roots[0].transform.every((value, index) => Math.abs(value - identity[index]) < 1e-12)
+    && !xcaf.roots[0].color ? xcaf.roots[0] : null;
+  let rootDocument;
+  if (soleRoot) rootDocument = definitions.get(soleRoot.definition);
+  else {
+    const assemblyId = 'assembly-step-root';
+    assemblies.push({ id: assemblyId, name: filename.replace(/\.(step|stp)$/i, ''), parameters: [], occurrences: xcaf.roots.map(occurrenceFor),
+      mates: [], occurrencePatterns: [], explodedViews: [], sectionViews: [], metadata: { importedFromStep: true },
+      extensions: { studioImportedStep: { multipleFreeShapes: xcaf.roots.length > 1 } } });
+    rootDocument = { kind: 'assembly', assemblyId };
+  }
+  const applied = healingRecords.some(record => record.applied);
+  const healing = { schema: 'partmode.step-healing/v1', attempted: applied, applied, status: applied ? 'healed' : 'unchanged',
+    healedBodyCount: healingRecords.reduce((total, record) => total + record.healedBodyCount, 0),
+    unchangedBodyCount: healingRecords.reduce((total, record) => total + record.unchangedBodyCount, 0),
+    selectedToleranceMm: Math.max(0, ...healingRecords.map(record => record.selectedToleranceMm)),
+    maxToleranceMm: Math.max(0, ...healingRecords.map(record => record.maxToleranceMm)), sourceSha256: source.sourceSha256,
+    defects: [...new Set(healingRecords.flatMap(record => record.defects))], actions: [...new Set(healingRecords.flatMap(record => record.actions))] };
+  const rootAppearance = soleRoot ? appearanceFor(xcaf.definitions.get(soleRoot.definition).color) : null;
   return {
-    schemaVersion: 5, projectId: 'project-step-' + crypto.randomUUID(), name: graph.nameForDefinition(graph.roots[0]) || filename.replace(/\.(step|stp)$/i, ''), units: 'mm',
-    parameters: [], materials, partDefinitions: parts, assemblyDefinitions: assemblies,
-    rootDocument: { kind: 'assembly', assemblyId: rootAssemblyId }, resources,
-    metadata: {
-      importedFromStep: true, importMode: 'external-product-hierarchy', sourceUnits: metadata.sourceUnits, sourceUnitScaleToMm: metadata.scaleToMm,
-      importLimitations: ['world-placed-imported-geometry', 'no-parametric-feature-history', 'no-mate-recovery', ...(materials.length ? ['external-material-density-unavailable'] : ['external-material-assignment-unavailable'])],
-    },
+    schemaVersion: 5, projectId: 'project-step-' + crypto.randomUUID(), name: soleRoot?.name || filename.replace(/\.(step|stp)$/i, ''), units: 'mm',
+    parameters: [], materials, partDefinitions: parts, assemblyDefinitions: assemblies, rootDocument, resources,
+    metadata: { importedFromStep: true, importMode: 'external-xcaf-hierarchy', sourceLengthUnits: xcaf.sourceLengthUnits,
+      sourceUnits: xcaf.sourceUnits, sourceUnitScaleToMm: xcaf.sourceUnitScaleToMm, stepHealing: healing,
+      ...(rootAppearance ? { defaultAppearanceId: rootAppearance.appearanceId } : {}),
+      importLimitations: ['no-parametric-feature-history', 'no-mate-recovery', ...(materials.length ? ['external-material-density-unavailable'] : []),
+        ...(unsupportedStyles.length ? ['per-face-and-edge-presentation-not-transferred'] : [])],
+      ...(unsupportedStyles.length ? { untransferredSubshapeStyleCount: unsupportedStyles.length, untransferredSubshapeStyleExamples: unsupportedStyles.slice(0, 8) } : {}) },
   };
 }
 
@@ -13623,8 +13677,10 @@ function createStructuredImportedProject(filename, manifest, solids, solidGeomet
     for (const originalBody of part.bodies || []) {
       const found = matched.get(part.id + ':' + originalBody.id);
       if (!found) continue;
-      const localShape = applyRigidMatrix(found.solid, studioV5RigidInverse(found.instance.transform));
+      const placed = applyRigidMatrix(found.solid, studioV5RigidInverse(found.instance.transform));
+      let localShape;
       try {
+        localShape = flattenStepRootLocation(placed);
         const suffix = (++sequence).toString(36);
         const record = importedBodyRecord({
           bodyId: originalBody.id,
@@ -13632,9 +13688,13 @@ function createStructuredImportedProject(filename, manifest, solids, solidGeomet
           resourceId: 'resource-step-' + suffix,
         }, originalBody.name, localShape, originalBody, healingEvidence);
         resources.push(record.resource); bodyRecords.push(record);
-      } finally { safeDelete(localShape); }
+      } finally { safeDelete(localShape); safeDelete(placed); }
     }
-    if (bodyRecords.length) parts.push(importedPartRecord(part.id, part.name, bodyRecords));
+    if (bodyRecords.length) {
+      const importedPart = importedPartRecord(part.id, part.name, bodyRecords);
+      if (part.sourceXcafDefinition === true) importedPart.extensions.studioImportedStep.sourceXcafDefinition = true;
+      parts.push(importedPart);
+    }
   }
   assertImportedResourceBudget(resources);
   const partIds = new Set(parts.map((part) => part.id));
@@ -13646,6 +13706,7 @@ function createStructuredImportedProject(filename, manifest, solids, solidGeomet
     ).map((occurrence) => ({
       id: occurrence.id, name: occurrence.name, definition: occurrence.definition,
       baseTransform: occurrence.transform, fixed: true, suppressed: false, visible: occurrence.visible !== false,
+      ...(occurrence.appearanceOverrideId ? { appearanceOverrideId: occurrence.appearanceOverrideId } : {}),
       extensions: { studioImportedStep: { solvedPlacement: true, sourcePatternId: occurrence.extensions?.sourcePatternId || null } },
     })),
     mates: [], occurrencePatterns: [], explodedViews: [], sectionViews: [],
@@ -13666,44 +13727,6 @@ function createStructuredImportedProject(filename, manifest, solids, solidGeomet
   };
 }
 
-function createFlatImportedProject(filename, solids, healingEvidence) {
-  const resources = [];
-  const bodyRecords = [];
-  solids.forEach((solid, index) => {
-    const suffix = (index + 1).toString(36);
-    const bodyName = 'Imported solid ' + (index + 1);
-    const record = importedBodyRecord({
-      bodyId: 'body-step-' + suffix, featureId: 'feature-step-' + suffix, resourceId: 'resource-step-' + suffix,
-    }, bodyName, solid, undefined, healingEvidence);
-    resources.push(record.resource);
-    bodyRecords.push(record);
-  });
-  assertImportedResourceBudget(resources);
-  const partId = 'part-step-flat';
-  const parts = [importedPartRecord(partId, 'Imported STEP solids', bodyRecords)];
-  const occurrences = [{
-    id: 'occurrence-step-flat', name: 'Imported STEP solids:1', definition: { kind: 'part', partId },
-    baseTransform: assemblyIdentityMatrix(), fixed: true, suppressed: false, visible: true,
-    extensions: { studioImportedStep: { flatFallback: true } },
-  }];
-  const assemblyId = 'assembly-step-root';
-  return {
-    schemaVersion: 5, projectId: 'project-step-' + crypto.randomUUID(),
-    name: filename.replace(/\.(step|stp)$/i, '') || 'Imported STEP', units: 'mm',
-    parameters: [], materials: [], partDefinitions: parts,
-    assemblyDefinitions: [{
-      id: assemblyId, name: 'Imported STEP solids', parameters: [], occurrences,
-      mates: [], occurrencePatterns: [], explodedViews: [], sectionViews: [],
-      metadata: { importedFromStep: true }, extensions: { studioImportedStep: { flatFallback: true } },
-    }],
-    rootDocument: { kind: 'assembly', assemblyId }, resources,
-    metadata: {
-      importedFromStep: true, importMode: 'flat-solid-fallback',
-      importLimitations: ['external-product-hierarchy-unavailable', 'no-parametric-feature-history', 'no-mate-recovery'],
-    },
-  };
-}
-
 function stepImportFailure(code, message, cause = null) {
   const error = new Error(message);
   error.code = code;
@@ -13716,7 +13739,7 @@ async function sha256ByteArray(bytes) {
   return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
-async function readStepShapeWithPolicy(blob) {
+async function withStepReaderPolicy(read, dispose = safeDelete) {
   const oc = rc.getOC();
   const unitKey = 'xstep.cascade.unit';
   const sameParameterKey = 'read.stdsameparameter.mode';
@@ -13738,29 +13761,29 @@ async function readStepShapeWithPolicy(blob) {
     throw stepImportFailure('STEP_READER_POLICY_UNAVAILABLE', 'The bundled STEP reader rejected the required millimetre and same-parameter policy.');
   }
   let imported = null;
-  let readError = null;
   try {
-    for (let attempt = 0; attempt < 2 && !imported; attempt++) {
-      try { imported = await rc.importSTEP(blob); }
-      catch (error) { readError = error; }
-    }
-    if (!imported) {
-      throw stepImportFailure(
-        'STEP_READER_REJECTED',
-        'reading STEP geometry: ' + String(readError?.message || readError),
-        readError,
-      );
-    }
+    imported = await read();
     return imported;
   } finally {
     const restoredUnit = oc.Interface_Static.SetCVal(unitKey, previousUnit);
     const restoredSameParameter = oc.Interface_Static.SetIVal(sameParameterKey, previousSameParameter);
     if (!restoredUnit || !restoredSameParameter) {
-      safeDelete(imported);
+      dispose(imported);
       imported = null;
       throw stepImportFailure('STEP_READER_POLICY_RESTORE_FAILED', 'The STEP reader policy could not be restored after import.');
     }
   }
+}
+
+async function readStepShapeWithPolicy(blob) {
+  return withStepReaderPolicy(async () => {
+    let readError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { return await rc.importSTEP(blob); }
+      catch (error) { readError = error; }
+    }
+    throw stepImportFailure('STEP_READER_REJECTED', 'reading STEP geometry: ' + String(readError?.message || readError), readError);
+  });
 }
 
 function expectedManifestBodyCount(manifest) {
@@ -13824,36 +13847,44 @@ async function importV5Step(request) {
   const manifest = stepManifestFromText(text);
   let stage = 'reading STEP geometry';
   let imported = null;
+  let xcaf = null;
   let solids = [];
   try {
-    imported = await readStepShapeWithPolicy(request.blob);
-    stage = 'validating and healing exact STEP geometry';
-    if (!stepImportHealing) throw stepImportFailure('STEP_HEALING_UNAVAILABLE', 'The bounded STEP healing service is unavailable.');
-    const prepared = stepImportHealing.prepare(imported, {
-      filename,
-      sourceSha256,
-      sourceByteLength: sourceBytes.byteLength,
-      maxCandidates: STUDIO_V5_PROJECT_LIMITS.generatedOccurrences,
-    });
-    solids = prepared.solids;
-    const healingEvidence = prepared.evidence;
-    if (!Array.isArray(solids) || !solids.length) {
-      throw stepImportFailure('STEP_HEALING_REFUSED', 'STEP import produced no accepted exact solid bodies.');
-    }
-    if (solids.length > STUDIO_V5_PROJECT_LIMITS.generatedOccurrences) {
-      throw stepImportFailure('STEP_IMPORT_BODY_LIMIT', 'STEP import exceeds the 5,000 exact-solid separation limit.');
-    }
-    assertUnambiguousStepHealing(text, manifest, healingEvidence);
-    const solidGeometry = solids.map((solid) => ({ bounds: solid.boundingBox?.bounds ?? null, volume: shapeVolume(solid) }));
-    stage = 'reconstructing the imported document';
     let importedProject;
-    if (manifest) importedProject = createStructuredImportedProject(filename, manifest, solids, solidGeometry, healingEvidence);
-    else {
-      try { importedProject = createExternalStructuredProject(filename, text, solids, healingEvidence); }
-      catch { importedProject = createFlatImportedProject(filename, solids, healingEvidence); }
+    let healing;
+    if (!manifest) {
+      xcaf = await withStepReaderPolicy(() => readStudioStepXcaf(rc, sourceBytes, STUDIO_V5_PROJECT_LIMITS), value => value?.dispose());
+      stage = 'validating exact STEP definitions and reconstructing their hierarchy';
+      if (!stepImportHealing) throw stepImportFailure('STEP_HEALING_UNAVAILABLE', 'The bounded STEP healing service is unavailable.');
+      importedProject = createExternalStructuredProject(filename, xcaf, { filename, sourceSha256, sourceByteLength: sourceBytes.byteLength });
+      healing = importedProject.metadata.stepHealing;
+    } else {
+      imported = await readStepShapeWithPolicy(request.blob);
+      stage = 'validating and healing exact STEP geometry';
+      if (!stepImportHealing) throw stepImportFailure('STEP_HEALING_UNAVAILABLE', 'The bounded STEP healing service is unavailable.');
+      const prepared = stepImportHealing.prepare(imported, {
+        filename,
+        sourceSha256,
+        sourceByteLength: sourceBytes.byteLength,
+        maxCandidates: STUDIO_V5_PROJECT_LIMITS.generatedOccurrences,
+      });
+      solids = prepared.solids;
+      const healingEvidence = prepared.evidence;
+      if (!Array.isArray(solids) || !solids.length) {
+        throw stepImportFailure('STEP_HEALING_REFUSED', 'STEP import produced no accepted exact solid bodies.');
+      }
+      if (solids.length > STUDIO_V5_PROJECT_LIMITS.generatedOccurrences) {
+        throw stepImportFailure('STEP_IMPORT_BODY_LIMIT', 'STEP import exceeds the 5,000 exact-solid separation limit.');
+      }
+      assertUnambiguousStepHealing(text, manifest, healingEvidence);
+      const solidGeometry = solids.map((solid) => ({ bounds: solid.boundingBox?.bounds ?? null, volume: shapeVolume(solid) }));
+      stage = 'reconstructing the imported document';
+      importedProject = createStructuredImportedProject(filename, manifest, solids, solidGeometry, healingEvidence);
+      healing = stepHealingManifest(healingEvidence, solids.length);
+      importedProject.metadata.stepHealing = structuredClone(healing);
     }
-    const healing = stepHealingManifest(healingEvidence, solids.length);
-    importedProject.metadata.stepHealing = structuredClone(healing);
+    importedProject.metadata.sourceSha256 = sourceSha256;
+    importedProject.metadata.sourceFormat = 'step';
     const project = prepareStudioV5Project(importedProject);
     if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
     self.postMessage({
@@ -13864,6 +13895,7 @@ async function importV5Step(request) {
         partCount: project.partDefinitions.length,
         assemblyCount: project.assemblyDefinitions.length,
         exactGeometry: true,
+        units: { sourceUnits: project.metadata.sourceUnits || 'mm', sourceLengthUnits: project.metadata.sourceLengthUnits || [], normalizedUnits: 'mm' },
         limitations: project.metadata.importLimitations,
         healing,
       },
@@ -13880,6 +13912,7 @@ async function importV5Step(request) {
     if (stepImportHealing) stepImportHealing.disposeSolids(solids);
     else for (const solid of solids) safeDelete(solid);
     safeDelete(imported);
+    xcaf?.dispose();
   }
 }
 

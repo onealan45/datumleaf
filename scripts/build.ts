@@ -104,6 +104,7 @@ const STATIC_FILES = Object.freeze([
   'studio-sheet-metal.js',
   'studio-smart-fasteners.js',
   'studio-step-import-healing.js',
+  'studio-step-xcaf.js',
   'studio-step-normalization.js',
   'studio-storage.js',
   'studio-standard-parts.js',

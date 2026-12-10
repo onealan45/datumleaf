@@ -243,7 +243,7 @@ async function importStep(kernel: HeadlessKernel, exported: JsonRecord): Promise
       && imported.project?.schemaVersion === 5
       && imported.manifest?.bodyCount === 3
       && imported.manifest?.exactGeometry === true
-      && imported.manifest?.importMode === 'flat-solid-fallback');
+      && imported.manifest?.importMode === 'external-xcaf-hierarchy');
   return imported.project;
 }
 
