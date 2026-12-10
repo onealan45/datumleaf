@@ -579,6 +579,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
         addLeaf({
           id: occurrence.id, name: occurrence.name, occurrencePath: [occurrence.id], definition: occurrence.definition,
           transform: localTransform, visible: occurrence.visible, suppressed: occurrence.suppressed, sourceOccurrenceId: occurrence.id,
+          bomExcluded: occurrence.extensions?.bom?.exclude === true,
           parameterOverrides: occurrence.parameterOverrides || {},
         });
       } else {
@@ -591,6 +592,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
           transform: studioV5MultiplyMatrices(localTransform, leaf.transform),
           visible: occurrence.visible && leaf.visible,
           suppressed: occurrence.suppressed || leaf.suppressed,
+          bomExcluded: occurrence.extensions?.bom?.exclude === true || leaf.bomExcluded,
         });
       }
     }

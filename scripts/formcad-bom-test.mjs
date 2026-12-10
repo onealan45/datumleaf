@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { createBomProject } from '../tests/fixtures/bom-project.mjs';
+import { createStudioBom, setStudioBomOccurrenceReference, updateStudioBomDefinition, studioBomCsv } from '../src/static/studio-bom.js';
+import { prepareStudioV5Project, parseStudioV5Project } from '../src/static/studio-project-v5.js';
+import { solveStudioV5Assembly } from '../src/static/studio-v5-assembly.js';
+import { replaceStudioV5ComponentOccurrence, canonicalStudioV5Project } from '../src/static/studio-v5-runtime-document.js';
+import { createAssemblyDrawingPlan } from '../src/static/studio-assembly-drawing-plan.js';
+
+const project = createBomProject();
+const screw = project.partDefinitions[0];
+const nut = project.partDefinitions[1];
+const checks = {};
+const quantity = (candidate, partId = screw.id) => createStudioBom(candidate).flatRows.find((row) => row.partId === partId)?.quantity || 0;
+const bom = createStudioBom(project);
+const orderedSolution = solveStudioV5Assembly(project, 'bom-root', { enumerateOnly: true });
+assert.deepEqual(createStudioBom(project, { assemblySolution: { ...orderedSolution, leafOccurrences: [...orderedSolution.leafOccurrences].reverse() } }), bom, 'BOM rows must not depend on solver traversal order');
+assert.equal(quantity(project), 8);
+assert.deepEqual(bom.hierarchyRows.filter((row) => row.definitionKind === 'part').map((row) => row.quantity), [4, 4]);
+assert.deepEqual(bom.hierarchyRows.filter((row) => row.definitionKind === 'assembly').map((row) => row.quantity), [1, 1]);
+checks.moduleExpansion = { flat: 8, localModuleQuantities: [4, 4], moduleInstances: 2 };
+
+const deeper = structuredClone(project);
+const wrapper = { ...structuredClone(deeper.assemblyDefinitions[0]), id: 'bom-wrapper', name: '雙模組套件', metadata: { partNumber: 'WRAPPER-2' } };
+wrapper.occurrences.forEach((occurrence, index) => { occurrence.id = 'bom-inner-module-' + index; });
+deeper.assemblyDefinitions.push(wrapper);
+deeper.assemblyDefinitions[0].occurrences.forEach((occurrence) => { occurrence.definition.assemblyId = wrapper.id; });
+const deeperBom = createStudioBom(prepareStudioV5Project(deeper));
+assert.equal(deeperBom.flatRows[0].quantity, 16);
+assert.deepEqual(deeperBom.hierarchyRows.filter((row) => row.definitionKind === 'part').map((row) => row.quantity), [4, 4, 4, 4]);
+checks.deepExpansion = { levels: 3, flat: 16, leafGroups: [4, 4, 4, 4] };
+
+const hidden = structuredClone(project);
+hidden.assemblyDefinitions[0].occurrences[1].visible = false;
+assert.equal(quantity(hidden), 8, 'visibility must not change purchasing quantity');
+const suppressed = structuredClone(project);
+suppressed.assemblyDefinitions[0].occurrences[1].suppressed = true;
+assert.equal(quantity(suppressed), 4);
+const referenceModule = setStudioBomOccurrenceReference(project, 'bom-root', 'bom-module-right', true);
+assert.equal(quantity(referenceModule), 4);
+assert.equal(createStudioBom(referenceModule).excludedRows[0].excludedQuantity, 4);
+const referenceScrew = setStudioBomOccurrenceReference(project, 'bom-module', 'bom-screw-4', true);
+assert.equal(quantity(referenceScrew), 6, 'a shared child occurrence applies in both module instances');
+assert.equal(quantity(setStudioBomOccurrenceReference(referenceScrew, 'bom-module', 'bom-screw-4', false)), 8);
+checks.exclusions = { hiddenIncluded: 8, suppressedModule: 4, referenceModule: 4, referenceChildInSharedModule: 6, restored: 8 };
+const allReference = setStudioBomOccurrenceReference(referenceModule, 'bom-root', 'bom-module-left', true);
+assert.equal(createStudioBom(allReference).includedQuantity, 0);
+assert.equal(createStudioBom(allReference).excludedRows[0].excludedQuantity, 8);
+
+const collision = structuredClone(project);
+collision.partDefinitions[1].metadata.partNumber = screw.metadata.partNumber;
+assert.equal(createStudioBom(collision).diagnostics.length, 1, 'unused definitions also require PN collision diagnostics');
+collision.assemblyDefinitions[0].occurrences.push({ ...collision.assemblyDefinitions[0].occurrences[0], id: 'bom-colliding-nut', name: '同 PN 不同定義', definition: { kind: 'part', partId: nut.id } });
+const collisionBom = createStudioBom(prepareStudioV5Project(collision));
+assert.equal(collisionBom.flatRows.length, 2);
+assert.deepEqual(collisionBom.flatRows.map((row) => row.quantity).sort((a, b) => a - b), [1, 8]);
+assert.equal(collisionBom.diagnostics[0].code, 'BOM_PN_CONFLICT');
+assert.equal(collisionBom.diagnostics[0].definitionIds.length, 2);
+checks.pnCollision = { separateQuantities: [1, 8], diagnosed: true, unusedDefinitionDiagnosed: true };
+
+const beforeMates = JSON.stringify(project.assemblyDefinitions.map((entry) => entry.mates));
+const renamed = updateStudioBomDefinition(project, { kind: 'part', id: screw.id }, { name: '固定螺絲', partNumber: 'SCREW-RENAMED', material: 'Stainless steel', manufacturerModel: 'ACME-M6', classification: 'Screw', properties: { finish: 'passivated', rating: 8.8, stock: false } });
+assert.equal(quantity(renamed), 8);
+assert.equal(renamed.partDefinitions[0].id, screw.id);
+assert.equal(JSON.stringify(renamed.assemblyDefinitions.map((entry) => entry.mates)), beforeMates);
+assert.deepEqual(solveStudioV5Assembly(renamed, 'bom-root').errors, []);
+assert.equal(createStudioBom(renamed).flatRows[0].partNumber, 'SCREW-RENAMED');
+assert.deepEqual(screw.metadata.properties, { finish: 'Zn' }, 'metadata edit must not mutate its source');
+checks.renameAndProperties = { immutableDefinitionId: true, mateReferencesPreserved: true, quantity: 8 };
+
+const replaced = replaceStudioV5ComponentOccurrence(project, 'bom-module-right', { kind: 'part', partId: nut.id });
+assert.equal(quantity(replaced), 4);
+assert.equal(quantity(replaced, nut.id), 1);
+assert.equal(replaced.assemblyDefinitions[0].occurrences[1].id, 'bom-module-right');
+checks.replacement = { screw: 4, nut: 1, occurrenceIdentityPreserved: true };
+
+const patterned = structuredClone(project);
+patterned.assemblyDefinitions[0].occurrencePatterns = [{ id: 'bom-pattern', name: '第三模組', kind: 'linear', sourceOccurrenceIds: ['bom-module-left'], generatedCount: 1, definition: { direction: [1, 0, 0], spacing: 200 }, suppressed: false }];
+assert.equal(quantity(prepareStudioV5Project(patterned)), 12);
+assert.equal(quantity(setStudioBomOccurrenceReference(patterned, 'bom-root', 'bom-module-left', true)), 4, 'patterns inherit the source reference status');
+checks.patterns = { threeModules: 12, referenceSourceAndItsPatternExcluded: 4 };
+
+const solution = solveStudioV5Assembly(referenceScrew, 'bom-root');
+const plan = createAssemblyDrawingPlan(referenceScrew, solution, { views: ['front'] });
+assert.equal(plan.bom[0].quantity, 6);
+assert.equal(plan.instances.length, 8, 'reference geometry must remain available to the drawing');
+assert.equal(plan.instances.filter((entry) => entry.bomExcluded && entry.bomItemNumber === null).length, 2);
+assert.equal(plan.projectionRequests[0].exactAssemblyPass.instanceCount, 8);
+assert.deepEqual(plan.bom, createStudioBom(referenceScrew).flatRows);
+checks.drawingConsistency = { quantity: 6, geometryInstances: 8, excludedBalloonInstances: 2 };
+
+const saved = JSON.stringify(canonicalStudioV5Project(renamed));
+const reopened = parseStudioV5Project(saved);
+assert.equal(JSON.stringify(canonicalStudioV5Project(reopened)), saved);
+assert.deepEqual(createStudioBom(reopened), createStudioBom(renamed));
+const referenceSaved = JSON.stringify(canonicalStudioV5Project(referenceScrew));
+assert.equal(quantity(parseStudioV5Project(referenceSaved)), 6);
+assert.equal(studioBomCsv(createStudioBom(renamed).flatRows).includes('ACME-M6'), true);
+assert.equal(studioBomCsv([{ ...bom.flatRows[0], name: '=HYPERLINK("bad")' }]).includes("'=HYPERLINK"), true);
+const invalid = structuredClone(project);
+invalid.assemblyDefinitions[0].occurrences[0].extensions = { bom: { exclude: 'yes' } };
+assert.throws(() => prepareStudioV5Project(invalid));
+assert.throws(() => updateStudioBomDefinition(project, { kind: 'part', id: screw.id }, { id: 'replacement-id' }));
+assert.throws(() => updateStudioBomDefinition(project, { kind: 'part', id: screw.id }, { properties: { nested: {} } }));
+assert.throws(() => updateStudioBomDefinition(project, { kind: 'part', id: screw.id }, { properties: { rating: 1, ' rating ': 2 } }));
+checks.persistenceAndBoundaries = { canonicalRoundTrip: true, referenceFlagPreserved: true, csvExport: true, invalidMetadataRejected: true };
+
+const reportIndex = process.argv.indexOf('--report');
+if (reportIndex >= 0 && !process.argv[reportIndex + 1]) throw new Error('--report requires a file path');
+const output = resolve(reportIndex >= 0 ? process.argv[reportIndex + 1] : 'reports/bom/document.json');
+await mkdir(dirname(output), { recursive: true });
+await writeFile(output, JSON.stringify({ ok: true, checks }, null, 2) + '\n');
+await writeFile(resolve(dirname(output), 't13-bom.mcad'), JSON.stringify(project, null, 2) + '\n');
+console.log(JSON.stringify({ ok: true, checks, output }, null, 2));

@@ -2242,6 +2242,10 @@ function validateOccurrence(occurrence, path, seenIds, globalIds, parameterValue
     }
   }
   validateOptionalRecord(occurrence.extensions, path + '.extensions');
+  if (occurrence.extensions?.bom != null) {
+    requireRecord(occurrence.extensions.bom, path + '.extensions.bom');
+    requireBoolean(occurrence.extensions.bom.exclude, path + '.extensions.bom.exclude');
+  }
 }
 
 function validateMate(mate, path, occurrenceIds, seenIds, globalIds, parameterValues) {

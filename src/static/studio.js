@@ -87,6 +87,7 @@
   const sheetMetalTools = await import('/static/studio-sheet-metal.js');
   const formcadSheetMetalTools = await import('/static/formcad-sheetmetal-ui.js');
   const formcadSurfaceTools = await import('/static/formcad-surfaces-ui.js');
+  const studioBomTools = await import('/static/studio-bom-ui.js');
   const selectionTools = await import('/static/studio-selection-tools.js');
   const inputCustomizationTools = await import('/static/studio-input-customization.js');
   const viewStateTools = await import('/static/studio-view-states.js');
@@ -1228,6 +1229,7 @@
   let lastKernelErrors = [];
   let lastKernelWarnings = [];
   let selectedBodyId = null;
+  let studioBomUi = null;
   let selectedOccurrenceId = null;
   let selectedMateId = null;
   let selectedAssemblyFeatureId = null;
@@ -9347,6 +9349,7 @@
     renderHistory();
     renderContext();
     syncHistoryActions();
+    studioBomUi?.refresh();
     const kernelPromise = rebuild({ treePreRendered: true, strict: true, target });
     target.kernelRevision = documentRevision;
     const mutation = {
@@ -10046,6 +10049,22 @@
   const structuralTreatmentDialog = $('bw-structural-treatment');
   formcadSheetMetalTools.mountSheetMetalTools({ getProject: () => doc, commitOperations: commitHumanOperations, notify: say, newId });
   const formcadSurfaceUi = formcadSurfaceTools.mountSurfaceTools({ getProject: () => doc, commitProject: (label, update) => commit(label, () => update(doc)), beginOperation: (action) => startOperation(action, { nextLabel: '曲面' }), notify: say, newId });
+  studioBomUi = studioBomTools.mountStudioBom({
+    getProject: () => doc,
+    commitProject: (label, update) => commit(label, () => update(doc)),
+    beginOperation: (action) => startOperation(action, { nextLabel: 'BOM' }),
+    notify: say,
+    selectedDefinition: () => lastBodyResults.find((entry) => entry.bodyId === selectedBodyId)?.occurrenceInstance?.definition?.partId,
+    focusOccurrence: (row) => {
+      const path = row.occurrencePaths[0] || [];
+      const result = lastBodyResults.find((entry) => path.length
+        ? path.every((id, index) => entry.occurrenceInstance?.occurrencePath?.[index] === id)
+        : doc.rootDocument?.partId === row.definitionId);
+      if (!result) return false;
+      selectBody(result.bodyId);
+      return true;
+    },
+  });
   const structuralTreatmentForm = $('bw-structural-treatment-form');
   const structuralTreatmentKind = $('bw-structural-treatment-kind');
   const structuralTreatmentError = $('bw-structural-treatment-error');

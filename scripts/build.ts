@@ -46,6 +46,8 @@ const STATIC_FILES = Object.freeze([
   'studio-assembly-drawing-plan.js',
   'studio-assembly-features.js',
   'studio-brep-evidence.js',
+  'studio-bom.js',
+  'studio-bom-ui.js',
   'studio-cloud-agent-bridge.js',
   'studio-document-history.js',
   'studio-direct-edit.js',
