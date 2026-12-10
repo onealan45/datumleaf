@@ -297,6 +297,7 @@ const RESULT_POLICY_SCHEMA = Object.freeze({
 });
 const SHAPE_SCHEMA = Object.freeze({
   oneOf: [
+    { type: 'object', required: ['kind', 'x', 'y', 'rx', 'ry'], properties: { kind: { const: 'ellipse' }, x: DIMENSION_SCHEMA, y: DIMENSION_SCHEMA, rx: DIMENSION_SCHEMA, ry: DIMENSION_SCHEMA, rotation: DIMENSION_SCHEMA }, additionalProperties: false },
     { type: 'object', required: ['kind', 'x', 'y', 'w', 'h'], properties: { kind: { const: 'rect' }, x: DIMENSION_SCHEMA, y: DIMENSION_SCHEMA, w: DIMENSION_SCHEMA, h: DIMENSION_SCHEMA }, additionalProperties: false },
     { type: 'object', required: ['kind', 'x', 'y', 'r'], properties: { kind: { const: 'circle' }, x: DIMENSION_SCHEMA, y: DIMENSION_SCHEMA, r: DIMENSION_SCHEMA }, additionalProperties: false },
     { type: 'object', required: ['kind', 'pts'], properties: { kind: { const: 'poly' }, pts: { type: 'array', minItems: 3, items: { type: 'array', minItems: 2, maxItems: 2, items: DIMENSION_SCHEMA } } }, additionalProperties: false },
@@ -1925,6 +1926,10 @@ function featureFromOperation(project, kind, input, aliases) {
     } else {
       assertRecord(input.sketch, 'operation.input.sketch');
       base.sketch = clone(input.sketch);
+      if (input.plane !== undefined) {
+        if (!['XY', 'YZ', 'ZX'].includes(input.plane)) fail('INVALID_REQUEST', 'operation.input.plane must be XY, YZ, or ZX.');
+        base.plane = { kind: 'base', plane: input.plane };
+      }
     }
   }
   if (type === 'extrude' || type === 'cut') {
@@ -2747,6 +2752,7 @@ function applyOperation(project, operation, aliases, effects) {
     }
     const patch = assertRecord(input.patch, 'operation.input.patch');
     const allowed = new Set(['name', 'h', 'through', 'r', 't', 'edges', 'faces', 'sketch', 'pattern', 'resultPolicy', 'inputRefs', 'onFace', 'extensions', 'tangentPropagation']);
+    if (['extrude', 'cut'].includes(feature.type) && feature.sketch?.shapes?.length === 1 && feature.sketch.shapes[0]?.kind === 'ellipse') allowed.add('plane');
     for (const key of Object.keys(patch)) if (!allowed.has(key)) fail('INVALID_PATCH', 'Feature field "' + key + '" is not editable through protocol v1.');
     if (Object.prototype.hasOwnProperty.call(patch, 'tangentPropagation')) {
       if (feature.type !== 'fillet' || typeof patch.tangentPropagation !== 'boolean') {

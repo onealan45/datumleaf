@@ -886,7 +886,10 @@ try {
   assert.equal(finalSelection.selected.length, 4,
     'final semantic create gate did not restore the four exact weld supports');
   const semanticCreate = await assertSemanticWeldCreate(page);
-  assert.deepEqual(semanticCreate, {
+  assert.ok(Math.abs(semanticCreate.previewVolumeMm3 - 312.5) < 1e-6,
+    'semantic weld-bead preview volume must match the analytic 312.5 mm³ within 1e-6 mm³');
+  const { previewVolumeMm3: _measuredPreviewVolume, ...semanticLifecycle } = semanticCreate;
+  assert.deepEqual(semanticLifecycle, {
     selectedSupportCount: 4,
     commandId: 'model.weld-bead',
     dialogOpen: true,
@@ -899,7 +902,6 @@ try {
     previewExactGeometry: true,
     previewOneSolid: true,
     previewTopology: { faces: 5, edges: 9 },
-    previewVolumeMm3: 312.5,
     previewCurrentRevision: true,
     dismissed: true,
     cancelled: true,

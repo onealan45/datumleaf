@@ -13083,6 +13083,35 @@
       + '<p class="is-wide">The solid stays linked to this sketch. Apply checks the exact geometry before changing your project.</p>';
   }
 
+  function isEllipseFeature(feature) {
+    return ['extrude', 'cut'].includes(feature?.type) && feature.sketch?.shapes?.length === 1 && feature.sketch.shapes[0]?.kind === 'ellipse';
+  }
+
+  function renderEllipseFields(candidate, feature) {
+    const part = v5RuntimeTools.studioV5RootPart(candidate);
+    const shape = feature?.sketch?.shapes?.[0] || { x: 0, y: 0, rx: 20, ry: 10, rotation: 0 };
+    const bodies = part.bodies.filter(body => body.kind === 'solid' && !body.suppressed);
+    const cut = feature?.type === 'cut';
+    const attribute = value => escapeHtml(String(value)).replaceAll('"', '&quot;');
+    const field = (label, name, value) => '<label>' + label + '<input name="' + name + '" value="' + attribute(value) + '" maxlength="500" /></label>';
+    v5Fields.innerHTML = field('Name', 'name', feature?.name || 'Elliptical extrusion')
+      + '<label>Operation<select name="ellipseOperation"' + (feature ? ' disabled' : '') + '><option value="extrude"' + (!cut ? ' selected' : '') + '>New body</option><option value="cut"' + (cut ? ' selected' : '') + (!bodies.length ? ' disabled' : '') + '>Cut existing body</option></select></label>'
+      + '<label>Sketch plane<select name="plane">' + ['XY', 'YZ', 'ZX'].map(plane => '<option' + (plane === (feature?.plane?.plane || 'XY') ? ' selected' : '') + '>' + plane + '</option>').join('') + '</select></label>'
+      + field('Plane offset (mm)', 'z', feature?.sketch?.z ?? 0)
+      + field('Center X (mm)', 'x', shape.x ?? 0) + field('Center Y (mm)', 'y', shape.y ?? 0)
+      + field('X radius (mm)', 'rx', shape.rx) + field('Y radius (mm)', 'ry', shape.ry)
+      + field('Rotation (degrees)', 'rotation', shape.rotation ?? 0) + field('Depth (mm)', 'height', feature?.h ?? 8)
+      + '<label class="is-wide">Target body<select name="targetBodyId">' + bodies.map(body => '<option value="' + attribute(body.id) + '"' + (body.id === (feature?.resultPolicy?.targetBodyIds?.[0] || selectedBodyId) ? ' selected' : '') + '>' + escapeHtml(body.name) + '</option>').join('') + '</select></label>'
+      + '<label><input name="through" type="checkbox"' + (feature?.through ? ' checked' : '') + ' /> Through all</label>'
+      + '<p class="is-wide">Dimensions accept numbers or parameter formulas. The radii and rotation define a closed ellipse.</p>';
+    const sync = () => {
+      const isCut = v5Fields.querySelector('[name="ellipseOperation"]').value === 'cut';
+      v5Fields.querySelector('[name="targetBodyId"]').disabled = !isCut || Boolean(feature);
+      v5Fields.querySelector('[name="through"]').disabled = !isCut;
+    };
+    v5Fields.querySelector('[name="ellipseOperation"]').addEventListener('change', sync); sync();
+  }
+
   function openV5Command(command, datumId = null, featureId = null, sketchId = null, patternId = null) {
     if (!v5Dialog || !v5Fields) return;
     if (directEditDialog?.open) closeDirectEdit();
@@ -13092,7 +13121,7 @@
     catch (error) { return say(String(error?.message || error)); }
     const part = v5RuntimeTools.studioV5RootPart(candidate);
     const feature = featureId ? part.features.find((entry) => entry.id === featureId && (
-      entry.type === 'transform' || entry.type === 'loft' || entry.type === 'sweep' ||
+      entry.type === 'transform' || entry.type === 'loft' || entry.type === 'sweep' || isEllipseFeature(entry) ||
       (entry.type === 'revolve' && entry.profileSketchId) || entry.type === 'draft' || entry.type === 'thicken' ||
       (entry.type === 'fillet' && (Array.isArray(entry.variableRadii) || entry.extensions?.advancedFillet?.mode === 'adjacent-face-pair'))
     )) : null;
@@ -13140,6 +13169,11 @@
     else if (command === 'profile' || command === 'path') renderSketchCommandFields(candidate, command, sketch);
     else if (command === 'loft' || command === 'sweep') renderAdvancedShapeFields(candidate, command, feature);
     else if (command === 'revolve-advanced' || modifierCommands.has(command)) renderAdvancedModifierFields(candidate, command, feature);
+    else if (command === 'ellipse') {
+      $('bw-v5-command-kind').textContent = 'Parametric ellipse';
+      $('bw-v5-command-title').textContent = feature ? 'Edit ' + feature.name : 'Create ellipse';
+      renderEllipseFields(candidate, feature);
+    }
     else if (command === 'constrained-extrude' || command === 'constrained-cut') {
       $('bw-v5-command-kind').textContent = 'Linked sketch feature';
       $('bw-v5-command-title').textContent = command === 'constrained-cut' ? 'Cut with sketch' : 'Extrude sketch';
@@ -13282,6 +13316,26 @@
               : command === 'face-fillet'
                 ? v5RuntimeTools.createStudioV5FaceFilletFeature(candidate, { id: 'feature-face-fillet-' + newId(), ...patch })
                 : v5RuntimeTools.createStudioV5VariableFilletFeature(candidate, { id: 'feature-variable-fillet-' + newId(), ...patch });
+      } else if (command === 'ellipse') {
+        const previous = featureId ? v5RuntimeTools.studioV5RootPart(candidate).features.find(feature => feature.id === featureId) : null;
+        if (previous && !isEllipseFeature(previous)) throw new Error('The selected feature is no longer an ellipse.');
+        const name = form.elements.namedItem('name').value.trim();
+        const height = form.elements.namedItem('height').value.trim();
+        const value = key => form.elements.namedItem(key).value.trim();
+        for (const key of ['x', 'y', 'z', 'rx', 'ry', 'rotation', 'height']) {
+          if (!Number.isFinite(N(value(key))) || (['rx', 'ry', 'height'].includes(key) && N(value(key)) <= 0)) throw new Error(key + ' must be ' + (['rx', 'ry', 'height'].includes(key) ? 'a positive number or formula.' : 'a finite number or formula.'));
+        }
+        const cut = previous ? previous.type === 'cut' : value('ellipseOperation') === 'cut';
+        const shape = { ...(previous?.sketch?.shapes?.[0] || {}), kind: 'ellipse', x: value('x'), y: value('y'), rx: value('rx'), ry: value('ry'), rotation: value('rotation') };
+        const sketch = { z: value('z'), shapes: [shape] }, plane = value('plane');
+        const through = cut && form.elements.namedItem('through').checked;
+        const operation = previous
+          ? { kind: 'feature.update', input: { featureId, patch: { name, h: height, sketch, plane: { kind: 'base', plane }, through } } }
+          : { kind: cut ? 'feature.cut' : 'feature.extrude', input: {
+            id: 'ellipse-' + newId(), name, height, plane, sketch, ...(cut ? { through } : {}),
+            resultPolicy: cut ? { kind: 'subtract', targetBodyIds: [value('targetBodyId')], keepTools: false } : { kind: 'new-body', bodyName: name },
+          } };
+        candidate = agentTools.applyCadTransaction(candidate, { transactionId: 'human-ellipse-' + newId(), expectedRevision: 0, atomic: true, label: name, operations: [operation] }).project;
       } else if (command === 'constrained-extrude' || command === 'constrained-cut') {
         const cut = command === 'constrained-cut';
         const name = form.elements.namedItem('name').value.trim();
@@ -13292,7 +13346,7 @@
           label: name, operations: [{ kind: cut ? 'feature.cut' : 'feature.extrude', input: {
             id: 'linked-' + (cut ? 'cut-' : 'extrude-') + newId(), name,
             sketchId: form.elements.namedItem('sketchId').value, height,
-            ...(cut ? { targetBodyId: form.elements.namedItem('targetBodyId').value, through: form.elements.namedItem('through').checked }
+            ...(cut ? { resultPolicy: { kind: 'subtract', targetBodyIds: [form.elements.namedItem('targetBodyId').value], keepTools: false }, through: form.elements.namedItem('through').checked }
               : { resultPolicy: { kind: 'new-body', bodyName: name } }),
           } }],
         }).project;
@@ -13320,10 +13374,11 @@
       const currentHash = v5RuntimeTools.studioV5CanonicalHash(doc);
       if (documentRevision !== sourceRevision || currentHash !== sourceHash) throw new Error('The project changed during preview. Reopen the command on the current revision.');
       if (validation.errors?.length) throw new Error(validation.errors[0].message);
-      const subject = command.startsWith('assembly-') ? command.slice('assembly-'.length).replace('-', ' ')
+      const subject = command === 'ellipse' ? 'ellipse feature' : command.startsWith('constrained-') ? 'linked sketch feature' : command.startsWith('assembly-') ? command.slice('assembly-'.length).replace('-', ' ')
         : command.startsWith('inspection-') ? command.slice('inspection-'.length).replace('-', ' ')
         : command === 'plane' ? 'construction plane' : command === 'coordinate-system' ? 'coordinate system' : command === 'curve-point' ? 'point on curve' : command === 'reference-curve' ? 'reference curve' : command === 'profile' || command === 'path' ? command + ' sketch' : command === 'loft' || command === 'sweep' || command === 'revolve-advanced' || command === 'draft' || command === 'thicken' || command === 'variable-fillet' || command === 'face-fillet' ? command + ' feature' : command === 'pattern' ? 'body pattern' : command === 'split' ? 'Boolean Split' : command + ' transform';
-      commit((featureId || datumId || sketchId || patternId || mateId ? 'Edit ' : 'Create ') + subject, () => {
+      const editing = featureId || datumId || (sketchId && !command.startsWith('constrained-')) || patternId || mateId;
+      commit((editing ? 'Edit ' : 'Create ') + subject, () => {
         if (nextSelectedOccurrenceId) selectedOccurrenceId = nextSelectedOccurrenceId;
         return candidate;
       });
@@ -16922,6 +16977,7 @@
       else if (f?.type === 'loft' || f?.type === 'sweep') openV5Command(f.type, null, f.id);
       else if (f?.type === 'revolve' && f.profileSketchId) openV5Command('revolve-advanced', null, f.id);
       else if (f?.type === 'direct-edit') openDirectEdit(f.operation, f.id);
+      else if (isEllipseFeature(f)) openV5Command('ellipse', null, f.id);
       else if (f?.type === 'draft' || f?.type === 'thicken' || (f?.type === 'fillet' && (Array.isArray(f.variableRadii) || f.extensions?.advancedFillet?.mode === 'adjacent-face-pair'))) {
         openV5Command(f.type === 'fillet' ? (f.extensions?.advancedFillet?.mode === 'adjacent-face-pair' ? 'face-fillet' : 'variable-fillet') : f.type, null, f.id);
       }
@@ -19918,8 +19974,8 @@
         evaluate: (value) => N(value),
         requireClosedProfile: hasSolidConsumer,
       });
-      if (hasSolidConsumer && resolved.exactEntities.some((entity) => entity.kind === 'spline')) {
-        throw new Error('First-class spline profiles remain unsupported for solids until exact spline side-face naming is available.');
+      for (const consumer of (part.features || []).filter((feature) => feature.sketchId === sketchId)) {
+        sketchInstanceTools.assertStudioConstrainedSolidProfile(resolved, consumer);
       }
       return resolved;
     }
@@ -25759,6 +25815,7 @@
       else if (f.type === 'loft' || f.type === 'sweep') openV5Command(f.type, null, f.id);
       else if (f.type === 'revolve' && f.profileSketchId) openV5Command('revolve-advanced', null, f.id);
       else if (f.type === 'direct-edit') openDirectEdit(f.operation, f.id);
+      else if (isEllipseFeature(f)) openV5Command('ellipse', null, f.id);
       else if (f.type === 'draft' || f.type === 'thicken' || (f.type === 'fillet' && (Array.isArray(f.variableRadii) || f.extensions?.advancedFillet?.mode === 'adjacent-face-pair'))) {
         openV5Command(f.type === 'fillet' ? (f.extensions?.advancedFillet?.mode === 'adjacent-face-pair' ? 'face-fillet' : 'variable-fillet') : f.type, null, f.id);
       }

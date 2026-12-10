@@ -286,7 +286,8 @@ export function assertStudioV5FeatureStructure(feature, path = 'feature') {
     if (type === 'cut' && feature.through && (feature.reversed === true || feature.symmetric === true)) {
       structuralFailure(path + ' Through All is bidirectional and does not accept reversed or symmetric intent.');
     }
-    if (feature.extensions?.exactSketchEntities !== true) {
+    const exactEllipse = feature.sketch?.shapes?.length === 1 && feature.sketch.shapes[0]?.kind === 'ellipse';
+    if (feature.extensions?.exactSketchEntities !== true && !exactEllipse) {
       if (!feature.onFace && feature.plane !== undefined && feature.plane.plane !== 'XY') {
         structuralFailure(path + '.plane is ignored by classic free-shape execution; use exact sketch entities for non-XY planes.');
       }

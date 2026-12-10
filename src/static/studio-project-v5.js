@@ -769,6 +769,14 @@ function validateClassicFeatureProfile(feature, path, parameterValues) {
         if (!(evaluatedFeatureExpression(shape.r, shapePath + '.r', parameterValues) > 0)) {
           fail(STUDIO_V5_FEATURE_INPUT_ERROR_CODES.profileDimension, shapePath + '.r must evaluate above zero.');
         }
+      } else if (shape.kind === 'ellipse') {
+        if (!['extrude', 'cut'].includes(feature.type) || shapes.length !== 1 || feature.pattern || feature.onFace) {
+          fail('ELLIPSE_PROFILE_SCOPE', 'An ellipse profile supports one base-plane extrusion or cut. Use a body pattern for repeated solids.');
+        }
+        for (const key of ['x', 'y', 'rotation']) evaluatedFeatureExpression(shape[key] ?? 0, shapePath + '.' + key, parameterValues);
+        for (const key of ['rx', 'ry']) if (!(evaluatedFeatureExpression(shape[key], shapePath + '.' + key, parameterValues) > 0)) {
+          fail(STUDIO_V5_FEATURE_INPUT_ERROR_CODES.profileDimension, shapePath + '.' + key + ' must evaluate above zero.');
+        }
       } else if (shape.kind === 'poly') {
         const points = requireArray(shape.pts, shapePath + '.pts', STUDIO_V5_PROJECT_LIMITS.sketchEntities);
         if (points.length < 3) fail('INVALID_SKETCH', shapePath + '.pts must contain at least three points.');

@@ -1023,6 +1023,10 @@ const sketchReuseActionControls = [
   }));
 
 const sketchReuseControls = [
+  control('model.ellipse', 'Parametric ellipse', 'modeling', [commandBinding('ellipse')], {
+    kind: 'action', workspaceId: 'solid', semanticAction: 'command.open', adapter: 'available', permission: 'ui.command-draft',
+    operationKinds: ['feature.extrude', 'feature.cut', 'feature.update'],
+  }),
   control('model.sketch-reuse', 'Sketch reuse', 'modeling', [idBinding('bw-sketch-reuse-open')], {
     kind: 'action',
     workspaceId: 'solid',

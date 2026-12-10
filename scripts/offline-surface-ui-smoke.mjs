@@ -54,14 +54,14 @@ try{
   assert.equal(await activePage.locator('#fc-surface-input-mode').inputValue(),'basic');assert.equal(await activePage.locator('#fc-surface-json').inputValue(),'');
   assert.equal(await activePage.locator('#fc-surface-distance').inputValue(),'2');assert.deepEqual(await activePage.locator('#fc-surface-sources').evaluate(element=>[...element.selectedOptions].map(option=>option.value)),[plane.bodies[0].bodyId]);
   await activePage.locator('#fc-surface-distance').fill('3');await activePage.locator('#fc-surface-form button[type="submit"]').click();
-  await activePage.waitForFunction(()=>window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume===18000,null,{timeout:60000});
+  await activePage.waitForFunction(()=>Math.abs((window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume??NaN)-18000)<1e-6,null,{timeout:60000});
   const edited=await state(activePage,2);near(edited.bodies.find(body=>body.kind==='solid').geometry.volume,18000);
   assert.equal(await activePage.evaluate(()=>JSON.parse(window.__bwStudio.docJson()).partDefinitions[0].features.find(feature=>feature.operation==='thicken').surface.thickness),3);
-  await activePage.locator('#bw-undo').click();await activePage.waitForFunction(()=>window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume===12000,null,{timeout:60000});
-  await activePage.locator('#bw-redo').click();await activePage.waitForFunction(()=>window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume===18000,null,{timeout:60000});
+  await activePage.locator('#bw-undo').click();await activePage.waitForFunction(()=>Math.abs((window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume??NaN)-12000)<1e-6,null,{timeout:60000});
+  await activePage.locator('#bw-redo').click();await activePage.waitForFunction(()=>Math.abs((window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume??NaN)-18000)<1e-6,null,{timeout:60000});
   report.checks.editThickness={input:3,stored:3,volume:18000,undoVolume:12000,redoVolume:18000,staleJsonAbsent:true};
   await activePage.locator('[data-pval="0"]').fill('150');await activePage.locator('[data-pval="0"]').press('Tab');
-  await activePage.waitForFunction(()=>window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume===27000,null,{timeout:60000});
+  await activePage.waitForFunction(()=>Math.abs((window.__bwStudio.bodyResults().find(body=>body.geometry?.solidCount===1)?.geometry?.volume??NaN)-27000)<1e-6,null,{timeout:60000});
   const changed=await state(activePage,2);near(changed.bodies.find(body=>body.kind==='surface').geometry.surfaceArea,9000);near(changed.bodies.find(body=>body.kind==='solid').geometry.volume,27000);report.checks.parameterRebuild=changed;
   const beforeSave=JSON.parse(await activePage.evaluate(()=>window.__bwStudio.docJson()));
   const [download]=await Promise.all([activePage.waitForEvent('download'),activePage.locator('#bw-save-file').click()]);assert.match(download.suggestedFilename(),/\.mcad$/);

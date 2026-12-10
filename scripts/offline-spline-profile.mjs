@@ -44,8 +44,16 @@ async function geometry(expected) {
   await page.waitForFunction(volume => { const s = window.__bwStudio, bodies = s.bodyResults(); return s.mode().kind === 'idle' && s.documentRevision() === s.appliedRevision()
     && bodies.length === 1 && Math.abs(bodies[0].geometry?.volume - volume) < 1e-6; }, expected, { timeout: 120000 });
   await settled();
-  const body = await page.evaluate(() => { const b = window.__bwStudio.bodyResults()[0]; return { geometry: b.geometry, error: b.error, lastValid: b.lastValid,
-    counts: b.mesh.topologyCounts, faces: b.mesh.topologyFaces.map(f => f.name).sort() }; });
+  const body = await page.evaluate(() => {
+    const s = window.__bwStudio, b = s.bodyResults()[0], inventory = s.topologyInventoryForTest().filter(entry => entry.owner?.id === b.bodyId);
+    const counts = {};
+    for (const [kind, plural] of [['face', 'Faces'], ['edge', 'Edges'], ['vertex', 'Vertices']]) {
+      counts[plural.toLowerCase()] = b.geometry[kind + 'Count'];
+      counts['named' + plural] = inventory.filter(entry => entry.topologySignature?.kind === kind).length;
+    }
+    return { geometry: b.geometry, error: b.error, lastValid: b.lastValid, counts,
+      faces: inventory.filter(entry => entry.topologySignature?.kind === 'face').map(entry => entry.stableId).sort() };
+  });
   assert(body.geometry.valid && body.geometry.brepValid && body.geometry.solidCount === 1 && !body.error && !body.lastValid);
   for (const kind of ['Faces', 'Edges', 'Vertices']) assert.equal(body.counts[kind.toLowerCase()], body.counts['named' + kind]);
   return body;
@@ -86,7 +94,7 @@ try {
   await page.locator('#bw-sketch-reuse-open').click(); await page.locator('#bw-sketch-reuse-edit-members').click();
   await page.waitForFunction(() => window.__bwStudio.sketchVisualState()?.visible === true);
   const visual = await page.evaluate(() => window.__bwStudio.sketchVisualState());
-  assert.equal(visual.solverStatus, 'ok'); assert.equal(visual.dof, 0);
+  assert.equal(visual.solverStatus, 'ok', JSON.stringify(visual.pill)); assert.equal(visual.dof, 0);
   report.checks.fullyConstrained = { dof: visual.dof, statusText: visual.pill.text };
   await page.locator('#bw-sk-cancel').click(); await page.locator('#bw-sketch-reuse-close').click();
   const canonical = await page.evaluate(() => window.__bwStudio.docJson());

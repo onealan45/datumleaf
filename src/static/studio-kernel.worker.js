@@ -1929,10 +1929,11 @@ function solidCount(shape) {
 function exactVolumeProperties(shape) {
   const oc = rc.getOC(), properties = new oc.GProp_GProps_1();
   try {
-    // The non-adaptive overload loses measurable precision on trimmed spline
-    // faces. Integrate the exact B-rep with an explicit relative error target.
-    const relativeError = oc.BRepGProp.VolumeProperties_2(shape.wrapped, properties, 1e-8, false, false);
-    if (!Number.isFinite(relativeError) || relativeError < 0 || relativeError > 1e-8
+    // Trimmed spline and rotated elliptical faces need adaptive integration
+    // of their boundary curves as well as their surfaces. The simpler OCCT
+    // overload can underestimate that error even at a small requested epsilon.
+    const relativeError = oc.BRepGProp.VolumePropertiesGK_1(shape.wrapped, properties, 1e-10, false, true, true, true, false);
+    if (!Number.isFinite(relativeError) || relativeError < 0 || relativeError > 1e-10
         || !Number.isFinite(properties.Mass())) {
       throw new Error('Exact volume integration did not reach its required precision.');
     }
@@ -4321,6 +4322,37 @@ function disposeProfileSketch3dData(data) {
   safeDelete(data?.profile);
 }
 
+function buildEllipsePrism(feature, accumulated, N) {
+  const shapes = feature.sketch?.shapes || [], ellipse = shapes[0];
+  if (!['extrude', 'cut'].includes(feature.type) || shapes.length !== 1 || ellipse?.kind !== 'ellipse' || feature.onFace || feature.pattern) {
+    throw new Error('An ellipse profile requires one base-plane extrusion or cut without a profile pattern.');
+  }
+  if (!ellipse.id) throw new Error('An ellipse profile requires a stable source ID.');
+  const rx = positiveFeatureValue(ellipse.rx, N, 'ELLIPSE_RADIUS_INVALID', 'Ellipse X radius');
+  const ry = positiveFeatureValue(ellipse.ry, N, 'ELLIPSE_RADIUS_INVALID', 'Ellipse Y radius');
+  const angle = N(ellipse.rotation ?? 0) * Math.PI / 180 + (ry > rx ? Math.PI / 2 : 0);
+  const planeName = feature.plane?.kind === 'base' ? feature.plane.plane : 'XY';
+  const normal = basePlaneNormal(planeName), depth = exactExtrusionDepth(feature, N);
+  let extent = feature.symmetric ? depth : feature.reversed ? -depth : depth;
+  const offset = N(feature.sketch.z ?? 0) + (feature.symmetric ? -depth / 2 : 0);
+  let plane = rc.makePlane(planeName, normal.map(value => value * offset)), edge = null, assembled = null, face = null;
+  const world = point => { const value = plane.toWorldCoords(point); try { return value.toTuple(); } finally { safeDelete(value); } };
+  try {
+    if (feature.type === 'cut' && feature.through) {
+      const sweep = throughAllCutSweep(accumulated, plane, normal); safeDelete(plane); plane = sweep.plane; extent = sweep.extent;
+    }
+    const origin = world([0, 0]), direction = world([Math.cos(angle), Math.sin(angle)]).map((value, index) => value - origin[index]);
+    edge = rc.makeEllipse(Math.max(rx, ry), Math.min(rx, ry), world([N(ellipse.x ?? 0), N(ellipse.y ?? 0)]), normal, direction);
+    assembled = assembleProfileWireWithSources([{ sketchId: 'inline-profile:' + ellipse.id, entityId: 'ellipse:' + ellipse.id, edge }]);
+    face = rc.makeFace(assembled.wire);
+    return attachProfileHistoryDiagnostics(profileFeatureHistory.extrudeWithHistory({ featureId: feature.id, profileId: ellipse.id,
+      profileFace: face, profileEdges: assembled.sources, vector: normal.map(value => value * extent) }));
+  } finally {
+    safeDelete(face); safeDelete(assembled?.wire); safeDelete(edge); safeDelete(plane);
+    for (const source of assembled?.sources || []) safeDelete(source.edge);
+  }
+}
+
 function buildConstrainedSplinePrism(part, feature, accumulated, N) {
   const sketch = part.sketches.find((entry) => entry.id === feature.sketchId);
   const resolved = resolveStudioConstrainedSketch(part, sketch.id, { evaluate: N, requireClosedProfile: true });
@@ -6237,6 +6269,7 @@ function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, N
       diagnostics: [],
     };
   }
+  if (feature.sketch?.shapes?.some(shape => shape.kind === 'ellipse')) return buildEllipsePrism(feature, accumulated, N);
   if (feature.type === 'revolve') return buildInlineRevolve(feature, N);
   if (feature.pattern) {
     const patterned = buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accumulatedNames, part);
