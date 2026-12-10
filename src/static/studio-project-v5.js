@@ -1396,18 +1396,22 @@ function validateSketch(sketch, path, counters, seenIds, globalIds, parameterVal
     }
     evaluatedFeatureExpression(sketch.z ?? 0, path + '.z', parameterValues);
   } else if (role === 'profile' || role === 'path') {
-    if (entities.length !== 1) fail('INVALID_SKETCH', path + ' advanced sketch must contain exactly one curve entity.');
-    const entity = entities[0];
-    if (entity.kind !== 'spline' && entity.kind !== 'polyline') fail('INVALID_SKETCH_ENTITY', path + '.entities[0].kind must be spline or polyline.');
+    const hollowStructuralProfile = role === 'profile' && typeof sketch.extensions?.structuralMemberOwnerId === 'string'
+      && entities.length === 2 && entities.every((entity) => entity.kind === 'polyline' && entity.closed === true);
+    if (entities.length !== 1 && !hollowStructuralProfile) fail('INVALID_SKETCH', path + ' advanced sketch must contain one curve or two owned structural profile loops.');
     const pointCount = role === 'profile' ? 3 : 2;
     const dimensions = role === 'profile' ? 2 : 3;
-    const points = requireArray(entity.points, path + '.entities[0].points', STUDIO_V5_PROJECT_LIMITS.sketchEntities);
-    if (points.length < pointCount) fail('INVALID_SKETCH_ENTITY', path + '.entities[0].points does not contain enough points.');
-    points.forEach((point, pointIndex) => {
-      const values = requireArray(point, path + '.entities[0].points[' + pointIndex + ']', dimensions);
-      if (values.length !== dimensions) fail('INVALID_SKETCH_ENTITY', path + '.entities[0].points[' + pointIndex + '] must contain exactly ' + dimensions + ' coordinates.');
-      values.forEach((value, coordinateIndex) => evaluatedFeatureExpression(value, path + '.entities[0].points[' + pointIndex + '][' + coordinateIndex + ']', parameterValues));
-    });
+    for (const [index, entity] of entities.entries()) {
+      const entityPath = path + '.entities[' + index + ']';
+      if (entity.kind !== 'spline' && entity.kind !== 'polyline') fail('INVALID_SKETCH_ENTITY', entityPath + '.kind must be spline or polyline.');
+      const points = requireArray(entity.points, entityPath + '.points', STUDIO_V5_PROJECT_LIMITS.sketchEntities);
+      if (points.length < pointCount) fail('INVALID_SKETCH_ENTITY', entityPath + '.points does not contain enough points.');
+      points.forEach((point, pointIndex) => {
+        const values = requireArray(point, entityPath + '.points[' + pointIndex + ']', dimensions);
+        if (values.length !== dimensions) fail('INVALID_SKETCH_ENTITY', entityPath + '.points[' + pointIndex + '] must contain exactly ' + dimensions + ' coordinates.');
+        values.forEach((value, coordinateIndex) => evaluatedFeatureExpression(value, entityPath + '.points[' + pointIndex + '][' + coordinateIndex + ']', parameterValues));
+      });
+    }
     const referenceCurve = sketch.extensions?.referenceCurve;
     if (referenceCurve !== undefined) {
       if (role !== 'path') fail('INVALID_SKETCH', path + '.extensions.referenceCurve is only valid on path sketches.');

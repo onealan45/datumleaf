@@ -95,7 +95,7 @@ import {
   assertStudioThreadFeature,
   studioThreadResolveAxialSpan,
 } from '/static/studio-thread.js';
-import { assertStudioStructuralMemberPart } from '/static/studio-structural-members.js';
+import { assertStudioStructuralMemberPart, studioStructuralProfileEntities } from '/static/studio-structural-members.js';
 import {
   assertStudioSheetMetalPart,
   studioSheetMetalEdgeSectionArea,
@@ -4267,6 +4267,7 @@ function assembleProfileWireWithSources(sourceEdges) {
 
 function profileSketch3dData(document, part, sketch, section, N) {
   if (sketch.extensions?.studioRole !== 'profile' || sketch.support?.ownerKind !== 'datum') throw new Error('Loft and Sweep profiles must be plane-supported profile sketches');
+  if (sketch.entities.length !== 1) throw new Error('Profiles with inner loops require a straight structural member.');
   const frame = resolveStudioV5Datums(document, part.id).resolve(sketch.support.ownerId);
   if (frame.kind !== 'plane') throw new Error('profile support is not a plane');
   const entity = sketch.entities[0];
@@ -4660,9 +4661,10 @@ function buildStudioV5Loft(document, part, feature, N) {
 
 function buildStudioV5Sweep(document, part, feature, N) {
   if (!profileFeatureHistory) throw new Error('persistent profile topology history is unavailable for Sweep');
+  let structuralMember = null;
   if (feature.extensions?.structuralMember) {
     try {
-      assertStudioStructuralMemberPart(
+      structuralMember = assertStudioStructuralMemberPart(
         part,
         feature,
         'kernel.structuralMember[' + feature.id + ']',
@@ -4687,6 +4689,13 @@ function buildStudioV5Sweep(document, part, feature, N) {
   const profileDefinition = sketchById.get(feature.profileSketchId);
   const pathDefinition = sketchById.get(feature.pathSketchId);
   if (!profileDefinition || !pathDefinition) throw new Error('Sweep profile or path sketch is missing');
+  if (structuralMember?.profile.holes?.length) {
+    const frame = weldmentMemberFrame(document, part, structuralMember);
+    return structuralHollowPrismOutcome({ featureId: feature.id, profileId: profileDefinition.id,
+      entities: profileDefinition.entities, origin: frame.origin, xDirection: frame.xDirection,
+      normal: frame.normal, extent: Math.hypot(...structuralMember.evaluatedPath[1].map((value, index) => value - structuralMember.evaluatedPath[0][index])) });
+  }
+  if (profileDefinition.entities.length !== 1) throw new Error('Sweep profiles with inner loops require a straight structural member.');
   const profile = profileSketch3dData(document, part, profileDefinition, {}, N);
   const path = pathWire3d(document, part, pathDefinition, N);
   let auxiliary = null;
@@ -4805,9 +4814,43 @@ function weldmentMemberFrame(document, part, member) {
   return frame;
 }
 
-function weldmentMemberPrism(document, part, featureId, member, origin, extent, profileId = 'member-profile') {
+function structuralHollowPrismOutcome({ featureId, profileId, entities, origin, xDirection, normal, extent }) {
+  if (!profileFeatureHistory) throw new Error('Exact profile history is unavailable for a hollow structural member.');
+  const frame = weldmentPlaneAxes(normal, xDirection);
+  const { add, multiply } = studioV5VectorMath;
+  const toWorld = ([x, y]) => add(origin, add(multiply(frame.xDirection, x), multiply(frame.yDirection, y)));
+  const wires = [], sources = [];
+  let face = null;
+  try {
+    for (const entity of entities) {
+      const points = entity.points.map(toWorld);
+      const edges = points.map((point, index) => rc.makeLine(point, points[(index + 1) % points.length]));
+      try {
+        const assembled = assembleProfileWireWithSources(edges.map((edge, index) => ({
+          sketchId: profileId,
+          entityId: entity.id + ':segment:' + Math.min(index, (index + 1) % points.length) + ':' + Math.max(index, (index + 1) % points.length),
+          edge,
+        })));
+        wires.push(assembled.wire); sources.push(...assembled.sources);
+      } finally { edges.forEach(safeDelete); }
+    }
+    face = rc.makeFace(wires[0], wires.slice(1));
+    return attachProfileHistoryDiagnostics(profileFeatureHistory.extrudeWithHistory({
+      featureId, profileId, profileFace: face, profileEdges: sources, vector: multiply(frame.normal, extent),
+    }));
+  } finally {
+    safeDelete(face); sources.forEach((source) => safeDelete(source.edge)); wires.forEach(safeDelete);
+  }
+}
+
+function weldmentMemberPrism(document, part, featureId, member, origin, extent, profileId = 'member-profile', closeProfile = false) {
   const frame = weldmentMemberFrame(document, part, member);
   const points = member.profile.points;
+  if (member.profile.holes?.length && !closeProfile) {
+    return structuralHollowPrismOutcome({ featureId, profileId,
+      entities: studioStructuralProfileEntities(member.profile, profileId), origin,
+      xDirection: frame.xDirection, normal: frame.normal, extent });
+  }
   return weldmentPrismOutcome({
     featureId,
     profileId,
@@ -5196,11 +5239,15 @@ function buildStudioWeldmentTreatmentNewBody(document, part, feature, N) {
       checked.endpoint,
       signedThickness,
       'end-cap-profile',
+      true,
     );
     try {
       weldmentExpectedPrismVolume(
         outcome,
-        checked.member.profile.area * checked.recipe.thickness,
+        Math.abs(checked.member.profile.points.reduce((sum, point, index, points) => {
+          const next = points[(index + 1) % points.length];
+          return sum + point[0] * next[1] - next[0] * point[1];
+        }, 0) / 2) * checked.recipe.thickness,
         'End cap',
       );
       if (Math.abs(dot(frame.normal, checked.member.currentTangent) - 1) > 1e-8) {

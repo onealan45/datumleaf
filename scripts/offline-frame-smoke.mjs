@@ -11,12 +11,15 @@ import { applyCadTransaction } from '../src/static/studio-agent-service.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
 for (let index = 2; index < process.argv.length; index += 2) {
-  const key = process.argv[index]; assert(['--html', '--report', '--fixture', '--executable', '--channel'].includes(key) && process.argv[index + 1]);
+  const key = process.argv[index]; assert(['--html', '--report', '--fixture', '--executable', '--channel', '--section'].includes(key) && process.argv[index + 1]);
   options[key.slice(2)] = process.argv[index + 1];
 }
 assert(!(options.executable && options.channel));
+assert(options.section === undefined || ['t-slot', 'tube'].includes(options.section));
+const tube = options.section === 'tube';
+const profile = tube ? { family: 'rectangular-tube', preset: 'rect-tube-40x40x2', area: 304 } : { family: 't-slot-extrusion', preset: 't-slot-40x40-solid', area: 1096 };
 const html = resolve(root, options.html || 'dist/Datumleaf.html');
-const fixture = resolve(root, options.fixture || 'reports/prd-frame-after/frame-original.mcad');
+const fixture = resolve(root, options.fixture || (tube ? 'reports/prd-tube-frame/frame-original.mcad' : 'reports/prd-frame-after/frame-original.mcad'));
 const output = resolve(root, options.report || 'reports/offline-frame/report.json');
 await mkdir(dirname(output), { recursive: true });
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -25,7 +28,7 @@ const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExec
 const report = { schema: 'datumleaf.offline-frame/v1', ok: false,
   verifier: { path: 'scripts/offline-frame-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
   environment: { browserExecutable, browserChannel, platform: process.platform, protocol: 'file:', offline: true, freshContext: true, headless: true },
-  htmlSha256: sha256(await readFile(html)), fixtureSha256: sha256(await readFile(fixture)), checks: {}, errors: [], networkRequests: [] };
+  htmlSha256: sha256(await readFile(html)), fixtureSha256: sha256(await readFile(fixture)), profile, checks: {}, errors: [], networkRequests: [] };
 let browser, page;
 async function newPage() {
   const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
@@ -50,7 +53,7 @@ async function exactVolumes(expected) {
   assert.deepEqual(result.errors, []); assert(result.bodies.every((body) => !body.error && !body.lastValid && body.geometry.brepValid && body.geometry.solidCount === 1));
   return result.bodies;
 }
-const frameVolumes = (width, height) => [width, height, width, height].map((length) => 1096 * (length - 40));
+const frameVolumes = (width, height) => [width, height, width, height].map((length) => profile.area * (length - 40));
 async function download(selector, filename) {
   const [item] = await Promise.all([page.waitForEvent('download', { timeout: 180_000 }), page.locator(selector).click()]);
   assert.equal(await item.failure(), null); const path = resolve(dirname(output), filename); await item.saveAs(path); return path;
@@ -67,11 +70,11 @@ try {
   await page.locator('#bw-open-file').setInputFiles(pathFile);
   await page.waitForFunction(() => window.__bwStudio.projectId() === 'frame-ui-path' && window.__bwStudio.mode().kind === 'idle');
   await page.locator('[data-workspace="solid"]').click(); await page.locator('#bw-structural-member-open').click();
-  await page.locator('#bw-structural-member-family').selectOption('t-slot-extrusion');
-  await page.locator('#bw-structural-member-preset').selectOption('t-slot-40x40-solid');
-  assert.match(await page.locator('#bw-structural-member-summary').textContent(), /solid center, no bore.*36 exact profile edges/u);
+  await page.locator('#bw-structural-member-family').selectOption(profile.family);
+  await page.locator('#bw-structural-member-preset').selectOption(profile.preset);
+  assert.match(await page.locator('#bw-structural-member-summary').textContent(), tube ? /hollow.*8 exact profile edges.*304/u : /solid center, no bore.*36 exact profile edges/u);
   assert.match(await page.locator('#bw-structural-member-source').textContent(), /unstandardized nominal design aid/u);
-  await page.locator('#bw-structural-member-apply').click(); report.checks.visibleCatalogCreation = await exactVolumes([1096 * 120]);
+  await page.locator('#bw-structural-member-apply').click(); report.checks.visibleCatalogCreation = await exactVolumes([profile.area * 120]);
   page = await newPage(); await page.locator('#bw-open-file').setInputFiles(fixture);
   report.checks.importedFrame = await exactVolumes(frameVolumes(800, 600));
   const original = await page.evaluate(() => JSON.parse(window.__bwStudio.docJson()));

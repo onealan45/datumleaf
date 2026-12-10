@@ -25,6 +25,7 @@ import {
   studioStructuralMemberOwnedIds,
   studioStructuralMemberRecipe,
   studioStructuralProfile,
+  studioStructuralProfileEntities,
 } from './studio-structural-members.js';
 import {
   assertStudioWeldmentTreatmentFeature,
@@ -1459,6 +1460,7 @@ function buildStudioV5LoftFeature(project, part, options, updatingId = null) {
     }
     const sketchId = typeof section === 'string' ? section : section.sketchId;
     const sketch = requireAdvancedSketch(part, sketchId, 'profile');
+    if (sketch.entities.length !== 1) throw new Error('Loft does not support profiles with inner loops.');
     const pointCount = sketch.entities[0].points.length;
     const startIndex = typeof section === 'string' || !owns(section, 'startIndex') ? 0 : section.startIndex;
     if (!Number.isInteger(startIndex) || startIndex < 0 || startIndex >= pointCount) throw new Error('Loft section start index is out of range.');
@@ -1518,7 +1520,10 @@ export function createStudioV5LoftFeature(project, options) {
 
 function buildStudioV5SweepFeature(project, part, options, updatingId = null) {
   if (options.id !== updatingId) requireUniquePartId(part, options.id, 'Sweep feature');
-  requireAdvancedSketch(part, options.profileSketchId, 'profile');
+  const profile = requireAdvancedSketch(part, options.profileSketchId, 'profile');
+  if (profile.entities.length !== 1 && profile.extensions?.structuralMemberOwnerId !== options.id) {
+    throw new Error('Profiles with inner loops require their owning straight structural member.');
+  }
   requireAdvancedSketch(part, options.pathSketchId, 'path');
   if (owns(options, 'guideSketchId') && options.guideSketchId !== undefined) requireAdvancedSketch(part, options.guideSketchId, 'path');
   const orientation = authoredOr(options, 'orientation', 'minimum-twist');
@@ -1663,6 +1668,7 @@ export function createStudioStructuralMember(project, input) {
     kind: 'polyline',
     extensions: { structuralMemberOwnerId: id },
   });
+  studioV5RootPart(candidate).sketches.find((entry) => entry.id === ids.profileSketchId).entities = studioStructuralProfileEntities(profile, ids.profileSketchId);
   candidate = createStudioV5SweepFeature(candidate, {
     id,
     name,
@@ -1738,12 +1744,7 @@ export function updateStudioStructuralMember(project, featureId, patch = {}) {
     semanticPath: { role: 'support' },
     signature: { kind: 'plane' },
   };
-  profileSketch.entities = [{
-    id: profileSketch.entities?.[0]?.id || 'entity-' + profileSketch.id,
-    kind: 'polyline',
-    points: clone(profile.points),
-    closed: true,
-  }];
+  profileSketch.entities = studioStructuralProfileEntities(profile, profileSketch.id);
   const replacement = buildStudioV5SweepFeature(candidate, part, {
     id: feature.id,
     name,

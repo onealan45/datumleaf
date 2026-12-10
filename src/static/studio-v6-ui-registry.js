@@ -746,7 +746,7 @@ const structuralMemberControl = control('model.structural-member', 'Structural m
   fields: [
     textField('name', 'Member name', { required: true }),
     selectionField('pathSketchId', 'Direct two-point polyline Path', ['sketch'], { required: true, minItems: 1, maxItems: 1 }),
-    enumField('familyId', 'Profile family', ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion'], { required: true }),
+    enumField('familyId', 'Profile family', ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion', 'rectangular-tube'], { required: true }),
     enumField('presetId', 'Profile preset', [
       'rect-20x10', 'rect-40x20', 'rect-60x30',
       'angle-30x30x3', 'angle-40x40x4', 'angle-50x50x5',
@@ -754,6 +754,7 @@ const structuralMemberControl = control('model.structural-member', 'Structural m
       'i-80x40x5', 'i-100x50x6', 'i-120x60x6',
       'tee-50x40x5', 'tee-70x50x6', 'tee-90x60x6',
       't-slot-40x40-solid',
+      'rect-tube-40x40x2',
     ], { required: true }),
     enumField('anchor', 'Insertion point', [
       'top-left', 'top-center', 'top-right',

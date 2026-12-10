@@ -9718,7 +9718,8 @@
     };
     try {
       const profile = structuralMemberTools.studioStructuralProfile(family.id, structuralMemberPreset.value, placement);
-      $('bw-structural-member-summary').textContent = profile.designation + ' · ' + profile.points.length + ' exact profile edges · area ' + Number(profile.area.toFixed(4)) + ' mm²';
+      const edgeCount = [profile.points, ...(profile.holes || [])].reduce((sum, loop) => sum + loop.length, 0);
+      $('bw-structural-member-summary').textContent = profile.designation + ' · ' + edgeCount + ' exact profile edges · area ' + Number(profile.area.toFixed(4)) + ' mm²';
       $('bw-structural-member-source').textContent = profile.source.title + ' · edition ' + profile.source.edition + ' · ' + profile.source.status;
       structuralMemberError.textContent = '';
     } catch (error) {

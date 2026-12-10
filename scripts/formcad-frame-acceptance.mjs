@@ -12,6 +12,10 @@ import { inspectStudioDrawingBook } from '../src/static/studio-drawing-book.js';
 import { createStudioDrawingBookPdf } from '../src/static/studio-drawing-pdf.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const tube = process.argv[3] === '--tube';
+assert(process.argv[3] === undefined || tube, 'The optional frame variant must be --tube.');
+const section = tube ? { familyId: 'rectangular-tube', presetId: 'rect-tube-40x40x2', area: 304, title: '40 × 40 × 2 hollow tube frame' }
+  : { familyId: 't-slot-extrusion', presetId: 't-slot-40x40-solid', area: 1096, title: '40 × 40 T-slot frame' };
 const reportPath = resolve(root, process.argv[2] || 'reports/prd-frame/report.json');
 await mkdir(dirname(reportPath), { recursive: true });
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -19,7 +23,8 @@ const report = {
   schema: 'datumleaf.prd-frame/v1', ok: false,
   verifier: { path: 'scripts/formcad-frame-acceptance.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
   environment: { platform: process.platform, node: process.version }, checks: {},
-  profile: 'Generic 40 × 40 mm four-sided T-slot, solid center without a bore; not a manufacturer-certified section.',
+  profile: tube ? 'Generic 40 × 40 × 2 mm rectangular hollow tube with sharp nominal corners; not a manufacturer-certified section.'
+    : 'Generic 40 × 40 mm four-sided T-slot, solid center without a bore; not a manufacturer-certified section.',
 };
 const sides = ['bottom', 'right', 'top', 'left'];
 const close = (actual, expected, label) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < 2e-5, `${label}: ${actual} differs from ${expected}`);
@@ -31,13 +36,13 @@ function apply(project, operations) {
   return runtime.canonicalStudioV5Project(result.project);
 }
 function createFrame() {
-  let project = runtime.createStudioV5RuntimePartProject({ projectId: 'prd-frame-40', name: '40 × 40 T-slot frame', units: 'mm',
+  let project = runtime.createStudioV5RuntimePartProject({ projectId: tube ? 'prd-tube-frame-40' : 'prd-frame-40', name: section.title, units: 'mm',
     parameters: [{ name: 'frame_width', value: 800 }, { name: 'frame_height', value: 600 }], features: [] });
   const corners = [[0, 0, 0], ['frame_width', 0, 0], ['frame_width', 'frame_height', 0], [0, 'frame_height', 0]];
   project = apply(project, sides.flatMap((side, index) => [
     { kind: 'sketch.path.create', input: { id: `path-${side}`, name: `${side} skeleton`, curveKind: 'polyline', points: [corners[index], corners[(index + 1) % 4]] } },
     { kind: 'structural.member.create', input: { id: `member-${side}`, name: `Frame ${side}`, pathSketchId: `path-${side}`,
-      familyId: 't-slot-extrusion', presetId: 't-slot-40x40-solid', placement: { anchor: 'top-center', rotationDegrees: 0, offset: [0, 0] } } },
+      familyId: section.familyId, presetId: section.presetId, placement: { anchor: 'top-center', rotationDegrees: 0, offset: [0, 0] } } },
   ]));
   project = apply(project, sides.flatMap((side, index) => [
     { kind: 'structural.treatment.create', input: { id: `miter-${side}-start`, kind: 'corner', name: `${side} start miter`, targetMemberId: `member-${side}`,
@@ -46,7 +51,7 @@ function createFrame() {
       targetEnd: 'end', otherMemberId: `member-${sides[(index + 1) % 4]}`, otherEnd: 'start', style: 'miter' } },
   ]));
   return apply(project, [
-    { kind: 'drawing.book.initialize', input: { title: '40 × 40 T-slot frame', templateId: 'iso-a3-landscape', name: 'Frame cut list', scale: 'fit', views: ['top', 'iso'] } },
+    { kind: 'drawing.book.initialize', input: { title: section.title, templateId: 'iso-a3-landscape', name: 'Frame cut list', scale: 'fit', views: ['top', 'iso'] } },
     { kind: 'drawing.table.create', input: { kind: 'cut-list', sheetId: 'sheet-000001', name: 'Frame cutting schedule', positionMm: [12, 12], widthMm: 240,
       sourceType: 'structural-member', sourceMemberIds: sides.map((side) => `member-${side}`) } },
   ]);
@@ -75,7 +80,7 @@ async function exact(project, width, height, label) {
     assert(body && !body.error && !body.lastValid && body.geometry.valid && body.geometry.brepValid);
     assert.equal(body.geometry.solidCount, 1);
     const length = index % 2 === 0 ? width : height;
-    close(body.geometry.volume, 1096 * (length - 40), side + ' analytically mitered volume');
+    close(body.geometry.volume, section.area * (length - 40), side + ' analytically mitered volume');
     body.geometry.bounds.flat().forEach((value, coordinate) => close(value, expectedBounds[index].flat()[coordinate], side + ' bound'));
     const counts = body.mesh.topologyCounts;
     assert.equal(counts.faces, counts.namedFaces); assert.equal(counts.edges, counts.namedEdges); assert.equal(counts.vertices, counts.namedVertices);
@@ -102,9 +107,10 @@ async function exact(project, width, height, label) {
 }
 
 try {
-  const profile = studioStructuralProfile('t-slot-extrusion', 't-slot-40x40-solid');
-  close(profile.area, 1600 - 4 * (8 * 12 + (14 - 8) * 5), 'Nominal slotted cross-sectional area');
-  assert.equal(profile.points.length, 36);
+  const profile = studioStructuralProfile(section.familyId, section.presetId);
+  close(profile.area, tube ? 40 * 40 - 36 * 36 : 1600 - 4 * (8 * 12 + (14 - 8) * 5), 'Nominal cross-sectional area');
+  assert.equal(profile.points.length, tube ? 4 : 36);
+  if (tube) { assert.equal(profile.holes.length, 1); assert.equal(profile.holes[0].length, 4); }
   const project = createFrame();
   await writeFile(resolve(dirname(reportPath), 'frame-original.mcad'), JSON.stringify(project, null, 2) + '\n');
   kernel = await createHeadlessKernel(); await kernel.waitForKernel();
@@ -133,7 +139,7 @@ try {
   assert.equal(imported.kind, 'import-result'); assert.equal(imported.manifest.exactGeometry, true);
   const readback = await rebuild(imported.project);
   const volumes = readback.bodies.map((body) => { assert(body.geometry.valid && body.geometry.brepValid && !body.lastValid); return body.geometry.volume; }).sort((a, b) => a - b);
-  volumes.forEach((value, index) => close(value, [1096 * 660, 1096 * 660, 1096 * 860, 1096 * 860][index], 'STEP volume'));
+  volumes.forEach((value, index) => close(value, [section.area * 660, section.area * 660, section.area * 860, section.area * 860][index], 'STEP volume'));
   report.checks.stepReadback = { sha256: sha256(step), volumes };
   report.ok = true;
 } catch (error) {
