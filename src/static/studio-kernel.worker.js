@@ -11096,6 +11096,86 @@ function drawingShapeEvidence(shape, label) {
   return evidence;
 }
 
+function drawingPlacedCompound(placed) {
+  const oc = rc.getOC();
+  const builder = new oc.TopoDS_Builder();
+  const compound = new oc.TopoDS_Compound();
+  try {
+    builder.MakeCompound(compound);
+    for (const entry of placed) builder.Add(compound, entry.shape.wrapped);
+    return rc.cast(compound);
+  } finally {
+    safeDelete(compound);
+    safeDelete(builder);
+  }
+}
+
+function drawingAssemblyShapeEvidence(compound, placed, label) {
+  const oc = rc.getOC();
+  const solidType = oc.TopAbs_ShapeEnum.TopAbs_SOLID;
+  const sameOrientation = (left, right) => left.Orientation_1().value === right.Orientation_1().value;
+  const tolerance = 1e-8;
+  for (const { runtime } of placed) {
+    const matrix = runtime.exactPlacement || assemblyIdentityMatrix();
+    const axes = [matrix.slice(0, 3), matrix.slice(4, 7), matrix.slice(8, 11)];
+    if (matrix.length !== 16 || matrix.some((value) => !Number.isFinite(value))
+      || [matrix[3], matrix[7], matrix[11], matrix[15] - 1].some((value) => Math.abs(value) > tolerance)
+      || axes.some((axis) => Math.abs(vectorDot(axis, axis) - 1) > tolerance)
+      || Math.abs(vectorDot(axes[0], axes[1])) > tolerance
+      || Math.abs(vectorDot(axes[0], axes[2])) > tolerance
+      || Math.abs(vectorDot(axes[1], axes[2])) > tolerance
+      || Math.abs(vectorDot(vectorCross(axes[0], axes[1]), axes[2]) - 1) > tolerance) {
+      throw new Error(label + ' contains a non-rigid component placement.');
+    }
+  }
+  const verifiedSolids = placed.length && placed.every(({ runtime, shape }) => {
+    const result = runtime.exactResult;
+    const geometry = result?.geometry;
+    return !runtime.error && !runtime.lastValid && !result?.error && !result?.lastValid
+      && result?.shape === runtime.exactShape && geometry?.valid === true && geometry.brepValid === true
+      && geometry.solidCount === 1 && Number.isFinite(geometry.volume) && geometry.volume > 1e-8
+      && runtime.exactShape.wrapped.ShapeType().value === solidType.value
+      && shape.wrapped.ShapeType().value === solidType.value
+      && shape.wrapped.IsPartner(runtime.exactShape.wrapped)
+      && sameOrientation(shape.wrapped, runtime.exactShape.wrapped);
+  });
+  if (!verifiedSolids) return drawingShapeEvidence(compound, label);
+  if (compound.wrapped.ShapeType().value !== oc.TopAbs_ShapeEnum.TopAbs_COMPOUND.value
+    || compound.wrapped.NbChildren() !== placed.length) {
+    throw new Error(label + ' does not contain every placed exact solid.');
+  }
+  const explorer = new oc.TopExp_Explorer_2(compound.wrapped, solidType, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+  let checkedMembershipCount = 0;
+  try {
+    for (const { shape } of placed) {
+      if (!explorer.More()) throw new Error(label + ' is missing a placed exact solid.');
+      let current = null;
+      try {
+        current = explorer.Current();
+        if (!current.IsSame(shape.wrapped) || !sameOrientation(current, shape.wrapped)) {
+          throw new Error(label + ' contains a changed or reordered exact solid.');
+        }
+      } finally { safeDelete(current); }
+      checkedMembershipCount++;
+      explorer.Next();
+    }
+    if (explorer.More()) throw new Error(label + ' contains an unexpected exact solid.');
+  } finally { safeDelete(explorer); }
+  return {
+    brepValid: true,
+    solidCount: solidCount(compound),
+    faceCount: topologyCount(compound, 'face'),
+    edgeCount: topologyCount(compound, 'edge'),
+    volumeMm3: drawingRound(placed.reduce((volume, { runtime }) => volume + runtime.exactResult.geometry.volume, 0)),
+    bounds: optimalShapeBounds(compound, label).map((corner) => corner.map(drawingRound)),
+    composition: {
+      method: 'validated-rigid-solid-composition',
+      checkedMembershipCount,
+      uniqueSourceCount: new Set(placed.map(({ runtime }) => runtime.exactShape)).size,
+    },
+  };
+}
+
 function drawingBoundsCorners(bounds) {
   const [low, high] = bounds;
   const corners = [];
@@ -12623,10 +12703,9 @@ async function drawingDocument(request) {
       });
       const placed = [];
       const representativeShapes = new Map();
-      let placedConsumedByCompound = false;
       const disposeAssemblyDrawing = () => {
         safeDelete(compound);
-        if (!placedConsumedByCompound) for (const entry of placed) safeDelete(entry.shape);
+        for (const entry of placed) safeDelete(entry.shape);
         for (const shapes of representativeShapes.values()) for (const shape of shapes) safeDelete(shape);
         disposeV5Build(built);
       };
@@ -12699,9 +12778,8 @@ async function drawingDocument(request) {
           }
         }
         const exactBodyInstanceCount = placed.length;
-        compound = rc.compoundShapes(placed.map((entry) => entry.shape));
-        placedConsumedByCompound = true;
-        const placedCompoundEvidence = drawingShapeEvidence(compound, 'Assembly drawing placed compound');
+        compound = drawingPlacedCompound(placed);
+        const placedCompoundEvidence = drawingAssemblyShapeEvidence(compound, placed, 'Assembly drawing placed compound');
         names = [plan.assemblyName];
         assemblyDrawing = {
           plan,
