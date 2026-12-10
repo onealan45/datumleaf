@@ -61,12 +61,15 @@ jobs:
               --entrypoint /bin/bash "$OCCT_BUILD_IMAGE" -euo pipefail -c '
                 python3 /src/deterministic-build.py apply
                 python3 /src/test-deterministic-build.py /src/builder-original
+                python3 /src/rebuild-analyzer.py
                 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
                   --exclude="occt/occt.tar.gz" --exclude="*/.git" --exclude="*/__pycache__" --exclude="*.pyc" \
                   -cf - -C / occt opencascade.js/src rapidjson freetype \
                   -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp stepcaf-bindings.cpp \
                   Dockerfile.upstream provenance.json candidate-inputs.json candidate.py verify-wasm.mjs \
                   deterministic-build.py test-deterministic-build.py determinism-inputs.json \
+                  analyzer-lifetime.py rebuild-analyzer.py verify-analyzer-lifetime.mjs \
+                  analyzer-lifetime-patch.json analyzer-rebuild.json analyzer-original analyzer-patched \
                   builder-original builder-patched LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt \
                   | gzip -n > /src/occt-source-inputs.tar.gz
                 /opencascade.js/src/buildFromYaml.py custom_build_iges.yml
@@ -92,6 +95,16 @@ jobs:
           result=0
           for output in reports/occt-candidate reports/occt-candidate-repeat; do
             "$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py readback --out "$output" || result=1
+          done
+          exit "$result"
+      - name: Require real Analyzer destruction and unchanged validity checks in both builds
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            node vendor-source/occt/candidate/verify-analyzer-lifetime.mjs \
+              --module "$output/replicad_iges_candidate.js" --wasm "$output/replicad_iges_candidate.wasm" \
+              --report "$output/analyzer-lifetime.json" || result=1
           done
           exit "$result"
       - name: Preserve candidates, source, actual reports and failure logs
