@@ -28,6 +28,8 @@ jobs:
       - name: Install independent PDF inspection tool
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils
       - run: npm ci
+      - name: Verify release evidence rejection rules
+        run: npm run test:release-evidence
       - name: Compile TypeScript and application
         run: npm run build
       - name: Check built static integrity

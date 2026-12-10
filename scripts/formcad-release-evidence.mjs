@@ -59,7 +59,8 @@ async function readEvidence(root, file) {
 const kinds = {
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
-      'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject'] },
+      'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
+      'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject'] },
   output: { schema: 'formcad.offline-output/v1', verifier: 'scripts/formcad-offline-output.mjs',
     checks: ['plate100', 'plate150', 'plateSvg', 'assemblySvgBom', 'assemblyPdfSheetsAndBom', 'print',
       'chromiumPrintPdf', 'printVectorReadback', 'unicodeDirectPdf', 'unicodePrintFrame', 'unicodePrintReadback',

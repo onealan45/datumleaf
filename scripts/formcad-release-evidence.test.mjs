@@ -8,7 +8,8 @@ import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const browserChecks = ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
-  'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject'];
+  'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
+  'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject'];
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'datumleaf-evidence-test-'));
@@ -80,6 +81,7 @@ for (const [name, change, reason] of [
   ['old verifier', report => { report.verifier.sha256 = '0'.repeat(64); }, /verifier/],
   ['HTTP activity', report => { report.networkRequests.push('https://example.invalid/'); }, /networkRequests/],
   ['missing checks', report => { delete report.checks.stepRoundTrip; }, /Missing check/],
+  ['missing file-safety evidence', report => { delete report.checks.editDuringFileRead; }, /Missing check/],
   ['failed report', report => { report.ok = false; }, /did not pass/],
 ]) {
   test('rejects ' + name + ' despite verified status', async t => {
