@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
@@ -28,13 +28,19 @@ const html = await readFile(htmlPath);
 const args = process.platform === 'linux'
   ? ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
   : [];
+const executablePath = options.channel ? undefined : options.executable ?? process.env.PUPPETEER_EXECUTABLE_PATH ?? puppeteer.executablePath();
+const headless = false;
+const browserChannel = options.channel ?? (/^msedge(?:\.exe)?$/iu.test(basename(executablePath)) ? 'msedge'
+  : /^chrome(?:\.exe)?$/iu.test(basename(executablePath)) ? 'chrome' : 'chromium');
 const report = {
   schema: 'formcad.offline-output/v1', ok: false, startedAt: new Date().toISOString(),
   html: { path: htmlPath, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex') },
+  verifier: { path: 'scripts/formcad-offline-output.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') },
   environment: { platform: process.platform, architecture: process.arch, node: process.version,
-    protocol: 'file:', freshContext: true, offline: true, browserArgs: args },
+    protocol: 'file:', freshContext: true, offline: true, browserArgs: args, headless,
+    browserExecutable: executablePath ?? options.channel, browserChannel, printPreview: 'native-ui-cancel' },
   checks: {}, pageErrors: [], consoleErrors: [], networkRequests: [], artifacts: [],
-  limitations: ['Headless print observations do not certify a physical printer or Windows native print-dialog interaction.',
+  limitations: ['Print-preview cancellation and PDF serialization do not certify a physical printer or paper output.',
     'SVG uses its own documented fit scale; the PDF sheet scale is separately authored at 1:2.',
     'This test does not cover every drawing view, tolerance form, font or large assembly.'],
 };
@@ -166,9 +172,84 @@ async function svgEvidence(bytes) {
   }, bytes.toString('utf8'));
 }
 
+async function cancelNativePrintPreview() {
+  const cdp = await browser.newBrowserCDPSession();
+  const deadline = Date.now() + 30_000;
+  try {
+    let target;
+    while (Date.now() < deadline) {
+      const { targetInfos } = await cdp.send('Target.getTargets');
+      target = targetInfos.find(entry => /^(?:chrome|edge):\/\/print\//u.test(entry.url));
+      if (target) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert(target, 'The browser must open its real native print-preview page');
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: false });
+    const expression = '(' + (() => new Promise((resolve, reject) => {
+      const deadline = performance.now() + 10_000;
+      function findCancel(root) {
+        for (const element of root.querySelectorAll('*')) {
+          if (element.matches('cr-button.cancel-button')) return element;
+          if (element.shadowRoot) {
+            const found = findCancel(element.shadowRoot);
+            if (found) return found;
+          }
+        }
+      }
+      function cancelWhenReady() {
+        const button = findCancel(document);
+        if (button) {
+          resolve({ url: location.href, cancelButton: button.textContent.trim(), cancelled: true });
+          setTimeout(() => button.click(), 0);
+        } else if (performance.now() >= deadline) reject(new Error('Native print preview has no Cancel button'));
+        else setTimeout(cancelWhenReady, 50);
+      }
+      cancelWhenReady();
+    })).toString() + ')()';
+    let receive;
+    let timeout;
+    const response = new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error('Native print-preview cancellation timed out')), 15_000);
+      receive = event => {
+        if (event.sessionId !== sessionId) return;
+        const message = JSON.parse(event.message);
+        if (message.id !== 1) return;
+        if (message.error) reject(new Error(message.error.message));
+        else if (message.result.exceptionDetails) reject(new Error(JSON.stringify(message.result.exceptionDetails)));
+        else resolve(message.result.result.value);
+      };
+      cdp.on('Target.receivedMessageFromTarget', receive);
+    });
+    try {
+      const [result] = await Promise.all([response, cdp.send('Target.sendMessageToTarget', { sessionId,
+        message: JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }) })]);
+      assert.equal(result.cancelled, true);
+      return result;
+    } finally {
+      clearTimeout(timeout);
+      cdp.off('Target.receivedMessageFromTarget', receive);
+    }
+  } finally {
+    await cdp.detach();
+  }
+}
+
+async function printAndReturn() {
+  const [preview] = await Promise.all([
+    cancelNativePrintPreview(),
+    page.locator('#bw-drawing-pdf-print').click(),
+  ]);
+  await page.waitForFunction(() => {
+    const error = document.getElementById('bw-drawing-pdf-output-error');
+    const dialog = document.getElementById('bw-drawing-pdf');
+    return (error && !error.hidden && error.textContent.trim()) || Number(dialog?.dataset.afterPrintCount) > 0;
+  }, null, { timeout: 30_000 });
+  return preview;
+}
+
 try {
-  browser = await chromium.launch({ headless: true, args,
-    ...(options.channel ? { channel: options.channel } : { executablePath: options.executable ?? process.env.PUPPETEER_EXECUTABLE_PATH ?? puppeteer.executablePath() }) });
+  browser = await chromium.launch({ headless, args,
+    ...(options.channel ? { channel: options.channel } : { executablePath }) });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, offline: true, acceptDownloads: true });
   context.on('request', request => { if (/^https?:/u.test(request.url())) report.networkRequests.push(request.url()); });
   // Observation only; this does not replace print(), change its output, or
@@ -188,6 +269,7 @@ try {
   assert.equal(new URL(page.url()).protocol, 'file:');
   assert.equal(await page.evaluate(() => window.__FORMCAD_OFFLINE__), true);
   report.environment.browserVersion = browser.version();
+  report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
   report.environment.webglRenderer = await page.evaluate(() => {
     const gl = document.querySelector('canvas[aria-label="3D modeling canvas"]')?.getContext('webgl2');
     const extension = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -257,12 +339,7 @@ try {
   report.checks.assemblyPdfSheetsAndBom = pdf;
 
   await openPdf();
-  await page.locator('#bw-drawing-pdf-print').click();
-  await page.waitForFunction(() => {
-    const error = document.getElementById('bw-drawing-pdf-output-error');
-    const dialog = document.getElementById('bw-drawing-pdf');
-    return (error && !error.hidden && error.textContent.trim()) || dialog?.getAttribute('aria-busy') === 'false';
-  }, null, { timeout: 30_000 });
+  report.checks.nativePrintPreview = await printAndReturn();
   const print = await page.evaluate(() => {
     const frame = document.querySelector('iframe[title*="print"]');
     let frameEvidence = {};
@@ -351,8 +428,7 @@ try {
   page.off('download', collectDownload);
   assert.deepEqual(unexpectedDownloads, [], 'Unsupported text must never create a lossy PDF download');
   report.checks.unicodeDirectPdf = { rejected: true, reason: await page.locator('#bw-drawing-pdf-output-error').textContent(), downloads: unexpectedDownloads };
-  await page.locator('#bw-drawing-pdf-print').click();
-  await page.waitForFunction(() => Number(document.getElementById('bw-drawing-pdf')?.dataset.afterPrintCount) > 0);
+  report.checks.unicodeNativePrintPreview = await printAndReturn();
   const unicodePrint = await page.locator('iframe[title*="print"]').evaluate(frame => ({
     html: frame.srcdoc, text: frame.contentDocument?.body.textContent,
     before: frame.contentWindow?.__formcadObservedPrintEvents,
