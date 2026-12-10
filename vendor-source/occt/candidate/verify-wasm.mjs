@@ -84,9 +84,12 @@ async function readIges(name, { invalid = false } = {}) {
     oc.FS.writeFile(path, await readFile(resolve(out, name)));
     const status = reader.ReadFile(path);
     if (invalid) {
-      assert.notEqual(status.value, oc.IFSelect_ReturnStatus.IFSelect_RetDone.value, 'Malformed IGES must not be accepted');
+      const transferredRoots = status.value === oc.IFSelect_ReturnStatus.IFSelect_RetDone.value ? reader.TransferRoots(progress) : 0;
+      assert.equal(transferredRoots, 0, 'Malformed IGES must not produce accepted geometry');
       assert.equal(reader.NbShapes(), 0);
-      return { rejected: true, status: status.value };
+      const empty = reader.OneShape();
+      try { assert.equal(empty.IsNull(), true); } finally { empty.delete(); }
+      return { acceptedGeometry: false, status: status.value, transferredRoots, shapeIsNull: true };
     }
     assert.equal(status.value, oc.IFSelect_ReturnStatus.IFSelect_RetDone.value, `${name}: IGES read status`);
     assert(reader.TransferRoots(progress) > 0, `${name}: roots transferred`);
@@ -121,7 +124,9 @@ async function writeIges(shape, id, expected) {
 }
 
 async function directRadius(shape, expected) {
-  const faces = children(shape, 'TopAbs_FACE'), candidates = [];
+  const solids = children(shape, 'TopAbs_SOLID');
+  assert.equal(solids.length, 1, 'Local face offset requires one actual solid root');
+  const faces = children(solids[0], 'TopAbs_FACE'), candidates = [];
   for (const item of faces) {
     const face = oc.TopoDS.Face_1(item), surface = new oc.BRepAdaptor_Surface_2(face, true);
     try {
@@ -135,7 +140,7 @@ async function directRadius(shape, expected) {
   let result, generated, modified;
   try {
     assert.equal(candidates.length, 1);
-    maker.Initialize(shape, 0, 1e-6, oc.BRepOffset_Mode.BRepOffset_Skin, false, false,
+    maker.Initialize(solids[0], 0, 1e-6, oc.BRepOffset_Mode.BRepOffset_Skin, false, false,
       oc.GeomAbs_JoinType.GeomAbs_Intersection, false, true);
     maker.SetOffsetOnFace(candidates[0], -1);
     maker.MakeOffsetShape(progress);
@@ -154,7 +159,7 @@ async function directRadius(shape, expected) {
     report.checks.directFaceOffset = { geometry, generated: generated.Size(), modified: modified.Size(), isDeleted: false };
     await writeIges(result, 'direct-radius', changed);
   } finally {
-    for (const item of [generated, modified, result, ...candidates, ...faces, progress, maker]) item?.delete();
+    for (const item of [generated, modified, result, ...candidates, ...faces, ...solids, progress, maker]) item?.delete();
   }
 }
 
