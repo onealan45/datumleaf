@@ -42,7 +42,7 @@ node scripts/formcad-representative-kernel.mjs --case equipment-100x1000
 
 第一支測試會從 patch 反向還原已知輸入，在同一個幾何核心上比較修正前後結果。箱體、中空圓柱、含四側槽與圓孔的實體，均比較完整頂點、法向量、三角形、邊界線及群組範圍陣列。幾何的來源 BRep 在雙方都先獨立重開；session display ID 不作為持久識別或幾何比較依據。
 
-測試也直接記錄 native owner：20 次 mesher 建立與 20 次 BRep Read，在原始程式返回時均沒有釋放原始擁有者；修正版均完成 20 次對應釋放。故障注入會讓 downcast 或 triangulation 中途拋出例外，並檢查原始例外保留、raw owner、location 及所有取得的 face wrappers 已釋放。
+測試也直接記錄 native owner：20 次 mesher 建立與 20 次 BRep Read，在原始程式返回時均沒有釋放原始擁有者；修正版均完成 20 次對應釋放。尚未三角化的獨立 edge 會走另一條離散路徑，測試也記錄其原始 `gp_Pnt` 在 transform 後已釋放。故障注入會讓 downcast、triangulation 或 edge point transform 中途拋出例外，並檢查原始例外保留、raw owner、location 及所有取得的 face wrappers 已釋放。
 
 最後驗證 patch 可套用、重複執行不重改檔案，及未知輸入在寫入前拒絕。結果寫入 `reports/representative-scale/replicad-native-lifetime.json`。
 

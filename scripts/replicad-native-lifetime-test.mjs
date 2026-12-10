@@ -16,12 +16,12 @@ const metadata = JSON.parse(await readFile(resolve(root, 'patches/replicad-nativ
 const output = resolve(root, 'reports/representative-scale/replicad-native-lifetime.json');
 const temporary = await mkdtemp(resolve(tmpdir(), 'datumleaf-native-lifetime-'));
 const report = { schema: 'datumleaf.native-lifetime/v1', ok: false, beforeSha256: metadata.baseSha256, afterSha256: metadata.patchedSha256, oracle: 'Exact vertices, normals, triangles, edge polylines, group ranges and persistent BREP geometry; session display IDs are excluded.', cases: [], owners: {}, failurePaths: [] };
-const nativeTrack = (oc, name) => {
+const nativeTrack = (oc, name, inspect = () => {}) => {
   const original = oc[name]; const instances = []; let deleted = 0;
   const track = (value) => {
     const release = value.delete.bind(value); let released = false;
     value.delete = () => { assert.equal(released, false, name + ' double delete'); released = true; deleted++; release(); };
-    instances.push({ value, released: () => released }); return value;
+    instances.push({ value, released: () => released }); inspect(value); return value;
   };
   oc[name] = new Proxy(original, { construct: (target, args) => track(Reflect.construct(target, args)), apply: (target, receiver, args) => track(Reflect.apply(target, receiver, args)) });
   return { counts: () => ({ constructed: instances.length, deleted }), restore: () => { oc[name] = original; for (const entry of instances) if (!entry.released()) entry.value.delete(); } };
@@ -91,6 +91,21 @@ try {
       const locations = locationTracker.counts(); assert.equal(locations.constructed, 1); assert.equal(locations.deleted, 1); assert.equal(deletedFaces, 6);
       report.failurePaths.push({ operation, locations, deletedFaces, exceptionPreserved: true });
     } finally { oc.BRep_Tool.Triangulation = triangulate; delete rc.Face.prototype.delete; locationTracker.restore(); shape.delete(); }
+  }
+  report.unmeshedEdgePointOwners = {};
+  const pointOwner = oc.GCPnts_TangentialDeflection_2.prototype;
+  let expectedLine;
+  for (const [label, module] of [['baseline', before], ['patched', rc]]) {
+    const edge = module.makeLine([0, 0, 0], [1, 2, 3]); const tracker = nativeTrack(pointOwner, 'Value');
+    try {
+      const mesh = edge.meshEdges(); expectedLine ||= mesh.lines; assert.deepEqual(mesh.lines, expectedLine);
+      const counts = tracker.counts(); assert(counts.constructed >= 2); assert.equal(counts.deleted, label === 'patched' ? counts.constructed : 0); report.unmeshedEdgePointOwners[label] = counts;
+    } finally { tracker.restore(); edge.delete(); }
+  }
+  {
+    const edge = rc.makeLine([0, 0, 0], [1, 2, 3]); const tracker = nativeTrack(pointOwner, 'Value', (point) => { point.Transformed = () => { throw new Error('injected-edge-point-transform-failure'); }; });
+    try { assert.throws(() => edge.meshEdges(), /injected-edge-point-transform-failure/); assert.deepEqual(tracker.counts(), { constructed: 1, deleted: 1 }); report.failurePaths.push({ operation: 'unmeshed-edge-point', rawOwners: tracker.counts(), exceptionPreserved: true }); }
+    finally { tracker.restore(); edge.delete(); }
   }
   const replay = resolve(root, 'scripts/apply-replicad-native-lifetime.mjs');
   const applied = JSON.parse(execFileSync(process.execPath, [replay, '--apply', '--root', temporary], { encoding: 'utf8' })); assert.equal(applied.status, 'applied');

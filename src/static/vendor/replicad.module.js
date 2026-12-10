@@ -3228,7 +3228,7 @@ class Shape extends WrappingObj {
         const [recordPoint, done] = addEdge();
         for (let j = 0; j < tangDef.NbPoints(); j++) {
           const p = r(
-            tangDef.Value(j + 1).Transformed(r(aLocation.Transformation()))
+            r(tangDef.Value(j + 1)).Transformed(r(aLocation.Transformation()))
           );
           recordPoint(p);
         }

@@ -1,5 +1,5 @@
 diff --git a/src/static/vendor/replicad.module.js b/src/static/vendor/replicad.module.js
-index e73baa9..e308457 100644
+index e73baa9..ee66f4b 100644
 --- a/src/static/vendor/replicad.module.js
 +++ b/src/static/vendor/replicad.module.js
 @@ -2933,7 +2933,12 @@ const shapeType = (shape) => {
@@ -219,7 +219,7 @@ index e73baa9..e308457 100644
 -            r(tri.Node(edgeNodes.Value(i))).Transformed(
 -              edgeLoc.Transformation()
 -            )
-+            tangDef.Value(j + 1).Transformed(r(aLocation.Transformation()))
++            r(tangDef.Value(j + 1)).Transformed(r(aLocation.Transformation()))
            );
            recordPoint(p);
          }
