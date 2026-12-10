@@ -2835,6 +2835,16 @@ function validateStepHealingEvidenceLinks(parts, resources) {
       const resource = resourcesById.get(featureImportedStep?.resourceId);
       if (!resource) continue;
       const resourceImportedStep = resource.extensions?.studioImportedStep;
+      if (feature.resultPolicy?.kind === 'surface') {
+        const carrier = featureImportedStep?.surfaceCarrier;
+        if (featureImportedStep?.sourceFormat !== 'iges' || resourceImportedStep?.source !== 'iges'
+            || carrier?.schema !== 'formcad.imported-surface/v1'
+            || stableStringify(carrier) !== stableStringify(resourceImportedStep?.surfaceCarrier)
+            || resource.encoding !== 'base64'
+            || studioSha256BytesHex(decodeCanonicalBase64(resource.data, resource.byteLength)) !== carrier.sha256) {
+          fail('INVALID_IMPORTED_SURFACE', featurePath + ' must reference the unchanged exact IGES surface resource and its SHA-256 carrier.');
+        }
+      }
       const resourceHasHealing = isRecord(resourceImportedStep)
         && Object.prototype.hasOwnProperty.call(resourceImportedStep, 'healing');
       if (featureHasHealing !== resourceHasHealing) {

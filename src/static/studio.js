@@ -17,6 +17,7 @@
   const CAD_EXPORT_KERNEL_KINDS = Object.freeze({
     step: 'export-step',
     brep: 'export-brep',
+    iges: 'export-iges',
     stl: 'export-stl',
     amf: 'export-amf',
     '3mf': 'export-3mf',
@@ -1068,7 +1069,7 @@
       projectId,
       revision,
       kind,
-      ...(['import-step-v5', 'import-brep-v5'].includes(kind) ? {} : { document: deepCopy(options.document || doc) }),
+      ...(['import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind) ? {} : { document: deepCopy(options.document || doc) }),
     };
     if (Array.isArray(options.bodyIds)) request.bodyIds = [...options.bodyIds];
     if (Array.isArray(options.pairBodyIds)) request.pairBodyIds = [...options.pairBodyIds];
@@ -17754,11 +17755,13 @@
   $('bw-open-btn')?.addEventListener('click', () => $('bw-open-file').click());
   async function prepareImportedProject(bytes, format, filename) {
     if (!(bytes instanceof Uint8Array) || !bytes.byteLength) throw new Error('The selected artifact is empty.');
-    if (format === 'step' || format === 'brep') {
+    if (format === 'step' || format === 'brep' || format === 'iges') {
       const importProjectId = projectId;
       const importRevision = documentRevision;
       const response = format === 'brep'
         ? await kernelCall('import-brep-v5', importRevision, { blob: new Blob([bytes], { type: 'application/octet-stream' }), filename, units: 'mm' })
+        : format === 'iges'
+          ? await kernelCall('import-iges-v5', importRevision, { blob: new Blob([bytes], { type: 'model/iges' }), filename })
         : await importStepWithKernelRecovery(new Blob([bytes], { type: 'model/step' }), filename, importRevision);
       if (projectId !== importProjectId || documentRevision !== importRevision) {
         throw new agentTools.CadAgentError('REVISION_CONFLICT', format.toUpperCase() + ' import was discarded because the project changed while the file was loading.');
@@ -17777,6 +17780,9 @@
   function importedProjectMessage(importManifest) {
     if (!importManifest) return 'Project opened.';
     if (importManifest.format === 'brep') return '已匯入單一精確 BREP 實體，以毫米解讀座標。BREP 沒有單位、名稱或組合階層，請核對尺寸。';
+    if (importManifest.format === 'iges') return '已匯入 IGES：' + importManifest.solidCount + ' 個精確實體、'
+      + importManifest.surfaceCount + ' 個曲面。來源單位 ' + importManifest.units.sourceUnits
+      + ' 已轉為毫米；保留幾何，不還原原始特徵歷史、名稱、色彩或組合階層。';
     const healing = importManifest.healing;
     const healingSummary = healing?.schema === 'partmode.step-healing/v1'
       ? ' Healing: ' + Number(healing.healedBodyCount || 0) + ' healed within '
@@ -17899,10 +17905,13 @@
     const controller = new AbortController();
     pendingFileOpenController = controller;
     const selectedTarget = currentLiveImportTarget();
-    const format = /\.(step|stp)$/i.test(file.name) ? 'step' : /\.brep$/i.test(file.name) ? 'brep' : /\.dxf$/i.test(file.name) ? 'dxf' : 'project';
+    const format = /\.(step|stp)$/i.test(file.name) ? 'step' : /\.brep$/i.test(file.name) ? 'brep' : /\.(igs|iges)$/i.test(file.name) ? 'iges' : /\.dxf$/i.test(file.name) ? 'dxf' : 'project';
     try {
       if (format === 'project' && file.size > v5RuntimeTools.STUDIO_V5_PROJECT_LIMITS.fileBytes) {
         throw new Error('Project file exceeds the 160 MB limit.');
+      }
+      if (['step', 'brep', 'iges'].includes(format) && file.size > 50 * 1024 * 1024) {
+        throw new Error(format.toUpperCase() + ' 檔案超過 50 MB 上限。');
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
       controller.signal.throwIfAborted();
@@ -17971,13 +17980,14 @@
     a.download = (count === 1 ? 'selected-body.' : 'selected-bodies.') + kind;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say(kind === 'brep' ? '已匯出單一精確 BREP 實體，座標為毫米。此格式不保留單位、名稱與組合階層。' : kind === 'stl'
+    say(kind === 'iges' ? '已匯出 IGES：' + count + ' 個精確實體／曲面，檔案明確宣告毫米。此匯出保留幾何，不保留特徵歷史、名稱、色彩或組合階層。' : kind === 'brep' ? '已匯出單一精確 BREP 實體，座標為毫米。此格式不保留單位、名稱與組合階層。' : kind === 'stl'
       ? 'STL exported with ' + count + ' selected bod' + (count === 1 ? 'y' : 'ies') + ' (STL does not preserve names or units).'
       : kind.toUpperCase() + ' exported with ' + count + ' named bod' + (count === 1 ? 'y' : 'ies') + ' in millimetres.');
   }
   $('bw-export-stl').addEventListener('click', () => exportBlob('stl'));
   $('bw-export-step').addEventListener('click', () => exportBlob('step'));
   $('formcad-export-brep')?.addEventListener('click', () => exportBlob('brep'));
+  $('formcad-export-iges')?.addEventListener('click', () => exportBlob('iges'));
   $('bw-export-amf')?.addEventListener('click', () => exportBlob('amf'));
   $('bw-export-3mf')?.addEventListener('click', () => exportBlob('3mf'));
   $('bw-export-drawing')?.addEventListener('click', () => exportDrawing());

@@ -50,6 +50,7 @@ import { createStudioProfileFeatureHistory } from '/static/studio-profile-featur
 import { createStudioPatternFeatureHistory } from '/static/studio-pattern-feature-history.js';
 import { createStudioImportedTopologyRegistry } from '/static/studio-imported-topology-registry.js';
 import { buildFormcadSurface, formcadSurfaceGeometry } from '/static/formcad-surfaces.js';
+import { readFormcadIges, writeFormcadIges, separateFormcadIgesBodies } from '/static/formcad-iges.js';
 import { inlineProfileCreationSources, inlineStableShapeDrawing } from '/static/studio-inline-profile-semantics.js';
 import { createStudioTopoNaming } from '/static/studio-topo-naming.js';
 import { resolveTopologyReference } from '/static/studio-topology-reference-resolver.js';
@@ -6041,13 +6042,26 @@ function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, N
   assertStudioV5FeatureContract(feature);
   assertStudioV5FeatureStructure(feature);
   if (feature.type === 'imported-step') {
-    if (!importedTopologyRegistry) throw new Error('Imported persistent topology registry is unavailable');
     const resourceId = feature.extensions?.studioImportedStep?.resourceId;
     const resource = document.resources?.find((entry) => entry.id === resourceId);
     if (!resource?.data || resource.encoding !== 'base64') throw new Error('Imported STEP body resource is missing');
     const binary = atob(resource.data);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    if (feature.resultPolicy.kind === 'surface') {
+      const carrier = feature.extensions.studioImportedStep.surfaceCarrier;
+      const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (studioV5Sha256Hex(source) !== carrier.sha256
+          || stableSource(resource.extensions?.studioImportedStep?.surfaceCarrier) !== stableSource(carrier)) {
+        throw codedFeatureError('IGES_SURFACE_RESOURCE_CHANGED', 'Imported IGES surface bytes differ from their persisted source evidence.');
+      }
+      const shape = rc.deserializeShape(source);
+      try {
+        if (!bodyGeometry(shape, 'surface').valid) throw codedFeatureError('IGES_INVALID_SURFACE', 'Imported IGES surface is no longer one valid exact surface.');
+        return { shape, names: formcadSurfaceTopologyNames(shape, feature.id), diagnostics: [] };
+      } catch (error) { safeDelete(shape); throw error; }
+    }
+    if (!importedTopologyRegistry) throw new Error('Imported persistent topology registry is unavailable');
     const restored = importedTopologyRegistry.restore({
       sourceBrep: new TextDecoder().decode(bytes),
       registry: resource.extensions?.studioImportedStep?.topologyRegistry,
@@ -7117,6 +7131,13 @@ async function buildV5Document(document, options = {}) {
           catch (error) { safeDelete(next); throw error; }
           safeDelete(shape); disposeNameTable(names);
           shape = next; names = nextNames;
+          finishFeature(feature, descriptor);
+          continue;
+        }
+        if (feature.type === 'imported-step' && policy.kind === 'surface') {
+          const next = studioV5FeatureOutcome(document, part, feature, 0, null, N, NS);
+          safeDelete(shape); disposeNameTable(names);
+          shape = next.shape; names = next.names;
           finishFeature(feature, descriptor);
           continue;
         }
@@ -12954,6 +12975,8 @@ async function exportV5Document(request) {
   if (!errors.length) {
     if (request.kind === 'export-brep') {
       blob = exportNativeSingleSolidBrep(selected[0].result.shape);
+    } else if (request.kind === 'export-iges') {
+      blob = writeFormcadIges(rc, selected.map(({ result }) => result.shape));
     } else if (request.kind === 'export-step') {
       blob = rc.exportSTEP(
         selected.map(({ body, result }) => ({ shape: result.shape, name: body.name, color: '#a7b8c9' })),
@@ -12979,6 +13002,8 @@ async function exportV5Document(request) {
     units: 'mm',
     bodyCount: selected.length,
     solidCount: selected.reduce((total, entry) => total + (entry.result?.geometry?.solidCount || 0), 0),
+    ...(request.kind === 'export-iges' ? { surfaceCount: selected.filter(entry => entry.body.kind === 'surface').length,
+      unitsEmbedded: true, geometryOnly: true, limitations: ['no-parametric-feature-history', 'no-assembly-hierarchy', 'no-name-color-pmi-transfer'] } : {}),
     names: selected.map(({ body }) => body.name),
     placements: selected.map(({ body, result }) => ({ bodyId: body.id, bounds: result?.geometry?.bounds || null })),
     configuration: context.configuration,
@@ -13093,6 +13118,8 @@ async function exportV5AssemblyDocument(request) {
         );
       } else if (request.kind === 'export-brep') {
         blob = exportNativeSingleSolidBrep(placed[0].shape);
+      } else if (request.kind === 'export-iges') {
+        blob = writeFormcadIges(rc, placed.map(({ shape }) => shape));
       } else if (request.kind === 'export-stl') {
         const compound = rc.compoundShapes(placed.map(({ shape }) => shape.clone()));
         try { blob = compound.blobSTL({ tolerance: MESH_EXPORT_TOLERANCE_MM, angularTolerance: MESH_EXPORT_ANGULAR_TOLERANCE, binary: true }); }
@@ -13117,6 +13144,8 @@ async function exportV5AssemblyDocument(request) {
     bodyCount: selected.length,
     componentCount: new Set(selected.map((runtime) => runtime.occurrenceInstance.occurrenceId)).size,
     solidCount: selected.reduce((total, runtime) => total + (runtime.geometry?.solidCount || 0), 0),
+    ...(request.kind === 'export-iges' ? { surfaceCount: selected.filter(runtime => runtime.kind === 'surface').length,
+      unitsEmbedded: true, geometryOnly: true, limitations: ['no-parametric-feature-history', 'no-assembly-hierarchy', 'no-name-color-pmi-transfer'] } : {}),
     names: selected.map((runtime) => runtime.bodyName),
     placements: selected.map((runtime) => ({
       bodyId: runtime.bodyId,
@@ -13669,6 +13698,75 @@ function queueStepImport(request) {
   return queued;
 }
 
+function importedIgesSurfaceRecord(ids, name, shape) {
+  const sourceBrep = canonicalStudioBrepEvidence(rc, shape);
+  const bytes = new TextEncoder().encode(sourceBrep);
+  const surfaceCarrier = { schema: 'formcad.imported-surface/v1', sha256: studioV5Sha256Hex(sourceBrep) };
+  return {
+    resource: { id: ids.resourceId, name: name + ' exact IGES surface B-rep', mimeType: 'text/plain',
+      byteLength: bytes.byteLength, encoding: 'base64', data: bytesToBase64(bytes),
+      extensions: { studioImportedStep: { source: 'iges', surfaceCarrier } } },
+    feature: { id: ids.featureId, name: 'Imported IGES: ' + name, type: 'imported-step', suppressed: false, inputRefs: [],
+      resultPolicy: { kind: 'surface', bodyName: name },
+      extensions: { studioImportedStep: { resourceId: ids.resourceId, exactBrep: true, parametricHistory: false,
+        sourceFormat: 'iges', bodyKind: 'surface', surfaceCarrier: structuredClone(surfaceCarrier) } } },
+    body: { id: ids.bodyId, name, kind: 'surface', createdByFeatureId: ids.featureId,
+      featureIds: [ids.featureId], visible: true, suppressed: false },
+  };
+}
+
+async function importV5Iges(request) {
+  await loadKernel();
+  if (!(request.blob instanceof Blob) || request.blob.size < 1 || request.blob.size > STUDIO_V5_STEP_BYTES) {
+    throw codedFeatureError('IGES_FILE_SIZE_INVALID', 'IGES 檔案必須介於 1 byte 與 50 MB。');
+  }
+  const filename = String(request.filename || 'import.igs').slice(0, 200);
+  if (!/\.(igs|iges)$/i.test(filename)) throw codedFeatureError('IGES_FILENAME_INVALID', 'IGES 匯入只接受 .igs 與 .iges 檔案。');
+  const bytes = new Uint8Array(await request.blob.arrayBuffer());
+  const sourceSha256 = await sha256ByteArray(bytes);
+  let imported, bodies = [];
+  try {
+    imported = readFormcadIges(rc, bytes);
+    bodies = separateFormcadIgesBodies(rc, imported.shape, Math.min(1000, STUDIO_V5_PROJECT_LIMITS.featuresPerPart));
+    const geometry = bodies.map(({ shape, kind }) => bodyGeometry(shape, kind));
+    if (geometry.some(item => !item.valid || !item.brepValid)) throw codedFeatureError('IGES_INVALID_GEOMETRY', 'IGES 包含未通過精確 B-rep 檢查的實體或曲面；未建立部分專案。');
+    const name = filename.replace(/\.(igs|iges)$/i, '').slice(0,150) || 'Imported IGES';
+    const records = bodies.map(({ shape, kind }, index) => {
+      const suffix = String(index + 1), bodyName = bodies.length === 1 ? name : name + ' ' + (kind === 'solid' ? '實體 ' : '曲面 ') + suffix;
+      const ids = { bodyId: 'body-iges-' + suffix, featureId: 'feature-iges-' + suffix, resourceId: 'resource-iges-' + suffix };
+      if (kind === 'surface') return importedIgesSurfaceRecord(ids, bodyName, shape);
+      const record = importedBodyRecord(ids, bodyName, shape);
+      record.resource.name = bodyName + ' exact IGES solid B-rep';
+      record.resource.extensions.studioImportedStep.source = 'iges';
+      record.feature.name = 'Imported IGES: ' + bodyName;
+      record.feature.extensions.studioImportedStep.sourceFormat = 'iges';
+      record.feature.extensions.studioImportedStep.bodyKind = 'solid';
+      return record;
+    });
+    const part = importedPartRecord('part-iges-1', name, records);
+    delete part.metadata.importedFromStep; part.metadata.importedFromIges = true;
+    part.extensions.studioImportedStep.sourceFormat = 'iges';
+    const limitations = ['geometry-only-flat-bodies', 'no-parametric-feature-history', 'no-assembly-hierarchy', 'no-name-color-pmi-transfer'];
+    const project = prepareStudioV5Project({ schemaVersion: 5, projectId: 'project-iges-' + crypto.randomUUID(), name,
+      units: 'mm', parameters: [], materials: [], partDefinitions: [part], assemblyDefinitions: [],
+      rootDocument: { kind: 'part', partId: part.id }, resources: records.map(record => record.resource),
+      metadata: { importedFromIges: true, sourceFormat: 'iges', importMode: 'iges-exact-geometry', sourceSha256,
+        ...imported.metadata, importLimitations: limitations } });
+    assertImportedResourceBudget(project.resources);
+    self.postMessage({ kind: 'import-result', requestId: request.requestId, projectId: request.projectId, revision: request.revision,
+      project, manifest: { format: 'iges', importMode: 'iges-exact-geometry', exactGeometry: true,
+        bodyCount: bodies.length, solidCount: bodies.filter(body => body.kind === 'solid').length,
+        surfaceCount: bodies.filter(body => body.kind === 'surface').length, partCount: 1, assemblyCount: 0,
+        units: imported.metadata, sourceSha256, limitations, geometry } });
+  } finally { bodies.forEach(body => safeDelete(body.shape)); safeDelete(imported?.shape); }
+}
+
+function queueIgesImport(request) {
+  const queued = stepImportQueue.then(() => importV5Iges(request));
+  stepImportQueue = queued.catch(() => {});
+  return queued;
+}
+
 async function importV5Brep(request) {
   await loadKernel();
   if (request.units !== 'mm') throw codedFeatureError('BREP_UNITS_REQUIRED', 'Native BREP has no unit metadata. The caller must explicitly interpret its coordinates as millimetres.');
@@ -13758,7 +13856,7 @@ self.addEventListener('message', (event) => {
       ? validateV5(request)
     : request.kind === 'smart-fastener-plan-v5'
       ? planSmartFastenerV5(request)
-    : ['export-step', 'export-brep', 'export-stl', 'export-amf', 'export-3mf'].includes(request.kind)
+    : ['export-step', 'export-brep', 'export-iges', 'export-stl', 'export-amf', 'export-3mf'].includes(request.kind)
       ? exportDocument(request)
       : request.kind === 'drawing-v5'
         ? drawingDocument(request)
@@ -13768,6 +13866,8 @@ self.addEventListener('message', (event) => {
         ? queueStepImport(request)
       : request.kind === 'import-brep-v5'
         ? queueBrepImport(request)
+      : request.kind === 'import-iges-v5'
+        ? queueIgesImport(request)
       : request.kind === 'inspect-v5'
         ? inspectV5(request)
       : request.kind === 'release'

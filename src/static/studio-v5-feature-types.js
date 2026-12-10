@@ -196,7 +196,7 @@ export const STUDIO_V5_FEATURE_CONTRACTS = Object.freeze({
   draft: contract('body-modifier', ['add']),
   extrude: contract('profile-solid', ['new-body', 'add', 'subtract', 'intersect']),
   fillet: contract('body-modifier', ['add']),
-  'imported-step': contract('imported-body', ['new-body']),
+  'imported-step': contract('imported-body', ['new-body', 'surface']),
   loft: contract('profile-solid', ['new-body', 'add', 'subtract', 'intersect']),
   revolve: contract('profile-solid', ['new-body', 'add', 'subtract', 'intersect']),
   'sheet-metal-flange': contract('sheet-metal', ['new-body', 'add', 'subtract']),
@@ -391,7 +391,13 @@ export function assertStudioV5FeatureStructure(feature, path = 'feature') {
     const imported = feature.extensions?.studioImportedStep;
     if (!isRecord(imported)) structuralFailure(path + '.extensions.studioImportedStep is required.');
     requireString(imported.resourceId, path + '.extensions.studioImportedStep.resourceId');
-    if (imported.exactBrep !== true || imported.parametricHistory !== false || !isRecord(imported.topologyRegistry)) {
+    if (feature.resultPolicy?.kind === 'surface') {
+      if (imported.exactBrep !== true || imported.parametricHistory !== false || imported.sourceFormat !== 'iges'
+          || imported.bodyKind !== 'surface' || imported.surfaceCarrier?.schema !== 'formcad.imported-surface/v1'
+          || !/^[a-f0-9]{64}$/.test(imported.surfaceCarrier.sha256 || '') || imported.topologyRegistry !== undefined) {
+        structuralFailure(path + '.extensions.studioImportedStep must declare a checksummed exact IGES surface carrier.');
+      }
+    } else if (imported.exactBrep !== true || imported.parametricHistory !== false || !isRecord(imported.topologyRegistry)) {
       structuralFailure(path + '.extensions.studioImportedStep must declare exact B-rep and its topology registry.');
     }
   } else if (type === 'loft') {
