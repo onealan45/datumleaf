@@ -8,7 +8,6 @@ import json
 import math
 import platform
 import shutil
-import subprocess
 import sys
 import traceback
 from datetime import datetime, timezone
@@ -41,6 +40,27 @@ def digest(path):
 
 def save(name, value):
     (out / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def prepare_pinned_source_inputs():
+    # The candidate remains rebuildable after its core is integrated. The separate
+    # original-byte comparison still checks the historical vendor without changes.
+    provenance = json.loads((HERE.parent / "provenance.json").read_text(encoding="utf-8"))
+    assert provenance["image"]["reference"] == IMAGE
+    checked = {}
+    for name, expected in provenance["recipeInputs"].items():
+        actual = digest(HERE.parent / name)
+        assert actual["sha256"] == expected["sha256"] and actual["bytes"] == expected["bytes"], "Pinned source input changed: " + name
+        checked[name] = actual
+    manifest, config = digest(HERE.parent / "image-manifest.json"), digest(HERE.parent / "image-config.json")
+    assert "sha256:" + manifest["sha256"] == IMAGE.split("@")[1]
+    assert config["sha256"] == provenance["image"]["configSha256"]
+    for name in ["custom_build_single.yml", "Dockerfile.upstream", "provenance.json",
+                 "LICENSE-opencascadejs.txt", "LICENSE-replicad-opencascadejs.txt"]:
+        shutil.copyfile(HERE.parent / name, out / name)
+    save("input-check.json", {"schema": "datumleaf.occt-candidate-source-check/v1", "ok": True,
+                              "image": IMAGE, "inputs": checked, "imageManifest": manifest, "imageConfig": config,
+                              "currentApplicationVendorCompared": False})
 
 
 def near(actual, expected, label, tolerance=1e-4):
@@ -110,7 +130,7 @@ try:
         expected = expected.replace("additionalCppCode: |\n", "  additionalBindCode: |\n" + "".join(("    " + line if line else "") + "\n" for line in cpp.splitlines()) + "additionalCppCode: |\n", 1)
         actual = (HERE / "custom_build_iges.yml").read_text(encoding="utf-8")
         assert actual == expected, "Candidate must preserve every original binding, flag and C++ wrapper, with only the documented additions"
-        subprocess.run([sys.executable, str(HERE.parent / "verify-rebuild.py"), "prepare", "--out", str(out)], check=True)
+        prepare_pinned_source_inputs()
         for path in HERE.iterdir():
             if path.is_file():
                 shutil.copy2(path, out / path.name)

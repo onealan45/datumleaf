@@ -1,4 +1,4 @@
-name: Build and independently verify candidate IGES core
+name: Reproduce and independently verify candidate IGES core
 
 on:
   workflow_dispatch:
@@ -48,35 +48,65 @@ jobs:
             git -C /rapidjson rev-parse HEAD
             git -C /freetype rev-parse HEAD
           ' > reports/occt-candidate/toolchain.txt
-      - name: Preserve the exact source and candidate recipe inputs
-        run: |
-          docker run --rm --network none --platform linux/amd64 \
-            --mount "type=bind,source=$PWD/reports/occt-candidate,target=/src" \
-            --entrypoint /bin/sh "$OCCT_BUILD_IMAGE" -c '
-              tar --exclude="occt/occt.tar.gz" --exclude="*/.git" \
-                -czf /src/occt-source-inputs.tar.gz \
-                -C / occt opencascade.js/src rapidjson freetype \
-                -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp \
-                Dockerfile.upstream provenance.json candidate-inputs.json candidate.py verify-wasm.mjs \
-                LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt
-            '
-      - name: Build the separate IGES and face-offset candidate without network access
+      - name: Build twice in fresh containers with sorted, hashed linker inputs
         run: |
           set -o pipefail
-          docker run --rm --network none --platform linux/amd64 \
-            --mount "type=bind,source=$PWD/reports/occt-candidate,target=/src" \
-            "$OCCT_BUILD_IMAGE" custom_build_iges.yml \
-            2>&1 | tee reports/occt-candidate/build.log
-      - name: Verify actual WASM import, export, units and cylindrical face offset
-        run: node vendor-source/occt/candidate/verify-wasm.mjs
-      - name: Independently read every candidate IGES export with native OCP
+          test ! -e reports/occt-candidate-repeat
+          cp -a reports/occt-candidate reports/occt-candidate-repeat
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            docker run --rm --network none --platform linux/amd64 \
+              --env PYTHONHASHSEED=0 --env SOURCE_DATE_EPOCH=0 --env LC_ALL=C --env TZ=UTC \
+              --env EMCC_CORES=1 --env BINARYEN_CORES=1 --env PYTHONDONTWRITEBYTECODE=1 \
+              --mount "type=bind,source=$PWD/$output,target=/src" \
+              --entrypoint /bin/bash "$OCCT_BUILD_IMAGE" -euo pipefail -c '
+                python3 /src/deterministic-build.py apply
+                python3 /src/test-deterministic-build.py /src/builder-original
+                tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+                  --exclude="occt/occt.tar.gz" --exclude="*/.git" --exclude="*/__pycache__" --exclude="*.pyc" \
+                  -cf - -C / occt opencascade.js/src rapidjson freetype \
+                  -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp \
+                  Dockerfile.upstream provenance.json candidate-inputs.json candidate.py verify-wasm.mjs \
+                  deterministic-build.py test-deterministic-build.py determinism-inputs.json \
+                  builder-original builder-patched LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt \
+                  | gzip -n > /src/occt-source-inputs.tar.gz
+                /opencascade.js/src/buildFromYaml.py custom_build_iges.yml
+              ' 2>&1 | tee "$output/build.log"
+          done
+      - name: Require identical glue, WASM, declarations, source archive and linker inputs
         if: always()
-        run: '"$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py readback'
+        run: |
+          python3 vendor-source/occt/candidate/deterministic-build.py compare \
+            reports/occt-candidate reports/occt-candidate-repeat \
+            --report reports/occt-candidate/reproducibility.json
+      - name: Verify both actual WASM builds for import, export, units and face offset
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            node vendor-source/occt/candidate/verify-wasm.mjs "$output" || result=1
+          done
+          exit "$result"
+      - name: Independently read every IGES export from both builds with native OCP
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            "$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py readback --out "$output" || result=1
+          done
+          exit "$result"
       - name: Preserve candidates, source, actual reports and failure logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: occt-iges-candidate-${{ github.sha }}
           path: reports/occt-candidate/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve the independent repeat build and its reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: occt-iges-candidate-repeat-${{ github.sha }}
+          path: reports/occt-candidate-repeat/
           if-no-files-found: error
           retention-days: 30

@@ -1,6 +1,6 @@
 # IGES and local face-offset core candidate
 
-This recipe builds a separate candidate. It does not replace the application vendor files, enable an application command, or satisfy F15 by itself. A successful workflow proves only the concrete cases below. The application still needs explicit integration, project persistence, UI, failure handling, offline and regression verification before it can claim IGES support.
+This recipe builds a separate candidate. It does not replace the application vendor files, enable an application command, or satisfy F15 by itself. A successful workflow proves only the concrete cases below. Application integration, project persistence, UI, failure handling, offline and regression verification are separate requirements.
 
 ## Build identity and scope
 
@@ -21,6 +21,18 @@ The fixed builder [excludes the whole `BRepOffset_MakeOffset` class](https://git
 
 The manual constructor is `new oc.BRepOffset_MakeOffset()` without an overload suffix. `Initialize` requires all nine arguments; `MakeOffsetShape` requires an explicit `Message_ProgressRange`. History methods return the same bound `TopTools_ListOfShape` type used by existing builders. The generated `.d.ts` covers the generated symbols; the manual API is listed here and in the actual C++ binding block.
 
+## Deterministic builder inputs
+
+The first two candidate builds used the same image and YAML but produced different JS and WASM bytes: [run 48569664583](https://github.com/onealan45/datumleaf/actions/runs/48569664583) and [run 48575254299](https://github.com/onealan45/datumleaf/actions/runs/48575254299). Their generated declarations contain the same 836 class names in different orders. The original historical-vendor rebuild also remains a mismatch; this candidate does not change its expected hashes or success state.
+
+The actual pinned image's [buildFromYaml.py](https://github.com/donalffons/opencascade.js/blob/b5ff9847200016dce0d92fe747fc38a945771dc5/src/buildFromYaml.py) collects binding objects, OCCT objects and declarations using unsorted `os.walk`, then passes that object order directly to `emcc`. [Common.py](https://github.com/donalffons/opencascade.js/blob/b5ff9847200016dce0d92fe747fc38a945771dc5/src/Common.py) similarly collects include paths in filesystem order. Pinning an image does not pin the order in which separate host filesystems enumerate directories.
+
+`deterministic-build.py` verifies the two original source hashes before applying a small, fixed-output-hash patch inside each fresh container. It sorts recursion, filenames, include paths, declaration traversal and final link-object lists. It preserves the binding selection and compiler flags. It records every object's exact path, size and SHA-256, the complete link command, include paths, fixed environment and original/patched builder identities. It retains both source versions alongside the helper in the source archive. `test-deterministic-build.py` executes the actual pinned builder with forward and reversed filesystem enumeration: the original link command/declarations change, while the patched command, declarations and object manifest must remain identical. These tests also reject changed builder sources and absent or changed comparison outputs.
+
+The build fixes `PYTHONHASHSEED=0`, `LC_ALL=C`, `TZ=UTC`, `EMCC_CORES=1`, `BINARYEN_CORES=1` and disables Python bytecode writes. `SOURCE_DATE_EPOCH=0` and normalized tar/gzip metadata are reproducibility settings; they do not represent a historical source or build date. Two fresh containers receive identical prepared inputs and no shared writable compiler cache. A new run succeeds only when their JS, WASM, declarations, linker manifests, patch identities and source archives match, and both binaries pass the actual WASM and native checks. The authoritative outcome is the run's `reproducibility.json`; the recipe alone is not evidence that a build passed.
+
+Candidate preparation verifies the pinned upstream source/config/image identities independently of the currently installed application vendor. This keeps the recipe runnable after a new core is integrated. The separate original `verify-rebuild.py` retains its historical vendor hashes and comparison behavior.
+
 ## Correspondence with the application STEP route
 
 The existing `readStepShapeWithPolicy` in `src/static/studio-kernel.worker.js` initializes the reader before snapshotting `Interface_Static`, forces millimetres and same-parameter repair, then restores the previous values in `finally`. The candidate follows that lifecycle and also restores IGES's `read.iges.onlyvisible`, which its reader changes during root selection. It writes temporary bytes to Emscripten FS, verifies status and transferred roots, returns exact B-rep, and deletes temporary files. It does not infer a feature tree or assembly hierarchy from exchange geometry.
@@ -34,14 +46,15 @@ An eventual application integration must preserve that policy lifecycle and tran
 3. The candidate exports every imported shape to actual IGES bytes. The Node report records the candidate JS/WASM hashes, config hash, input hashes and output hashes.
 4. The selective offset binding receives the actual solid extracted from the reader's compound, sets default whole-solid offset to zero and moves only the hole at `(40,20)` from radius 3 to 4 using `SetOffsetOnFace(face, -1)` and `GeomAbs_Intersection`. The solid must remain valid, bounds and the other three radii must remain unchanged, and volume must decrease by `pi * (4^2 - 3^2) * 8`. Its selected face history must contain one generated result, no modified result and no deletion. That result is also exported to IGES.
 5. Independent native OCP reads all four actual candidate exports and checks their analytic geometry. It refuses missing/failed WASM reports, changed config or binary hashes, changed export bytes, wrong image digest/platform, or missing exact source archive.
+6. Repeat the build in a second fresh container, require byte-identical core outputs, declarations, source archive and full linker-input evidence, then run checks 2–5 against both actual binaries.
 
 Native and WASM runtimes are independent builds of the OCCT family. They are not different-vendor kernels. These bounded cases do not certify arbitrary IGES entities, assemblies, product names, colours, PMI, general face edits or UI integration. A failed candidate remains a failed candidate; the workflow preserves its reports and logs.
 
 ## Running and artifacts
 
-Use the `Build and independently verify candidate IGES core` workflow. It supports manual dispatch and narrowly filtered pushes to `fix/release-readiness-*` / `spike/iges-core-*` only when this candidate directory or its workflow changes. Outputs remain under `reports/occt-candidate/`; no step copies them into `src/static/vendor/`.
+Use the `Reproduce and independently verify candidate IGES core` workflow. It supports manual dispatch and narrowly filtered pushes to `fix/release-readiness-*` / `spike/iges-core-*` only when this candidate directory or its workflow changes. Outputs remain under `reports/occt-candidate/` and `reports/occt-candidate-repeat/`; no step copies them into `src/static/vendor/`.
 
-The artifact `occt-iges-candidate-<commit>` contains `replicad_iges_candidate.js`, `.wasm`, generated `.d.ts`, exact source archive, native input fixtures, exported IGES files, image/toolchain identity, dependency versions and actual check reports. Require the workflow and both `wasm-report.json` / `native-readback.json` to pass before evaluating application integration. Build duration and peak memory have not been measured; the 60-minute job setting is a limit, not an estimate. The pinned image's published compressed size is approximately 1.81 GB.
+The artifact `occt-iges-candidate-<commit>` contains `replicad_iges_candidate.js`, `.wasm`, generated `.d.ts`, exact source archive, native input fixtures, exported IGES files, image/toolchain identity, dependency versions, linker inputs and actual check reports. `occt-iges-candidate-repeat-<commit>` retains the independent second build. Require the workflow, `reproducibility.json` and both builds' `wasm-report.json` / `native-readback.json` to pass before evaluating application integration. The first unsorted candidate's compile step took 6 minutes 29 seconds; fixed single-worker compilation and the double build have not yet been timed. Peak memory has not been measured. The 60-minute job setting is a limit, not an estimate. The pinned image's published compressed size is approximately 1.81 GB.
 
 For local replay with Docker, Node 22 and the pinned native Python dependencies installed:
 
