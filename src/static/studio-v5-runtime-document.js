@@ -4,6 +4,7 @@ import {
   prepareStudioV5Project,
   STUDIO_V5_PROJECT_LIMITS,
 } from './studio-project-v5.js';
+export { STUDIO_V5_PROJECT_LIMITS } from './studio-project-v5.js';
 import {
   STUDIO_PART_CONFIGURATION_ERROR_CODES,
   StudioPartConfigurationError,

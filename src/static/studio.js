@@ -17724,8 +17724,10 @@
       preserveAgent = false,
       expectedTarget = null,
       correlationId = null,
+      signal = null,
     } = {},
   ) {
+    signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'before-pre-open-save');
     if (!rejectedActiveProjectLoad) {
       await (preserveAgent
@@ -17738,6 +17740,7 @@
           : null)
         : saveBestEffort('Before opening ' + filename));
     }
+    signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'after-pre-open-save');
     releaseRejectedActiveProjectProtection();
     projectId = imported.document.projectId || makeProjectId();
@@ -17813,34 +17816,40 @@
     return { sketchId: id, name };
   }
 
+  let pendingFileOpenController = null;
   $('bw-open-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = ''; // allow re-opening the same file later
-    let imported;
+    pendingFileOpenController?.abort(new Error('An earlier import was superseded by a newer file selection.'));
+    const controller = new AbortController();
+    pendingFileOpenController = controller;
+    const selectedTarget = currentLiveImportTarget();
     const format = /\.(step|stp)$/i.test(file.name) ? 'step' : /\.brep$/i.test(file.name) ? 'brep' : /\.dxf$/i.test(file.name) ? 'dxf' : 'project';
-    if (format === 'dxf') {
-      try {
-        const result = importDxfProfileIntoActivePart(new Uint8Array(await file.arrayBuffer()), file.name);
+    try {
+      if (format === 'project' && file.size > v5RuntimeTools.STUDIO_V5_PROJECT_LIMITS.fileBytes) {
+        throw new Error('Project file exceeds the 160 MB limit.');
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      controller.signal.throwIfAborted();
+      assertLiveImportTarget(selectedTarget, 'after-file-read');
+      if (format === 'dxf') {
+        const result = importDxfProfileIntoActivePart(bytes, file.name);
         if (result) {
           say('DXF R12 profile imported as constraint-native sketch “' + result.name + '” (millimetres). Open the sketch library to edit or extrude it.');
         }
-      } catch (error) {
-        say('Could not import DXF: ' + String(error?.message || error));
+        return;
       }
-      return;
-    }
-    try {
-      imported = await prepareImportedProject(new Uint8Array(await file.arrayBuffer()), format, file.name);
+      const imported = await prepareImportedProject(bytes, format, file.name);
+      controller.signal.throwIfAborted();
+      assertLiveImportTarget(selectedTarget, 'after-import-preparation');
+      startOperation(() => activateImportedProject(imported, file.name, {
+        expectedTarget: currentLiveImportTarget(),
+        signal: controller.signal,
+      }), { nextLabel: 'open “' + file.name + '”' });
     } catch (error) {
-      return say((['step', 'brep'].includes(format) ? 'Could not import ' + format.toUpperCase() + ': ' : 'Could not open project: ') + String(error?.message || error));
+      say((format !== 'project' ? 'Could not import ' + format.toUpperCase() + ': ' : 'Could not open project: ') + String(error?.message || error));
     }
-    // Replacing the document while an editor is open must go through the
-    // coordinator: prompt for a dirty draft, cancel editors, then switch
-    // projects atomically without merging their command journals.
-    startOperation(() => activateImportedProject(imported, file.name), {
-      nextLabel: 'open “' + file.name + '”',
-    });
   });
 
   // --- export --------------------------------------------------------------

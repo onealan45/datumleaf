@@ -54,7 +54,10 @@ const createPage = async (viewport = { width: 1920, height: 1080 }) => {
   });
   page.setDefaultTimeout(30_000);
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle', null, { timeout: 60_000 });
+  await page.waitForFunction(() => {
+    const studio = window.__bwStudio;
+    return studio?.mode().kind === 'idle' && studio.documentRevision() > 0 && studio.appliedRevision() === studio.documentRevision();
+  }, null, { timeout: 60_000 });
   assert.equal(await page.evaluate(() => window.__FORMCAD_OFFLINE__), true);
   assert.equal(new URL(page.url()).protocol, 'file:');
   return page;
@@ -220,11 +223,14 @@ try {
   const invalidProjects = [
     { name: 'corrupt.mcad', text: '{"schemaVersion":', message: /not valid JSON/ },
     { name: 'future.mcad', text: JSON.stringify({ ...saved, schemaVersion: 999 }), message: /schema 5/ },
-    { name: 'missing-definition.mcad', text: JSON.stringify({ ...saved, partDefinitions: [] }), message: /root|part|definition/i },
+    { name: 'missing-definition.mcad', text: JSON.stringify({ ...saved, partDefinitions: [] }), message: /at least one part or assembly definition/ },
   ];
   for (const invalid of invalidProjects) {
     await reopened.locator('#bw-open-file').setInputFiles({ name: invalid.name, mimeType: 'application/json', buffer: Buffer.from(invalid.text) });
-    await reopened.waitForFunction(() => document.getElementById('bw-studio-msg')?.textContent.startsWith('Could not open project:'));
+    await reopened.waitForFunction(({ source, flags }) => {
+      const message = document.getElementById('bw-studio-msg')?.textContent || '';
+      return message.startsWith('Could not open project:') && new RegExp(source, flags).test(message);
+    }, { source: invalid.message.source, flags: invalid.message.flags });
     assert.match(await reopened.locator('#bw-studio-msg').textContent(), invalid.message);
     assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), sameIdDocument, `${invalid.name} replaced the active project.`);
     assertSolid(await settled(reopened), 100 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
@@ -282,8 +288,9 @@ try {
   await reopened.evaluate(() => { File.prototype.arrayBuffer = window.__fileReadProbe.original; delete window.__fileReadProbe; });
   report.checks.oversizedProject = { bytes: 160 * 1024 * 1024 + 1, rejectedBeforeReading: true, documentPreserved: true };
 
+  const beforeStepImport = await settled(reopened);
   await reopened.locator('#bw-open-file').setInputFiles(stepDownload.path);
-  const importedState = await settled(reopened, sameIdState);
+  const importedState = await settled(reopened, beforeStepImport);
   assertSolid(importedState, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
   report.checks.stepRoundTrip = importedState;
   const importDocument = JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson()));
