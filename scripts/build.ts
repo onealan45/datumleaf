@@ -57,6 +57,7 @@ const STATIC_FILES = Object.freeze([
   'studio-drawing-book.js',
   'studio-drawing-annotations.js',
   'studio-drawing-dxf.js',
+  'studio-drawing-sheet-dxf.js',
   'studio-drawing-pdf.js',
   'studio-drawing-standards.js',
   'studio-drawing-tables.js',

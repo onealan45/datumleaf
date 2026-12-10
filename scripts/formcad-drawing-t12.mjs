@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
 import { createHeadlessKernel } from '../.build/src/headless/kernel-host.js';
 import { createT12Project, discoverT12References } from '../tests/fixtures/drawing-t12.mjs';
-import { createSvgSectionProject } from '../tests/fixtures/drawing-svg.mjs';
+import { createSvgSectionProject, createHollowSectionProject } from '../tests/fixtures/drawing-svg.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -37,13 +37,14 @@ const report = {
   html: { path: htmlPath, bytes: html.length, sha256: hash(html) },
   verifier: { path: 'scripts/formcad-drawing-t12.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))),
     dependencies: await Promise.all(['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
-      'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'].map(async path => ({ path, sha256: hash(await readFile(resolve(root, path))) }))) },
+      'scripts/formcad-inspect-drawing-dxf.py', 'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs',
+      'tests/cad-corpus/fillet-shell.partmode.json'].map(async path => ({ path, sha256: hash(await readFile(resolve(root, path))) }))) },
   environment: { platform: process.platform, architecture: process.arch, node: process.version,
     browserExecutable: executablePath ?? options.channel, browserChannel: options.channel ?? (/^msedge(?:\.exe)?$/iu.test(basename(executablePath)) ? 'msedge' : /^chrome(?:\.exe)?$/iu.test(basename(executablePath)) ? 'chrome' : 'chromium'),
     protocol: 'file:', offline: true, freshContext: true, headless: true, browserArgs: args },
   checks: {}, downloads: [], pageErrors: [], consoleErrors: [], networkRequests: [],
   limitations: ['This workflow verifies PDF physical geometry and text, not a physical printer.',
-    'Full, half and broken-out sections are exercised separately by the exact derived-view acceptance tests.'],
+    'The independent DXF raster reader uses local CAD fonts and whole-point page sizes; native DXF coordinates and text are also checked directly.'],
 };
 const near = (actual, expected, tolerance = 1e-5) => assert(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 let browser, page, context;
@@ -113,7 +114,7 @@ async function inspectPdf(name, expectedText, segmentMm, paper = [420, 297]) {
   for (const text of expectedText) command.push('--expect-text', text);
   if (segmentMm !== null) command.push('--expected-mm-segment', String(segmentMm));
   const child = spawnSync(process.env.FORMCAD_PDF_PYTHON ?? 'python', command, { encoding: 'utf8', timeout: 30000, maxBuffer: 1000000 });
-  assert.equal(child.status, 0, `Independent PDF readback failed: ${child.error ?? child.stderr ?? child.stdout}`);
+  assert.equal(child.status, 0, `Independent PDF readback failed: ${child.error ?? (child.stderr || child.stdout)}`);
   const inspection = JSON.parse(await readFile(inspectionPath, 'utf8'));
   assert.equal(inspection.ok, true);
   near(inspection.pages[0].sizeMm[0], paper[0], 0.002); near(inspection.pages[0].sizeMm[1], paper[1], 0.002);
@@ -145,11 +146,31 @@ async function inspectSvg(name, expectedText, segmentMm, paper = [420, 297], { r
   for (const text of expectedText) command.push('--expect-text', text);
   if (segmentMm !== null) command.push('--expected-mm-segment', String(segmentMm));
   const child = spawnSync(process.env.FORMCAD_PDF_PYTHON ?? 'python', command, { encoding: 'utf8', timeout: 60000, maxBuffer: 1000000 });
-  assert.equal(child.status, 0, `Independent SVG readback failed: ${child.error ?? child.stderr ?? child.stdout}`);
+  assert.equal(child.status, 0, `Independent SVG readback failed: ${child.error ?? (child.stderr || child.stdout)}`);
   const inspection = JSON.parse(await readFile(inspectionPath, 'utf8'));
   assert.equal(inspection.ok, true);
   return { sha256: inspection.svg.sha256, inspection: basename(inspectionPath), sheetId: inspection.sheet.sheetId,
     sizeMm: inspection.sizeMm, matchingVectorLengthsMm: inspection.matchingVectorLengthsMm, pdfComparison: inspection.pdfComparison, clipCount: inspection.clipCount, browserRaster: inspection.browserRaster };
+}
+async function inspectDxf(name, expectedText, segmentMm, paper = [420, 297], { sections = false, holes = false, pdfPage = 1 } = {}) {
+  await openPdf();
+  const path = await download('#bw-drawing-dxf-download', name + '.dxf');
+  const inspectionPath = resolve(output, name + '-dxf-inspection.json');
+  const command = [resolve(root, 'scripts/formcad-inspect-drawing-dxf.py'), '--dxf', path, '--report', inspectionPath,
+    '--paper-mm', ...paper.map(String), '--compare-pdf', resolve(output, name + '.pdf'), '--pdf-page', String(pdfPage)];
+  for (const text of expectedText) command.push('--expect-text', text);
+  if (segmentMm !== null) command.push('--expected-mm-segment', String(segmentMm));
+  if (sections) command.push('--require-section-hatches');
+  if (holes) command.push('--require-hole-boundaries');
+  const child = spawnSync(process.env.FORMCAD_PDF_PYTHON ?? 'python', command, { encoding: 'utf8', timeout: 60000, maxBuffer: 1000000 });
+  assert.equal(child.status, 0, `Independent DXF readback failed: ${child.error ?? (child.stderr || child.stdout)}`);
+  const inspection = JSON.parse(await readFile(inspectionPath, 'utf8'));
+  assert.equal(inspection.ok, true);
+  return { sha256: inspection.dxf.sha256, inspection: basename(inspectionPath),
+    sizeMm: inspection.sizeMm, matchingVectorLengthsMm: inspection.matchingVectorLengthsMm,
+    entityCounts: inspection.entityCounts, audit: inspection.audit,
+    pdfComparison: inspection.pdfComparison, sectionHatches: inspection.sectionHatches,
+    sectionContourCounts: inspection.sectionContourCounts, readerFont: inspection.readerFont };
 }
 async function updateTolerance(tolerance) {
   await openPdf();
@@ -187,7 +208,8 @@ try {
   await page.locator('#bw-drawing-associative-dimension').selectOption(authored.id);
   const initial = await inspectPdf('initial-100', ['100 mm', 'Scale 1:2', '1\nT12-PLATE\nT12 plate\n2\nA', 'Datumleaf'], 50);
   report.checks.initial = { ...initial, modelMm: 100, paperMm: 50, persistentReferences: authored.references,
-    svg: await inspectSvg('initial-100', ['100 mm', 'T12-PLATE', 'T12 plate'], 50) };
+    svg: await inspectSvg('initial-100', ['100 mm', 'T12-PLATE', 'T12 plate'], 50),
+    dxf: await inspectDxf('initial-100', ['100 mm', 'T12-PLATE', 'T12 plate'], 50) };
 
   // One edited assembly drives geometry, persistent dimensions and BOM together.
   if (await page.locator('#bw-drawing-pdf').isVisible()) await page.locator('#bw-drawing-pdf-close').click();
@@ -214,7 +236,8 @@ try {
   assert.notEqual(initial.sha256, changed.sha256);
   assert.deepEqual(dimension(state.document).references, authored.references);
   report.checks.edit = { ...changed, modelMm: 150, paperMm: 75, quantities: [2, 1], partNumber: 'T12-REVISED', name: 'T12 revised plate', unchangedPersistentReferences: true,
-    svg: await inspectSvg('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75) };
+    svg: await inspectSvg('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75),
+    dxf: await inspectDxf('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75) };
 
   report.checks.tolerances = { cases: [] };
   const toleranceCases = [
@@ -227,7 +250,8 @@ try {
     state = await updateTolerance(tolerance);
     assert.deepEqual(dimension(state.document).tolerance, tolerance);
     report.checks.tolerances.cases.push({ tolerance, text, ...await inspectPdf('tolerance-' + index, [text], 75),
-      svg: await inspectSvg('tolerance-' + index, [text], 75) });
+      svg: await inspectSvg('tolerance-' + index, [text], 75),
+      dxf: await inspectDxf('tolerance-' + index, [text], 75) });
   }
   const symbols = 'START ° OFF SQ | 40 × 40 · Ø6 ±0.02';
   await openPdf();
@@ -237,7 +261,8 @@ try {
   await page.locator('#bw-drawing-annotation-add').click();
   state = await settled(state.revision);
   report.checks.manufacturingSymbols = { ...await inspectPdf('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75),
-    svg: await inspectSvg('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75) };
+    svg: await inspectSvg('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75),
+    dxf: await inspectDxf('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75) };
 
   report.checks.isoPaperSizes = { cases: [] };
   for (const [size, width, height] of [['a4',297,210],['a3',420,297],['a2',594,420],['a1',841,594],['a0',1189,841]]) {
@@ -246,7 +271,8 @@ try {
     await page.locator('#bw-drawing-sheet-apply').click();
     state = await settled(state.revision);
     report.checks.isoPaperSizes.cases.push({ size, ...await inspectPdf('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]),
-      svg: await inspectSvg('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]) });
+      svg: await inspectSvg('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]),
+      dxf: await inspectDxf('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]) });
   }
   await openPdf();
   await page.locator('#bw-drawing-sheet-template').selectOption('iso-a3-landscape');
@@ -258,6 +284,7 @@ try {
   await download('#bw-drawing-pdf-download', 'second-sheet.pdf');
   report.checks.activeSvgSheet = await inspectSvg('second-sheet', ['Sheet 2', 'T12-REVISED'], 75, [297,210], { pdfPage: 2 });
   assert.equal(report.checks.activeSvgSheet.sheetId, 'sheet-000002');
+  report.checks.activeDxfSheet = await inspectDxf('second-sheet', ['Sheet 2', 'T12-REVISED'], 75, [297,210], { pdfPage: 2 });
   await page.locator('#bw-drawing-sheet-delete').click(); state = await settled(state.revision);
   assert.equal(state.document.extensions.drawingBook.activeSheetId, 'sheet-000001');
   const expectedAnnotations = structuredClone(state.document.extensions.drawingAnnotations);
@@ -270,7 +297,8 @@ try {
   assert.equal(state.document.assemblyDefinitions[0].occurrences[1].suppressed, true);
   await openPdf();
   report.checks.freshReopen = { ...await inspectPdf('fresh-reopen', ['150 0/-0.4 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA', symbols], 75),
-    svg: await inspectSvg('fresh-reopen', ['150 0/-0.4 mm', 'T12-REVISED', symbols], 75) };
+    svg: await inspectSvg('fresh-reopen', ['150 0/-0.4 mm', 'T12-REVISED', symbols], 75),
+    dxf: await inspectDxf('fresh-reopen', ['150 0/-0.4 mm', 'T12-REVISED', symbols], 75) };
 
   await openPdf();
   await page.locator('#bw-drawing-associative-dimension').selectOption(authored.id);
@@ -292,22 +320,47 @@ try {
   const svgMessage = await error.textContent();
   assert.match(svgMessage, /persistent|topology|reference/i);
   assert.deepEqual(unexpected, []);
+  await page.locator('#bw-drawing-dxf-download').click();
+  await page.waitForFunction(() => /^DXF drawing failed:/u.test(document.getElementById('bw-drawing-pdf-output-error').textContent));
+  const dxfMessage = await error.textContent();
+  assert.match(dxfMessage, /persistent|topology|reference/i);
+  assert.deepEqual(unexpected, []);
   await page.screenshot({ path: resolve(output, 'stale-reference-refused.png') });
   page.off('download', onDownload);
-  report.checks.staleReference = { rejected: true, visibleMessage: message, svgMessage, downloads: unexpected, validModelVolume: state.bodies[0].geometry.volume };
+  report.checks.staleReference = { rejected: true, visibleMessage: message, svgMessage, dxfMessage, downloads: unexpected, validModelVolume: state.bodies[0].geometry.volume };
   await page.locator('#bw-drawing-associative-dimension-references').fill(referencesText);
   await page.locator('#bw-drawing-associative-dimension-update').click();
   await settled(state.revision);
   report.checks.repairedReference = { ...await inspectPdf('repaired-reference', ['150 0/-0.4 mm', symbols], 75),
-    svg: await inspectSvg('repaired-reference', ['150 0/-0.4 mm', symbols], 75) };
+    svg: await inspectSvg('repaired-reference', ['150 0/-0.4 mm', symbols], 75),
+    dxf: await inspectDxf('repaired-reference', ['150 0/-0.4 mm', symbols], 75) };
   const sectionProject = createSvgSectionProject(JSON.parse(await readFile(resolve(root, 'tests/cad-corpus/fillet-shell.partmode.json'), 'utf8')));
   const sectionFixturePath = resolve(output, 'section-fixture.mcad');
   await writeFile(sectionFixturePath, JSON.stringify(sectionProject));
   await context.close();
   state = await openContext(sectionFixturePath, sectionProject.projectId);
   report.checks.sectionSvgClipping = { ...await inspectPdf('exact-sections', ['Exact sections'], null),
-    svg: await inspectSvg('exact-sections', ['Exact sections'], null, [420,297], { render: true }) };
+    svg: await inspectSvg('exact-sections', ['Exact sections'], null, [420,297], { render: true }),
+    dxf: await inspectDxf('exact-sections', ['Exact sections'], null, [420,297], { sections: true }) };
   assert(report.checks.sectionSvgClipping.svg.clipCount >= 3);
+  const hollowProject = createHollowSectionProject(JSON.parse(await readFile(resolve(root, 'tests/cad-corpus/fillet-shell.partmode.json'), 'utf8')));
+  const hollowFixturePath = resolve(output, 'hollow-fixture.mcad');
+  await writeFile(hollowFixturePath, JSON.stringify(hollowProject));
+  await context.close();
+  await openContext(hollowFixturePath, hollowProject.projectId);
+  report.checks.hollowSection = { ...await inspectPdf('hollow-section', ['Hollow section'], null, [297,210]),
+    svg: await inspectSvg('hollow-section', ['Hollow section'], null, [297,210], { render: true }),
+    dxf: await inspectDxf('hollow-section', ['Hollow section'], null, [297,210], { holes: true }) };
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.locator('#bw-drawing-dxf-download').scrollIntoViewIfNeeded();
+  const controls = await page.locator('.ws-drawing-output-actions button').evaluateAll(buttons => buttons.map(button => {
+    const bounds = button.getBoundingClientRect();
+    return { label: button.textContent, disabled: button.disabled, x: bounds.x, right: bounds.right, width: bounds.width };
+  }));
+  assert.equal(controls.length, 4);
+  controls.forEach(control => assert(!control.disabled && control.x >= 0 && control.right <= 640 && control.width > 0));
+  await page.screenshot({ path: resolve(output, 'drawing-output-640.png') });
+  report.checks.outputControls = { viewportWidth: 640, controls };
   assert.deepEqual(report.pageErrors, []); assert.deepEqual(report.consoleErrors, []); assert.deepEqual(report.networkRequests, []);
   report.ok = true;
 } catch (error) {

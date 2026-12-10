@@ -1363,6 +1363,8 @@ const dialogControls = [
   ['dialog.drawing-sheet.delete', 'Delete drawing sheet', 'bw-drawing-sheet-delete', 'command.commit', 'available'],
   ['dialog.drawing-pdf.download', 'Download drawing PDF', 'bw-drawing-pdf-download', 'artifact.export-drawing-pdf', 'available'],
   ['dialog.drawing-pdf.print', 'Print drawing PDF', 'bw-drawing-pdf-print', 'artifact.print-drawing-pdf', 'available'],
+  ['dialog.drawing-svg.download', 'Download active drawing sheet SVG', 'bw-drawing-svg-download', 'artifact.export-drawing', 'available'],
+  ['dialog.drawing-dxf.download', 'Download active drawing sheet DXF', 'bw-drawing-dxf-download', 'artifact.export-drawing-dxf', 'available'],
   ['dialog.pdm.open', 'Open PDM manager', 'bw-pdm-open', 'control.invoke', 'available'],
   ['dialog.pdm.close', 'Close PDM manager', 'bw-pdm-close', 'control.invoke', 'available'],
   ['dialog.pdm.initialize', 'Initialize PDM', 'bw-pdm-initialize', 'command.commit', 'available'],
@@ -1388,6 +1390,8 @@ const dialogControls = [
     semanticAction,
     adapter,
     operationKinds,
+    ...(['dialog.drawing-svg.download', 'dialog.drawing-dxf.download'].includes(id)
+      ? { permission: 'artifact.export-drawing' } : {}),
     ...(operationKinds.length
       ? {
           permission: 'project.edit',

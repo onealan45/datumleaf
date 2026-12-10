@@ -69,6 +69,7 @@
   const v5InspectionTools = await import('/static/studio-v5-inspection.js');
   const drawingSvgTools = await import('/static/studio-drawing-svg.js');
   const drawingDxfTools = await import('/static/studio-drawing-dxf.js');
+  const drawingSheetDxfTools = await import('/static/studio-drawing-sheet-dxf.js');
   const drawingBookTools = await import('/static/studio-drawing-book.js');
   const drawingPdfTools = await import('/static/studio-drawing-pdf.js');
   const drawingViewTools = await import('/static/studio-drawing-views.js');
@@ -3042,7 +3043,7 @@
       };
     } else if (format === 'drawing-dxf') {
       if (args.scope || args.entities || args.width || args.height) {
-        throw new agentTools.CadAgentError('INVALID_ARTIFACT_SCOPE', 'Drawing DXF export always contains the visible settled model at 1:1 in millimetres.');
+        throw new agentTools.CadAgentError('INVALID_ARTIFACT_SCOPE', 'Drawing DXF export contains the active sheet at its authored scale, or the visible model at 1:1 when no drawing set exists.');
       }
       if (!latestDocumentMutation) {
         throw new agentTools.CadAgentError('SETTLEMENT_TARGET_MISSING', 'The active CAD document has no durable kernel settlement target.');
@@ -3051,26 +3052,21 @@
         correlationId,
         barrier: 'artifact',
       });
-      const generated = await generateDrawingResult();
+      const generated = await generateDrawingDxf();
       if (!generated) {
-        throw new agentTools.CadAgentError('ARTIFACT_EXPORT_FAILED', 'The exact 2D drawing projection failed.');
-      }
-      let dxf;
-      try {
-        dxf = drawingDxfTools.createStudioDrawingDxf(generated.response);
-      } catch (error) {
-        throw new agentTools.CadAgentError('ARTIFACT_EXPORT_FAILED', 'The exact DXF drawing export failed: ' + String(error?.message || error));
+        throw new agentTools.CadAgentError('ARTIFACT_EXPORT_FAILED', 'The DXF drawing export failed.');
       }
       assertCurrentDocumentTarget(documentSettlement.target);
-      bytes = new TextEncoder().encode(dxf);
+      bytes = new TextEncoder().encode(generated.dxf);
       mediaType = 'image/vnd.dxf';
       manifest = {
+        ...(generated.manifest || {}),
         kind: 'drawing-sheet-dxf',
-        schema: drawingDxfTools.STUDIO_DXF_SCHEMA,
-        dxfVersion: drawingDxfTools.STUDIO_DXF_VERSION,
+        schema: generated.manifest?.schema ?? drawingDxfTools.STUDIO_DXF_SCHEMA,
+        dxfVersion: generated.manifest?.version ?? drawingDxfTools.STUDIO_DXF_VERSION,
         units: 'mm',
-        projection: 'third-angle',
-        views: generated.response.views.map((entry) => entry.view),
+        projection: generated.manifest?.sheet?.format.projection ?? 'third-angle',
+        views: generated.manifest?.sheet?.views ?? generated.response.views.map((entry) => entry.view),
         partName: generated.partName,
         exactProjectionEvidence: generated.response.manifest?.exactProjectionEvidence || null,
       };
@@ -18203,9 +18199,9 @@
     const statusElement = $('bw-drawing-pdf-output-status');
     const errorElement = $('bw-drawing-pdf-output-error');
     dialog?.setAttribute('aria-busy', String(busy));
-    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download']) {
+    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download', 'bw-drawing-dxf-download']) {
       const button = $(id);
-      if (button) button.disabled = busy || (id === 'bw-drawing-svg-download' && !currentDrawingBook());
+      if (button) button.disabled = busy || (['bw-drawing-svg-download', 'bw-drawing-dxf-download'].includes(id) && !currentDrawingBook());
     }
     if (statusElement && status !== undefined) {
       statusElement.textContent = status;
@@ -18282,6 +18278,7 @@
       : 'Drawing sheet exported (' + viewList + ') with overall dimensions, millimetres. Print it to PDF at 100% for true scale.');
   }
   async function generateDrawingDxf() {
+    if (currentDrawingBook()) return generateDrawingPdf({ format: 'dxf' });
     const generated = await generateDrawingResult();
     if (!generated) return null;
     try {
@@ -18297,9 +18294,15 @@
     const blob = new Blob([generated.dxf], { type: 'image/vnd.dxf' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = generated.partName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-drawing.dxf';
+    const sheet = generated.manifest?.sheet;
+    a.download = generated.partName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      + (sheet ? '-' + sheet.sheetId : '-drawing') + '.dxf';
     a.click();
     URL.revokeObjectURL(a.href);
+    if (sheet) {
+      say('DXF sheet exported: ' + sheet.name + ' at ' + sheet.scaleLabel + ', in paper millimetres, including current dimensions, annotations and tables.');
+      return;
+    }
     const viewList = drawingDxfTools.STUDIO_DXF_SHEET_VIEWS.join(', ');
     say('DXF R12 drawing exported (' + viewList + ') from the exact projection, millimetres, third angle. The pictorial iso view stays out of DXF because R12 has no exact ellipse.');
   }
@@ -19179,7 +19182,9 @@
     if (!sheetSelect) return;
     sheetSelect.replaceChildren();
     $('bw-drawing-book-initialize').disabled = Boolean(book);
-    if ($('bw-drawing-svg-download')) $('bw-drawing-svg-download').disabled = !book || $('bw-drawing-pdf')?.getAttribute('aria-busy') === 'true';
+    for (const id of ['bw-drawing-svg-download', 'bw-drawing-dxf-download']) {
+      if ($(id)) $(id).disabled = !book || $('bw-drawing-pdf')?.getAttribute('aria-busy') === 'true';
+    }
     for (const id of ['bw-drawing-sheet-add', 'bw-drawing-sheet-apply', 'bw-drawing-sheet-up', 'bw-drawing-sheet-down', 'bw-drawing-sheet-delete']) $(id).disabled = !book;
     for (const id of ['bw-drawing-alignment-add', 'bw-drawing-alignment-delete']) $(id).disabled = !book;
     if (!book) {
@@ -19563,9 +19568,11 @@
     if (!generated) return null;
     try {
       if (documentRevision !== revision) throw new Error('The model changed during drawing generation. Generate the drawing again.');
+      const bookOutput = format === 'dxf' ? drawingSheetDxfTools.createStudioDrawingBookDxf
+        : format === 'svg' ? drawingPdfTools.createStudioDrawingBookSvg : drawingPdfTools.createStudioDrawingBookPdf;
       return {
         ...(book
-          ? (format === 'svg' ? drawingPdfTools.createStudioDrawingBookSvg : drawingPdfTools.createStudioDrawingBookPdf)(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print })
+          ? bookOutput(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print })
           : drawingPdfTools.createStudioDrawingPdf(generated.response, generated.partName, { scale, includePrintDocument: print })),
         partName: generated.partName,
         sourceRevision: revision,
@@ -19602,6 +19609,16 @@
       await exportDrawing();
     } catch (error) {
       reportDrawingFailure('SVG download failed: ' + String(error?.message || error), { pdfOutput: true });
+    } finally {
+      setDrawingPdfOutputState({ busy: false, status: '' });
+    }
+  });
+  $('bw-drawing-dxf-download')?.addEventListener('click', async () => {
+    setDrawingPdfOutputState({ busy: true, status: 'Generating the active DXF sheet…', error: '' });
+    try {
+      await exportDrawingDxf();
+    } catch (error) {
+      reportDrawingFailure('DXF download failed: ' + String(error?.message || error), { pdfOutput: true });
     } finally {
       setDrawingPdfOutputState({ busy: false, status: '' });
     }

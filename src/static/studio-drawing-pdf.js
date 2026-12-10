@@ -1843,7 +1843,7 @@ function drawingContent(response, partName, layout) {
   if (enabled('annotations')) {
     commands.push(text(partName || 'Part', blockX + 3, blockY + 5.5, 10));
     commands.push(text(`Scale ${layout.scaleLabel} | millimetres | ${layout.sheet.projection.replace('-', ' ')}`, blockX + 3, blockY + 13.5, 7.5));
-    commands.push(text('Datumleaf | print-ready vector PDF', blockX + 3, blockY + 21.5, 7.5));
+    commands.push(text('Datumleaf | vector drawing', blockX + 3, blockY + 21.5, 7.5));
   }
   return commands.join('\n') + '\n';
 }
@@ -1895,13 +1895,13 @@ function buildPdf(pages, title) {
 // page layout, geometry, annotations, tables and source revision. Unknown
 // operators fail explicitly so a future PDF feature cannot silently disappear
 // from a printed drawing.
-function drawingPrintSvg(page, pageIndex) {
+function drawingPrintSvg(page, pageIndex, vectorItems = null) {
   const escape = (value) => String(value).replace(/[&<>"']/gu, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const pattern = /\s+|%[^\r\n]*|\((?:\\[\s\S]|[^\\)])*\)|\[[^\]]*\]|\/[A-Za-z0-9]+|[-+]?(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z]+\*?/gy;
   const output = [];
   const definitions = [];
   const stack = [];
-  let state = { stroke: 'rgb(0,0,0)', fill: 'rgb(0,0,0)', width: 1, dash: [], phase: 0, fontSize: 8, textX: 0, textY: 0, clipDepth: 0 };
+  let state = { stroke: 'rgb(0,0,0)', fill: 'rgb(0,0,0)', width: 1, dash: [], phase: 0, fontSize: 8, textX: 0, textY: 0, clipDepth: 0, clips: [] };
   let path = [];
   let operands = [];
   let textOpen = false;
@@ -1919,6 +1919,8 @@ function drawingPrintSvg(page, pageIndex) {
   });
   const paint = (stroke, fill, evenOdd = false) => {
     if (!path.length) invalid('An empty vector path cannot be printed.');
+    if (vectorItems) vectorItems.push({ kind: 'path', commands: [...path], stroke: stroke ? state.stroke : null,
+      fill: fill ? state.fill : null, evenOdd, width: state.width, dash: [...state.dash], phase: state.phase, clips: [...state.clips] });
     output.push(`<path d="${path.join(' ')}" fill="${fill ? state.fill : 'none'}"${evenOdd ? ' fill-rule="evenodd"' : ''} stroke="${stroke ? state.stroke : 'none'}" stroke-width="${state.width}" stroke-dasharray="${state.dash.length ? state.dash.join(' ') : 'none'}" stroke-dashoffset="${state.phase}"/>`);
     path = [];
   };
@@ -1973,6 +1975,7 @@ function drawingPrintSvg(page, pageIndex) {
         if (!path.length) invalid('Empty print clipping path.');
         const id = `formcad-print-clip-${pageIndex}-${definitions.length}`;
         definitions.push(`<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}" clip-rule="${pendingClip}"/></clipPath>`);
+        state.clips = [...state.clips, { id, commands: [...path], rule: pendingClip }];
         output.push(`<g clip-path="url(#${id})">`); state.clipDepth++;
       }
       pendingClip = null; path = [];
@@ -1993,6 +1996,8 @@ function drawingPrintSvg(page, pageIndex) {
       if (!textOpen || !value.startsWith('(') || !value.endsWith(')')) invalid('Invalid print text literal.');
       const text = pendingText ?? value.slice(1, -1).replace(/\\([\\()])/gu, '$1');
       pendingText = null;
+      if (vectorItems) vectorItems.push({ kind: 'text', text, x: state.textX, y: state.textY, fill: state.fill,
+        fontSize: state.fontSize, clips: [...state.clips] });
       output.push(`<text transform="translate(${state.textX} ${state.textY}) scale(1 -1)" fill="${state.fill}" font-family="Arial,Helvetica,sans-serif" font-size="${state.fontSize}">${escape(text)}</text>`);
     } else invalid(`Unsupported vector-print operator: ${token}.`);
   }
@@ -2001,6 +2006,12 @@ function drawingPrintSvg(page, pageIndex) {
   const widthPt = fmt(page.widthMm * MM_TO_PT);
   const heightPt = fmt(page.heightMm * MM_TO_PT);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${page.widthMm}mm" height="${page.heightMm}mm" viewBox="0 0 ${widthPt} ${heightPt}" data-print-page="${pageIndex + 1}"><defs>${definitions.join('')}</defs><g transform="translate(0 ${heightPt}) scale(1 -1)">${output.join('')}</g></svg>`;
+}
+
+export function studioDrawingPageVectors(page, pageIndex = 0) {
+  const items = [];
+  drawingPrintSvg(page, pageIndex, items);
+  return items;
 }
 
 export function createStudioDrawingPrintDocument(pages, title = 'FORM CAD drawing') {
