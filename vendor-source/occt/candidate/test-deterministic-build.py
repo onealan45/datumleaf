@@ -131,6 +131,32 @@ class DeterministicBuildTests(unittest.TestCase):
         target.write_text(json.dumps(report))
         with self.assertRaises(ValueError): self.builder(True, False)
 
+    def test_link_requires_every_current_owned_shape_object_and_complete_evidence(self):
+        _, _, manifest_bytes = self.builder(True, False)
+        actual = json.loads(manifest_bytes)["objects"][:2]
+        expected = {name: {"path": item["path"][:-2], "objectOriginal": "0" * 64,
+                           "sourcePatched": "a" * 64} for name, item in zip(["Alpha", "Zed"], actual)}
+        inputs = self.root / "shape-lifetime-inputs.json"
+        inputs.write_text(json.dumps({"classes": expected}), encoding="utf-8")
+        report = {"ok": True, "bindingsRecompiled": True, "classes": sorted(expected),
+                  "inputs": recipe.identity(inputs), "objects": [
+                      {"class": name, "source": {"sha256": "a" * 64}, "rebuiltObject": item}
+                      for name, item in zip(sorted(expected), actual)]}
+        target = self.root / "shape-rebuild.json"
+        with self.assertRaises(FileNotFoundError): self.builder(True, False)
+        target.write_text(json.dumps(report), encoding="utf-8")
+        linked = json.loads(self.builder(True, False)[2])
+        self.assertEqual(linked["rebuiltOwnedShapes"]["objects"], report["objects"])
+        for mutate in [
+            lambda r: r["objects"][0]["rebuiltObject"].update(sha256="f" * 64),
+            lambda r: r["objects"].pop(),
+            lambda r: r.update(bindingsRecompiled=False),
+            lambda r: r["inputs"].update(sha256="f" * 64),
+            lambda r: r["objects"][0]["source"].update(sha256="f" * 64),
+        ]:
+            modified = json.loads(json.dumps(report)); mutate(modified)
+            target.write_text(json.dumps(modified), encoding="utf-8")
+            with self.assertRaises(ValueError): self.builder(True, False)
     def test_apply_validates_all_sources_and_environment_before_mutating(self):
         source_root, out = self.root / "source", self.root / "out"
         source_root.mkdir(); out.mkdir()

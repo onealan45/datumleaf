@@ -23,7 +23,8 @@ FIXED_ENVIRONMENT = {
 OUTPUT_FILES = ["replicad_iges_candidate.js", "replicad_iges_candidate.wasm",
                 "replicad_iges_candidate.d.ts", "replicad_iges_candidate.js.link-inputs.json",
                 "determinism-inputs.json", "occt-source-inputs.tar.gz",
-                "analyzer-lifetime-patch.json", "analyzer-rebuild.json"]
+                "analyzer-lifetime-patch.json", "analyzer-rebuild.json",
+                "shape-lifetime-patch.json", "shape-rebuild.json"]
 
 
 def identity(path):
@@ -128,6 +129,27 @@ def record_link_inputs(build, additional, bindings, sources, includes):
         if len(matches) != 1 or matches[0] != rebuilt:
             raise ValueError("The link does not use the exact rebuilt Analyzer binding object")
         manifest["rebuiltOwnedAnalyzer"] = {"report": identity(analyzer_report), "object": rebuilt}
+    shape_inputs_path = Path.cwd() / "shape-lifetime-inputs.json"
+    if shape_inputs_path.exists():
+        expected = json.loads(shape_inputs_path.read_text(encoding="utf-8"))["classes"]
+        shape_report_path = Path.cwd() / "shape-rebuild.json"
+        shape_report = json.loads(shape_report_path.read_text(encoding="utf-8"))
+        records = shape_report.get("objects", [])
+        if (shape_report.get("ok") is not True or shape_report.get("bindingsRecompiled") is not True
+                or shape_report.get("classes") != sorted(expected)
+                or sorted(record.get("class", "") for record in records) != sorted(expected)
+                or {key: shape_report.get("inputs", {}).get(key) for key in ["sha256", "bytes"]} != identity(shape_inputs_path)):
+            raise ValueError("Owned shape source changes lack complete current recompilation evidence")
+        for record in records:
+            rebuilt, entry = record.get("rebuiltObject", {}), expected[record["class"]]
+            if (rebuilt.get("path") != entry["path"] + ".o"
+                    or rebuilt.get("sha256") == entry["objectOriginal"]
+                    or record.get("source", {}).get("sha256") != entry["sourcePatched"]):
+                raise ValueError("Owned shape evidence names an old or different source/object")
+            matches = [item for item in manifest["objects"] if item["path"] == rebuilt.get("path")]
+            if len(matches) != 1 or matches[0] != rebuilt:
+                raise ValueError("The link does not use the exact rebuilt owned shape object: " + record["class"])
+        manifest["rebuiltOwnedShapes"] = {"report": identity(shape_report_path), "objects": records}
     save(Path.cwd() / (build["name"] + ".link-inputs.json"), manifest)
 
 

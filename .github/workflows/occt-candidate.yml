@@ -62,6 +62,8 @@ jobs:
                 python3 /src/deterministic-build.py apply
                 python3 /src/test-deterministic-build.py /src/builder-original
                 python3 /src/rebuild-analyzer.py
+                python3 /src/rebuild-shape-lifetime.py
+                python3 /src/test-shape-lifetime.py /src/shape-original
                 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
                   --exclude="occt/occt.tar.gz" --exclude="*/.git" --exclude="*/__pycache__" --exclude="*.pyc" \
                   -cf - -C / occt opencascade.js/src rapidjson freetype \
@@ -70,6 +72,10 @@ jobs:
                   deterministic-build.py test-deterministic-build.py determinism-inputs.json \
                   analyzer-lifetime.py rebuild-analyzer.py verify-analyzer-lifetime.mjs \
                   analyzer-lifetime-patch.json analyzer-rebuild.json analyzer-original analyzer-patched \
+                  shape-lifetime.py shape-lifetime-inputs.json rebuild-shape-lifetime.py test-shape-lifetime.py \
+                  verify-shape-lifetime.mjs verify-builder-lifetime.mjs verify-geometric-value-lifetime.mjs \
+                  geometric-value-owner-baseline.json shape-owner-baseline.json \
+                  shape-lifetime-patch.json shape-rebuild.json shape-original shape-patched \
                   builder-original builder-patched LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt \
                   | gzip -n > /src/occt-source-inputs.tar.gz
                 /opencascade.js/src/buildFromYaml.py custom_build_iges.yml
@@ -105,6 +111,18 @@ jobs:
             node vendor-source/occt/candidate/verify-analyzer-lifetime.mjs \
               --module "$output/replicad_iges_candidate.js" --wasm "$output/replicad_iges_candidate.wasm" \
               --report "$output/analyzer-lifetime.json" || result=1
+          done
+          exit "$result"
+      - name: Require native value, clone, retained partner and builder lifetimes in both builds
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            for verifier in shape builder geometric-value; do
+              node "vendor-source/occt/candidate/verify-$verifier-lifetime.mjs" \
+                --module "$output/replicad_iges_candidate.js" --wasm "$output/replicad_iges_candidate.wasm" \
+                --report "$output/$verifier-lifetime.json" || result=1
+            done
           done
           exit "$result"
       - name: Preserve candidates, source, actual reports and failure logs
