@@ -129,6 +129,7 @@ async function start(options: { staticDir?: string }): Promise<HeadlessKernel> {
             return;
           }
           if (reply.requestId !== requestId) return;
+          if (reply.kind === 'kernel-progress') return;
           clearTimeout(timeout);
           listeners.delete(onReply);
           if (reply.kind === 'kernel-error') {

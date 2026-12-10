@@ -73,6 +73,7 @@ const STATIC_FILES = Object.freeze([
   'studio-hole-wizard.js',
   'studio-jet-engine.js',
   'studio-kernel.worker.js',
+  'studio-kernel-request.js',
   'studio-kernel-robustness.js',
   'studio-inline-profile-semantics.js',
   'studio-mechanical-mates.js',

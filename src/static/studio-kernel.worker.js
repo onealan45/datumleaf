@@ -7301,6 +7301,7 @@ async function buildV5Document(document, options = {}) {
         const descriptor = activeFeatureDescriptors[featureIndex];
         currentFeature = feature;
         let checkedResult = null;
+        options.onProgress?.('features', evaluatedFeatureIds.length, Math.max(1, part.features.length));
         evaluatedFeatureIds.push(feature.id);
         const policy = feature.resultPolicy;
         const featureContract = assertStudioV5FeatureContract(feature);
@@ -8754,6 +8755,9 @@ async function buildV5Assembly(document, options = {}) {
   ));
   const partBuilds = new Map();
   const publicVariantSources = new Map();
+  const variantCount = new Set(provisionalSolution.leafOccurrences.map((occurrence) =>
+    exactPartVariantKey(occurrence.definition.partId, occurrence.parameterOverrides || {}))).size;
+  options.onProgress?.('definitions', 0, Math.max(1, variantCount));
   const cacheView = (cache, variantKey) => {
     const view = new Map();
     const prefix = variantKey + ':';
@@ -8795,11 +8799,13 @@ async function buildV5Assembly(document, options = {}) {
     built.sourcePartId = partId;
     built.parameterOverrides = structuredClone(parameterOverrides);
     partBuilds.set(variantKey, built);
+    options.onProgress?.('definitions', partBuilds.size, Math.max(1, variantCount));
   }
   // This is the only authoritative assembly solve. Every persistent named
   // body reference is re-resolved one-to-one against the just-built variant's
   // current OCCT name table and its analytic frame is recomputed from that
   // exact face. Resolver failures enter the normal mate error channel.
+  options.onProgress?.('placements', 0, Math.max(1, provisionalSolution.leafOccurrences.length));
   const solution = assignAssemblyVariantIdentity(solveStudioV5Assembly(
     document,
     document.rootDocument.assemblyId,
@@ -10058,13 +10064,14 @@ async function rebuildV5(request) {
     });
   }
   const previousCache = currentBodyCache;
-  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, previousCache });
+  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, previousCache, onProgress: request.onProgress });
   const nextCache = new Map();
   const rejectedBuildResults = [];
   const serializationFailuresByBodyId = new Map();
   const bodies = [];
   const transfer = [];
   for (const body of built.part.bodies) {
+    request.onProgress?.('meshes', bodies.length, Math.max(1, built.part.bodies.length));
     const result = built.results.get(body.id);
     let serialized = { mesh: null, transfer: [], exactBrep: null };
     let serializationError = null;
@@ -10205,6 +10212,7 @@ async function rebuildV5Assembly(request) {
   const previousCache = currentBodyCache;
   const solutionKey = assemblySolutionCacheKey(request.document);
   const built = await buildV5Assembly(request.document, {
+    onProgress: request.onProgress,
     cache: previousCache,
     previousCache,
     previousSolutions: previousAssemblySolutionsFor(request.document),
@@ -10236,6 +10244,7 @@ async function rebuildV5Assembly(request) {
   let serializationCompleted = false;
   try {
     for (const runtime of built.runtimeBodies) {
+      request.onProgress?.('meshes', bodies.length, Math.max(1, built.runtimeBodies.length));
       const templateBodyId = templateBodyIds.get(runtime.sourceKey);
       let serialized = { mesh: null, transfer: [], exactBrep: null };
       if (!templateBodyId && runtime.renderShape
@@ -10311,7 +10320,7 @@ async function validateV5(request) {
   const context = effectiveConfiguredRootDocument(request.document);
   const preparedRequest = { ...request, document: context.authoredDocument };
   if (context.authoredDocument.rootDocument?.kind === 'assembly') return validateV5Assembly(preparedRequest);
-  const built = await buildV5Document(context.effectiveDocument, { cache: currentBodyCache, previousCache: currentBodyCache });
+  const built = await buildV5Document(context.effectiveDocument, { cache: currentBodyCache, previousCache: currentBodyCache, onProgress: request.onProgress });
   const bodies = built.part.bodies.map((body) => {
     const result = built.results.get(body.id);
     return {
@@ -10350,6 +10359,7 @@ async function validateV5(request) {
 
 async function validateV5Assembly(request) {
   const built = await buildV5Assembly(request.document, {
+    onProgress: request.onProgress,
     cache: currentBodyCache,
     previousCache: currentBodyCache,
     previousSolutions: previousAssemblySolutionsFor(request.document),
@@ -10482,6 +10492,7 @@ async function inspectV5(request) {
   let effectiveDocumentHash = studioV5CanonicalHash(request.document);
   if (request.document.rootDocument?.kind === 'assembly') {
     built = await buildV5Assembly(request.document, {
+      onProgress: request.onProgress,
       cache: currentBodyCache,
       previousCache: currentBodyCache,
       previousSolutions: previousAssemblySolutionsFor(request.document),
@@ -10492,7 +10503,7 @@ async function inspectV5(request) {
     inspectedDocument = context.effectiveDocument;
     configuration = context.configuration;
     effectiveDocumentHash = context.effectiveDocumentHash;
-    built = await buildV5Document(inspectedDocument, { cache: currentBodyCache, previousCache: currentBodyCache });
+    built = await buildV5Document(inspectedDocument, { cache: currentBodyCache, previousCache: currentBodyCache, onProgress: request.onProgress });
     runtimes = [
       ...built.part.bodies.map((body) => {
         const result = built.results.get(body.id);
@@ -12707,6 +12718,7 @@ async function drawingDocument(request) {
         return fail('Derived drawing views currently require a schema-5 part document with directly resolvable exact body topology.');
       }
       const built = await buildV5Assembly(request.document, {
+        onProgress: request.onProgress,
         cache: new Map(),
         previousCache: new Map(),
         previousSolutions: new Map(),
@@ -12817,7 +12829,7 @@ async function drawingDocument(request) {
       }
   } else {
       const context = effectiveConfiguredRootDocument(request.document);
-      const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map() });
+      const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map(), onProgress: request.onProgress });
       const runtimeBodies = [
         ...built.part.bodies.map((body) => ({ body, result: built.results.get(body.id) })),
         ...[...built.patternResults.values()].map((result) => ({ body: result.body, result })),
@@ -12940,6 +12952,7 @@ async function drawingDocument(request) {
       catch (error) { return fail(String(error?.message || error)); }
     }
     for (const viewRequest of viewRequests) {
+      request.onProgress?.('views', views.length, viewRequests.length);
       const view = viewRequest.id;
       let camera = null;
       try {
@@ -13331,7 +13344,8 @@ function exportNativeSingleSolidBrep(shape) {
 async function exportV5Document(request) {
   if (request.document.rootDocument?.kind === 'assembly') return exportV5AssemblyDocument(request);
   const context = effectiveConfiguredRootDocument(request.document);
-  const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map() });
+  const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map(), onProgress: request.onProgress });
+  request.onProgress?.('export', 0, 1);
   const runtimeBodies = [
     ...built.part.bodies.map((body) => ({ body, result: built.results.get(body.id) })),
     ...[...built.patternResults.values()].map((result) => ({ body: result.body, result })),
@@ -13450,7 +13464,8 @@ async function freezePatternOccurrences(request) {
 }
 
 async function exportV5AssemblyDocument(request) {
-  const built = await buildV5Assembly(request.document, { cache: new Map(), previousCache: new Map(), previousSolutions: new Map() });
+  const built = await buildV5Assembly(request.document, { cache: new Map(), previousCache: new Map(), previousSolutions: new Map(), onProgress: request.onProgress });
+  request.onProgress?.('export', 0, 1);
   try {
   const available = built.runtimeBodies.filter((runtime) => runtime.visible && !runtime.suppressed);
   const requestedIds = Array.isArray(request.bodyIds) && request.bodyIds.length
@@ -14189,9 +14204,25 @@ async function reportMemoryStats(request) {
   });
 }
 
+function createKernelProgress(request) {
+  if (request.reportProgress !== true) return undefined;
+  let sequence = 0;
+  let lastPostedAt = -Infinity;
+  return (phase, completed, total) => {
+    const now = performance.now();
+    if (now - lastPostedAt < 250) return;
+    lastPostedAt = now;
+    self.postMessage({
+      kind: 'kernel-progress', requestId: request.requestId, projectId: request.projectId,
+      revision: request.revision, sequence: ++sequence, phase, completed, total,
+    });
+  };
+}
+
 self.addEventListener('message', (event) => {
-  const request = event.data;
-  if (!request || typeof request !== 'object') return;
+  if (!event.data || typeof event.data !== 'object') return;
+  const request = { ...event.data, onProgress: createKernelProgress(event.data) };
+  request.onProgress?.('preparing', 0, 1);
   const run = request.kind === 'rebuild'
     ? rebuild(request)
     : request.kind === 'validate-v5'

@@ -51,7 +51,10 @@
       "supportingTests": [
         "studio-project-bundle-smoke",
         "studio-document-history-smoke",
-        "studio-serialization-failclosed-smoke"
+        "studio-serialization-failclosed-smoke",
+        "studio-kernel-request-lifecycle",
+        "formcad-kernel-progress",
+        "offline-kernel-lifecycle"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -76,7 +79,10 @@
         "studio-view-states-smoke",
         "studio-scene-settings-smoke",
         "studio-assembly-runtime-smoke",
-        "formcad-render-batches"
+        "formcad-render-batches",
+        "studio-kernel-request-lifecycle",
+        "formcad-kernel-progress",
+        "offline-kernel-lifecycle"
       ],
       "sourceEvidence": [
         "src/static/studio.js"
@@ -2366,6 +2372,30 @@
       ],
       "timeoutSeconds": 900,
       "evidence": "Same 10000-instance native STEP equipment: PN, section/measurement, direct edit, replacement, all-instance interference, whole-machine exact drawings/BOM and fresh reopen."
+    },
+    {
+      "id": "studio-kernel-request-lifecycle",
+      "suite": "document",
+      "source": "scripts/studio-kernel-request.test.mjs",
+      "entry": "scripts/studio-kernel-request.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Actual request inactivity and fixed total deadlines; stale, duplicate and malformed progress refusal; settlement/cancel timer cleanup."
+    },
+    {
+      "id": "formcad-kernel-progress",
+      "suite": "kernel",
+      "source": "scripts/formcad-kernel-progress.mjs",
+      "entry": "scripts/formcad-kernel-progress.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Actual native five-family ten-body geometry with and without progress; terminal-only compatibility and correct headless settlement."
+    },
+    {
+      "id": "offline-kernel-lifecycle",
+      "suite": "browser",
+      "source": "scripts/offline-kernel-lifecycle.mjs",
+      "entry": "scripts/offline-kernel-lifecycle.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Fresh offline visible UI: cancel actual rebuild, preserve document/history/download, reject stale settlement, explicit exact retry, cancel export without losing authoritative worker."
     }
   ]
 }

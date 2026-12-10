@@ -60,6 +60,7 @@
       return null;
     });
   const v5RuntimeTools = await import('/static/studio-v5-runtime-document.js');
+  const { watchKernelRequest, KERNEL_IDLE_TIMEOUT_MS } = await import('/static/studio-kernel-request.js');
   const agentTools = await import('/static/studio-agent-service.js');
   const addinTools = await import('/static/studio-addin-api.js');
   const pdmTools = await import('/static/studio-pdm.js');
@@ -971,8 +972,9 @@
   let latestProjectionTarget = null;
   let latestDocumentMutation = null;
   const kernelPending = new Map();
+  const kernelOperations = new Map();
+  let kernelRetryAvailable = false;
   const appliedRevisionLog = [];
-  const KERNEL_REQUEST_TIMEOUT = 90_000;
   let kernelGeneration = 0;
   let kernelRestarting = false;
   let kernelRestartCount = 0;
@@ -982,6 +984,61 @@
   let successfulV5Rebuilds = 0;
   const KERNEL_COMPACTION_REBUILD_INTERVAL = 15;
 
+  function renderKernelOperationStatus() {
+    const panel = $('bw-kernel-operation');
+    if (!panel) return;
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    const operation = [...kernelOperations.values()].filter((entry) => entry.request.projectId === projectId).at(-1);
+    panel.hidden = !operation && !kernelRetryAvailable;
+    $('bw-kernel-operation-cancel').hidden = !operation;
+    $('bw-kernel-operation-retry').hidden = Boolean(operation) || !kernelRetryAvailable;
+    if (!operation) {
+      $('bw-kernel-operation-status').textContent = chinese
+        ? '精確模型尚未完成；專案內容已保留。' : 'Exact model incomplete; your document is preserved.';
+      return;
+    }
+    const progress = operation.progress;
+    const labels = chinese
+      ? { preparing: '準備精確模型', features: '計算特徵', definitions: '計算零件', placements: '解算組立', meshes: '建立顯示模型', views: '產生工程圖', export: '匯出模型' }
+      : { preparing: 'Preparing exact model', features: 'Building features', definitions: 'Building parts', placements: 'Solving assembly', meshes: 'Preparing display model', views: 'Generating drawing', export: 'Exporting model' };
+    $('bw-kernel-operation-status').textContent = (labels[progress?.phase] || labels.preparing)
+      + (progress && progress.phase !== 'preparing' ? ` · ${progress.completed} / ${progress.total}` : '…');
+  }
+
+  function trackKernelOperation(request, cancel) {
+    kernelRetryAvailable = false;
+    kernelOperations.set(request.requestId, { request, cancel, progress: null });
+    renderKernelOperationStatus();
+    return {
+      progress(message) {
+        const entry = kernelOperations.get(request.requestId);
+        if (entry) entry.progress = message;
+        renderKernelOperationStatus();
+      },
+      finish() {
+        kernelOperations.delete(request.requestId);
+        renderKernelOperationStatus();
+      },
+    };
+  }
+
+  function kernelCancellationError() {
+    const error = new Error(offlineEdition ? '已取消計算；專案內容已保留。' : 'Operation cancelled; your document is preserved.');
+    error.name = 'AbortError';
+    error.code = 'KERNEL_CANCELLED';
+    return error;
+  }
+
+  new MutationObserver(renderKernelOperationStatus).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  $('bw-kernel-operation-cancel')?.addEventListener('click', () => {
+    [...kernelOperations.values()].filter((entry) => entry.request.projectId === projectId).at(-1)?.cancel();
+  });
+  $('bw-kernel-operation-retry')?.addEventListener('click', () => {
+    kernelRetryAvailable = false;
+    renderKernelOperationStatus();
+    rebuild();
+  });
+
   function kernelReplyError(message, fallback) {
     const error = new Error(message?.message || fallback);
     if (typeof message?.code === 'string') error.code = message.code;
@@ -990,7 +1047,6 @@
 
   function rejectKernelPending(error) {
     for (const pending of kernelPending.values()) {
-      clearTimeout(pending.timer);
       pending.reject(error);
     }
     kernelPending.clear();
@@ -1018,10 +1074,18 @@
     } catch {}
     kernelWorker = null;
     kernelReady = null;
+    kernelWorkerProjectId = null;
     successfulV5Rebuilds = 0;
     rejectKernelPending(error);
-    say('The CAD kernel worker stopped. Restarting from your last committed state…', true);
-    if (restart) scheduleKernelRestart();
+    if (restart) {
+      say('The CAD kernel worker stopped. Restarting from your last committed state…', true);
+      scheduleKernelRestart();
+    } else {
+      kernelRestarting = false;
+      kernelRetryAvailable = true;
+      renderKernelOperationStatus();
+      say(String(error?.message || error), true);
+    }
   }
 
   function loadKernel() {
@@ -1031,16 +1095,23 @@
       const worker = new Worker('/static/studio-kernel.worker.js', { type: 'module' });
       kernelWorker = worker;
       kernelGeneration++;
+      const loadTimer = setTimeout(() => {
+        const error = new Error('The CAD kernel could not load within 90 seconds. Retry when ready.');
+        reject(error);
+        handleKernelFailure(worker, error, false);
+      }, KERNEL_IDLE_TIMEOUT_MS);
       worker.addEventListener('message', (event) => {
         if (worker !== kernelWorker) return;
         const message = event.data;
         if (message?.kind === 'kernel-status') {
           if (message.status === 'ready') {
+            clearTimeout(loadTimer);
             // Do not bury a more useful project-open/import success message
             // when a fresh project-scoped worker finishes loading.
             if (/^Loading the CAD kernel/.test($('bw-studio-msg')?.textContent || '')) say('Kernel ready.');
             resolve(worker);
           } else if (message.status === 'failed') {
+            clearTimeout(loadTimer);
             const error = new Error(message.message || 'The CAD kernel failed to load.');
             reject(error);
             handleKernelFailure(worker, error);
@@ -1049,12 +1120,16 @@
         }
         const pending = kernelPending.get(message?.requestId);
         if (!pending) return;
+        if (message.kind === 'kernel-progress') {
+          pending.watch.progress(message);
+          return;
+        }
         kernelPending.delete(message.requestId);
-        clearTimeout(pending.timer);
         if (message.kind === 'kernel-error') pending.reject(kernelReplyError(message, 'Kernel request failed.'));
         else pending.resolve(message);
       });
       worker.addEventListener('error', (event) => {
+        clearTimeout(loadTimer);
         if (worker !== kernelWorker) return;
         const error = new Error(event.message || 'The CAD kernel worker stopped.');
         reject(error);
@@ -1071,6 +1146,7 @@
       projectId,
       revision,
       kind,
+      reportProgress: true,
       ...(['import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind) ? {} : { document: deepCopy(options.document || doc) }),
     };
     if (Array.isArray(options.bodyIds)) request.bodyIds = [...options.bodyIds];
@@ -1106,14 +1182,14 @@
       isolatedKernelPendingCount++;
       let posted = false;
       let settled = false;
-      const timer = setTimeout(() => {
-        finish(reject, new Error('The isolated CAD kernel worker did not respond in time.'));
-      }, KERNEL_REQUEST_TIMEOUT);
+      const operation = trackKernelOperation(request, () => finish(reject, kernelCancellationError()));
+      const watch = watchKernelRequest(request, (error) => finish(reject, error), { onProgress: operation.progress });
       const finish = (callback, value) => {
         if (settled) return;
         settled = true;
         isolatedKernelPendingCount = Math.max(0, isolatedKernelPendingCount - 1);
-        clearTimeout(timer);
+        watch.finish();
+        operation.finish();
         try { worker.terminate(); } catch {}
         callback(value);
       };
@@ -1130,6 +1206,10 @@
           return;
         }
         if (message?.requestId !== request.requestId) return;
+        if (message.kind === 'kernel-progress') {
+          watch.progress(message);
+          return;
+        }
         if (message.kind === 'kernel-error') finish(reject, kernelReplyError(message, 'The isolated CAD operation failed.'));
         else finish(resolve, message);
       });
@@ -1163,20 +1243,20 @@
     const request = makeKernelRequest(kind, revision, options);
     const requestId = request.requestId;
     const response = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (!kernelPending.delete(requestId)) return;
-        const error = new Error('The CAD kernel did not respond in time.');
-        reject(error);
-        handleKernelFailure(worker, error);
-      }, KERNEL_REQUEST_TIMEOUT);
-      kernelPending.set(requestId, { resolve, reject, timer });
+      const operation = trackKernelOperation(request, () => handleKernelFailure(worker, kernelCancellationError(), false));
+      const watch = watchKernelRequest(request, (error) => handleKernelFailure(worker, error, false), { onProgress: operation.progress });
+      const finish = (callback, value) => {
+        watch.finish();
+        operation.finish();
+        callback(value);
+      };
+      kernelPending.set(requestId, { resolve: (value) => finish(resolve, value), reject: (error) => finish(reject, error), watch });
     });
     try {
       worker.postMessage(request);
     } catch (error) {
       const pending = kernelPending.get(requestId);
       if (pending) {
-        clearTimeout(pending.timer);
         pending.reject(error);
       }
       kernelPending.delete(requestId);
@@ -13952,6 +14032,8 @@
   }
 
   async function rebuild(options = {}) {
+    kernelRetryAvailable = false;
+    renderKernelOperationStatus();
     const revision = ++documentRevision;
     const strict = options.strict === true;
     const target = options.target || {

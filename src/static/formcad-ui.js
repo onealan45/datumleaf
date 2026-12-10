@@ -33,6 +33,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'View':'檢視', 'Manage':'管理', 'Output':'輸出', 'Part':'零件', 'Drawing':'工程圖',
     'Undo':'復原', 'Redo':'重做', 'Save':'儲存專案', 'Open':'開啟', 'New':'新增',
     'Help':'說明', 'Close':'關閉', 'Cancel':'取消', 'Apply':'套用', 'Confirm':'確認',
+    'Cancel operation':'取消計算', 'Retry rebuild':'重新計算',
     'Done':'完成', 'Delete':'刪除', 'Remove':'移除', 'Edit':'編輯', 'Rename':'重新命名',
     'Add':'新增', 'Update':'更新', 'Reset':'重設', 'Clear':'清除', 'Search':'搜尋',
     'Templates':'零件庫', 'Template library':'零件庫與範例', 'Open Template library':'開啟零件庫',
@@ -87,7 +88,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }));
   const originalTexts = new WeakMap();
   let language = 'zh-Hant';
-  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target]';
+  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button';
   const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
   function translateControl(element) {
     if (element.closest(documentSelector)) return;

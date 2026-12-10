@@ -211,6 +211,13 @@ jobs:
         run: |
           node scripts/offline-browser-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/Datumleaf.html --report "reports/offline-$env:FORMCAD_CHANNEL.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify progress, cancellation and explicit retry offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-kernel-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/kernel-lifecycle-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify offline occurrence placement and pointer selection
         shell: pwsh
         env:
