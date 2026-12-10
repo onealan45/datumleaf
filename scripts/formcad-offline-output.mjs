@@ -35,7 +35,8 @@ const browserChannel = options.channel ?? (/^msedge(?:\.exe)?$/iu.test(basename(
 const report = {
   schema: 'formcad.offline-output/v1', ok: false, startedAt: new Date().toISOString(),
   html: { path: htmlPath, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex') },
-  verifier: { path: 'scripts/formcad-offline-output.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') },
+  verifier: { path: 'scripts/formcad-offline-output.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex'),
+    dependencies: [{ path: 'scripts/formcad-inspect-print.py', sha256: createHash('sha256').update(await readFile(resolve(root, 'scripts/formcad-inspect-print.py'))).digest('hex') }] },
   environment: { platform: process.platform, architecture: process.arch, node: process.version,
     protocol: 'file:', freshContext: true, offline: true, browserArgs: args, headless,
     browserExecutable: executablePath ?? options.channel, browserChannel, printPreview: 'native-ui-cancel' },

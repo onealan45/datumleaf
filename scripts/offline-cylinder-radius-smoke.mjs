@@ -114,10 +114,10 @@ try {
   const before = await documentState();
   await openRadius(); await page.locator('#bw-direct-edit-radius').fill('4');
   await page.locator('#bw-direct-edit-cancel').click();
-  assert.deepEqual(await documentState(), before); report.checks.cancelPreservesProject = true;
+  assert.deepEqual(await documentState(), before); report.checks.cancelPreservesProject = { activeDocumentUnchanged: true };
   await openRadius(); await applyRadius(12);
   assert.match(await page.locator('#bw-direct-edit-error').textContent(), /available clearance/iu);
-  assert.deepEqual(await documentState(), before); report.checks.refusalPreservesProject = true;
+  assert.deepEqual(await documentState(), before); report.checks.refusalPreservesProject = { activeDocumentUnchanged: true, oversizedRadiusRejected: true };
   await applyRadius(4);
   assert.equal(await page.locator('#bw-direct-edit-error').textContent(), '');
   report.checks.radiusThreeToFour = await exact(4);

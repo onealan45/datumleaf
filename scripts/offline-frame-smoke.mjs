@@ -19,7 +19,7 @@ assert(options.section === undefined || ['t-slot', 'tube'].includes(options.sect
 const tube = options.section === 'tube';
 const profile = tube ? { family: 'rectangular-tube', preset: 'rect-tube-40x40x2', area: 304 } : { family: 't-slot-extrusion', preset: 't-slot-40x40-solid', area: 1096 };
 const html = resolve(root, options.html || 'dist/Datumleaf.html');
-const fixture = resolve(root, options.fixture || (tube ? 'reports/prd-tube-frame/frame-original.mcad' : 'reports/prd-frame-after/frame-original.mcad'));
+const fixture = resolve(root, options.fixture || (tube ? 'reports/prd-tube-frame/frame-original.mcad' : 'reports/prd-frame/frame-original.mcad'));
 const output = resolve(root, options.report || 'reports/offline-frame/report.json');
 await mkdir(dirname(output), { recursive: true });
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -51,7 +51,7 @@ async function exactVolumes(expected) {
   const result = await page.evaluate(() => ({ errors: window.__bwStudio.errors(), bodies: window.__bwStudio.bodyResults().map((body) => ({
     bodyId: body.bodyId, geometry: body.geometry, lastValid: body.lastValid, error: body.error })) }));
   assert.deepEqual(result.errors, []); assert(result.bodies.every((body) => !body.error && !body.lastValid && body.geometry.brepValid && body.geometry.solidCount === 1));
-  return result.bodies;
+  return { bodies: result.bodies };
 }
 const frameVolumes = (width, height) => [width, height, width, height].map((length) => profile.area * (length - 40));
 async function download(selector, filename) {

@@ -62,6 +62,7 @@ const kinds = {
       'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
       'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'] },
   output: { schema: 'formcad.offline-output/v1', verifier: 'scripts/formcad-offline-output.mjs',
+    dependencies: ['scripts/formcad-inspect-print.py'],
     checks: ['plate100', 'plate150', 'plateSvg', 'assemblySvgBom', 'assemblyPdfSheetsAndBom', 'print',
       'chromiumPrintPdf', 'printVectorReadback', 'unicodeDirectPdf', 'unicodePrintFrame', 'unicodePrintReadback',
       'nativePrintPreview', 'unicodeNativePrintPreview'] },
@@ -78,6 +79,27 @@ const kinds = {
     checks: ['moduleExpansion', 'properties', 'exclusionsAndSave', 'replacementAndPnCollision', 'modelLink', 'narrowWorkspace'] },
   brep: { schema: 'formcad.offline-brep/v1', verifier: 'scripts/offline-brep-smoke.mjs',
     checks: ['partRoundTrip', 'assemblyPlacement', 'failClosed', 'uiRoundTrip'] },
+  cylinderRadius: { schema: 'datumleaf.offline-cylinder-radius/v1', verifier: 'scripts/offline-cylinder-radius-smoke.mjs',
+    checks: ['importedGeometry', 'cancelPreservesProject', 'refusalPreservesProject', 'radiusThreeToFour', 'undo', 'redo', 'radiusUpdateAddsMaterial', 'freshContextProjectReopen', 'browserStepReadback', 'savedArtifacts'] },
+  sketch: { schema: 'datumleaf.offline-sketch/v1', verifier: 'scripts/offline-sketch-acceptance.mjs',
+    checks: ['initial', 'widthEdit', 'fullyConstrained', 'contradiction', 'lastValid', 'freshReopen'] },
+  spline: { schema: 'datumleaf.offline-spline/v1', verifier: 'scripts/offline-spline-profile.mjs',
+    checks: ['visibleExtrude', 'knotParameterEdit', 'depthParameterEdit', 'undoRedo', 'fullyConstrained', 'freshReopen', 'invalidDepth', 'visibleThroughCut'] },
+  ellipse: { schema: 'datumleaf.offline-ellipse/v1', verifier: 'scripts/offline-ellipse-profile.mjs',
+    checks: ['visibleCreate', 'parameterEdit', 'visibleEdit', 'undoRedo', 'invalidRadius', 'freshReopen', 'visibleThroughCut'] },
+  frame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs',
+    checks: ['visibleCatalogCreation', 'importedFrame', 'frame_width', 'frame_height', 'actualPdfDownload', 'freshContextReopen'] },
+  tubeFrame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs',
+    checks: ['visibleCatalogCreation', 'importedFrame', 'frame_width', 'frame_height', 'actualPdfDownload', 'freshContextReopen'] },
+  mechanical: { schema: 'datumleaf.offline-mechanical/v1', verifier: 'scripts/offline-mechanical-smoke.mjs',
+    checks: ['sharedEdit', 'independentEdit', 'independentReopen', 'replacement', 'pointerInwardFromStop', 'limitedStationControls', 'sliderReopen'] },
+  drawingT12: { schema: 'formcad.offline-drawing-t12/v1', verifier: 'scripts/formcad-drawing-t12.mjs',
+    dependencies: ['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
+      'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'],
+    checks: ['initial', 'edit', 'tolerances', 'manufacturingSymbols', 'isoPaperSizes', 'activeSvgSheet',
+      'freshReopen', 'staleReference', 'repairedReference', 'sectionSvgClipping'] },
+  iges: { schema: 'formcad.offline-iges/v1', verifier: 'scripts/offline-iges-smoke.mjs',
+    checks: ['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm', 'refusals'] },
 };
 const contracts = {
   'linux-offline-mesh-ui': ['meshUi', 'linux'],
@@ -104,17 +126,29 @@ const contracts = {
   'windows-chrome-offline-brep': ['brep', 'win32', 'chrome'],
   'windows-edge-offline-brep': ['brep', 'win32', 'msedge'],
 };
+for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
+  ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
+  contracts['windows-chrome-offline-' + suffix] = [kind, 'win32', 'chrome'];
+  contracts['windows-edge-offline-' + suffix] = [kind, 'win32', 'msedge'];
+}
 
-async function verifierErrors(root, report, file) {
+async function verifierErrors(root, report, file, dependencies = []) {
   const expected = digest(await readFile(path.join(root, file)));
-  return report.verifier?.sha256 === expected ? [] : ['Report verifier does not match the current test source'];
+  const errors = report.verifier?.sha256 === expected ? [] : ['Report verifier does not match the current test source'];
+  for (const dependency of dependencies) {
+    const entries = report.verifier?.dependencies?.filter(entry => entry.path === dependency) ?? [];
+    if (entries.length !== 1 || entries[0].sha256 !== digest(await readFile(path.join(root, dependency)))) {
+      errors.push('Report verifier dependency does not match the current source: ' + dependency);
+    }
+  }
+  return errors;
 }
 
 async function offlineErrors(root, report, kind, htmlSha256, platform, channel) {
   const contract = kinds[kind];
-  const errors = await verifierErrors(root, report, contract.verifier);
+  const errors = await verifierErrors(root, report, contract.verifier, contract.dependencies);
   if (report.schema !== contract.schema) errors.push('Wrong report schema');
-  if (report.ok !== true || report.failure) errors.push('Report did not pass');
+  if (report.ok !== true || report.failure || report.error) errors.push('Report did not pass');
   if ((report.html?.sha256 ?? report.htmlSha256) !== htmlSha256) errors.push('Report HTML does not match the release artifact');
   const env = report.environment ?? {};
   if (platform && env.platform !== platform) errors.push('Wrong operating system');
@@ -124,10 +158,28 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel) 
   if (typeof env.browserExecutable !== 'string' || !env.browserExecutable) errors.push('Browser executable is absent');
   if (typeof env.userAgent !== 'string' || !env.userAgent) errors.push('Browser user agent is absent');
   if (env.protocol !== 'file:' || env.freshContext !== true || (env.offline !== true && env.browserContextOffline !== true)) errors.push('Fresh file:// offline execution was not recorded');
-  const errorFields = ['browser', 'output'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
+  const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
   if (kind === 'output' && (env.headless !== false || report.checks?.nativePrintPreview?.cancelled !== true || report.checks?.unicodeNativePrintPreview?.cancelled !== true)) errors.push('Native print preview completion is absent');
+  if (kind === 'tubeFrame' && report.profile?.area !== 304) errors.push('Hollow 40x40x2 section evidence is absent');
+  if (kind === 'frame' && report.profile?.area === 304) errors.push('Tube evidence cannot replace the slotted frame gate');
+  if (kind === 'mechanical' && (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1)) errors.push('Slider travel and reopen freedom evidence is absent');
+  if (kind === 'drawingT12') {
+    if (report.checks?.tolerances?.cases?.length !== 4) errors.push('All four tolerance cases are required');
+    if (JSON.stringify(report.checks?.isoPaperSizes?.cases?.map(entry => entry.size).sort()) !== JSON.stringify(['a0', 'a1', 'a2', 'a3', 'a4'])) errors.push('A0-A4 physical paper readback is incomplete');
+    if (report.checks?.initial?.modelMm !== 100 || report.checks?.initial?.paperMm !== 50 || report.checks?.edit?.modelMm !== 150 || report.checks?.edit?.paperMm !== 75) errors.push('Associative model-to-paper scale evidence is absent');
+    for (const [key, length] of [['initial', 50], ['edit', 75]]) {
+      const check = report.checks?.[key];
+      if (!check?.svg?.matchingVectorLengthsMm?.some(value => Number.isFinite(value) && Math.abs(value - length) < 0.02)
+          || check.svg.pdfComparison?.sha256 !== check.sha256) errors.push('SVG scale is not linked to its corresponding PDF: ' + key);
+    }
+    const section = report.checks?.sectionSvgClipping;
+    if (!(section?.svg?.clipCount >= 3) || !/^[a-f0-9]{64}$/.test(section.svg.browserRaster?.sha256 || '')
+        || section.svg.pdfComparison?.sha256 !== section.sha256) errors.push('Browser-rendered SVG section clipping evidence is absent');
+  }
+  if (kind === 'iges' && (report.exports?.length !== 4 || new Set(report.exports.map(entry => entry.id)).size !== 4
+      || !['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm'].every(id => report.exports.some(entry => entry.id === id && /^[a-f0-9]{64}$/.test(entry.file?.sha256 || ''))))) errors.push('Four separately hashed IGES exports are required');
   return errors;
 }
 
@@ -161,6 +213,20 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
         const exportedSha = source.report.checks?.stepDownload?.sha256;
         if (!/^[a-f0-9]{64}$/.test(exportedSha ?? '') || report.sourceStep?.sha256 !== exportedSha) result.reasons.push('STEP readback is not linked to the tested HTML export');
         if (report.checks?.independentPlateReadback?.valid !== true || report.checks?.independentPlateReadback?.solidCount !== 1) result.reasons.push('Independent STEP geometry evidence is absent');
+      } else if (gate.id === 'independent-iges-cad') {
+        result.reasons.push(...await verifierErrors(root, report, 'scripts/formcad-iges-native.py'));
+        if (report.schema !== 'formcad.iges-native/v1' || report.stage !== 'readback' || report.ok !== true || report.error || report.failure) result.reasons.push('Native IGES readback did not pass');
+        if (!report.environment?.cadquery || !report.environment?.nativeOCP) result.reasons.push('Independent native reader version is absent');
+        const source = await readEvidence(root, entry.sourceReport);
+        result.sourceReportSha256 = source.sha256;
+        result.reasons.push(...await offlineErrors(root, source.report, 'iges', htmlSha256));
+        if (report.browserReport?.sha256 !== source.sha256 || report.htmlSha256 !== htmlSha256) result.reasons.push('IGES readback is not linked to the tested browser report and HTML');
+        for (const id of ['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm']) {
+          const file = source.report.exports?.find(item => item.id === id)?.file;
+          const checked = report.checks?.[id];
+          if (!/^[a-f0-9]{64}$/.test(file?.sha256 || '') || checked?.file?.sha256 !== file.sha256
+              || !Array.isArray(checked?.nativeGeometry) || checked.nativeGeometry.length !== (id === 'mixed-mm' ? 2 : 1)) result.reasons.push('IGES native geometry and export digest differ: ' + id);
+        }
       } else {
         const contract = contracts[gate.id];
         if (!contract) throw new Error('No acceptance validator for this gate; it remains incomplete');

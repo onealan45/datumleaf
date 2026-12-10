@@ -37,9 +37,9 @@ const report = {
   html: { path: htmlPath, bytes: html.length, sha256: hash(html) },
   verifier: { path: 'scripts/formcad-drawing-t12.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))),
     dependencies: await Promise.all(['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
-      'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs'].map(async path => ({ path, sha256: hash(await readFile(resolve(root, path))) }))) },
+      'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'].map(async path => ({ path, sha256: hash(await readFile(resolve(root, path))) }))) },
   environment: { platform: process.platform, architecture: process.arch, node: process.version,
-    browserExecutable: executablePath ?? options.channel, browserChannel: options.channel ?? (/^chrome(?:\.exe)?$/iu.test(basename(executablePath)) ? 'chrome' : 'chromium'),
+    browserExecutable: executablePath ?? options.channel, browserChannel: options.channel ?? (/^msedge(?:\.exe)?$/iu.test(basename(executablePath)) ? 'msedge' : /^chrome(?:\.exe)?$/iu.test(basename(executablePath)) ? 'chrome' : 'chromium'),
     protocol: 'file:', offline: true, freshContext: true, headless: true, browserArgs: args },
   checks: {}, downloads: [], pageErrors: [], consoleErrors: [], networkRequests: [],
   limitations: ['This workflow verifies PDF physical geometry and text, not a physical printer.',
@@ -216,7 +216,7 @@ try {
   report.checks.edit = { ...changed, modelMm: 150, paperMm: 75, quantities: [2, 1], partNumber: 'T12-REVISED', name: 'T12 revised plate', unchangedPersistentReferences: true,
     svg: await inspectSvg('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75) };
 
-  report.checks.tolerances = [];
+  report.checks.tolerances = { cases: [] };
   const toleranceCases = [
     [{ kind: 'symmetric', plusMinusMm: 0.2 }, '150 ±0.2 mm'],
     [{ kind: 'limits', lowerDeviationMm: -0.1, upperDeviationMm: 0.3 }, '150.3 / 149.9 mm'],
@@ -226,7 +226,7 @@ try {
   for (const [index, [tolerance, text]] of toleranceCases.entries()) {
     state = await updateTolerance(tolerance);
     assert.deepEqual(dimension(state.document).tolerance, tolerance);
-    report.checks.tolerances.push({ tolerance, text, ...await inspectPdf('tolerance-' + index, [text], 75),
+    report.checks.tolerances.cases.push({ tolerance, text, ...await inspectPdf('tolerance-' + index, [text], 75),
       svg: await inspectSvg('tolerance-' + index, [text], 75) });
   }
   const symbols = 'START ° OFF SQ | 40 × 40 · Ø6 ±0.02';
@@ -239,13 +239,13 @@ try {
   report.checks.manufacturingSymbols = { ...await inspectPdf('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75),
     svg: await inspectSvg('manufacturing-symbols', [symbols, '150 0/-0.4 mm'], 75) };
 
-  report.checks.isoPaperSizes = [];
+  report.checks.isoPaperSizes = { cases: [] };
   for (const [size, width, height] of [['a4',297,210],['a3',420,297],['a2',594,420],['a1',841,594],['a0',1189,841]]) {
     await openPdf();
     await page.locator('#bw-drawing-sheet-template').selectOption('iso-' + size + '-landscape');
     await page.locator('#bw-drawing-sheet-apply').click();
     state = await settled(state.revision);
-    report.checks.isoPaperSizes.push({ size, ...await inspectPdf('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]),
+    report.checks.isoPaperSizes.cases.push({ size, ...await inspectPdf('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]),
       svg: await inspectSvg('paper-' + size, ['150 0/-0.4 mm', symbols], 75, [width, height]) });
   }
   await openPdf();

@@ -120,6 +120,63 @@ test('native CAD evidence must link to the exact STEP exported by this HTML', as
   assert.match(result.results[1].reasons.join(), /not linked/);
 });
 
+test('native IGES evidence binds all four exported files and the complete browser report', async t => {
+  const f = await fixture(t);
+  await f.write('scripts/offline-iges-smoke.mjs', 'fixture IGES browser verifier');
+  await f.write('scripts/formcad-iges-native.py', '# fixture IGES native verifier');
+  const ids = ['solid-mm', 'solid-inch', 'open-face-mm', 'mixed-mm'];
+  const browser = { schema: 'formcad.offline-iges/v1', ok: true, environment: f.browser.environment,
+    verifier: { sha256: sha('fixture IGES browser verifier') }, htmlSha256: f.browser.html.sha256,
+    checks: Object.fromEntries([...ids, 'refusals'].map(id => [id, {}])), errors: [], networkRequests: [],
+    exports: ids.map(id => ({ id, file: { sha256: sha(id + ' IGES bytes') } })) };
+  await f.write('reports/iges-browser.json', browser);
+  const native = { schema: 'formcad.iges-native/v1', ok: true, stage: 'readback',
+    verifier: { sha256: sha('# fixture IGES native verifier') }, environment: { cadquery: 'fixture', nativeOCP: 'fixture' },
+    htmlSha256: browser.htmlSha256, browserReport: { sha256: sha(await readFile(path.join(f.root, 'reports/iges-browser.json'))) },
+    checks: Object.fromEntries(browser.exports.map(entry => [entry.id, { file: entry.file, nativeGeometry: Array.from({ length: entry.id === 'mixed-mm' ? 2 : 1 }, () => ({})) }])) };
+  f.matrix.externalGates.push({ id: 'independent-iges-cad' });
+  f.inventory.reports['independent-iges-cad'] = { path: 'reports/iges-native.json', sourceReport: 'reports/iges-browser.json' };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/iges-native.json', native);
+  assert.equal((await f.external()).accepted, true);
+  const original = native.checks['solid-inch'].file;
+  native.checks['solid-inch'].file = { sha256: sha('substituted file') }; await f.write('reports/iges-native.json', native);
+  assert.equal((await f.external()).accepted, false);
+  native.checks['solid-inch'].file = original; native.browserReport.sha256 = sha('different browser report'); await f.write('reports/iges-native.json', native);
+  assert.equal((await f.external()).accepted, false);
+});
+
+test('drawing T12 requires both scale states, four tolerance cases and all five paper sizes', async t => {
+  const f = await fixture(t);
+  await f.write('scripts/formcad-drawing-t12.mjs', 'fixture T12 verifier');
+  const dependencies = ['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
+    'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'];
+  for (const file of dependencies) {
+    await mkdir(path.dirname(path.join(f.root, file)), { recursive: true });
+    await f.write(file, 'fixture dependency ' + file);
+  }
+  const linkedSvg = length => ({ sha256: sha('PDF ' + length), svg: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) } } });
+  const report = { ...f.browser, schema: 'formcad.offline-drawing-t12/v1',
+    verifier: { sha256: sha('fixture T12 verifier'), dependencies: dependencies.map(file => ({ path: file, sha256: sha('fixture dependency ' + file) })) },
+    checks: { initial: { modelMm: 100, paperMm: 50, ...linkedSvg(50) }, edit: { modelMm: 150, paperMm: 75, ...linkedSvg(75) },
+      tolerances: { cases: [{}, {}, {}, {}] }, isoPaperSizes: { cases: ['a0', 'a1', 'a2', 'a3', 'a4'].map(size => ({ size })) },
+      manufacturingSymbols: {}, activeSvgSheet: {}, freshReopen: {}, staleReference: {}, repairedReference: {},
+      sectionSvgClipping: { sha256: sha('PDF section'), svg: { clipCount: 3, browserRaster: { sha256: sha('browser PNG') }, pdfComparison: { sha256: sha('PDF section') } } } } };
+  f.matrix.externalGates = [{ id: 'windows-chrome-offline-drawing-t12' }];
+  f.inventory.reports = { 'windows-chrome-offline-drawing-t12': { path: 'reports/t12.json' } };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/t12.json', report);
+  assert.equal((await f.external()).accepted, true);
+  const removed = report.checks.isoPaperSizes.cases.pop(); await f.write('reports/t12.json', report);
+  assert.equal((await f.external()).accepted, false);
+  report.checks.isoPaperSizes.cases.push(removed);
+  report.checks.sectionSvgClipping.svg.browserRaster.sha256 = '';
+  await f.write('reports/t12.json', report);
+  assert.match((await f.external()).results[0].reasons.join(), /clipping evidence/);
+  report.checks.sectionSvgClipping.svg.browserRaster.sha256 = sha('browser PNG');
+  await f.write('reports/t12.json', report);
+  await f.write('scripts/formcad-inspect-drawing-svg.py', 'changed verifier implementation');
+  assert.match((await f.external()).results[0].reasons.join(), /verifier dependency/);
+});
+
 test('unimplemented representative-scale acceptance cannot be approved with a status or unrelated report', async t => {
   const f = await fixture(t);
   f.matrix.externalGates.push({ id: 'windows-representative-scale', status: 'verified' });
@@ -171,10 +228,12 @@ test('fingerprints include template, CSS, icon, WASM, builder, license and lockf
 test('drawing release evidence must contain completed native print previews', async t => {
   const f = await fixture(t);
   await f.write('scripts/formcad-offline-output.mjs', 'fixture print verifier');
+  await f.write('scripts/formcad-inspect-print.py', 'fixture print inspector');
   f.matrix.externalGates = [{ id: 'chrome-offline-drawing-output', status: 'verified' }];
   const report = structuredClone(f.browser);
   report.schema = 'formcad.offline-output/v1';
   report.verifier.sha256 = sha('fixture print verifier');
+  report.verifier.dependencies = [{ path: 'scripts/formcad-inspect-print.py', sha256: sha('fixture print inspector') }];
   report.environment.headless = false;
   const checks = ['plate100', 'plate150', 'plateSvg', 'assemblySvgBom', 'assemblyPdfSheetsAndBom', 'print',
     'chromiumPrintPdf', 'printVectorReadback', 'unicodeDirectPdf', 'unicodePrintFrame', 'unicodePrintReadback',

@@ -50,7 +50,7 @@ async function volumes(expected) {
       && values.every(([id, volume]) => { const body = bodies.find((entry) => entry.occurrenceInstance?.occurrenceId === id);
         return body?.geometry.valid && body.geometry.brepValid && body.geometry.solidCount === 1 && !body.lastValid && !body.error && Math.abs(body.geometry.volume - volume) < 1e-6; });
   }, expected, { timeout: 120_000 });
-  return page.evaluate(() => window.__bwStudio.bodyResults().map((body) => ({ id: body.occurrenceInstance?.occurrenceId, volume: body.geometry.volume, bounds: body.geometry.bounds })));
+  return page.evaluate(() => ({ bodies: window.__bwStudio.bodyResults().map((body) => ({ id: body.occurrenceInstance?.occurrenceId, volume: body.geometry.volume, bounds: body.geometry.bounds })) }));
 }
 async function select(id) { await page.locator(`[data-occurrence-id="${id}"] > [data-occurrence-action="select"]`).click(); }
 async function command(name) { await page.locator('[data-workspace="assembly"]').click(); await page.locator(`[data-assembly-command="${name}"]:visible`).first().click(); }
@@ -91,12 +91,12 @@ function ownedIds(value, ids = new Set()) {
 }
 
 try {
-  const identity = JSON.parse(await readFile(resolve(root, options.identity || 'reports/prd-identity-after/shared-independent.mcad'), 'utf8'));
+  const identity = JSON.parse(await readFile(resolve(root, options.identity || 'reports/prd-assembly-identity/shared-independent.mcad'), 'utf8'));
   identity.partDefinitions = identity.partDefinitions.filter((part) => part.id !== 'part-independent-block');
   identity.assemblyDefinitions[0].occurrences[1].definition.partId = 'part-moving-block';
   identity.projectId = 'prd-shared-ui';
   const identityFile = resolve(dirname(output), 'shared-ui-source.mcad'); await writeFile(identityFile, JSON.stringify(canonicalStudioV5Project(identity)));
-  const slider = JSON.parse(await readFile(resolve(root, options.slider || 'reports/prd-mechanism-after/slider-0-100.mcad'), 'utf8'));
+  const slider = JSON.parse(await readFile(resolve(root, options.slider || 'reports/prd-mechanism/slider-0-100.mcad'), 'utf8'));
   slider.assemblyDefinitions[0].occurrences.find((entry) => entry.id === 'moving').baseTransform[14] = 0;
   const sliderFile = resolve(dirname(output), 'slider-ui-source.mcad'); await writeFile(sliderFile, JSON.stringify(canonicalStudioV5Project(slider)));
   report.fixtureSha256 = { identity: sha256(await readFile(identityFile)), slider: sha256(await readFile(sliderFile)) };
@@ -173,7 +173,7 @@ try {
   }
   await transform(-1, false); await transform(101, false); report.checks.limitedStationControls = { stations, rejected: [-1, 101], remainingDof: 1 };
   const sliderSaved = await save('slider-ui.mcad'); await openFile(sliderSaved); await volumes([['ground', 1600], ['moving', 1344]]);
-  assert.equal(await page.evaluate(() => window.__bwStudio.evaluationTrace().degreesOfFreedom.moving), 1); report.checks.sliderReopen = true;
+  assert.equal(await page.evaluate(() => window.__bwStudio.evaluationTrace().degreesOfFreedom.moving), 1); report.checks.sliderReopen = { remainingDof: 1 };
   await page.screenshot({ path: resolve(dirname(output), 'slider-ui.png') });
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {

@@ -36,6 +36,11 @@ jobs:
         run: npm run check:integrity
       - name: Build standalone HTML
         run: node scripts/build-offline.mjs
+      - name: Prepare independent SVG and PDF readback
+        run: |
+          python3 -m venv "$RUNNER_TEMP/formcad-pdf"
+          "$RUNNER_TEMP/formcad-pdf/bin/python" -m pip install --disable-pip-version-check PyMuPDF==1.26.6
+          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-pdf/bin/python" >> "$GITHUB_ENV"
       - name: Run exact worker and document regressions
         run: node scripts/formcad-ci.mjs --suite document,kernel --require-stable
       - name: Save regression evidence and candidate HTML
@@ -80,6 +85,25 @@ jobs:
           node scripts/offline-bom-smoke.mjs --report reports/offline-bom/report.json
           node scripts/offline-mesh-ui-smoke.mjs --report reports/offline-mesh-ui/report.json
           node scripts/offline-brep-smoke.mjs --report reports/offline-brep/report.json
+      - name: Prepare extended offline CAD fixtures
+        run: |
+          node scripts/formcad-spline-profile.mjs
+          node scripts/formcad-ellipse-profile.mjs
+          node scripts/formcad-frame-acceptance.mjs
+          node scripts/formcad-tube-acceptance.mjs
+          node scripts/formcad-frame-acceptance.mjs reports/prd-tube-frame/report.json --tube
+          node scripts/formcad-assembly-identity.mjs
+          node scripts/formcad-mechanism-acceptance.mjs
+      - name: Verify offline sketches, structural frames, mechanisms and IGES
+        run: |
+          node scripts/offline-sketch-acceptance.mjs --report reports/offline-sketch/report.json
+          node scripts/offline-spline-profile.mjs --report reports/offline-spline/report.json
+          node scripts/offline-ellipse-profile.mjs --report reports/offline-ellipse/report.json
+          node scripts/offline-cylinder-radius-smoke.mjs --report reports/offline-cylinder-radius/report.json
+          node scripts/offline-frame-smoke.mjs --report reports/offline-frame/report.json
+          node scripts/offline-frame-smoke.mjs --section tube --report reports/offline-tube-frame/report.json
+          node scripts/offline-mechanical-smoke.mjs --report reports/offline-mechanical/report.json
+          node scripts/offline-iges-smoke.mjs --report reports/offline-iges/report.json
       - name: Verify offline occurrence placement and pointer selection
         run: |
           browser_path="$(node --input-type=module -e 'import puppeteer from "puppeteer"; process.stdout.write(puppeteer.executablePath())')"
@@ -114,6 +138,15 @@ jobs:
           "$FORMCAD_PDF_PYTHON" scripts/formcad-independent-cad.py --step reports/offline-browser/offline-plate.step --report reports/independent-cad/report.json
       - name: Verify bounded external STEP modification and native readback
         run: node scripts/formcad-external-direct-edit.mjs --python "$FORMCAD_PDF_PYTHON" --report reports/formcad-external-direct-edit/native-readback.json
+      - name: Verify native readback of curved solids, hollow tubes and browser IGES
+        run: |
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-spline-native.py
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-ellipse-native.py
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-tube-native.py
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-iges-native.py readback --browser-report reports/offline-iges/report.json --report reports/offline-iges/native-readback.json
+          node scripts/formcad-cylinder-radius.mjs --python "$FORMCAD_PDF_PYTHON" --report reports/cylinder-radius/native-report.json
+      - name: Verify associative engineering drawing output and tolerances
+        run: node scripts/formcad-drawing-t12.mjs --report reports/offline-drawing-t12/report.json
       - name: Save browser regression evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -129,7 +162,7 @@ jobs:
   windows-offline:
     name: Fresh offline file launch (Windows ${{ matrix.channel }})
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -210,6 +243,43 @@ jobs:
           node scripts/offline-mesh-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/mesh-ui-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-brep-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/brep-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare extended offline CAD fixtures
+        shell: pwsh
+        run: |
+          foreach ($fixtureScript in @('formcad-spline-profile', 'formcad-ellipse-profile', 'formcad-frame-acceptance', 'formcad-assembly-identity', 'formcad-mechanism-acceptance')) {
+            node "scripts/$fixtureScript.mjs"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node scripts/formcad-frame-acceptance.mjs reports/prd-tube-frame/report.json --tube
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify offline sketches, structural frames and mechanisms
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-sketch-acceptance.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/sketch-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-spline-profile.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/spline-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-ellipse-profile.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/ellipse-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-cylinder-radius-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/cylinder-radius-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-frame-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/frame-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-frame-smoke.mjs --section tube --executable $env:FORMCAD_BROWSER_PATH --report "reports/tube-frame-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-mechanical-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/mechanical-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify IGES and associative engineering drawing output
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-iges-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/iges-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/formcad-drawing-t12.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/drawing-t12-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save offline browser evidence and candidate HTML
         if: always()

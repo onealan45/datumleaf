@@ -89,11 +89,13 @@
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "參數尺寸、幾何約束求解、衝突診斷與拖曳",
-        "草圖區塊、衍生參照與部分實體輪廓消費路徑"
+        "草圖區塊、衍生參照與部分實體輪廓消費路徑",
+        "單一封閉樣條輪廓的精確伸長與除料、混合直線/樣條輪廓與穩定拓樸名稱",
+        "可用公式編輯之精確橢圓輪廓、旋轉、基準面、伸長與除料",
+        "T02 固定矩形與四圓完整約束、改寬與矛盾拒絕情境"
       ],
       "remainingAcceptance": [
-        "PRD 全部草圖工具與 T02 四圓完整約束情境未逐項涵蓋",
-        "第一類 spline 輪廓實體消費仍有精確拓樸命名限制"
+        "以最終 HTML 整合重跑草圖與 Windows Chrome/Edge 操作；樣條多閉環與輪廓層陣列明確拒絕，通用橢圓幾何約束不宣稱支援"
       ],
       "supportingTests": [
         "sketch-solver-smoke",
@@ -101,7 +103,11 @@
         "studio-sketch-constraint-editor-smoke",
         "studio-sketch-drag-smoke",
         "studio-sketch-pierce-smoke",
-        "studio-sketch-blocks-derived-smoke"
+        "studio-sketch-blocks-derived-smoke",
+        "formcad-sketch-acceptance",
+        "formcad-spline-profile",
+        "formcad-ellipse-profile",
+        "formcad-prism-history"
       ],
       "sourceEvidence": [
         "src/static/studio-v5-runtime-document.js",
@@ -154,7 +160,8 @@
         "studio-direct-editing-smoke",
         "studio-direct-editing-ui-smoke",
         "studio-step-import-healing-smoke",
-        "formcad-external-direct-edit"
+        "formcad-external-direct-edit",
+        "formcad-cylinder-radius"
       ],
       "sourceEvidence": [
         "src/static/studio-direct-edit.js",
@@ -235,7 +242,10 @@
         "studio-structural-members-smoke",
         "studio-structural-treatments-smoke",
         "studio-weld-beads-smoke",
-        "studio-weldment-cut-lists-smoke"
+        "studio-weldment-cut-lists-smoke",
+        "formcad-frame-acceptance",
+        "formcad-tube-acceptance",
+        "formcad-tube-frame"
       ],
       "sourceEvidence": [
         "docs/structural-treatments.md",
@@ -261,7 +271,8 @@
         "studio-assembly-edit-context-smoke",
         "studio-dependency-management-smoke",
         "studio-assembly-runtime-smoke",
-        "formcad-assembly-scale"
+        "formcad-assembly-scale",
+        "formcad-assembly-identity"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
@@ -285,7 +296,8 @@
         "studio-advanced-mates-smoke",
         "studio-mechanical-mates-smoke",
         "studio-assembly-drag-smoke",
-        "studio-advanced-mates-ui-smoke"
+        "studio-advanced-mates-ui-smoke",
+        "formcad-mechanism-acceptance"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-drag.js",
@@ -338,7 +350,9 @@
         "studio-drawing-tables-smoke",
         "studio-drawing-associative-dimensions-smoke",
         "studio-drawing-dxf-smoke",
-        "formcad-print-test"
+        "formcad-print-test",
+        "formcad-drawing-t12-core",
+        "formcad-drawing-svg-core"
       ],
       "sourceEvidence": [
         "docs/dxf-export.md",
@@ -429,7 +443,8 @@
         "studio-step-import-healing-smoke",
         "studio-drawing-dxf-smoke",
         "studio-project-bundle-smoke",
-        "formcad-mesh-exchange-test"
+        "formcad-mesh-exchange-test",
+        "formcad-iges-metadata"
       ],
       "sourceEvidence": [
         "src/static/studio.js",
@@ -460,7 +475,8 @@
       "supportingTests": [
         "sketch-solver-smoke",
         "sketch-conflict-diagnostics-smoke",
-        "studio-sketch-drag-ui-smoke"
+        "studio-sketch-drag-ui-smoke",
+        "formcad-sketch-acceptance"
       ],
       "remainingAcceptance": [
         "指定矩形＋四圓完整約束案例及前一有效畫面保留須整體驗收。"
@@ -502,7 +518,8 @@
         "studio-direct-editing-smoke",
         "studio-direct-editing-ui-smoke",
         "studio-step-import-healing-smoke",
-        "formcad-external-direct-edit"
+        "formcad-external-direct-edit",
+        "formcad-cylinder-radius"
       ],
       "remainingAcceptance": [
         "外來 STEP 平面移動、追加切除及有條件刪面修補已通過精確 worker 串接；圓柱孔面直接改半徑仍不支援，不能以追加切除代稱完整 T05。"
@@ -541,7 +558,10 @@
       "supportingTests": [
         "studio-structural-members-smoke",
         "studio-structural-treatments-smoke",
-        "studio-weldment-cut-lists-smoke"
+        "studio-weldment-cut-lists-smoke",
+        "formcad-frame-acceptance",
+        "formcad-tube-acceptance",
+        "formcad-tube-frame"
       ],
       "remainingAcceptance": [
         "指定 40×40 框架完整情境。"
@@ -553,7 +573,8 @@
       "supportingTests": [
         "studio-assembly-edit-context-smoke",
         "studio-assembly-features-smoke",
-        "studio-drawing-tables-smoke"
+        "studio-drawing-tables-smoke",
+        "formcad-assembly-identity"
       ],
       "remainingAcceptance": [
         "同時變更名稱／PN／尺寸及獨立副本的完整情境。"
@@ -565,7 +586,8 @@
       "supportingTests": [
         "studio-assembly-constraint-core-smoke",
         "studio-assembly-drag-smoke",
-        "studio-mechanical-mates-smoke"
+        "studio-mechanical-mates-smoke",
+        "formcad-mechanism-acceptance"
       ],
       "remainingAcceptance": [
         "指定 0–100 mm UI 拖曳、自由度 1、閉鏈與錯誤診斷集合。"
@@ -588,7 +610,9 @@
         "studio-drawing-associative-dimensions-smoke",
         "studio-drawing-pdf-smoke",
         "studio-drawing-views-smoke",
-        "formcad-print-test"
+        "formcad-print-test",
+        "formcad-drawing-t12-core",
+        "formcad-drawing-svg-core"
       ],
       "remainingAcceptance": [
         "尺寸與 BOM 的關聯更新及失效參照標記須在同一完整 GUI 情境驗收；1:2 紙面比例與模型寬度更新已有專用離線輸出案例。",
@@ -617,7 +641,7 @@
       "coverageStatus": "partial",
       "supportingTests": [],
       "remainingAcceptance": [
-        "Windows Chrome 與 Edge 全新設定檔的最終 HTML 離線 CI；新實體 Windows 裝置搬移專案驗證仍需獨立結果。"
+        "最終 HTML 在 Windows Chrome/Edge 全新設定檔離線驗證，並將實際保存專案搬移到另一個符合所需瀏覽器 API 的獨立 Windows 環境重開；記錄實際來源與目標環境。"
       ]
     },
     {
@@ -866,6 +890,178 @@
         "T14"
       ],
       "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-cylinder-radius",
+      "command": "node scripts/offline-cylinder-radius-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F05",
+        "T05"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-cylinder-radius",
+      "command": "node scripts/offline-cylinder-radius-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F05",
+        "T05"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-sketch",
+      "command": "node scripts/offline-sketch-acceptance.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03",
+        "T02"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-sketch",
+      "command": "node scripts/offline-sketch-acceptance.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03",
+        "T02"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-spline",
+      "command": "node scripts/offline-spline-profile.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-spline",
+      "command": "node scripts/offline-spline-profile.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-ellipse",
+      "command": "node scripts/offline-ellipse-profile.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-ellipse",
+      "command": "node scripts/offline-ellipse-profile.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-frame",
+      "command": "node scripts/offline-frame-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F08",
+        "T08"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-frame",
+      "command": "node scripts/offline-frame-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F08",
+        "T08"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-tube-frame",
+      "command": "node scripts/offline-frame-smoke.mjs --executable <browser> --section tube --fixture reports/prd-tube-frame/frame-original.mcad --report <report.json>",
+      "requiredFor": [
+        "F08",
+        "T08"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-tube-frame",
+      "command": "node scripts/offline-frame-smoke.mjs --executable <browser> --section tube --fixture reports/prd-tube-frame/frame-original.mcad --report <report.json>",
+      "requiredFor": [
+        "F08",
+        "T08"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-mechanical",
+      "command": "node scripts/offline-mechanical-smoke.mjs --executable <browser> --identity reports/prd-assembly-identity/shared-independent.mcad --slider reports/prd-mechanism/slider-0-100.mcad --report <report.json>",
+      "requiredFor": [
+        "F09",
+        "F10",
+        "T09",
+        "T10"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-mechanical",
+      "command": "node scripts/offline-mechanical-smoke.mjs --executable <browser> --identity reports/prd-assembly-identity/shared-independent.mcad --slider reports/prd-mechanism/slider-0-100.mcad --report <report.json>",
+      "requiredFor": [
+        "F09",
+        "F10",
+        "T09",
+        "T10"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-drawing-t12",
+      "command": "node scripts/formcad-drawing-t12.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F12",
+        "T12"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-drawing-t12",
+      "command": "node scripts/formcad-drawing-t12.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F12",
+        "T12"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-iges",
+      "command": "node scripts/offline-iges-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F15",
+        "T04"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-iges",
+      "command": "node scripts/offline-iges-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F15",
+        "T04"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "independent-iges-cad",
+      "command": "python scripts/formcad-iges-native.py readback --browser-report <report.json> --report <native.json>",
+      "requiredFor": [
+        "F15",
+        "T04"
+      ],
+      "status": "requires-run",
+      "scope": "Four actual browser IGES exports: millimetre solid, inch solid, open face and mixed solid/surface; hashes bound to the current HTML and browser report."
     }
   ],
   "testRegistry": [
@@ -1769,6 +1965,129 @@
       "entry": "scripts/formcad-parameter-capacity.mjs",
       "timeoutSeconds": 180,
       "evidence": "Detailed thousand-definition document: 20,000 parameters accepted; 20,001 rejected before mutation, canonical reopen and atomic transaction preservation."
+    },
+    {
+      "id": "replicad-native-lifetime-test",
+      "suite": "kernel",
+      "source": "scripts/replicad-native-lifetime-test.mjs",
+      "entry": "scripts/replicad-native-lifetime-test.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Deterministic native ownership replay, geometry equality, early-return and injected failure cleanup."
+    },
+    {
+      "id": "topology-list-lifetime-test",
+      "suite": "kernel",
+      "source": "scripts/topology-list-lifetime-test.mjs",
+      "entry": "scripts/topology-list-lifetime-test.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Native history list Assign owner and partial-drain cleanup, with exact boolean geometry."
+    },
+    {
+      "id": "formcad-prism-history",
+      "suite": "kernel",
+      "source": "scripts/formcad-prism-history.mjs",
+      "entry": "scripts/formcad-prism-history.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Exact prism creation history for Bezier and hollow profiles; complete persistent topology and refusal cases."
+    },
+    {
+      "id": "formcad-cylinder-radius",
+      "suite": "kernel",
+      "source": "scripts/formcad-cylinder-radius.mjs",
+      "entry": "scripts/formcad-cylinder-radius.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Exact imported cylindrical hole radius edits, analytic geometry, source history, undo-compatible immutable project and export."
+    },
+    {
+      "id": "formcad-iges-metadata",
+      "suite": "document",
+      "source": "scripts/formcad-iges-metadata.test.mjs",
+      "entry": "scripts/formcad-iges-metadata.test.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "IGES source unit metadata, malformed and unsupported unit refusal; no geometry order inference."
+    },
+    {
+      "id": "formcad-sketch-acceptance",
+      "suite": "kernel",
+      "source": "scripts/formcad-sketch-acceptance.mjs",
+      "entry": "scripts/formcad-sketch-acceptance.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "T02 fixed rectangle and four circles, full constraints, 100 to 150 width, conflict refusal and last valid geometry."
+    },
+    {
+      "id": "formcad-spline-profile",
+      "suite": "kernel",
+      "source": "scripts/formcad-spline-profile.mjs",
+      "entry": "scripts/formcad-spline-profile.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Exact closed spline extrusion and through-cut, parameter edits, stable source knot identities, planes and fresh-worker reopen."
+    },
+    {
+      "id": "formcad-ellipse-profile",
+      "suite": "kernel",
+      "source": "scripts/formcad-ellipse-profile.mjs",
+      "entry": "scripts/formcad-ellipse-profile.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Analytic rotated ellipse, swapped/equal axes, different planes and symmetry, through-cut and exact STEP export."
+    },
+    {
+      "id": "formcad-frame-acceptance",
+      "suite": "kernel",
+      "source": "scripts/formcad-frame-acceptance.mjs",
+      "entry": "scripts/formcad-frame-acceptance.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "T08 slotted 40x40 frame, miter ends, width/height edits, associated cut list and fresh worker reopen."
+    },
+    {
+      "id": "formcad-tube-acceptance",
+      "suite": "kernel",
+      "source": "scripts/formcad-tube-acceptance.mjs",
+      "entry": "scripts/formcad-tube-acceptance.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Exact hollow 40x40x2 tube, 304 mm2 wall section, trimming, extension, solid end cap and STEP export."
+    },
+    {
+      "id": "formcad-tube-frame",
+      "suite": "kernel",
+      "source": "scripts/formcad-frame-acceptance.mjs",
+      "entry": "scripts/formcad-frame-acceptance.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Four hollow miter members, parametric frame edits, no overlaps, cut list and persistence.",
+      "args": [
+        "reports/prd-tube-frame/report.json",
+        "--tube"
+      ]
+    },
+    {
+      "id": "formcad-assembly-identity",
+      "suite": "kernel",
+      "source": "scripts/formcad-assembly-identity.mjs",
+      "entry": "scripts/formcad-assembly-identity.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "T09 shared definition edits, independent ID and PN, replacement placement, exact geometry, BOM and canonical reopen."
+    },
+    {
+      "id": "formcad-mechanism-acceptance",
+      "suite": "kernel",
+      "source": "scripts/formcad-mechanism-acceptance.mjs",
+      "entry": "scripts/formcad-mechanism-acceptance.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "T10 slider travel 0 to 100 with one inward freedom, bounded hinge, duplicate and conflicting constraints."
+    },
+    {
+      "id": "formcad-drawing-t12-core",
+      "suite": "kernel",
+      "source": "scripts/formcad-drawing-t12-core.mjs",
+      "entry": "scripts/formcad-drawing-t12-core.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "T12 occurrence-qualified associative dimensions, 100 to 150 model update at scale 1:2, tolerances, BOM and A0-A4 PDF."
+    },
+    {
+      "id": "formcad-drawing-svg-core",
+      "suite": "kernel",
+      "source": "scripts/formcad-drawing-svg-core.mjs",
+      "entry": "scripts/formcad-drawing-svg-core.mjs",
+      "timeoutSeconds": 300
     }
   ]
 }
