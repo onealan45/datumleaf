@@ -1,0 +1,392 @@
+{
+  "schema": "formcad.offline-output/v1",
+  "ok": true,
+  "startedAt": "2026-12-09T19:47:21.596Z",
+  "html": {
+    "path": "/workspace/scratch/5543c02fcd71/formcad/dist/CAD.html",
+    "bytes": 18807809,
+    "sha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v24.22.3",
+    "protocol": "file:",
+    "freshContext": true,
+    "offline": true,
+    "browserArgs": [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader"
+    ],
+    "browserVersion": "158.0.8127.0",
+    "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "checks": {
+    "plate100": {
+      "pages": 1,
+      "mediaBoxesMm": [
+        [
+          297.0000833333333,
+          210.0001444444444
+        ]
+      ],
+      "modelWidthMm": 100,
+      "paperWidthMm": 50,
+      "matchingVectorSegments": 9,
+      "textDimensionMm": 100,
+      "vectorSegments": 31,
+      "scale": "1:2"
+    },
+    "plate150": {
+      "pages": 1,
+      "mediaBoxesMm": [
+        [
+          297.0000833333333,
+          210.0001444444444
+        ]
+      ],
+      "modelWidthMm": 150,
+      "paperWidthMm": 75,
+      "matchingVectorSegments": 9,
+      "textDimensionMm": 150,
+      "vectorSegments": 31,
+      "scale": "1:2"
+    },
+    "plateSvg": {
+      "physicalSize": [
+        "297mm",
+        "210mm"
+      ],
+      "scale": "1:2",
+      "views": [
+        {
+          "id": "front",
+          "width": 75,
+          "sourceBox": [
+            -75,
+            -8,
+            150,
+            8
+          ],
+          "pathCount": 6
+        },
+        {
+          "id": "top",
+          "width": 75,
+          "sourceBox": [
+            -75,
+            -30,
+            150,
+            60
+          ],
+          "pathCount": 2
+        },
+        {
+          "id": "right",
+          "width": 30,
+          "sourceBox": [
+            -30,
+            -8,
+            60,
+            8
+          ],
+          "pathCount": 6
+        },
+        {
+          "id": "iso",
+          "width": 74.25,
+          "sourceBox": [
+            -74.25,
+            -49.4,
+            148.49,
+            92.26
+          ],
+          "pathCount": 6
+        }
+      ],
+      "dimension": {
+        "paperWidth": 75,
+        "label": "150"
+      },
+      "bomRows": [],
+      "externalReferences": []
+    },
+    "assemblySvgBom": {
+      "physicalSize": [
+        "297mm",
+        "210mm"
+      ],
+      "scale": "2:1",
+      "views": [
+        {
+          "id": "front",
+          "width": 64,
+          "sourceBox": [
+            -10,
+            -14,
+            32,
+            14
+          ],
+          "pathCount": 11
+        },
+        {
+          "id": "top",
+          "width": 64,
+          "sourceBox": [
+            -10,
+            -5,
+            32,
+            10
+          ],
+          "pathCount": 4
+        },
+        {
+          "id": "right",
+          "width": 20,
+          "sourceBox": [
+            -5,
+            -14,
+            10,
+            14
+          ],
+          "pathCount": 12
+        },
+        {
+          "id": "iso",
+          "width": 59.4,
+          "sourceBox": [
+            -10.61,
+            -12.66,
+            29.7,
+            22.86
+          ],
+          "pathCount": 13
+        }
+      ],
+      "dimension": {
+        "paperWidth": 64,
+        "label": "32"
+      },
+      "bomRows": [
+        [
+          "1",
+          "PM-BASE-100",
+          "Machined base block",
+          "1",
+          "A"
+        ],
+        [
+          "2",
+          "PM-MOVING-200",
+          "Tall moving block",
+          "1",
+          "B"
+        ]
+      ],
+      "externalReferences": []
+    },
+    "assemblyPdfSheetsAndBom": {
+      "pages": 2,
+      "mediaBoxesMm": [
+        [
+          297.0000833333333,
+          210.0001444444444
+        ],
+        [
+          419.9999361111111,
+          297.0000833333333
+        ]
+      ],
+      "vectorSegments": 134
+    },
+    "print": {
+      "framePresent": true,
+      "frameSource": "",
+      "srcdoc": true,
+      "documentReady": "complete",
+      "svgCount": 2,
+      "beforePrintEvents": 1,
+      "afterPrintEvents": 1,
+      "sheets": [
+        {
+          "width": "297mm",
+          "height": "210mm",
+          "viewBox": "0 0 841.89 595.276",
+          "paths": 50,
+          "text": "32141021ITEMPART NUMBERDESCRIPTIONQTYREV1PM-BASE-100Machined base block1A2PM-MOVING-200Tall moving block1BTwo-block constrained assembly | Sheet 1Scale 1:2 | millimetres | third anglePartMode | print-ready vector PDF"
+        },
+        {
+          "width": "420mm",
+          "height": "297mm",
+          "viewBox": "0 0 1190.551 841.89",
+          "paths": 50,
+          "text": "32141021ITEMPART NUMBERDESCRIPTIONQTYREV1PM-BASE-100Machined base block1A2PM-MOVING-200Tall moving block1BTwo-block constrained assembly | Sheet 2Scale 1:2 | millimetres | third anglePartMode | print-ready vector PDF"
+        }
+      ],
+      "state": "returned",
+      "sourceRevision": 7,
+      "lifecycleBefore": 1,
+      "lifecycleAfter": 1,
+      "busy": "false",
+      "error": "",
+      "mainBeforePrintEvents": 0,
+      "status": "beforeprint-and-afterprint-observed"
+    },
+    "chromiumPrintPdf": {
+      "pages": 2,
+      "paperSizesMm": [
+        [
+          297.0106596111111,
+          209.88865255555555
+        ],
+        [
+          420.2006666666666,
+          297.0106596111111
+        ]
+      ],
+      "paperQuantizationToleranceMm": 0.26658333333333334,
+      "sourceRevision": 7
+    },
+    "printVectorReadback": {
+      "schema": "formcad.print-pdf-inspection/v1",
+      "ok": true,
+      "engine": "PyMuPDF",
+      "version": "1.26.6",
+      "pdf": {
+        "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/chromium-printed-pages.pdf",
+        "sha256": "712d70c7f12f8c5fb9a22af404ca619e1f0b3ec928d5b1a87e7fc78008b15f5a"
+      },
+      "expectedText": [
+        "PM-BASE-100",
+        "PM-MOVING-200"
+      ],
+      "pages": [
+        {
+          "page": 1,
+          "sizeMm": [
+            297.01066063774954,
+            209.88865288628472
+          ],
+          "text": "32\n14\n10\n2\n1\nITEM\nPART NUMBER\nDESCRIPTION\nQTY\nREV\n1\nPM-BASE-100\nMachined base block\n1\nA\n2\nPM-MOVING-200\nTall moving block\n1\nB\nTwo-block constrained assembly | Sheet 1\nScale 1:2 | millimetres | third angle\nPartMode | print-ready vector PDF\n",
+          "vectorLineCount": 277,
+          "matchingVectorLengthsMm": [
+            15.999604797363283
+          ],
+          "embeddedFontCount": 1
+        },
+        {
+          "page": 2,
+          "sizeMm": [
+            420.2006649441189,
+            297.01066063774954
+          ],
+          "text": "32\n14\n10\n2\n1\nITEM\nPART NUMBER\nDESCRIPTION\nQTY\nREV\n1\nPM-BASE-100\nMachined base block\n1\nA\n2\nPM-MOVING-200\nTall moving block\n1\nB\nTwo-block constrained assembly | Sheet 2\nScale 1:2 | millimetres | third angle\nPartMode | print-ready vector PDF\n",
+          "vectorLineCount": 277,
+          "matchingVectorLengthsMm": [
+            15.999777052137587
+          ],
+          "embeddedFontCount": 1
+        }
+      ]
+    },
+    "unicodeDirectPdf": {
+      "rejected": true,
+      "reason": "PDF drawing failed: 圖面含中文或內建 PDF 字型無法表示的文字。為避免名稱、PN 或尺寸符號遺失，已停止直接下載；請使用「列印」，在瀏覽器選擇「另存為 PDF」，並使用 100%／實際大小。",
+      "downloads": []
+    },
+    "unicodePrintFrame": {
+      "text": "32141012ITEMPART NUMBERDESCRIPTIONQTYREV1PM-MOVING-200Tall moving block1B2測試-PN-Ø6精密導軌 Ø6 ±0.021A精密機構總圖 Ø6 ±0.02 | Sheet 1Scale 1:2 | millimetres | third anglePartMode | print-ready vector PDF",
+      "before": 1,
+      "after": 1,
+      "sourceRevision": 9
+    },
+    "unicodePrintReadback": {
+      "schema": "formcad.print-pdf-inspection/v1",
+      "ok": true,
+      "engine": "PyMuPDF",
+      "version": "1.26.6",
+      "pdf": {
+        "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/unicode-printed.pdf",
+        "sha256": "8a4fb1830baeebe025a54b6e545a2782ea8881c7fe4881e8942b29a080e4fdc0"
+      },
+      "expectedText": [
+        "精密機構總圖",
+        "測試-PN-Ø6",
+        "精密導軌",
+        "Ø6",
+        "±0.02"
+      ],
+      "pages": [
+        {
+          "page": 1,
+          "sizeMm": [
+            297.01066063774954,
+            209.88865288628472
+          ],
+          "text": "32\n14\n10\n1\n2\nITEM\nPART NUMBER\nDESCRIPTION\nQTY\nREV\n1\nPM-MOVING-200\nTall moving block\n1\nB\n2\n測試-PN-Ø6\n精密導軌 Ø6 ±0.02\n1\nA\n精密機構總圖 Ø6 ±0.02 | Sheet 1\nScale 1:2 | millimetres | third angle\nPartMode | print-ready vector PDF\n",
+          "vectorLineCount": 856,
+          "matchingVectorLengthsMm": [
+            15.999604797363283
+          ],
+          "embeddedFontCount": 1
+        }
+      ]
+    }
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "networkRequests": [],
+  "artifacts": [
+    {
+      "name": "plate-100-scale-half.pdf",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/plate-100-scale-half.pdf",
+      "bytes": 2591,
+      "sha256": "d2a0f7ada8ad5a85774cfe3a109a456f9b3919dfef11ab704699d6cdc2c1b5ec"
+    },
+    {
+      "name": "plate-150-scale-half.pdf",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/plate-150-scale-half.pdf",
+      "bytes": 2587,
+      "sha256": "38a08f40a8fe5c9935f4987263582c28afef3c0644fc1c8bdc5befc6583c6d9e"
+    },
+    {
+      "name": "plate-150.svg",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/plate-150.svg",
+      "bytes": 5195,
+      "sha256": "063d424d4e6ba82911d8b78cd38c47a60c136f794bf2a032c7f1d9723234c183"
+    },
+    {
+      "name": "assembly-bom.svg",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/assembly-bom.svg",
+      "bytes": 9645,
+      "sha256": "e22de63e7ecedfc05b2e7f2793e186c6b204a097274c0d2d1ac30e4085d2d9f3"
+    },
+    {
+      "name": "assembly-two-sheet.pdf",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/assembly-two-sheet.pdf",
+      "bytes": 10617,
+      "sha256": "9bfc10ae930314d9f9e7d2f21ac7cda79c80e3b6a9b11faa0ebd5aa8c70133f7"
+    },
+    {
+      "name": "chromium-printed-pages.pdf",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/chromium-printed-pages.pdf",
+      "bytes": 18966,
+      "sha256": "712d70c7f12f8c5fb9a22af404ca619e1f0b3ec928d5b1a87e7fc78008b15f5a"
+    },
+    {
+      "name": "unicode-printed.pdf",
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-output/unicode-printed.pdf",
+      "bytes": 37391,
+      "sha256": "8a4fb1830baeebe025a54b6e545a2782ea8881c7fe4881e8942b29a080e4fdc0"
+    }
+  ],
+  "limitations": [
+    "Headless print observations do not certify a physical printer or Windows native print-dialog interaction.",
+    "SVG uses its own documented fit scale; the PDF sheet scale is separately authored at 1:2.",
+    "This test does not cover every drawing view, tolerance form, font or large assembly."
+  ],
+  "finishedAt": "2026-12-09T19:47:43.820Z"
+}

@@ -1,0 +1,1645 @@
+{
+  "schema": "formcad.acceptance/v1",
+  "product": "FORM CAD",
+  "reviewedOnTaipei": "2026-12-10",
+  "upstream": {
+    "repository": "https://github.com/BOMWiki/partmode",
+    "commit": "fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f",
+    "license": "AGPL-3.0-only"
+  },
+  "prd": {
+    "filename": "MCAD-PRD-v1.0.md",
+    "sha256": "19604268ed2a04c5dcb25de7e250ca721870c11465845388098e449a193c17d8",
+    "deliveryStrategy": "完整產品優先；此矩陣不縮減原始目標",
+    "target": "Windows Chrome/Edge; single HTML; first launch fully offline; per-equipment project file; 1,000–10,000 instances"
+  },
+  "deliveryStatus": "partial",
+  "statusDefinitions": {
+    "complete": "The stated requirement or case has a direct implementation and an executable acceptance oracle. Current run evidence is still required.",
+    "partial": "A bounded implementation or regression exists, but at least one original acceptance condition remains unmet or unverified.",
+    "blocked": "A required implementation or independent verification route is absent."
+  },
+  "excluded": [
+    "成本管理",
+    "價格與採購",
+    "ERP",
+    "FEA／動力學",
+    "強制 GD&T",
+    "雲端協作與登入"
+  ],
+  "evidencePolicy": [
+    "Test passes certify only assertions executed at the recorded input hash.",
+    "Source declarations, screenshots, schemas and upstream roadmap prose are not geometric verification.",
+    "Green regression does not make deliveryStatus complete.",
+    "Browser HTTP-server tests support regressions; only explicit offline file:// tests establish standalone startup.",
+    "Windows CI with software rendering establishes compatibility, not target-hardware T16 performance."
+  ],
+  "requirements": [
+    {
+      "id": "F01",
+      "name": "專案",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "獨立專案的名稱、單位、幾何資源與設計資料序列化",
+        "文件歷程、Undo/Redo 與復原模型"
+      ],
+      "remainingAcceptance": [
+        "完整 Windows 新設定檔離線保存、搬移、重開仍須對最終 HTML 執行",
+        "瀏覽器儲存不可當作唯一專案備份；損壞與未知版本需逐項驗證"
+      ],
+      "supportingTests": [
+        "studio-project-bundle-smoke",
+        "studio-document-history-smoke",
+        "studio-serialization-failclosed-smoke"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-project-bundle.js",
+        "src/static/studio-storage.js",
+        "src/static/studio-project-v5.js"
+      ]
+    },
+    {
+      "id": "F02",
+      "name": "視窗與選取",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "標準視圖、選取、隱藏、剖切與場景狀態控制"
+      ],
+      "remainingAcceptance": [
+        "1,000～10,000 實例的互動 p95、記憶體與長時間穩定性未由小型測試證明",
+        "全部工具的最終單檔 Windows 操作路徑仍須驗收"
+      ],
+      "supportingTests": [
+        "studio-selection-tools-smoke",
+        "studio-view-states-smoke",
+        "studio-scene-settings-smoke",
+        "studio-assembly-runtime-smoke",
+        "formcad-render-batches"
+      ],
+      "sourceEvidence": [
+        "src/static/studio.js"
+      ]
+    },
+    {
+      "id": "F03",
+      "name": "草圖",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "參數尺寸、幾何約束求解、衝突診斷與拖曳",
+        "草圖區塊、衍生參照與部分實體輪廓消費路徑"
+      ],
+      "remainingAcceptance": [
+        "PRD 全部草圖工具與 T02 四圓完整約束情境未逐項涵蓋",
+        "第一類 spline 輪廓實體消費仍有精確拓樸命名限制"
+      ],
+      "supportingTests": [
+        "sketch-solver-smoke",
+        "sketch-conflict-diagnostics-smoke",
+        "studio-sketch-constraint-editor-smoke",
+        "studio-sketch-drag-smoke",
+        "studio-sketch-pierce-smoke",
+        "studio-sketch-blocks-derived-smoke"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-v5-runtime-document.js",
+        "scripts/sketch-solver-smoke.ts"
+      ]
+    },
+    {
+      "id": "F04",
+      "name": "參數化實體",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "真實 OpenCascade B-rep 特徵重建、布林、圓角、孔、螺紋、參數與歷程",
+        "下游診斷與最後有效幾何的明確狀態"
+      ],
+      "remainingAcceptance": [
+        "每項完整 PRD 操作範圍不可由工具名稱或 schema 宣稱完成",
+        "不同輪廓、拓樸變動及實際設備模型仍需代表案例"
+      ],
+      "supportingTests": [
+        "formcad-prd-geometry",
+        "studio-hole-wizard-smoke",
+        "studio-thread-v2-smoke",
+        "studio-advanced-pattern-smoke",
+        "studio-face-fillet-smoke",
+        "studio-kernel-robustness-smoke",
+        "studio-feature-diagnostics-smoke",
+        "topology-reference-resolver-smoke"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-kernel.worker.js",
+        "docs/help/limits-and-safety.md"
+      ]
+    },
+    {
+      "id": "F05",
+      "name": "直接建模 Level 2",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "可支援條件下的精確 push-pull、replace-face、delete-face",
+        "無法解決的參照及非法操作拒絕",
+        "外來無歷史 STEP 的平面推拉、追加圓柱／矩形貫穿切除、合法凸台刪面修補及重新開啟的精確幾何串接"
+      ],
+      "remainingAcceptance": [
+        "T05 圓柱面直接改半徑仍不支援；追加圓柱切除可擴孔，但不等同直接改面",
+        "整體物件旋轉不等於任意面旋轉；不得混同"
+      ],
+      "supportingTests": [
+        "studio-direct-editing-smoke",
+        "studio-direct-editing-ui-smoke",
+        "studio-step-import-healing-smoke",
+        "formcad-external-direct-edit"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-direct-edit.js",
+        "scripts/studio-direct-editing-smoke.ts",
+        "scripts/formcad-external-direct-edit.mjs",
+        "tests/fixtures/external-boss-plate.provenance.json"
+      ]
+    },
+    {
+      "id": "F06",
+      "name": "完整曲面工作台",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "新增獨立 surface feature 與 production worker 路徑：平面、掃掠、疊層、偏移、縫合、加厚與封閉成實體七種操作；有參數與來源依存",
+        "以矩形／圓形截面及明確路徑為主的有界曲面；曲面面積、面積重心、有效 B-rep 與實體體積分開表示",
+        "離線 production worker 子案例包含 9 個 bodies、解析面積／體積、參數重算、不變重建與真實專案開啟／渲染／保存"
+      ],
+      "remainingAcceptance": [
+        "邊界曲面、修剪、延伸及自由曲面操控仍未完成",
+        "任意曲線截面、連續性條件與複雜曲面組合未全面驗收",
+        "最終 HTML 的 Windows 平台與各曲面操作完整 GUI 建立流程仍需逐項證據；已有平面＋加厚 UI smoke。"
+      ],
+      "supportingTests": [
+        "formcad-surfaces-test"
+      ],
+      "sourceEvidence": [
+        "src/static/formcad-surfaces.js",
+        "src/static/formcad-surfaces-ui.js",
+        "src/static/studio-kernel.worker.js",
+        "scripts/formcad-surfaces-test.mjs",
+        "scripts/offline-surfaces-smoke.mjs",
+        "scripts/offline-surface-ui-smoke.mjs"
+      ]
+    },
+    {
+      "id": "F07",
+      "name": "鈑金",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "等厚基板、基板邊 90° 翻邊、K-factor／精確查表、直角避讓與導出平板",
+        "有限範圍的 exact folded／flat B-rep 與 DXF 輪廓",
+        "FORM CAD 新增展開／避讓對話框、折彎／展開顯示切換與分層 DXF 折彎參照線"
+      ],
+      "remainingAcceptance": [
+        "非 90°、鍊式翻邊、局部寬度、通用展開／折回及完整展開工程圖未完成",
+        "新增展開／避讓 UI 的最終單檔 Windows 操作仍需驗收"
+      ],
+      "supportingTests": [
+        "formcad-prd-geometry",
+        "studio-sheet-metal-smoke",
+        "studio-sheet-metal-flat-smoke",
+        "formcad-sheetmetal-test"
+      ],
+      "sourceEvidence": [
+        "docs/sheet-metal.md",
+        "src/static/studio-sheet-metal.js",
+        "src/static/formcad-sheetmetal.js",
+        "src/static/formcad-sheetmetal-ui.js"
+      ]
+    },
+    {
+      "id": "F08",
+      "name": "結構／焊件／鋁擠型",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "結構構件、端部處理、焊道及關聯切割清單"
+      ],
+      "remainingAcceptance": [
+        "T08 指定 40×40 鋁擠型骨架、接角與切割清單整段重建未以該案例驗證",
+        "型材來源、截面精度及原廠規格適用範圍須明示"
+      ],
+      "supportingTests": [
+        "studio-structural-members-smoke",
+        "studio-structural-treatments-smoke",
+        "studio-weld-beads-smoke",
+        "studio-weldment-cut-lists-smoke"
+      ],
+      "sourceEvidence": [
+        "docs/structural-treatments.md",
+        "docs/weldment-cut-lists.md"
+      ]
+    },
+    {
+      "id": "F09",
+      "name": "Hybrid 組合件",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "共享零件定義與實例、階層組合、配合與情境內編輯",
+        "共享定義修改可傳播至多個實例，保有幾何共用",
+        "簡單固定塊測試具備 1,000 定義／10,000 實例 exact worker 與 BOM 數量證據；不是實際製程設備效能"
+      ],
+      "remainingAcceptance": [
+        "Windows 代表設備的 1,000～10,000 實例 p95、GPU與長時間驗收尚缺",
+        "獨立複製後 PN、替換與跨零件循環相依須完整 T09 案例"
+      ],
+      "supportingTests": [
+        "studio-assembly-features-smoke",
+        "studio-assembly-edit-context-smoke",
+        "studio-dependency-management-smoke",
+        "studio-assembly-runtime-smoke",
+        "formcad-assembly-scale"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-assembly-edit-context.js",
+        "scripts/studio-assembly-edit-context-smoke.ts"
+      ]
+    },
+    {
+      "id": "F10",
+      "name": "機構運動與行程",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "真實約束求解、秩／自由度、機械配合、受限拖曳"
+      ],
+      "remainingAcceptance": [
+        "完整 T10 的 0–100 mm、旋轉、冗餘／矛盾與閉鏈驗收尚缺",
+        "指定行程的干涉抽樣工作流與大型機構表現仍須驗收；非動力學"
+      ],
+      "supportingTests": [
+        "studio-assembly-constraint-core-smoke",
+        "studio-advanced-mates-smoke",
+        "studio-mechanical-mates-smoke",
+        "studio-assembly-drag-smoke",
+        "studio-advanced-mates-ui-smoke"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-assembly-drag.js",
+        "scripts/studio-assembly-constraint-core-smoke.ts"
+      ]
+    },
+    {
+      "id": "F11",
+      "name": "工程檢查",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "精確體積、重心、慣量、材料密度、最小間隙與布林交集體積",
+        "T11 的重疊／接觸／分離數值已編寫獨立 oracle"
+      ],
+      "remainingAcceptance": [
+        "所有量測類型的最終 Windows UI 操作未完整覆蓋",
+        "大規模連續／抽樣姿態干涉速度不由兩立方體測試代表"
+      ],
+      "supportingTests": [
+        "formcad-prd-geometry",
+        "studio-assembly-runtime-smoke",
+        "studio-smart-fasteners-smoke"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-kernel.worker.js",
+        "src/static/studio-v5-inspection.js"
+      ]
+    },
+    {
+      "id": "F12",
+      "name": "完整工程圖與尺寸公差",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "精確 HLR 視圖、衍生視圖、PDF／SVG、標註、尺寸與 BOM 表格",
+        "關聯尺寸更新與失效狀態測試",
+        "離線 PDF 1:2 的模型100→150 mm對應紙上50→75 mm，SVG實際比例，A4/A3多頁與PN/BOM輸出案例",
+        "同一份已驗證PDF向量內容產生srcdoc印刷頁，實際beforeprint/afterprint與Chrome列印PDF紙張檢查；不依賴瀏覽器PDF插件"
+      ],
+      "remainingAcceptance": [
+        "A0–A4、全部剖視型式及所有尺寸公差組合未全面驗收；T12關聯/失效參照整體案例仍須覆蓋",
+        "DXF 是限定幾何交換，並非完整含標註的工程圖；GD&T 不列需求"
+      ],
+      "supportingTests": [
+        "studio-drawing-pdf-smoke",
+        "studio-drawing-svg-smoke",
+        "studio-drawing-views-smoke",
+        "studio-drawing-derived-views-smoke",
+        "studio-drawing-tables-smoke",
+        "studio-drawing-associative-dimensions-smoke",
+        "studio-drawing-dxf-smoke",
+        "formcad-print-test"
+      ],
+      "sourceEvidence": [
+        "docs/dxf-export.md",
+        "docs/help/limits-and-safety.md",
+        "src/static/studio-drawing-pdf.js",
+        "scripts/formcad-offline-output.mjs"
+      ]
+    },
+    {
+      "id": "F13",
+      "name": "名稱、PN 與 BOM",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "零件中繼資料、共享定義與圖面 BOM 表格"
+      ],
+      "remainingAcceptance": [
+        "T13 多層模組 4 螺絲 ×2＝8、同 PN 不同 ID、抑制／參考件及替換規則尚須專用案例",
+        "成本、售價、採購與 ERP 不列需求"
+      ],
+      "supportingTests": [
+        "studio-assembly-drawing-plan-smoke",
+        "studio-assembly-drawing-runtime-smoke",
+        "studio-drawing-tables-smoke",
+        "studio-part-configurations-smoke",
+        "formcad-assembly-scale"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-v5-assembly.js",
+        "scripts/studio-drawing-tables-smoke.ts"
+      ]
+    },
+    {
+      "id": "F14",
+      "name": "設備標準零件庫",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "上游 ISO 4017 螺絲、ISO 4032 螺帽、ISO 7089 墊圈的有限尺寸集合",
+        "可作設備零件的可參數化建模基礎",
+        "本fork新增8類通用參數化設備元件：T槽鋁擠型、線性滑軌、氣缸、馬達、軸承、滾珠螺桿、感測器、調整腳",
+        "每類有PN、名目材料、安裝參照、來源與not-certified標示；16次改參數前後exact rebuild、解析體積與canonical存讀案例",
+        "57實例自動化設備及129實例製程設備範例；不是實際完成製造設計或1萬件效能認證"
+      ],
+      "remainingAcceptance": [
+        "原廠型錄尺寸、加工細節、安裝配合與精確型號逐項驗收；通用包絡不得冒稱原廠認證模型",
+        "最終Windows單HTML中插入、修改參數及大型設備使用仍需當次GUI證據"
+      ],
+      "supportingTests": [
+        "studio-standard-parts-smoke",
+        "studio-smart-fasteners-smoke",
+        "formcad-equipment-test"
+      ],
+      "sourceEvidence": [
+        "src/static/studio-standard-parts.js",
+        "scripts/studio-standard-parts-smoke.ts",
+        "src/static/formcad-equipment.js",
+        "scripts/formcad-equipment-test.mjs"
+      ]
+    },
+    {
+      "id": "F15",
+      "name": "CAD 資料交換",
+      "implementationStatus": "partial",
+      "validationStatus": "requires-current-run",
+      "supportedScope": [
+        "STEP 精確 B-rep 路徑與 STL 等已有輸出",
+        "限定 DXF 草圖／幾何交換",
+        "新增原生OpenCascade BREP單一實體匯入/匯出；明確要求毫米單位，拒絕曲面、多實體與偽裝格式",
+        "獨立CadQuery2.7/native OCP7.8應用流程回讀瀏覽器實際匯出的單件STEP：有效實體、體積、尺寸、毫米宣告與四孔解析幾何"
+      ],
+      "remainingAcceptance": [
+        "IGES、OBJ／GLB／glTF 與專有格式需逐格式實作與驗證",
+        "原生 BREP 的有界單體交換仍需更多來源與格式版本案例；不保留名稱、單位或階層",
+        "已有獨立 native CadQuery 單件回讀；STEP 組合階層、名稱、PN／PMI 與其他廠牌 CAD 尚未全面驗證",
+        "單次 STEP 匯入有 1,000 exact-body resource 上限，不等於 10,000 實例設備能力"
+      ],
+      "supportingTests": [
+        "step-export-determinism-smoke",
+        "studio-step-import-healing-smoke",
+        "studio-drawing-dxf-smoke",
+        "studio-project-bundle-smoke"
+      ],
+      "sourceEvidence": [
+        "src/static/studio.js",
+        "src/static/studio-kernel.worker.js",
+        "docs/dxf-export.md",
+        "scripts/offline-brep-smoke.mjs",
+        "scripts/formcad-independent-cad.py"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "T01",
+      "coverageStatus": "complete",
+      "supportingTests": [
+        "formcad-prd-geometry"
+      ],
+      "remainingAcceptance": [
+        "指定數值案例有直接 oracle：三個體積、改寬、返回 B-rep 的四孔半徑／軸心／距邊10 mm及重心；當次 run 須通過才有證據。"
+      ]
+    },
+    {
+      "id": "T02",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "sketch-solver-smoke",
+        "sketch-conflict-diagnostics-smoke",
+        "studio-sketch-drag-ui-smoke"
+      ],
+      "remainingAcceptance": [
+        "指定矩形＋四圓完整約束案例及前一有效畫面保留須整體驗收。"
+      ]
+    },
+    {
+      "id": "T03",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "topology-reference-resolver-smoke",
+        "topology-modifier-history-smoke",
+        "topology-persistence-smoke",
+        "studio-feature-rebuild-plan-smoke"
+      ],
+      "remainingAcceptance": [
+        "指定增刪孔後的下游圓角案例和含歧義參照的最終 UI。"
+      ]
+    },
+    {
+      "id": "T04",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "step-export-determinism-smoke",
+        "studio-step-import-healing-smoke"
+      ],
+      "remainingAcceptance": [
+        "階層、名稱與其他中繼資料按支援矩陣驗收；尚未包含外部商用CAD或其他核心。",
+        "依當次最終HTML匯出的STEP SHA與獨立報告核對，不能沿用舊檔。"
+      ],
+      "coveredScope": [
+        "瀏覽器實際STEP輸出由獨立CadQuery2.7.0／native OCP7.8.1.1 importer讀回；150×60×8、四Ø6、71095.2213157661 mm³、1有效solid、毫米單位",
+        "使用不同應用及native reader實作；與WASM仍屬同一OCCT家族，非不同核心或不同廠牌驗證"
+      ]
+    },
+    {
+      "id": "T05",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-direct-editing-smoke",
+        "studio-direct-editing-ui-smoke",
+        "studio-step-import-healing-smoke",
+        "formcad-external-direct-edit"
+      ],
+      "remainingAcceptance": [
+        "外來 STEP 平面移動、追加切除及有條件刪面修補已通過精確 worker 串接；圓柱孔面直接改半徑仍不支援，不能以追加切除代稱完整 T05。"
+      ]
+    },
+    {
+      "id": "T06",
+      "coverageStatus": "complete",
+      "supportingTests": [
+        "formcad-surfaces-test"
+      ],
+      "remainingAcceptance": [],
+      "coveredScope": [
+        "真實 kernel 解析面積／體積、偏移、加厚、縫合／封閉及非法輸入拒絕",
+        "file:// 離線 worker 的 9-body 子案例；參數改變與來源依存、不變重建的 exact B-rep、專案 UI 開啟／渲染／保存",
+        "原 PRD T06 的有界案例：開放平面四條邊界、正負 2 mm 厚度的實際邊界盒、縫合閉殼／實體有效性，以及非法開放封閉、斷離來源、零厚度拒絕；完整 F06 仍為 partial。"
+      ]
+    },
+    {
+      "id": "T07",
+      "coverageStatus": "complete",
+      "supportingTests": [
+        "formcad-prd-geometry",
+        "studio-sheet-metal-flat-smoke",
+        "formcad-sheetmetal-test"
+      ],
+      "remainingAcceptance": [],
+      "coveredScope": [
+        "R2、厚 1 mm、K0.4 的 90° BA=π/2×2.4；獨立 DXF group parser 核對折彎中心線與切線。",
+        "四邊 20 mm 直腿加中性軸弧長的展開外框與整體長度，由精確幾何邊界盒直接核對；完整 F07 仍為 partial。"
+      ]
+    },
+    {
+      "id": "T08",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-structural-members-smoke",
+        "studio-structural-treatments-smoke",
+        "studio-weldment-cut-lists-smoke"
+      ],
+      "remainingAcceptance": [
+        "指定 40×40 框架完整情境。"
+      ]
+    },
+    {
+      "id": "T09",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-assembly-edit-context-smoke",
+        "studio-assembly-features-smoke",
+        "studio-drawing-tables-smoke"
+      ],
+      "remainingAcceptance": [
+        "同時變更名稱／PN／尺寸及獨立副本的完整情境。"
+      ]
+    },
+    {
+      "id": "T10",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-assembly-constraint-core-smoke",
+        "studio-assembly-drag-smoke",
+        "studio-mechanical-mates-smoke"
+      ],
+      "remainingAcceptance": [
+        "指定 0–100 mm UI 拖曳、自由度 1、閉鏈與錯誤診斷集合。"
+      ]
+    },
+    {
+      "id": "T11",
+      "coverageStatus": "complete",
+      "supportingTests": [
+        "formcad-prd-geometry"
+      ],
+      "remainingAcceptance": [
+        "此 complete 只表示指定數值案例有直接 oracle；當次 run 必須通過才有驗證證據。"
+      ]
+    },
+    {
+      "id": "T12",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-drawing-associative-dimensions-smoke",
+        "studio-drawing-pdf-smoke",
+        "studio-drawing-views-smoke",
+        "formcad-print-test"
+      ],
+      "remainingAcceptance": [
+        "尺寸與 BOM 的關聯更新及失效參照標記須在同一完整 GUI 情境驗收；1:2 紙面比例與模型寬度更新已有專用離線輸出案例。",
+        "最終 Windows HTML、紙張／公差組合與實體列印設備不能由 Linux headless 子案例代替。"
+      ],
+      "coveredScope": [
+        "真實離線UI下載PDF：100→150mm模型以1:2輸出為50→75mm，尺寸文字100→150",
+        "SVG、PN/數量、A4/A3兩頁PDF及同源SVG列印：beforeprint/afterprint、實際Chrome列印PDF紙張"
+      ]
+    },
+    {
+      "id": "T13",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-drawing-tables-smoke",
+        "studio-assembly-drawing-runtime-smoke"
+      ],
+      "remainingAcceptance": [
+        "4 螺絲模組 ×2、排除件、同 PN 不同 ID、替換零件的完整資料集。"
+      ]
+    },
+    {
+      "id": "T14",
+      "coverageStatus": "partial",
+      "supportingTests": [],
+      "remainingAcceptance": [
+        "Windows Chrome 與 Edge 全新設定檔的最終 HTML 離線 CI；新實體 Windows 裝置搬移專案驗證仍需獨立結果。"
+      ]
+    },
+    {
+      "id": "T15",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "studio-project-bundle-smoke",
+        "studio-serialization-failclosed-smoke",
+        "studio-kernel-robustness-smoke",
+        "studio-feature-diagnostics-smoke"
+      ],
+      "remainingAcceptance": [
+        "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
+      ]
+    },
+    {
+      "id": "T16",
+      "coverageStatus": "partial",
+      "supportingTests": [
+        "formcad-render-batches",
+        "formcad-assembly-scale"
+      ],
+      "remainingAcceptance": [
+        "已有簡單固定塊 1,000 定義／10,000 實例 exact worker 數據與 10,000 instances CPU render-batch 測試；沒有 Windows 真實設備、GPU p95與30分鐘長時間驗收。"
+      ]
+    }
+  ],
+  "externalGates": [
+    {
+      "id": "windows-chrome-offline",
+      "command": "node scripts/offline-browser-smoke.mjs --executable <chrome.exe> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline",
+      "command": "node scripts/offline-browser-smoke.mjs --executable <msedge.exe> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "independent-step-cad",
+      "requiredFor": [
+        "T04"
+      ],
+      "status": "requires-run",
+      "command": "python scripts/formcad-independent-cad.py --step <browser-exported-step> --report <report.json>",
+      "scope": "Single solid / millimetres / exact dimensions-volume-cylinders; independent native CadQuery importer in the OCCT family. Hierarchy and metadata not certified."
+    },
+    {
+      "id": "windows-representative-scale",
+      "requiredFor": [
+        "T16"
+      ],
+      "status": "blocked"
+    },
+    {
+      "id": "linux-offline-drawing-output",
+      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T12",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "chrome-offline-drawing-output",
+      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T12",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "edge-offline-drawing-output",
+      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T12",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "linux-offline-surfaces",
+      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T06",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-surfaces",
+      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T06",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-surfaces",
+      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T06",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "linux-offline-surface-ui",
+      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T06",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "linux-offline-brep",
+      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T04",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-surface-ui",
+      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T06",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-brep",
+      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T04",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-surface-ui",
+      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T06",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-brep",
+      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "requiredFor": [
+        "T04",
+        "T14"
+      ],
+      "status": "requires-run"
+    }
+  ],
+  "testRegistry": [
+    {
+      "id": "formcad-prd-geometry",
+      "suite": "kernel",
+      "source": "tests/formcad-prd-geometry.mjs",
+      "entry": "tests/formcad-prd-geometry.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Exact OCCT numeric oracles for PRD T01, T07 and T11; no browser or large-assembly certification."
+    },
+    {
+      "id": "sketch-solver-smoke",
+      "suite": "document",
+      "source": "scripts/sketch-solver-smoke.ts",
+      "entry": ".build/scripts/sketch-solver-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "sketch-conflict-diagnostics-smoke",
+      "suite": "document",
+      "source": "scripts/sketch-conflict-diagnostics-smoke.ts",
+      "entry": ".build/scripts/sketch-conflict-diagnostics-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "sketch-scale-smoke",
+      "suite": "document",
+      "source": "scripts/sketch-scale-smoke.ts",
+      "entry": ".build/scripts/sketch-scale-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sketch-constraint-editor-smoke",
+      "suite": "document",
+      "source": "scripts/studio-sketch-constraint-editor-smoke.ts",
+      "entry": ".build/scripts/studio-sketch-constraint-editor-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sketch-drag-smoke",
+      "suite": "document",
+      "source": "scripts/studio-sketch-drag-smoke.ts",
+      "entry": ".build/scripts/studio-sketch-drag-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-project-bundle-smoke",
+      "suite": "document",
+      "source": "scripts/studio-project-bundle-smoke.ts",
+      "entry": ".build/scripts/studio-project-bundle-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-analytic-mate-reference-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-analytic-mate-reference-smoke.ts",
+      "entry": ".build/scripts/studio-analytic-mate-reference-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-constraint-core-smoke",
+      "suite": "document",
+      "source": "scripts/studio-assembly-constraint-core-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-constraint-core-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-drawing-plan-smoke",
+      "suite": "document",
+      "source": "scripts/studio-assembly-drawing-plan-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-drawing-plan-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-features-document-smoke",
+      "suite": "document",
+      "source": "scripts/studio-assembly-features-document-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-features-document-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-advanced-mates-interaction-smoke",
+      "suite": "document",
+      "source": "scripts/studio-advanced-mates-interaction-smoke.ts",
+      "entry": ".build/scripts/studio-advanced-mates-interaction-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-dependency-management-smoke",
+      "suite": "document",
+      "source": "scripts/studio-dependency-management-smoke.ts",
+      "entry": ".build/scripts/studio-dependency-management-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-thread-document-smoke",
+      "suite": "document",
+      "source": "scripts/studio-thread-document-smoke.ts",
+      "entry": ".build/scripts/studio-thread-document-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-selection-tools-smoke",
+      "suite": "document",
+      "source": "scripts/studio-selection-tools-smoke.ts",
+      "entry": ".build/scripts/studio-selection-tools-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-input-customization-smoke",
+      "suite": "document",
+      "source": "scripts/studio-input-customization-smoke.ts",
+      "entry": ".build/scripts/studio-input-customization-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-view-states-smoke",
+      "suite": "document",
+      "source": "scripts/studio-view-states-smoke.ts",
+      "entry": ".build/scripts/studio-view-states-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-scene-settings-smoke",
+      "suite": "document",
+      "source": "scripts/studio-scene-settings-smoke.ts",
+      "entry": ".build/scripts/studio-scene-settings-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-document-history-smoke",
+      "suite": "document",
+      "source": "scripts/studio-document-history-smoke.ts",
+      "entry": ".build/scripts/studio-document-history-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-part-configurations-smoke",
+      "suite": "document",
+      "source": "scripts/studio-part-configurations-smoke.ts",
+      "entry": ".build/scripts/studio-part-configurations-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-part-configurations-runtime-smoke",
+      "suite": "document",
+      "source": "scripts/studio-part-configurations-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-part-configurations-runtime-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-part-configurations-ui-smoke",
+      "suite": "document",
+      "source": "scripts/studio-part-configurations-ui-smoke.ts",
+      "entry": ".build/scripts/studio-part-configurations-ui-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-part-import-runtime-smoke",
+      "suite": "document",
+      "source": "scripts/studio-part-import-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-part-import-runtime-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-usability-ui-smoke",
+      "suite": "document",
+      "source": "scripts/studio-usability-ui-smoke.ts",
+      "entry": ".build/scripts/studio-usability-ui-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-inline-profile-semantics-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-inline-profile-semantics-smoke.ts",
+      "entry": ".build/scripts/studio-inline-profile-semantics-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-imported-topology-registry-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-imported-topology-registry-smoke.ts",
+      "entry": ".build/scripts/studio-imported-topology-registry-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-offset-feature-history-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-offset-feature-history-smoke.ts",
+      "entry": ".build/scripts/studio-offset-feature-history-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-profile-feature-history-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-profile-feature-history-smoke.ts",
+      "entry": ".build/scripts/studio-profile-feature-history-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-pattern-feature-history-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-pattern-feature-history-smoke.ts",
+      "entry": ".build/scripts/studio-pattern-feature-history-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "topology-hash-hardening-smoke",
+      "suite": "kernel",
+      "source": "scripts/topology-hash-hardening-smoke.ts",
+      "entry": ".build/scripts/topology-hash-hardening-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "topology-modifier-history-smoke",
+      "suite": "kernel",
+      "source": "scripts/topology-modifier-history-smoke.ts",
+      "entry": ".build/scripts/topology-modifier-history-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "topology-reference-resolver-smoke",
+      "suite": "document",
+      "source": "scripts/topology-reference-resolver-smoke.ts",
+      "entry": ".build/scripts/topology-reference-resolver-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "topology-persistence-smoke",
+      "suite": "document",
+      "source": "scripts/topology-persistence-smoke.ts",
+      "entry": ".build/scripts/topology-persistence-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "topology-vertices-smoke",
+      "suite": "document",
+      "source": "scripts/topology-vertices-smoke.ts",
+      "entry": ".build/scripts/topology-vertices-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-feature-rebuild-plan-smoke",
+      "suite": "document",
+      "source": "scripts/studio-feature-rebuild-plan-smoke.ts",
+      "entry": ".build/scripts/studio-feature-rebuild-plan-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "brep-evidence-smoke",
+      "suite": "kernel",
+      "source": "scripts/brep-evidence-smoke.ts",
+      "entry": ".build/scripts/brep-evidence-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-advanced-mates-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-advanced-mates-smoke.ts",
+      "entry": ".build/scripts/studio-advanced-mates-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-mechanical-mates-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-mechanical-mates-smoke.ts",
+      "entry": ".build/scripts/studio-mechanical-mates-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-drawing-runtime-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-assembly-drawing-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-drawing-runtime-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-features-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-assembly-features-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-features-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sketch-pierce-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-sketch-pierce-smoke.ts",
+      "entry": ".build/scripts/studio-sketch-pierce-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sketch-blocks-derived-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-sketch-blocks-derived-smoke.ts",
+      "entry": ".build/scripts/studio-sketch-blocks-derived-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-drag-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-assembly-drag-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-drag-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-edit-context-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-assembly-edit-context-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-edit-context-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-direct-editing-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-direct-editing-smoke.ts",
+      "entry": ".build/scripts/studio-direct-editing-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-standard-parts-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-standard-parts-smoke.ts",
+      "entry": ".build/scripts/studio-standard-parts-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-smart-fasteners-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-smart-fasteners-smoke.ts",
+      "entry": ".build/scripts/studio-smart-fasteners-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-hole-wizard-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-hole-wizard-smoke.ts",
+      "entry": ".build/scripts/studio-hole-wizard-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-thread-v2-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-thread-v2-smoke.ts",
+      "entry": ".build/scripts/studio-thread-v2-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sheet-metal-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-sheet-metal-smoke.ts",
+      "entry": ".build/scripts/studio-sheet-metal-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sheet-metal-flat-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-sheet-metal-flat-smoke.ts",
+      "entry": ".build/scripts/studio-sheet-metal-flat-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-structural-members-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-structural-members-smoke.ts",
+      "entry": ".build/scripts/studio-structural-members-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-structural-treatments-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-structural-treatments-smoke.ts",
+      "entry": ".build/scripts/studio-structural-treatments-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-weld-beads-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-weld-beads-smoke.ts",
+      "entry": ".build/scripts/studio-weld-beads-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-weldment-cut-lists-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-weldment-cut-lists-smoke.ts",
+      "entry": ".build/scripts/studio-weldment-cut-lists-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-advanced-pattern-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-advanced-pattern-smoke.ts",
+      "entry": ".build/scripts/studio-advanced-pattern-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-reference-geometry-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-reference-geometry-smoke.ts",
+      "entry": ".build/scripts/studio-reference-geometry-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-reference-curves-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-reference-curves-smoke.ts",
+      "entry": ".build/scripts/studio-reference-curves-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-face-fillet-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-face-fillet-smoke.ts",
+      "entry": ".build/scripts/studio-face-fillet-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-kernel-robustness-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-kernel-robustness-smoke.ts",
+      "entry": ".build/scripts/studio-kernel-robustness-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-ui-foundation-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-ui-foundation-smoke.ts",
+      "entry": ".build/scripts/studio-ui-foundation-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-feature-diagnostics-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-feature-diagnostics-smoke.ts",
+      "entry": ".build/scripts/studio-feature-diagnostics-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-pdf-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-pdf-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-pdf-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-svg-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-svg-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-svg-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-views-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-views-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-views-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-derived-views-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-derived-views-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-derived-views-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-book-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-book-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-book-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-standards-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-standards-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-standards-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-annotations-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-annotations-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-annotations-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-tables-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-tables-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-tables-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-symbols-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-symbols-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-symbols-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-model-dimensions-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-model-dimensions-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-model-dimensions-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-associative-dimensions-smoke",
+      "suite": "kernel",
+      "source": "scripts/studio-drawing-associative-dimensions-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-associative-dimensions-smoke.js",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-advanced-mates-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-advanced-mates-ui-smoke.ts",
+      "entry": ".build/scripts/studio-advanced-mates-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-features-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-assembly-features-ui-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-features-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-assembly-runtime-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-assembly-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-assembly-runtime-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sketch-drag-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-sketch-drag-ui-smoke.ts",
+      "entry": ".build/scripts/studio-sketch-drag-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-sketch-reuse-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-sketch-reuse-ui-smoke.ts",
+      "entry": ".build/scripts/studio-sketch-reuse-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-expression-runtime-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-expression-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-expression-runtime-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-direct-editing-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-direct-editing-ui-smoke.ts",
+      "entry": ".build/scripts/studio-direct-editing-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-smart-fasteners-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-smart-fasteners-ui-smoke.ts",
+      "entry": ".build/scripts/studio-smart-fasteners-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-thread-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-thread-ui-smoke.ts",
+      "entry": ".build/scripts/studio-thread-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-structural-members-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-structural-members-ui-smoke.ts",
+      "entry": ".build/scripts/studio-structural-members-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-structural-treatments-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-structural-treatments-ui-smoke.ts",
+      "entry": ".build/scripts/studio-structural-treatments-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-weld-beads-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-weld-beads-ui-smoke.ts",
+      "entry": ".build/scripts/studio-weld-beads-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-weldment-cut-lists-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-weldment-cut-lists-ui-smoke.ts",
+      "entry": ".build/scripts/studio-weldment-cut-lists-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-advanced-patterns-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-advanced-patterns-ui-smoke.ts",
+      "entry": ".build/scripts/studio-advanced-patterns-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-kernel-robustness-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-kernel-robustness-ui-smoke.ts",
+      "entry": ".build/scripts/studio-kernel-robustness-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-b1-papercuts-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-b1-papercuts-ui-smoke.ts",
+      "entry": ".build/scripts/studio-b1-papercuts-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-dxf-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-drawing-dxf-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-dxf-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-drawing-derived-views-ui-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-drawing-derived-views-ui-smoke.ts",
+      "entry": ".build/scripts/studio-drawing-derived-views-ui-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-feature-registry-runtime-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-feature-registry-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-feature-registry-runtime-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-feature-input-contract-runtime-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-feature-input-contract-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-feature-input-contract-runtime-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-through-all-runtime-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-through-all-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-through-all-runtime-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-body-pattern-runtime-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-body-pattern-runtime-smoke.ts",
+      "entry": ".build/scripts/studio-body-pattern-runtime-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-serialization-failclosed-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-serialization-failclosed-smoke.ts",
+      "entry": ".build/scripts/studio-serialization-failclosed-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "step-export-determinism-smoke",
+      "suite": "browser",
+      "source": "scripts/step-export-determinism-smoke.ts",
+      "entry": ".build/scripts/step-export-determinism-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-step-import-healing-smoke",
+      "suite": "browser",
+      "source": "scripts/studio-step-import-healing-smoke.ts",
+      "entry": ".build/scripts/studio-step-import-healing-smoke.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "cad-regression",
+      "suite": "browser",
+      "source": "scripts/cad-regression.ts",
+      "entry": ".build/scripts/cad-regression.js",
+      "timeoutSeconds": 600,
+      "evidence": "Bounded upstream regression; inspect script assertions and run log for its exact scope."
+    },
+    {
+      "id": "studio-v5-feature-types-smoke",
+      "suite": "document",
+      "source": "scripts/studio-v5-feature-types-smoke.js",
+      "entry": "scripts/studio-v5-feature-types-smoke.js",
+      "timeoutSeconds": 120,
+      "evidence": "Feature schema, authoring and fail-closed contract; not proof of every geometric feature."
+    },
+    {
+      "id": "formcad-render-batches",
+      "suite": "document",
+      "source": "scripts/formcad-render-batches.mjs",
+      "entry": "scripts/formcad-render-batches.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "CPU Three.js 10,000 instance matrix, real raycast, independent selection colors and negative determinant fallback; no GPU or Windows p95 proof."
+    },
+    {
+      "id": "formcad-sheetmetal-test",
+      "suite": "kernel",
+      "source": "scripts/formcad-sheetmetal-test.mjs",
+      "entry": "scripts/formcad-sheetmetal-test.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Four relieved right-angle flanges, precise developed bend references, independent DXF group parser, canonical reopening and production OCCT solids."
+    },
+    {
+      "id": "formcad-assembly-scale",
+      "suite": "kernel",
+      "source": "scripts/formcad-assembly-scale.mjs",
+      "entry": "scripts/formcad-assembly-scale.mjs",
+      "args": [
+        "--kernel",
+        "--report",
+        "reports/formcad-scale/exact-results.json"
+      ],
+      "timeoutSeconds": 900,
+      "evidence": "Production exact worker validates 10,000 fixed-block occurrences with 1/100/1000 distinct definitions, shared meshes, volumes, BOM quantities and bounded expansion; not Windows GPU/p95/production-equipment acceptance."
+    },
+    {
+      "id": "formcad-surfaces-test",
+      "suite": "kernel",
+      "source": "scripts/formcad-surfaces-test.mjs",
+      "entry": "scripts/formcad-surfaces-test.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Real bundled OCCT surfaces: analytic areas/volumes, signed thicken, curved offset, sew/solidify, rejection cases and source immutability; bounded profiles, not full surface workbench."
+    },
+    {
+      "id": "formcad-equipment-test",
+      "suite": "kernel",
+      "source": "scripts/formcad-equipment-test.mjs",
+      "entry": "scripts/formcad-equipment-test.mjs",
+      "args": [
+        "--report",
+        "reports/formcad-equipment-results.json"
+      ],
+      "timeoutSeconds": 600,
+      "evidence": "Eight locally authored generic component families before/after parameter edits; true exact worker and independent analytic volume expectations; 57/129 occurrence equipment samples and bounded travel stops. Not vendor-certified geometry or full equipment acceptance."
+    },
+    {
+      "id": "formcad-print-test",
+      "suite": "document",
+      "source": "scripts/formcad-print-test.mjs",
+      "entry": "scripts/formcad-print-test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Print vector graphics state restore, cubic curves, even-odd clipping, escaping and fail-closed unsupported operators; physical print output is tested separately in real offline browser."
+    },
+    {
+      "id": "formcad-external-direct-edit",
+      "suite": "kernel",
+      "source": "scripts/formcad-external-direct-edit.mjs",
+      "entry": "scripts/formcad-external-direct-edit.mjs",
+      "args": [
+        "--report",
+        "reports/formcad-external-direct-edit/regression.json"
+      ],
+      "timeoutSeconds": 120,
+      "evidence": "Geometry-only native CadQuery STEP enters production OCCT worker: planar push, added cylindrical through-cut, rectangular through-cut, bounded boss-face patch, exact analytic volumes/bounds/radii, canonical save/fresh-worker reopen and STEP export. Cylindrical face editing is explicitly refused; added cuts do not certify direct radius-face editing."
+    }
+  ]
+}

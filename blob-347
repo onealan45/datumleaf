@@ -1,0 +1,226 @@
+{
+  "schema": "formcad.coordinates-browser/v1",
+  "ok": true,
+  "environment": {
+    "platform": "linux",
+    "requestedGpu": "software",
+    "args": [
+      "--disable-dev-shm-usage",
+      "--no-sandbox",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader"
+    ],
+    "protocol": "file:",
+    "offline": true,
+    "browser": "158.0.8127.0",
+    "webgl": {
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "softwareDetected": true,
+      "unmaskedInfoAvailable": true
+    }
+  },
+  "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784",
+  "errors": [],
+  "network": [],
+  "checks": [
+    {
+      "bodyId": "scale-occurrence-00000:body-scale-0-block",
+      "matrix": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        40,
+        100,
+        200,
+        1
+      ],
+      "ndc": [
+        0.04205066566292516,
+        0.08766470372234998
+      ],
+      "geometry": {
+        "solidCount": 1,
+        "volume": 1599.9999999999995,
+        "surfaceArea": 879.9999999999999,
+        "centerOfMass": [
+          40,
+          100,
+          204
+        ],
+        "shellCount": 1,
+        "faceCount": 6,
+        "edgeCount": 12,
+        "vertexCount": 8,
+        "bounds": [
+          [
+            30,
+            95,
+            200
+          ],
+          [
+            50,
+            105,
+            208
+          ]
+        ],
+        "brepValid": true,
+        "valid": true
+      },
+      "expectedBounds": [
+        [
+          30,
+          95,
+          200
+        ],
+        [
+          50,
+          105,
+          208
+        ]
+      ],
+      "realPointerSelected": true
+    },
+    {
+      "bodyId": "scale-occurrence-00001:body-scale-0-block",
+      "matrix": [
+        0,
+        1,
+        0,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        100,
+        240,
+        300,
+        1
+      ],
+      "ndc": [
+        0.17624721816198652,
+        0.5839182026764203
+      ],
+      "geometry": {
+        "solidCount": 1,
+        "volume": 1599.9999999999995,
+        "surfaceArea": 879.9999999999999,
+        "centerOfMass": [
+          100,
+          240,
+          304
+        ],
+        "shellCount": 1,
+        "faceCount": 6,
+        "edgeCount": 12,
+        "vertexCount": 8,
+        "bounds": [
+          [
+            95,
+            230,
+            300
+          ],
+          [
+            105,
+            250,
+            308
+          ]
+        ],
+        "brepValid": true,
+        "valid": true
+      },
+      "expectedBounds": [
+        [
+          95,
+          230,
+          300
+        ],
+        [
+          105,
+          250,
+          308
+        ]
+      ],
+      "realPointerSelected": true
+    },
+    {
+      "bodyId": "scale-occurrence-00002:body-scale-0-block",
+      "matrix": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        -1,
+        0,
+        0,
+        -60,
+        -100,
+        0,
+        1
+      ],
+      "ndc": [
+        -0.11537786117915326,
+        -0.4213608925928423
+      ],
+      "geometry": {
+        "solidCount": 1,
+        "volume": 1599.9999999999995,
+        "surfaceArea": 879.9999999999999,
+        "centerOfMass": [
+          -60,
+          -104,
+          1.8041124150158797e-17
+        ],
+        "shellCount": 1,
+        "faceCount": 6,
+        "edgeCount": 12,
+        "vertexCount": 8,
+        "bounds": [
+          [
+            -70,
+            -108,
+            -5
+          ],
+          [
+            -50,
+            -100,
+            5
+          ]
+        ],
+        "brepValid": true,
+        "valid": true
+      },
+      "expectedBounds": [
+        [
+          -70,
+          -108,
+          -5
+        ],
+        [
+          -50,
+          -100,
+          5
+        ]
+      ],
+      "realPointerSelected": true
+    }
+  ]
+}

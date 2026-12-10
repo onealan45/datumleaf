@@ -1,0 +1,54 @@
+{
+  "schema": "formcad.offline-brep/v1",
+  "ok": true,
+  "environment": {
+    "platform": "linux",
+    "protocol": "file:",
+    "freshContext": true,
+    "offline": true,
+    "browser": "158.0.8127.0"
+  },
+  "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784",
+  "checks": {
+    "partRoundTrip": {
+      "bytes": 5422,
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-brep/four-hole-plate.brep",
+      "volume": 47095.22131576613,
+      "faceCount": 10,
+      "unitsAssumed": "mm",
+      "sourceFormat": "brep"
+    },
+    "assemblyPlacement": {
+      "sourceBodyId": "occurrence-moving:body-moving-block",
+      "volume": 1344,
+      "bounds": [
+        [
+          9.99999995928744,
+          -4.999999954453203,
+          -2.2018733791684024e-8
+        ],
+        [
+          21.999999971483646,
+          3.0000000613992657,
+          13.99999999554243
+        ]
+      ],
+      "preserved": true
+    },
+    "failClosed": {
+      "missingUnits": "BREP_UNITS_REQUIRED",
+      "disguisedJson": "BREP_FORMAT_UNSUPPORTED",
+      "empty": "BREP_FILE_SIZE_INVALID",
+      "surfaceImport": "BREP_SINGLE_SOLID_REQUIRED",
+      "surfaceExport": "BREP_SINGLE_SOLID_REQUIRED",
+      "multipleExport": "BREP_SINGLE_SOLID_REQUIRED"
+    },
+    "uiRoundTrip": {
+      "path": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-brep/ui-roundtrip.brep",
+      "volume": 47095.22131576613,
+      "sourceFormat": "brep"
+    }
+  },
+  "errors": [],
+  "networkRequests": []
+}

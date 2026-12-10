@@ -1,0 +1,17 @@
+{
+  "schema": "formcad.fixture-provenance/v1",
+  "file": "external-boss-plate.step",
+  "sha256": "c3db925d566ce3d8b28c70755ae731d0260478885ae933998bbd01fdea6d5027",
+  "bytes": 48050,
+  "generator": "CadQuery 2.7.0 / native OCP 7.8.1.1",
+  "generatorScript": "scripts/formcad-independent-cad.py",
+  "generatedAtUtc": "2026-12-09T18:25:27Z",
+  "format": "STEP AP214, millimetres, geometry only",
+  "construction": {
+    "plate": { "width": 100, "depth": 60, "thickness": 8, "bounds": [[-50, -30, 0], [50, 30, 8]] },
+    "throughHoles": { "radius": 3, "centers": [[-40, -20], [-40, 20], [40, -20], [40, 20]], "axis": "Z" },
+    "boss": { "width": 20, "depth": 16, "height": 4, "bounds": [[-10, -8, 8], [10, 8, 12]] }
+  },
+  "nativeReadback": { "valid": true, "solidCount": 1, "faceCount": 15, "volumeMm3": 48375.2213157661 },
+  "limitation": "Independent native application pipeline in the same OCCT family; no different-vendor, assembly metadata or feature-history certification."
+}

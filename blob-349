@@ -1,0 +1,507 @@
+{
+  "schema": "formcad.external-direct-edit/v1",
+  "ok": true,
+  "startedAt": "2026-12-09T19:47:47.509Z",
+  "fixture": {
+    "path": "/workspace/scratch/5543c02fcd71/formcad/tests/fixtures/external-boss-plate.step",
+    "bytes": 48050,
+    "sha256": "c3db925d566ce3d8b28c70755ae731d0260478885ae933998bbd01fdea6d5027",
+    "generator": "CadQuery 2.7.0 / native OCP 7.8.1.1",
+    "history": "geometry-only STEP"
+  },
+  "environment": {
+    "platform": "linux",
+    "node": "v24.22.3",
+    "nativeCadQueryRequested": true
+  },
+  "checks": {
+    "importedPartActivation": {
+      "originalRoot": {
+        "kind": "assembly",
+        "assemblyId": "assembly-step-root"
+      },
+      "activeRoot": {
+        "kind": "part",
+        "partId": "part-step-flat"
+      },
+      "owningAssembliesRetained": 1
+    },
+    "nativeStepImport": {
+      "volumeMm3": 48375.22131576611,
+      "expectedVolumeMm3": 48375.22131576614,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          50,
+          30,
+          12
+        ]
+      ],
+      "topology": {
+        "faces": 15,
+        "namedFaces": 15,
+        "edges": 36,
+        "namedEdges": 36,
+        "vertices": 24,
+        "namedVertices": 24
+      },
+      "validSingleSolid": true,
+      "brepSha256": "0544fc4e53e83d317cfc4d8a3963205319c0fee65838bc207923964f693891d2",
+      "analyticCylinders": [
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    "cylindricalFaceRefusal": {
+      "supported": false,
+      "expectedRefusal": true,
+      "errors": [
+        {
+          "bodyId": "body-step-1",
+          "featureId": "external-unsupported-cylinder",
+          "featureType": "direct-edit",
+          "code": "DIRECT_EDIT_KERNEL_REFUSED",
+          "message": "Direct Edit target must remain an exact planar face. No geometry was published."
+        }
+      ]
+    },
+    "planarSidePush": {
+      "volumeMm3": 50775.22131576612,
+      "expectedVolumeMm3": 50775.22131576614,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          55,
+          30,
+          12
+        ]
+      ],
+      "topology": {
+        "faces": 15,
+        "namedFaces": 15,
+        "edges": 36,
+        "namedEdges": 36,
+        "vertices": 24,
+        "namedVertices": 24
+      },
+      "validSingleSolid": true,
+      "brepSha256": "637bf24dc2adefb07f003b2eb66f0adc214e69fb82b0eddfaab682789b6e1522",
+      "analyticCylinders": [
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    "holeEnlargementByAddedCut": {
+      "volumeMm3": 50599.29212716493,
+      "expectedVolumeMm3": 50599.292127165114,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          55,
+          30,
+          12
+        ]
+      ],
+      "topology": {
+        "faces": 15,
+        "namedFaces": 15,
+        "edges": 36,
+        "namedEdges": 36,
+        "vertices": 24,
+        "namedVertices": 24
+      },
+      "validSingleSolid": true,
+      "brepSha256": "612c856cbfbca6776d9d8bbb6b8bd79f172cf69efc26890e28a1debb18861210",
+      "analyticCylinders": [
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 4,
+          "axis": [
+            40,
+            20,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    "addedRectangularCut": {
+      "volumeMm3": 49639.29212716494,
+      "expectedVolumeMm3": 49639.292127165114,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          55,
+          30,
+          12
+        ]
+      ],
+      "topology": {
+        "faces": 19,
+        "namedFaces": 19,
+        "edges": 48,
+        "namedEdges": 48,
+        "vertices": 32,
+        "namedVertices": 32
+      },
+      "validSingleSolid": true,
+      "brepSha256": "d475234f95f042ea8056431e852f10d083c50f8d9d9cde362daa52f317b51e4d"
+    },
+    "bossDeleteAndPatch": {
+      "volumeMm3": 48359.29212716494,
+      "expectedVolumeMm3": 48359.292127165114,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          55,
+          30,
+          8
+        ]
+      ],
+      "topology": {
+        "faces": 14,
+        "namedFaces": 14,
+        "edges": 36,
+        "namedEdges": 36,
+        "vertices": 24,
+        "namedVertices": 24
+      },
+      "validSingleSolid": true,
+      "brepSha256": "1860545d27e32813e77ebf6d06d762d6182b3959fed9f58872b51fc1b8f5467d",
+      "analyticCylinders": [
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 4,
+          "axis": [
+            40,
+            20,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    "finalCanonicalReopen": {
+      "volumeMm3": 48359.29212716494,
+      "expectedVolumeMm3": 48359.292127165114,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          55,
+          30,
+          8
+        ]
+      ],
+      "topology": {
+        "faces": 14,
+        "namedFaces": 14,
+        "edges": 36,
+        "namedEdges": 36,
+        "vertices": 24,
+        "namedVertices": 24
+      },
+      "validSingleSolid": true,
+      "brepSha256": "1860545d27e32813e77ebf6d06d762d6182b3959fed9f58872b51fc1b8f5467d",
+      "freshWorker": true
+    },
+    "savedArtifacts": {
+      "projectBytes": 44196,
+      "projectSha256": "96eca9d670dec812605b053dd4a4f89ed06fcab69d90a8722d731e7736ac5014",
+      "stepBytes": 48441,
+      "stepSha256": "cf5e199b7848be7cfe03c9de5aae8db521d5445c7fdc87471046d514e347128e",
+      "importedResourceCount": 1,
+      "featureCount": 5
+    },
+    "nativeStepReadback": {
+      "ok": true,
+      "cadquery": "2.7.0",
+      "nativeOCP": "7.8.1.1",
+      "validSingleSolid": true,
+      "volumeMm3": 48359.29212716475,
+      "expectedVolumeMm3": 48359.292127165114,
+      "boundsMm": [
+        [
+          -50,
+          -30,
+          0
+        ],
+        [
+          55,
+          30,
+          8
+        ]
+      ],
+      "cylinders": [
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            40,
+            -20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 3,
+          "axis": [
+            -40,
+            20,
+            8
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "radius": 4,
+          "axis": [
+            40,
+            20,
+            -0.0000017
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ],
+      "stepSha256": "cf5e199b7848be7cfe03c9de5aae8db521d5445c7fdc87471046d514e347128e"
+    }
+  },
+  "limitations": [
+    "This is a production-kernel/API workflow test, not a browser pointer interaction test.",
+    "CadQuery and the product both derive from OCCT; this is not a different-vendor reader certification.",
+    "Cylindrical face push/pull is unsupported and is tested as an explicit refusal. Hole enlargement below is an added cylindrical cut, not a direct radius-face edit.",
+    "Face rotation, general multi-face delete/heal and arbitrary imported-part topology are not certified by this case.",
+    "The added cuts are through-all. An exploratory coplanar blind-cut variant was refused with TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX; it is not claimed as supported by this passing case."
+  ],
+  "finishedAt": "2026-12-09T19:47:55.330Z"
+}

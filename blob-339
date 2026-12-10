@@ -1,0 +1,117 @@
+{
+  "schema": "formcad.assembly-scale/v1",
+  "timestamp": "2026-12-09T17:53:30.726Z",
+  "node": "v24.22.3",
+  "platform": "linux",
+  "architecture": "x64",
+  "limits": {
+    "bytes": 20971520,
+    "fileBytes": 167772160,
+    "resourcesBytes": 104857600,
+    "partDefinitions": 250,
+    "assemblyDefinitions": 250,
+    "occurrences": 2000,
+    "generatedOccurrences": 5000,
+    "featuresPerPart": 2000,
+    "sketchEntities": 25000,
+    "parameters": 5000,
+    "materials": 1000,
+    "resources": 1000,
+    "treeDepth": 100
+  },
+  "rounds": 3,
+  "mode": "baseline",
+  "data": [
+    {
+      "definitions": 1,
+      "occurrences": 10000,
+      "status": "rejected",
+      "code": "LIMIT_OCCURRENCES",
+      "message": "project.assemblyDefinitions[0].occurrences exceeds its 2,000-item limit."
+    },
+    {
+      "definitions": 100,
+      "occurrences": 1000,
+      "status": "passed",
+      "documentBytes": 348051,
+      "validation": {
+        "samplesMs": [
+          26.574,
+          17.196,
+          16.975
+        ],
+        "medianMs": 17.196
+      },
+      "canonicalSerialization": {
+        "samplesMs": [
+          34.202,
+          43.922,
+          26.759
+        ],
+        "medianMs": 34.202
+      },
+      "reopen": {
+        "samplesMs": [
+          18.269,
+          15.734,
+          14.214
+        ],
+        "medianMs": 15.734
+      },
+      "assemblySolve": {
+        "samplesMs": [
+          7.06,
+          3.605,
+          3.179
+        ],
+        "medianMs": 3.605
+      },
+      "bomPlan": {
+        "samplesMs": [
+          51.043,
+          44.826,
+          24.467
+        ],
+        "medianMs": 44.826,
+        "rows": 100,
+        "quantity": 1000
+      },
+      "memoryBefore": {
+        "rss": 76763136,
+        "mainThreadHeapUsed": 24077800,
+        "external": 4051662,
+        "arrayBuffers": 212151
+      },
+      "memoryAfter": {
+        "rss": 141213696,
+        "mainThreadHeapUsed": 36402208,
+        "external": 4083098,
+        "arrayBuffers": 212115
+      },
+      "geometry": {
+        "shape": "rectangular extrusion",
+        "featuresPerDefinition": 1,
+        "widthMm": 20,
+        "depthMm": 10,
+        "heightMm": "8 + definitionIndex / 1000",
+        "allOccurrencesFixed": true,
+        "activeMates": 0
+      }
+    },
+    {
+      "definitions": 100,
+      "occurrences": 10000,
+      "status": "rejected",
+      "code": "LIMIT_OCCURRENCES",
+      "message": "project.assemblyDefinitions[0].occurrences exceeds its 2,000-item limit."
+    },
+    {
+      "definitions": 1000,
+      "occurrences": 10000,
+      "status": "rejected",
+      "code": "LIMIT_PARTS",
+      "message": "project.partDefinitions exceeds its 250-item limit."
+    }
+  ],
+  "memoryInterpretation": "RSS is sampled for the entire Node process including worker threads; JS heap is main thread only. These are before/after samples, not peak usage."
+}

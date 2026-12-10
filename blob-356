@@ -1,0 +1,228 @@
+{
+  "schema": "formcad.offline-surface-ui/v1",
+  "ok": true,
+  "environment": {
+    "platform": "linux",
+    "protocol": "file:",
+    "freshContext": true,
+    "offline": true,
+    "browser": "158.0.8127.0"
+  },
+  "htmlSha256": "dc2f7c4b65766a9ce4f1685e47bc37ee2fc328bf809b5e601ad11d0df50e2784",
+  "checks": {
+    "plane": {
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "surface-body-o7y4rq",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 6000,
+            "centerOfMass": null,
+            "centerOfArea": [
+              0,
+              1.1368683772161603e-15,
+              0
+            ],
+            "shellCount": 0,
+            "faceCount": 1,
+            "edgeCount": 4,
+            "vertexCount": 4,
+            "bounds": [
+              [
+                -50.0000001,
+                -30.0000001,
+                -1e-7
+              ],
+              [
+                50.0000001,
+                30.0000001,
+                1e-7
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          }
+        }
+      ],
+      "triangles": 2
+    },
+    "thicken": {
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "surface-body-o7y4rq",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 6000,
+            "centerOfMass": null,
+            "centerOfArea": [
+              0,
+              1.1368683772161603e-15,
+              0
+            ],
+            "shellCount": 0,
+            "faceCount": 1,
+            "edgeCount": 4,
+            "vertexCount": 4,
+            "bounds": [
+              [
+                -50.0000001,
+                -30.0000001,
+                -1e-7
+              ],
+              [
+                50.0000001,
+                30.0000001,
+                1e-7
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          }
+        },
+        {
+          "bodyId": "surface-body-j14p88",
+          "kind": "solid",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 12000,
+            "surfaceArea": 12640,
+            "centerOfMass": [
+              0,
+              -3.552713678800501e-17,
+              1
+            ],
+            "shellCount": 1,
+            "faceCount": 6,
+            "edgeCount": 12,
+            "vertexCount": 8,
+            "bounds": [
+              [
+                -50,
+                -30,
+                0
+              ],
+              [
+                50,
+                30,
+                2
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          }
+        }
+      ],
+      "triangles": 14
+    },
+    "undoRedo": {
+      "undoBodies": 1,
+      "redoBodies": 2,
+      "volume": 12000
+    },
+    "editThickness": {
+      "input": 3,
+      "stored": 3,
+      "volume": 18000,
+      "undoVolume": 12000,
+      "redoVolume": 18000,
+      "staleJsonAbsent": true
+    },
+    "parameterRebuild": {
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "surface-body-o7y4rq",
+          "kind": "surface",
+          "geometry": {
+            "kind": "surface",
+            "solidCount": 0,
+            "volume": null,
+            "surfaceArea": 9000,
+            "centerOfMass": null,
+            "centerOfArea": [
+              -1.7763568394002505e-15,
+              7.579122514774402e-16,
+              0
+            ],
+            "shellCount": 0,
+            "faceCount": 1,
+            "edgeCount": 4,
+            "vertexCount": 4,
+            "bounds": [
+              [
+                -75.0000001,
+                -30.0000001,
+                -1e-7
+              ],
+              [
+                75.0000001,
+                30.0000001,
+                1e-7
+              ]
+            ],
+            "brepValid": true,
+            "closed": false,
+            "valid": true
+          }
+        },
+        {
+          "bodyId": "surface-body-j14p88",
+          "kind": "solid",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 27000,
+            "surfaceArea": 19260,
+            "centerOfMass": [
+              0,
+              3.157967714489335e-17,
+              1.5000000000000002
+            ],
+            "shellCount": 1,
+            "faceCount": 6,
+            "edgeCount": 12,
+            "vertexCount": 8,
+            "bounds": [
+              [
+                -75,
+                -30,
+                0
+              ],
+              [
+                75,
+                30,
+                3
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          }
+        }
+      ],
+      "triangles": 14
+    },
+    "fileRoundTrip": {
+      "savedPath": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-surface-ui/surface-ui.mcad",
+      "canonicalDocumentEqual": true,
+      "volume": 27000
+    },
+    "advancedMode": {
+      "surfaceArea": 7213.58586814664,
+      "basicFieldsDisabled": true,
+      "unsupportedConversionRejected": true,
+      "definitionPreserved": true
+    }
+  },
+  "errors": [],
+  "networkRequests": [],
+  "screenshot": "/workspace/scratch/5543c02fcd71/formcad/reports/delivery-offline-surface-ui/offline-surface-ui-1920.png"
+}
