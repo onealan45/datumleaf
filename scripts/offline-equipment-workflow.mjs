@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
@@ -21,7 +21,9 @@ const reportPath = resolve(root, options.report || 'reports/offline-equipment-wo
 await mkdir(dirname(reportPath), { recursive: true });
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const sourceSha256 = sha256(await readFile(sourcePath));
-const sourceManifest = JSON.parse(await readFile(resolve(dirname(sourcePath), 'fixtures.json'), 'utf8'));
+const manifestPath = resolve(dirname(sourcePath), 'fixtures.json');
+const manifestBytes = await readFile(manifestPath);
+const sourceManifest = JSON.parse(manifestBytes.toString('utf8'));
 const sourceOracle = sourceManifest.cases.find(item => item.source.sha256 === sourceSha256);
 assert(sourceOracle, 'The native source oracle must identify this exact STEP file');
 const expectedBodyCount = sourceOracle.graph.leaves.length;
@@ -35,7 +37,11 @@ const expectedFinalBom = expectedInitialBom.filter(([pn]) => pn !== 'EQ-PIN-303'
 const browserExecutable = options.channel || options.executable || puppeteer.executablePath();
 const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
 const report = { schema: 'datumleaf.offline-equipment-workflow/v1', ok: false,
-  verifier: { path: 'scripts/offline-equipment-workflow.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/offline-equipment-workflow.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: [
+      { path: relative(root, sourcePath).replaceAll('\\', '/'), sha256: sourceSha256 },
+      { path: relative(root, manifestPath).replaceAll('\\', '/'), sha256: sha256(manifestBytes) },
+    ] },
   htmlSha256: sha256(await readFile(htmlPath)), sourceSha256, exactInstances: expectedBodyCount,
   environment: { platform: process.platform, node: process.version, browserExecutable, browserChannel,
     protocol: 'file:', offline: true, headless: true, freshContext: true },
@@ -74,7 +80,7 @@ async function snapshot(label) {
       display: studio.bodyDisplayState(body.bodyId) })) };
   });
   for (const body of result.bodies) assert(body.geometry.brepValid && body.geometry.solidCount === 1);
-  report.states.push({ label, projectId: result.project.projectId, canonicalHash: result.canonicalHash });
+  report.states.push({ label, projectId: result.project.projectId, canonicalHash: result.canonicalHash, bodyCount: result.bodies.length });
   console.log(JSON.stringify({ stage: label, instances: expectedBodyCount }));
   return result;
 }
@@ -256,6 +262,7 @@ try {
   for (const [pn] of expectedFinalBom) assert(csv.bytes.toString().includes(pn));
   await page.locator('#bw-bom-close').click();
   report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, sheet: sheet.sheet,
+    exactProjectionEvidence: sheet.exactProjectionEvidence,
     unicodeNamesPreserved: true, quantities: finalBom.flatRows };
   const finalState = await snapshot('drawingAndBomExport');
   const exact = await page.evaluate(() => window.__bwStudio.exactBodyResultsForTest()); assert.deepEqual(exact.errors, []);
