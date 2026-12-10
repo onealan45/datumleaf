@@ -1,0 +1,37 @@
+{
+  "bindingRecompiled": true,
+  "class": "BRepCheck_Analyzer",
+  "compilerDriver": {
+    "bytes": 1950,
+    "path": "/opencascade.js/src/compileBindings.py",
+    "sha256": "82578f9896c88c7aaf3a81acc6095831dc5dd665a3799210c3f33e720a838160"
+  },
+  "linkEvidenceRequired": "The actual linker manifest must include rebuiltObject.path with its exact hash.",
+  "ok": true,
+  "originalObject": {
+    "bytes": 50720,
+    "path": "/opencascade.js/build/bindings/BRepCheck/BRepCheck_Analyzer.hxx/BRepCheck_Analyzer.cpp.o",
+    "sha256": "7b442cf4f546c7bf4daa32b0970cc9d999fa0359130666e9b8c1f40c5aa4d0fb"
+  },
+  "patcher": {
+    "bytes": 4296,
+    "path": "/src/analyzer-lifetime.py",
+    "sha256": "f732dc632eef8ff41c087d75348908b4448bd9286552cd4b4921a116084292d7"
+  },
+  "rebuildScript": {
+    "bytes": 3210,
+    "path": "/src/rebuild-analyzer.py",
+    "sha256": "c1177c2849e7d7b32fd45c801436871ed6f98ce1c7f844ff2ddac08adb9073ed"
+  },
+  "rebuiltObject": {
+    "bytes": 50704,
+    "path": "/opencascade.js/build/bindings/BRepCheck/BRepCheck_Analyzer.hxx/BRepCheck_Analyzer.cpp.o",
+    "sha256": "15dd6cccba8cc4be765be3ab3b99abb27cc2bd23decd1cfafc96901417d29936"
+  },
+  "schema": "datumleaf.analyzer-rebuild/v1",
+  "source": {
+    "bytes": 317990,
+    "path": "/opencascade.js/build/bindings/BRepCheck/BRepCheck_Analyzer.hxx/BRepCheck_Analyzer.cpp",
+    "sha256": "e32bc0106b87c88f3662e5417322cec43556d6d3fd443994da99e133c020b13a"
+  }
+}

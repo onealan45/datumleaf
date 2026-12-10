@@ -1,13 +1,16 @@
-name: Reproduce and independently verify candidate IGES core
+name: Reproduce and independently verify Datumleaf geometry core
 
 on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - 'fix/release-readiness-*'
       - 'spike/iges-core-*'
     paths:
       - 'vendor-source/occt/candidate/**'
+      - 'vendor-source/occt/adopted-build.json'
+      - 'vendor-source/occt/verify-adopted-build.py'
       - '.github/workflows/occt-candidate.yml'
 
 permissions:
@@ -107,6 +110,11 @@ jobs:
               --report "$output/analyzer-lifetime.json" || result=1
           done
           exit "$result"
+      - name: Require rebuilt outputs to match the adopted application core
+        if: always()
+        run: |
+          python3 vendor-source/occt/verify-adopted-build.py --rebuilt reports/occt-candidate
+          python3 vendor-source/occt/verify-adopted-build.py --rebuilt reports/occt-candidate-repeat
       - name: Preserve candidates, source, actual reports and failure logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

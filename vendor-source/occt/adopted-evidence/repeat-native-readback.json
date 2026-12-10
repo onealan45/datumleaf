@@ -1,0 +1,400 @@
+{
+  "schema": "datumleaf.occt-candidate-native/v1",
+  "stage": "readback",
+  "ok": true,
+  "startedAt": "2026-12-10T17:29:02.835825+00:00",
+  "verifier": {
+    "name": "candidate.py",
+    "bytes": 15531,
+    "sha256": "a536047a202c40791d289a70da70917037d89629267114945f78a0033e762dff"
+  },
+  "environment": {
+    "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "cadquery": "2.7.0",
+    "nativeOCP": "7.8.1.1"
+  },
+  "applicationIntegrated": false,
+  "vendorReplaced": false,
+  "limitations": [
+    "Independent native OCP 7.8 and WASM OCCT 7.6 runtimes share the OCCT family; this is not different-vendor certification.",
+    "These bounded solid, open-face and unit cases do not certify general IGES assemblies, names, colours, PMI or application/UI integration."
+  ],
+  "checks": {
+    "solid-mm": {
+      "file": {
+        "name": "solid-mm-candidate.igs",
+        "bytes": 41715,
+        "sha256": "7ac527f82f17e4b9202015ee23fba1b70d08ecd3e73b89badf85d1330ed0d12a"
+      },
+      "expected": {
+        "solidCount": 1,
+        "volumeMm3": 48375.22131576614,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "xy": [
+              -40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              -40,
+              20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              20
+            ],
+            "radius": 3
+          }
+        ]
+      },
+      "nativeGeometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48375.22131576613,
+        "areaMm2": 15224.991118430771,
+        "boundsMm": [
+          [
+            -50.0,
+            -30.0,
+            0.0
+          ],
+          [
+            50.0,
+            30.0,
+            12.0
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 3.0,
+            "xy": [
+              -40.0,
+              -20.0
+            ]
+          },
+          {
+            "radius": 3.0,
+            "xy": [
+              -40.0,
+              20.0
+            ]
+          },
+          {
+            "radius": 3.0,
+            "xy": [
+              40.0,
+              -20.0
+            ]
+          },
+          {
+            "radius": 3.0,
+            "xy": [
+              40.0,
+              20.0
+            ]
+          }
+        ]
+      }
+    },
+    "direct-radius": {
+      "file": {
+        "name": "direct-radius-candidate.igs",
+        "bytes": 41472,
+        "sha256": "a84c6f461b543c49a58928f8f293e6a79ce8b79ec282c56fff85d0a9a4735a48"
+      },
+      "expected": {
+        "solidCount": 1,
+        "volumeMm3": 48199.292127165114,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "xy": [
+              -40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              -40,
+              20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              20
+            ],
+            "radius": 4
+          }
+        ]
+      },
+      "nativeGeometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48199.29212716511,
+        "areaMm2": 15231.274303737951,
+        "boundsMm": [
+          [
+            -50.0,
+            -30.0,
+            0.0
+          ],
+          [
+            50.0,
+            30.0,
+            12.0
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 3.0,
+            "xy": [
+              -40.0,
+              -20.0
+            ]
+          },
+          {
+            "radius": 3.0,
+            "xy": [
+              -40.0,
+              20.0
+            ]
+          },
+          {
+            "radius": 3.0,
+            "xy": [
+              40.0,
+              -20.0
+            ]
+          },
+          {
+            "radius": 4.0,
+            "xy": [
+              40.0,
+              20.0
+            ]
+          }
+        ]
+      }
+    },
+    "solid-inch": {
+      "file": {
+        "name": "solid-inch-candidate.igs",
+        "bytes": 44793,
+        "sha256": "131e4fac7922644b75436c1107e9debcee736abf8f1c6cb3b0c6fed24518eb74"
+      },
+      "expected": {
+        "solidCount": 1,
+        "volumeMm3": 48375.22131576614,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "xy": [
+              -40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              -40,
+              20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              20
+            ],
+            "radius": 3
+          }
+        ]
+      },
+      "nativeGeometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48375.22132266985,
+        "areaMm2": 15224.991116553183,
+        "boundsMm": [
+          [
+            -50.0,
+            -29.999999995,
+            0.0
+          ],
+          [
+            50.0,
+            29.999999995,
+            12.000000003
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 2.999999994,
+            "xy": [
+              -40.00000001,
+              -20.000000005
+            ]
+          },
+          {
+            "radius": 2.999999994,
+            "xy": [
+              -40.00000001,
+              20.000000005
+            ]
+          },
+          {
+            "radius": 2.999999994,
+            "xy": [
+              40.00000001,
+              -20.000000005
+            ]
+          },
+          {
+            "radius": 2.999999994,
+            "xy": [
+              40.00000001,
+              20.000000005
+            ]
+          }
+        ]
+      }
+    },
+    "open-face-mm": {
+      "file": {
+        "name": "open-face-mm-candidate.igs",
+        "bytes": 3402,
+        "sha256": "b7462670feee31200231cff80501d6911f2b80464d40e1c6ced41516db0ae49d"
+      },
+      "expected": {
+        "solidCount": 0,
+        "areaMm2": 200,
+        "boundsMm": [
+          [
+            -10,
+            -5,
+            0
+          ],
+          [
+            10,
+            5,
+            0
+          ]
+        ],
+        "cylinders": []
+      },
+      "nativeGeometry": {
+        "valid": true,
+        "solidCount": 0,
+        "faceCount": 1,
+        "volumeMm3": null,
+        "areaMm2": 199.99999999999997,
+        "boundsMm": [
+          [
+            -10.0,
+            -5.0,
+            0.0
+          ],
+          [
+            10.0,
+            5.0,
+            0.0
+          ]
+        ],
+        "cylinders": []
+      }
+    }
+  },
+  "glue": {
+    "name": "replicad_iges_candidate.js",
+    "bytes": 136141,
+    "sha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b"
+  },
+  "wasm": {
+    "name": "replicad_iges_candidate.wasm",
+    "bytes": 11811731,
+    "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+  },
+  "image": {
+    "reference": "donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d",
+    "id": "sha256:334eaf223475860df3ea19b1748c60f4cf4992e17c0a46e94ad48b598e9e4008",
+    "platform": "linux/amd64"
+  },
+  "wasmReport": {
+    "name": "wasm-report.json",
+    "bytes": 9914,
+    "sha256": "d41b8f1a59375180e1a2c0f52447c8703625a84ee82740048776669a6c096cce"
+  },
+  "sourceArchive": {
+    "name": "occt-source-inputs.tar.gz",
+    "bytes": 51999594,
+    "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "errors": [],
+  "files": {
+    "analyzer-lifetime-patch.json": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 1248,
+        "sha256": "d49139e031bae80e37b0228982878051c5d460f69b1e8ffe262a136086e16e83"
+      },
+      "second": {
+        "bytes": 1248,
+        "sha256": "d49139e031bae80e37b0228982878051c5d460f69b1e8ffe262a136086e16e83"
+      }
+    },
+    "analyzer-rebuild.json": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 1427,
+        "sha256": "288d733c4d241a720cc6231f8c5cf4c439bd9184e02038fdaa54a1a751dde202"
+      },
+      "second": {
+        "bytes": 1427,
+        "sha256": "288d733c4d241a720cc6231f8c5cf4c439bd9184e02038fdaa54a1a751dde202"
+      }
+    },
+    "determinism-inputs.json": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 1306,
+        "sha256": "d3aff247ec5a0b2b3db38571f4915a0d9e4087b4ab80771c05b40b0ed7d9db7a"
+      },
+      "second": {
+        "bytes": 1306,
+        "sha256": "d3aff247ec5a0b2b3db38571f4915a0d9e4087b4ab80771c05b40b0ed7d9db7a"
+      }
+    },
+    "occt-source-inputs.tar.gz": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 51999594,
+        "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794"
+      },
+      "second": {
+        "bytes": 51999594,
+        "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794"
+      }
+    },
+    "replicad_iges_candidate.d.ts": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 412640,
+        "sha256": "a676a33c89aa11f01f4ba70f5b92bd4061afd7cdd08dbd9ad7803530296996ea"
+      },
+      "second": {
+        "bytes": 412640,
+        "sha256": "a676a33c89aa11f01f4ba70f5b92bd4061afd7cdd08dbd9ad7803530296996ea"
+      }
+    },
+    "replicad_iges_candidate.js": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 136141,
+        "sha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b"
+      },
+      "second": {
+        "bytes": 136141,
+        "sha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b"
+      }
+    },
+    "replicad_iges_candidate.js.link-inputs.json": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 1629087,
+        "sha256": "5f89ccf5dd3b54846c5a237a581ac4fea160636023a181e074d80972260c8eaa"
+      },
+      "second": {
+        "bytes": 1629087,
+        "sha256": "5f89ccf5dd3b54846c5a237a581ac4fea160636023a181e074d80972260c8eaa"
+      }
+    },
+    "replicad_iges_candidate.wasm": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 11811731,
+        "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+      },
+      "second": {
+        "bytes": 11811731,
+        "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+      }
+    }
+  },
+  "mode": "two-fresh-containers-same-pinned-image",
+  "ok": true,
+  "schema": "datumleaf.occt-reproducibility/v1"
+}

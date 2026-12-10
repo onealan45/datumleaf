@@ -1,0 +1,490 @@
+{
+  "schema": "datumleaf.occt-candidate-wasm/v1",
+  "ok": true,
+  "startedAt": "2026-12-10T17:28:57.274Z",
+  "environment": {
+    "node": "v22.13.1",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "applicationIntegrated": false,
+  "vendorReplaced": false,
+  "checks": {
+    "solid-mm": {
+      "source": {
+        "name": "solid-mm.igs",
+        "bytes": 41715,
+        "sha256": "28f0e44f1ad884e9cd7b0ab73dcfd8c33777325d53b077cacde5a354f6015bf4"
+      },
+      "geometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48375.22131576613,
+        "areaMm2": 15224.991118430771,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 3,
+            "xy": [
+              -40,
+              -20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              40,
+              -20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              -40,
+              20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              40,
+              20
+            ]
+          }
+        ]
+      },
+      "globalReaderPolicyRestored": true
+    },
+    "directFaceOffset": {
+      "geometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48199.29212716511,
+        "areaMm2": 15231.274303737951,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 3,
+            "xy": [
+              -40,
+              -20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              40,
+              -20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              -40,
+              20
+            ]
+          },
+          {
+            "radius": 4,
+            "xy": [
+              40,
+              20
+            ]
+          }
+        ]
+      },
+      "generated": 1,
+      "modified": 0,
+      "isDeleted": false
+    },
+    "solid-inch": {
+      "source": {
+        "name": "solid-inch.igs",
+        "bytes": 44712,
+        "sha256": "b589fca8531e7fd67c74e84db15f04ebe0e7d4eeec13907686d73bd8f618235b"
+      },
+      "geometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48375.221321890975,
+        "areaMm2": 15224.991116429284,
+        "boundsMm": [
+          [
+            -49.999999999799996,
+            -29.9999999948,
+            0
+          ],
+          [
+            49.999999999799996,
+            29.9999999948,
+            12.000000003
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 2.9999999943999995,
+            "xy": [
+              -40.000000009999994,
+              -20.000000004999997
+            ]
+          },
+          {
+            "radius": 2.9999999943999995,
+            "xy": [
+              40.000000009999994,
+              -20.000000004999997
+            ]
+          },
+          {
+            "radius": 2.9999999943999995,
+            "xy": [
+              -40.000000009999994,
+              20.000000004999997
+            ]
+          },
+          {
+            "radius": 2.9999999943999995,
+            "xy": [
+              40.000000009999994,
+              20.000000004999997
+            ]
+          }
+        ]
+      },
+      "globalReaderPolicyRestored": true
+    },
+    "open-face-mm": {
+      "source": {
+        "name": "open-face-mm.igs",
+        "bytes": 3402,
+        "sha256": "4faac6338180869977ca8f62822ee79c5da179b5b848473407b3c531fa75781b"
+      },
+      "geometry": {
+        "valid": true,
+        "solidCount": 0,
+        "faceCount": 1,
+        "volumeMm3": null,
+        "areaMm2": 199.99999999999997,
+        "boundsMm": [
+          [
+            -10,
+            -5,
+            0
+          ],
+          [
+            10,
+            5,
+            0
+          ]
+        ],
+        "cylinders": []
+      },
+      "globalReaderPolicyRestored": true
+    },
+    "invalidRejected": {
+      "acceptedGeometry": false,
+      "status": 1,
+      "transferredRoots": 0,
+      "shapeIsNull": true
+    },
+    "nativeNamedStep": {
+      "source": {
+        "name": "native-named-plate.step",
+        "bytes": 48471,
+        "sha256": "b484bbd0176d0520c1c38890bb8156a1d0cb86f177d367bd3f9f4eb9c8e2e33a"
+      },
+      "name": "Native plate 原生板",
+      "rgbLinear": [
+        0.20000000298023224,
+        0.6000000238418579,
+        0.8999999761581421
+      ],
+      "geometry": {
+        "valid": true,
+        "solidCount": 1,
+        "faceCount": 15,
+        "volumeMm3": 48375.2213157661,
+        "areaMm2": 15224.991118430815,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "radius": 3,
+            "xy": [
+              -40,
+              -20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              40,
+              -20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              -40,
+              20
+            ]
+          },
+          {
+            "radius": 3,
+            "xy": [
+              40,
+              20
+            ]
+          }
+        ]
+      },
+      "sourceLengthUnits": [
+        "millimetre"
+      ],
+      "targetUnitMm": 1
+    }
+  },
+  "exports": [
+    {
+      "id": "solid-mm",
+      "file": {
+        "name": "solid-mm-candidate.igs",
+        "bytes": 41715,
+        "sha256": "7212625d858b1eedae49fb72b773dc0c542d81eed23ea62be58a47cd2a612ab3"
+      },
+      "expected": {
+        "solidCount": 1,
+        "volumeMm3": 48375.22131576614,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "xy": [
+              -40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              -40,
+              20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              20
+            ],
+            "radius": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "direct-radius",
+      "file": {
+        "name": "direct-radius-candidate.igs",
+        "bytes": 41472,
+        "sha256": "c57487c50d93809bf64e87f6c0922a906163b437f335d394e97fc19badc2b38e"
+      },
+      "expected": {
+        "solidCount": 1,
+        "volumeMm3": 48199.292127165114,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "xy": [
+              -40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              -40,
+              20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              20
+            ],
+            "radius": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "solid-inch",
+      "file": {
+        "name": "solid-inch-candidate.igs",
+        "bytes": 44793,
+        "sha256": "80c102af853767c1f783517b04df3f90ea869db0fb5e4e7e1d271d1439f19442"
+      },
+      "expected": {
+        "solidCount": 1,
+        "volumeMm3": 48375.22131576614,
+        "boundsMm": [
+          [
+            -50,
+            -30,
+            0
+          ],
+          [
+            50,
+            30,
+            12
+          ]
+        ],
+        "cylinders": [
+          {
+            "xy": [
+              -40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              -40,
+              20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              -20
+            ],
+            "radius": 3
+          },
+          {
+            "xy": [
+              40,
+              20
+            ],
+            "radius": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "open-face-mm",
+      "file": {
+        "name": "open-face-mm-candidate.igs",
+        "bytes": 3402,
+        "sha256": "faaf2df0addc27cdd68f86ba501db6dbfb9e9349ba2a380e3339f3c982ff5807"
+      },
+      "expected": {
+        "solidCount": 0,
+        "areaMm2": 200,
+        "boundsMm": [
+          [
+            -10,
+            -5,
+            0
+          ],
+          [
+            10,
+            5,
+            0
+          ]
+        ],
+        "cylinders": []
+      }
+    }
+  ],
+  "config": {
+    "name": "custom_build_iges.yml",
+    "bytes": 13787,
+    "sha256": "ff445fcc66dad6367d90303a9d51c4de8af457d2a3109b0cf9f1006f6683c90b"
+  },
+  "glue": {
+    "name": "replicad_iges_candidate.js",
+    "bytes": 136141,
+    "sha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b"
+  },
+  "wasm": {
+    "name": "replicad_iges_candidate.wasm",
+    "bytes": 11811731,
+    "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+  },
+  "verifier": {
+    "name": "verify-wasm.mjs",
+    "sha256": "e19c5ef84b44280b5e1a0e81ac6ed85a7337a6387fa29a1826932a2c9a8819b6"
+  }
+}

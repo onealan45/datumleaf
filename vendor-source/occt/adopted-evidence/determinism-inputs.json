@@ -1,0 +1,44 @@
+{
+  "environment": {
+    "BINARYEN_CORES": "1",
+    "EMCC_CORES": "1",
+    "LC_ALL": "C",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONHASHSEED": "0",
+    "SOURCE_DATE_EPOCH": "0",
+    "TZ": "UTC"
+  },
+  "helper": {
+    "bytes": 8311,
+    "sha256": "e36a70e9456662d142690e11e8d809a4569690b8449bcb6acc01a7f2f560dd9c"
+  },
+  "patcher": {
+    "bytes": 8311,
+    "sha256": "e36a70e9456662d142690e11e8d809a4569690b8449bcb6acc01a7f2f560dd9c"
+  },
+  "policy": "sorted-recursion-filenames-includes-link-objects-and-typescript",
+  "schema": "datumleaf.occt-deterministic-inputs/v1",
+  "sourceDateEpochMeaning": "Fixed reproducibility timestamp; not the historical source or build date.",
+  "sources": {
+    "Common.py": {
+      "original": {
+        "bytes": 1207,
+        "sha256": "4510c182d34ef8c3ab8f9752ae9cb395e9f0e98b1a7d7f100d0beea1a9a5ec84"
+      },
+      "patched": {
+        "bytes": 1263,
+        "sha256": "3d582fbb5c4949da262a2ce80be1d73a7f4cc778870a805c43cf37cf2f9b0012"
+      }
+    },
+    "buildFromYaml.py": {
+      "original": {
+        "bytes": 11941,
+        "sha256": "79b280afc1e56883a7b351e0d5e6a690ecff0e2f7b3493eab0664e5bd42be697"
+      },
+      "patched": {
+        "bytes": 12173,
+        "sha256": "181ad4d2e17c7cbe035571cfb20557637c8d5212652fd37028d19a434226b8c4"
+      }
+    }
+  }
+}

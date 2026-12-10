@@ -9,13 +9,17 @@ Author and npm maintainer: Steve Genoud.
 Vendored files:
 
 - replicad.module.js, from replicad dist/replicad.js, locally modified.
-  FORMCAD change (2026-12-10): STEP export uses the OCCT Handle as the
-  sole owner of XSControl_WorkSession to avoid a second destructor after
-  JavaScript garbage collection. The MIT notice is retained.
-- replicad-oc.module.js, from replicad-opencascadejs
-  src/replicad_single.js, unmodified.
-- replicad_single.wasm, from replicad-opencascadejs
-  src/replicad_single.wasm, unmodified.
+  Datumleaf changes: native ownership fixes retain XSControl_WorkSession
+  through its Handle only and dispose temporary OCCT owners after use.
+  The MIT notice is retained; the repository history records each change.
+- replicad-oc.module.js and replicad_single.wasm: Datumleaf custom OCCT 7.6.2
+  build, based on the replicad-opencascadejs 0.23.0 binding selection.
+  Added IGES, selective face-offset and STEP XCAF bindings; corrected the
+  BRepCheck_Analyzer destructor binding; sorted inputs for reproducibility.
+  Built with Emscripten 3.1.14 in the pinned OpenCascade.js image.
+  Exact identities and two-build evidence: vendor-source/occt/adopted-build.json.
+  Corresponding sources: Datumleaf-OCCT-source.tar.gz in the release assets.
+  Rebuild and replacement instructions: docs/OCCT-BUILD-PROVENANCE.md.
 
 The replicad and replicad-opencascadejs JavaScript packaging is distributed
 under the MIT License in LICENSE-replicad.txt. The WebAssembly binary contains

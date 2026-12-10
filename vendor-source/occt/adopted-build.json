@@ -1,0 +1,178 @@
+{
+  "schema": "datumleaf.adopted-occt/v1",
+  "buildRun": {
+    "id": 48599816452,
+    "head": "074a6dc218ac6a79e357b411caef320c4c8395cc",
+    "url": "https://github.com/onealan45/datumleaf/actions/runs/48599816452"
+  },
+  "upstreamSourceIdentity": "vendor-source/occt/provenance.json",
+  "image": "donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d",
+  "occtVersion": "7.6.2",
+  "emscriptenVersion": "3.1.14",
+  "buildMode": "pinned-image OCCT objects; rebuilt Analyzer binding and added bindings; deterministic relink",
+  "allOcctObjectsRecompiled": false,
+  "payloads": [
+    {
+      "name": "replicad_iges_candidate.js",
+      "bytes": 136141,
+      "sha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b"
+    },
+    {
+      "name": "replicad_iges_candidate.wasm",
+      "bytes": 11811731,
+      "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+    },
+    {
+      "name": "replicad_iges_candidate.d.ts",
+      "bytes": 412640,
+      "sha256": "a676a33c89aa11f01f4ba70f5b92bd4061afd7cdd08dbd9ad7803530296996ea"
+    },
+    {
+      "name": "replicad_iges_candidate.js.link-inputs.json",
+      "bytes": 1629087,
+      "sha256": "5f89ccf5dd3b54846c5a237a581ac4fea160636023a181e074d80972260c8eaa"
+    },
+    {
+      "name": "determinism-inputs.json",
+      "bytes": 1306,
+      "sha256": "d3aff247ec5a0b2b3db38571f4915a0d9e4087b4ab80771c05b40b0ed7d9db7a"
+    },
+    {
+      "name": "occt-source-inputs.tar.gz",
+      "bytes": 51999594,
+      "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794"
+    },
+    {
+      "name": "analyzer-lifetime-patch.json",
+      "bytes": 1248,
+      "sha256": "d49139e031bae80e37b0228982878051c5d460f69b1e8ffe262a136086e16e83"
+    },
+    {
+      "name": "analyzer-rebuild.json",
+      "bytes": 1427,
+      "sha256": "288d733c4d241a720cc6231f8c5cf4c439bd9184e02038fdaa54a1a751dde202"
+    }
+  ],
+  "vendorMapping": {
+    "replicad_iges_candidate.js": "src/static/vendor/replicad-oc.module.js",
+    "replicad_iges_candidate.wasm": "src/static/vendor/replicad_single.wasm"
+  },
+  "recipeFiles": [
+    {
+      "path": "vendor-source/occt/candidate/candidate.py",
+      "bytes": 15531,
+      "sha256": "a536047a202c40791d289a70da70917037d89629267114945f78a0033e762dff"
+    },
+    {
+      "path": "vendor-source/occt/candidate/custom_build_iges.yml",
+      "bytes": 13787,
+      "sha256": "ff445fcc66dad6367d90303a9d51c4de8af457d2a3109b0cf9f1006f6683c90b"
+    },
+    {
+      "path": "vendor-source/occt/candidate/face-offset-bindings.cpp",
+      "bytes": 1044,
+      "sha256": "0d3118af3542a9c42fb8a3f4ef131e105ba7081c5e8be802dc4b1796af2351c1"
+    },
+    {
+      "path": "vendor-source/occt/candidate/stepcaf-bindings.cpp",
+      "bytes": 2927,
+      "sha256": "5687c4059bc3a04677493d37238d64b7ee536b8691492f400b8896436d9826a4"
+    },
+    {
+      "path": "vendor-source/occt/candidate/deterministic-build.py",
+      "bytes": 8311,
+      "sha256": "e36a70e9456662d142690e11e8d809a4569690b8449bcb6acc01a7f2f560dd9c"
+    },
+    {
+      "path": "vendor-source/occt/candidate/test-deterministic-build.py",
+      "bytes": 9864,
+      "sha256": "c5c35ebdafa105de406b99fe6025576b57368f6f1d64014383d5d61f0488bfa3"
+    },
+    {
+      "path": "vendor-source/occt/candidate/analyzer-lifetime.py",
+      "bytes": 4296,
+      "sha256": "f732dc632eef8ff41c087d75348908b4448bd9286552cd4b4921a116084292d7"
+    },
+    {
+      "path": "vendor-source/occt/candidate/rebuild-analyzer.py",
+      "bytes": 3210,
+      "sha256": "c1177c2849e7d7b32fd45c801436871ed6f98ce1c7f844ff2ddac08adb9073ed"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-wasm.mjs",
+      "bytes": 13868,
+      "sha256": "e19c5ef84b44280b5e1a0e81ac6ed85a7337a6387fa29a1826932a2c9a8819b6"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-analyzer-lifetime.mjs",
+      "bytes": 4721,
+      "sha256": "ea1fe5e94fb2bbd633f8f082842ed7caa4338bdb8e0f81f1a1de0387557fe14f"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-wasm-report.json",
+      "bytes": 9914,
+      "sha256": "b0b8bb1f6550725a5f0f9a68c2bf90222c437f7dda4664efe7a82e1750bc4d5a"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-native-readback.json",
+      "bytes": 8457,
+      "sha256": "c87ea8c6db3dc7daac84ad979adc425f2d037e00b76c83174fbc10802e8ae972"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-analyzer-lifetime.json",
+      "bytes": 1520,
+      "sha256": "4aba09cc53607c012983fac04b420e00a6a739262d2e0a5ab7c927750badf26e"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-wasm-report.json",
+      "bytes": 9914,
+      "sha256": "d41b8f1a59375180e1a2c0f52447c8703625a84ee82740048776669a6c096cce"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-native-readback.json",
+      "bytes": 8457,
+      "sha256": "1ee2dfcbe326940c2ff1d43ce4bb5b6ee7dad8e14bffaea79f74386ca756e631"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-analyzer-lifetime.json",
+      "bytes": 1527,
+      "sha256": "fed5b75ab8f8a01da7fe183218afee5ea8f9db39ec478fa2312d5a0938d15954"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/reproducibility.json",
+      "bytes": 2915,
+      "sha256": "99b1f434fbd1199dc16b83f0ecc7a71b8af9d06d9a6b7c2dbcf4040a452728de"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/analyzer-rebuild.json",
+      "bytes": 1427,
+      "sha256": "288d733c4d241a720cc6231f8c5cf4c439bd9184e02038fdaa54a1a751dde202"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/analyzer-lifetime-patch.json",
+      "bytes": 1248,
+      "sha256": "d49139e031bae80e37b0228982878051c5d460f69b1e8ffe262a136086e16e83"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/determinism-inputs.json",
+      "bytes": 1306,
+      "sha256": "d3aff247ec5a0b2b3db38571f4915a0d9e4087b4ab80771c05b40b0ed7d9db7a"
+    }
+  ],
+  "sourceArchive": {
+    "name": "occt-source-inputs.tar.gz",
+    "bytes": 51999594,
+    "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794",
+    "releaseAssetName": "Datumleaf-OCCT-source.tar.gz"
+  },
+  "verification": {
+    "twoFreshContainerPayloadsByteIdentical": true,
+    "normalStepCafReadFile": true,
+    "nativeIgesReadbackBothBuilds": true,
+    "analyzerMeasuredLifetimesPerBuild": 2000,
+    "analyzerPostWarmupGrowthBytesBothBuilds": 0
+  },
+  "scope": "Core build identity and bounded readback/lifetime checks. Full application and PRD release acceptance require current integration reports."
+}

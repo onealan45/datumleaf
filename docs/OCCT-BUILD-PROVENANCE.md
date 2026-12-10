@@ -1,56 +1,65 @@
-# OCCT 核心來源與固定建置配方
+# OCCT 核心來源、重建與替換
 
-記錄日期：2026-12-10（Asia/Taipei）。
+目前採用 Datumleaf 自訂的 OCCT 7.6.2 核心。兩次全新容器建置的 JavaScript、WASM、型別宣告、連結輸入清單、修補紀錄及完整來源封存檔已逐 byte 相同；兩份產物均通過實際交換與原生物件生命週期測試。[實際建置 48599816452](https://github.com/onealan45/datumleaf/actions/runs/48599816452) 與 [採用紀錄](../vendor-source/occt/adopted-build.json) 是本頁的直接證據。
 
-這份紀錄將目前 vendor 二進位、Replicad 的 binding 設定、固定 Docker image、image 內的 OCCT 與編譯工具來源分開核對。**已核對來源身分；尚未取得本配方重建結果。** 它不變更原始正式版門檻，也不代表授權交付審核完成。
+此處核對的是幾何核心。完整應用、設備工作流、Windows 效能與正式發行仍依當次驗收報告判定。
 
-## 已確認的來源鏈
+## 目前分發的檔案
 
-| 項目 | 固定識別與直接證據 |
+| 檔案 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `src/static/vendor/replicad-oc.module.js` | 136,141 | `874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b` |
+| `src/static/vendor/replicad_single.wasm` | 11,811,731 | `4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477` |
+| `Datumleaf-OCCT-source.tar.gz`，建置中的原名為 `occt-source-inputs.tar.gz` | 51,999,594 | `013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794` |
+
+來源包隨對應 release 提供；未發布的候選可從上述建置 artifacts 取得。來源包包含 OCCT、OpenCascade.js 的來源與 patches、RapidJSON、FreeType、自訂 binding 設定、修補前後的 builder／Analyzer 來源、編譯配方與授權文字。
+
+## 固定來源鏈
+
+| 項目 | 固定識別與證據 |
 | --- | --- |
-| vendor glue／WASM | 本專案 bytes 與 `replicad-opencascadejs@0.23.0` 對應；預期 SHA 與大小記錄於 [provenance.json](../vendor-source/occt/provenance.json)。 |
-| Replicad package | [commit 19fb8212](https://github.com/sgenoud/replicad/tree/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs)。[原始 YAML](https://github.com/sgenoud/replicad/blob/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs/build-config/custom_build_single.yml) 已原樣保存，SHA-256 `8fec96b0068821ef1915ff922269155d19f5584ee45f14673aeb5cadbe17006f`。 |
-| binary／config 的修改 | [bcc344da](https://github.com/sgenoud/replicad/commit/bcc344da9a02066702ba7452b7b652112886cb94) 同時修改 WASM 與 binding 設定；這兩個檔案的 Git blob 在 package commit 中維持相同。 |
-| 可取得的建置 image | `donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d`。Docker Registry 回傳的 manifest bytes 已計算 SHA，符合此 digest。[manifest](../vendor-source/occt/image-manifest.json) 與 [config](../vendor-source/occt/image-config.json) 原樣保存。 |
-| OpenCascade.js 工具來源 | 從 image 的 COPY source layer 讀取 21 個來源檔，與 [b5ff9847 的 src](https://github.com/donalffons/opencascade.js/tree/b5ff9847200016dce0d92fe747fc38a945771dc5/src) 逐檔 Git blob 比對，全部相同。額外的一筆是 OCI whiteout 標記。[逐檔 hash](../vendor-source/occt/opencascadejs-source-files.json) 已保存。 |
-| Emscripten | image 前 5 個 layer 與官方 `emscripten/emsdk:3.1.14` 的 Linux amd64 manifest 完全相同；固定 base digest 是 `sha256:4c3e0a0dac61430b719e82118ae9b2c7480902a2713267e80fa296d39f7ab921`。來源 [Dockerfile](https://github.com/donalffons/opencascade.js/blob/b5ff9847200016dce0d92fe747fc38a945771dc5/Dockerfile) 也指定 3.1.14。 |
-| OCCT | image config 明列 `bb368e271e24f63078129283148ce83db6b9670a`；[官方版本標頭](https://github.com/Open-Cascade-SAS/OCCT/blob/bb368e271e24f63078129283148ce83db6b9670a/src/Standard/Standard_Version.hxx) 是 7.6.2。image 保存的原始 snapshot 共 35,523 個檔案；35,387 個與官方 Git blob byte-exact，136 個 Windows 範例／腳本只差 CRLF/LF，沒有其他內容差異，`src/` 全部 byte-exact。OpenCascade.js 的 patches 另由固定來源提供。 |
-| RapidJSON／FreeType | 直接讀取 image source layer 的 Git HEAD：RapidJSON `083f359f5c36198accc2b9360ce1e32a333231d9`；FreeType `4d8db130ea4342317581bab65fc96365ce806b77`。原始 clone 來源列於固定 Dockerfile。 |
+| 原始 binding 選擇 | Replicad package commit `19fb8212e0bb12a07a7a49f96950f8903903d469` 的 `custom_build_single.yml`；原檔 SHA-256 `8fec96b0068821ef1915ff922269155d19f5584ee45f14673aeb5cadbe17006f`。 |
+| 自訂 binding | [custom_build_iges.yml](../vendor-source/occt/candidate/custom_build_iges.yml)、[face-offset-bindings.cpp](../vendor-source/occt/candidate/face-offset-bindings.cpp)、[stepcaf-bindings.cpp](../vendor-source/occt/candidate/stepcaf-bindings.cpp)。新增 IGES、選定面偏移、STEP XCAF、UTF-8 名稱及單位存取。 |
+| 建置容器 | `donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d`，Linux/amd64。[manifest](../vendor-source/occt/image-manifest.json) 和 [config](../vendor-source/occt/image-config.json) 保留原 bytes。 |
+| OpenCascade.js | Commit `b5ff9847200016dce0d92fe747fc38a945771dc5`；image 的 21 個工具來源與該版本逐檔一致，見 [來源核對](../vendor-source/occt/opencascadejs-source-files.json)。 |
+| OCCT | 7.6.2，commit `bb368e271e24f63078129283148ce83db6b9670a`；image 原始 snapshot 的 `src/` 與官方來源 byte-exact，另有 136 個 Windows 範例／腳本只有換行差異，見 [核對紀錄](../vendor-source/occt/occt-source-comparison.json)。 |
+| Emscripten | 3.1.14；固定 base image digest `sha256:4c3e0a0dac61430b719e82118ae9b2c7480902a2713267e80fa296d39f7ab921`。 |
+| RapidJSON / FreeType | Commits `083f359f5c36198accc2b9360ce1e32a333231d9` / `4d8db130ea4342317581bab65fc96365ce806b77`，來源及授權隨 source archive 保留。 |
 
-[DockerHub 的 latest metadata](https://hub.docker.com/v2/repositories/donalffons/opencascade.js/tags/latest) 僅作本次觀察紀錄；配方使用 immutable digest，執行時不再依賴 latest。原始 OCCT snapshot 在 image source layer 中為 48,209,164 bytes，SHA-256 `b9964cbeffb94cfd04413b9cd5c54057ba962493eb04b94b78ede0a9c43cc05a`。
+[provenance.json](../vendor-source/occt/provenance.json) 保留早期 npm 原版核心與 image 來源身分的核對。它的 `expectedArtifacts` 是歷史原版 bytes；目前使用的自訂產物以 `adopted-build.json` 為準。
 
-這些證據確認了**候選固定 image 內的來源**。上游發布沒有提供把原 WASM 與這個 image digest 綁定的歷史 attestation；不能單憑日期或未變動的 latest tag 宣稱當年一定使用此 image。後續重建與比對負責驗證這組輸入能否產生目前 vendor bytes。
+## 重現性與記憶體修正
 
-## 可重跑的驗證
+原 builder 使用未排序的目錄遍歷，使相同來源在不同容器中得到不同連結順序。固定修補先核對原檔 hash，再排序 include、binding、OCCT object 與型別宣告；實際連結清單記錄每一物件的 bytes／SHA-256。Locale、時區、hash seed、編譯執行緒及封存檔 metadata 同時固定，兩份建置沒有共享可寫 compiler cache。
 
-[occt-rebuild.yml](../.github/workflows/occt-rebuild.yml) 僅支援手動 `workflow_dispatch`，不會因一般 push 自動執行。它會：
+原生 `BRepCheck_Analyzer` 另被 binding generator 分類為不執行 destructor，導致 JavaScript 呼叫 `.delete()` 時未釋放其內部資料。修正限定此類別，核對來源身分後重新編譯 binding object，再確認連結輸入使用新的 object。
 
-1. 核對固定 YAML、來源紀錄、目前 vendor hash，準備獨立的 `reports/occt-rebuild/`。
-2. 拉取固定 Linux amd64 image，記錄實際 image inspect 與工具版本。
-3. 從同一 image 匯出 OCCT、OpenCascade.js wrapper／patches、RapidJSON、FreeType 及本配方與授權文字，形成 `occt-source-inputs.tar.gz`。
-4. 在 `--network none` 的容器中執行原本的 `custom_build_single.yml`。
-5. 比較產生的 glue 與 WASM；**兩者都必須逐 byte hash 相同**，少檔或不相同都會失敗。
-6. 不論成功失敗，保留來源包、候選檔、build log、環境與 `rebuild-comparison.json`。
+兩份實際新核心各經 64 次暖身、2,000 次被量測的建立／檢查／釋放循環，WASM heap 維持 16 MiB，量測期增加 0 bytes；缺一面的非法 solid 仍會拒絕，來源 B-rep 與解析體積不變。完整 [第一份](../vendor-source/occt/adopted-evidence/first-analyzer-lifetime.json) 和 [重複份](../vendor-source/occt/adopted-evidence/repeat-analyzer-lifetime.json) 報告保存實際採樣。此有界測試不能取代 T16 的大型設備與長時間瀏覽器驗收。
 
-這個工作流程重新編譯自訂 binding 並連結固定 image 中預先編譯的 OCCT objects，報告明列 `mode: pinned-image-relink`、`occtRecompiledFromSource: false`。它不宣稱已從零重編全部 OCCT C++。完整 source inputs 會保留，供後續重新編譯核心或替換核心驗證。
+配方沿用固定 image 內的 OCCT library objects，重新編譯修正過的 Analyzer binding 與新增 binding，再確定性連結；沒有宣稱從零重編所有 OCCT C++。完整對應來源與原始 Dockerfile 一併提供，供修改者重編核心。
 
-工作流程不修改或覆蓋 `src/static/vendor/`。比對失敗時保留失敗結果，不能把不同輸出直接換成新的驗收基準。
+## 重建與核對
 
-本機只檢查配方與既有 vendor：
+核對目前提交的二進位、配方及已保存的實際報告：
 
 ```sh
-python vendor-source/occt/verify-rebuild.py prepare
+python vendor-source/occt/verify-adopted-build.py
 ```
 
-實際重建可以從 GitHub Actions 選擇 **Reproduce pinned OCCT binding package** 並執行。沒有 Docker 的開發電腦也可使用這條雲端驗證路徑；Datumleaf 的離線執行需求不受影響。
+在 GitHub Actions 執行 **Reproduce and independently verify Datumleaf geometry core**。完整命令見 [occt-candidate.yml](../.github/workflows/occt-candidate.yml)，本機也可使用相同 Docker、Node 與 Python 依賴重跑。
 
-本次取得的 image 壓縮總大小為 **1,807,371,074 bytes**。尚無這個重建步驟在目前 runner 的實測時間或峰值記憶體；工作流程設定的 60 分鐘是執行上限，並非完成時間預估。
+流程建立兩個全新、停用網路的建置容器，比較八份完整 payload，對兩份 WASM 各自執行 IGES／STEP XCAF、毫米與英吋、選定孔面偏移及非法資料測試，再以獨立 native OCP 回讀實際輸出，最後檢查 Analyzer 生命週期。失敗報告與產物也會保留。已採用核心還須與 repository vendor 及 source archive hash 相同。
 
-## 尚未完成的證據
+對單份已完成建置目錄再次核對：
 
-- 固定配方實際產生的 glue／WASM 與目前 vendor 的比對結果。
-- 全部 OCCT objects 從來源重新編譯及對照結果。
-- 使用修改後核心的替換與應用回歸。
-- 原始 PRD 中另列的正式發布與授權交付審核。
+```sh
+python vendor-source/occt/verify-adopted-build.py --rebuilt reports/occt-candidate
+```
 
-以上狀態保留在可重跑報告與原始驗收文件中，不以本文件或配方的存在替代執行證據。
+這些是開發與驗證工具；使用離線 HTML 不需安裝它們。
+
+## 使用修改後的核心
+
+修改固定來源或 bindings 後，依同一配方編譯。將相容 glue 與 WASM 分別放到 `src/static/vendor/replicad-oc.module.js`、`src/static/vendor/replicad_single.wasm`，更新採用紀錄與實際驗證證據，再執行 `npm ci`、`npm run build:offline`。
+
+打包器直接嵌入這兩份檔案 bytes，沒有加密、線上授權或遠端核心限制。API／ABI 必須與 Replicad 及應用呼叫相容。替換後重新執行精確幾何與離線操作測試，並記錄新 `dist/offline-build.json` 的核心／HTML hash。
