@@ -116,6 +116,21 @@ class DeterministicBuildTests(unittest.TestCase):
             with self.assertRaises(ValueError): recipe.patch_source(name, original + b"\n")
             with self.assertRaises(ValueError): recipe.patch_source(name, recipe.patch_source(name, original))
 
+    def test_link_refuses_stale_or_uncompiled_analyzer_object_evidence(self):
+        _, _, manifest_bytes = self.builder(True, False)
+        actual = json.loads(manifest_bytes)["objects"][0]
+        report = {"ok": True, "bindingRecompiled": True, "rebuiltObject": actual}
+        target = self.root / "analyzer-rebuild.json"
+        target.write_text(json.dumps(report))
+        linked = json.loads(self.builder(True, False)[2])
+        self.assertEqual(linked["rebuiltOwnedAnalyzer"]["object"], actual)
+        report["rebuiltObject"] = {**actual, "sha256": "0" * 64}
+        target.write_text(json.dumps(report))
+        with self.assertRaises(ValueError): self.builder(True, False)
+        report["rebuiltObject"], report["bindingRecompiled"] = actual, False
+        target.write_text(json.dumps(report))
+        with self.assertRaises(ValueError): self.builder(True, False)
+
     def test_apply_validates_all_sources_and_environment_before_mutating(self):
         source_root, out = self.root / "source", self.root / "out"
         source_root.mkdir(); out.mkdir()

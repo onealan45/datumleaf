@@ -30,7 +30,9 @@ EMSCRIPTEN_BINDINGS(datumleaf_stepcaf_reader) {
     }));
   class_<STEPCAFControl_Reader>("STEPCAFControl_Reader")
     .constructor<>()
-    .function("ReadFile", &STEPCAFControl_Reader::ReadFile, allow_raw_pointers())
+    .function("ReadFile", optional_override([](STEPCAFControl_Reader& reader, const std::string& filename) {
+      return reader.ReadFile(filename.c_str());
+    }))
     .function("Transfer", select_overload<Standard_Boolean(Handle(TDocStd_Document)&, const Message_ProgressRange&)>(&STEPCAFControl_Reader::Transfer), allow_raw_pointers())
     .function("NbRootsForTransfer", &STEPCAFControl_Reader::NbRootsForTransfer, allow_raw_pointers())
     .function("SetNameMode", &STEPCAFControl_Reader::SetNameMode, allow_raw_pointers())

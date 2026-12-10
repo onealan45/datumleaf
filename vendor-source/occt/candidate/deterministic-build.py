@@ -22,7 +22,8 @@ FIXED_ENVIRONMENT = {
 }
 OUTPUT_FILES = ["replicad_iges_candidate.js", "replicad_iges_candidate.wasm",
                 "replicad_iges_candidate.d.ts", "replicad_iges_candidate.js.link-inputs.json",
-                "determinism-inputs.json", "occt-source-inputs.tar.gz"]
+                "determinism-inputs.json", "occt-source-inputs.tar.gz",
+                "analyzer-lifetime-patch.json", "analyzer-rebuild.json"]
 
 
 def identity(path):
@@ -117,6 +118,16 @@ def record_link_inputs(build, additional, bindings, sources, includes):
     }
     if manifest["environment"] != FIXED_ENVIRONMENT:
         raise ValueError("Link environment changed after applying the recipe")
+    analyzer_report = Path.cwd() / "analyzer-rebuild.json"
+    if analyzer_report.exists():
+        analyzer = json.loads(analyzer_report.read_text(encoding="utf-8"))
+        rebuilt = analyzer.get("rebuiltObject", {})
+        if analyzer.get("ok") is not True or analyzer.get("bindingRecompiled") is not True:
+            raise ValueError("Analyzer source patch has not been recompiled")
+        matches = [entry for entry in manifest["objects"] if entry["path"] == rebuilt.get("path")]
+        if len(matches) != 1 or matches[0] != rebuilt:
+            raise ValueError("The link does not use the exact rebuilt Analyzer binding object")
+        manifest["rebuiltOwnedAnalyzer"] = {"report": identity(analyzer_report), "object": rebuilt}
     save(Path.cwd() / (build["name"] + ".link-inputs.json"), manifest)
 
 
