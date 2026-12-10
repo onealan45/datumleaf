@@ -66,6 +66,7 @@ import {
   materializeStudioV5PatternOccurrences,
   createStudioV5AssemblyFromPart,
   createStudioV5ComponentOccurrence,
+  importStudioV5PartDefinition,
   updateStudioV5ComponentOccurrence,
   duplicateStudioV5LinkedOccurrence,
   makeStudioV5OccurrenceIndependent,
@@ -1187,6 +1188,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
     assemblyFeatureId: ENTITY_OR_ALIAS_SCHEMA,
   }),
   'component.createPart': objectSchema(['partId', 'name', 'occurrenceId'], { partId: ID_SCHEMA, name: { type: 'string' }, occurrenceId: ID_SCHEMA, occurrenceName: { type: 'string' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 }, fixed: { type: 'boolean' }, enterContext: { type: 'boolean' } }),
+  'component.import': objectSchema(['partId', 'occurrenceId', 'sourceProject'], { partId: ID_SCHEMA, occurrenceId: ID_SCHEMA, sourceProject: { type: 'object' }, name: { type: 'string' }, occurrenceName: { type: 'string' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 }, fixed: { type: 'boolean' } }),
   'component.insert': objectSchema(['id', 'definition'], { id: ID_SCHEMA, name: { type: 'string' }, definition: { type: 'object' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 }, fixed: { type: 'boolean' }, visible: { type: 'boolean' }, parameterOverrides: { type: 'object' } }),
   'component.update': objectSchema(['occurrenceId', 'patch'], { occurrenceId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object' } }),
   'component.duplicate': objectSchema(['occurrenceId', 'id'], { occurrenceId: ENTITY_OR_ALIAS_SCHEMA, id: ID_SCHEMA, name: { type: 'string' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 } }),
@@ -1329,7 +1331,7 @@ const AVAILABLE_OPERATION_KINDS = Object.freeze([
   'assembly.create', 'document.activate', 'assembly.context.enter', 'assembly.context.exit', 'assembly.drag',
   'smartFastener.apply', 'smartFastener.update', 'smartFastener.delete',
   'assemblyFeature.create', 'assemblyFeature.update', 'assemblyFeature.delete',
-  'component.createPart', 'component.insert', 'component.update', 'component.duplicate', 'component.makeIndependent', 'component.replace', 'component.delete', 'component.pattern', 'component.pattern.update', 'component.pattern.delete',
+  'component.createPart', 'component.import', 'component.insert', 'component.update', 'component.duplicate', 'component.makeIndependent', 'component.replace', 'component.delete', 'component.pattern', 'component.pattern.update', 'component.pattern.delete',
   'mate.create', 'mate.update', 'mate.delete',
   'section.create', 'section.update', 'section.activate', 'section.delete',
   'exploded.create', 'exploded.activate', 'exploded.delete',
@@ -3023,6 +3025,15 @@ function applyOperation(project, operation, aliases, effects) {
     });
     if (input.enterContext === true) candidate = enterStudioV5AssemblyContext(candidate, occurrenceId);
     resultRef = { kind: 'part', id: partId, name: input.name };
+  } else if (kind === 'component.import') {
+    const partId = assertId(input.partId, 'operation.input.partId');
+    const occurrenceId = assertId(input.occurrenceId, 'operation.input.occurrenceId');
+    candidate = importStudioV5PartDefinition(candidate, input.sourceProject, { partId, ...(input.name === undefined ? {} : { name: input.name }) });
+    candidate = createStudioV5ComponentOccurrence(candidate, {
+      id: occurrenceId, definition: { kind: 'part', partId }, name: input.occurrenceName || input.name,
+      baseTransform: input.baseTransform, fixed: input.fixed === true,
+    });
+    resultRef = { kind: 'occurrence', id: occurrenceId, name: input.occurrenceName || input.name || 'Imported component' };
   } else if (kind === 'component.insert') {
     const id = assertId(input.id, 'operation.input.id');
     candidate = createStudioV5ComponentOccurrence(candidate, { ...clone(input), id, definition: resolveDefinition(input.definition, aliases, 'operation.input.definition') });
