@@ -1034,7 +1034,7 @@ const sketchReuseControls = [
   ...sketchReuseFieldControls,
   ...sketchReuseActionControls,
   ...['extrude', 'cut'].map((kind) => control(`dialog.sketch-reuse.${kind}`, `${kind} linked sketch`, 'dialog-action', [idBinding(`bw-sketch-reuse-${kind}`)], {
-    kind: 'command', semanticAction: 'command.open', adapter: 'available', permission: 'ui.command-draft', operationKinds: [`feature.${kind}`],
+    kind: 'action', semanticAction: 'command.open', adapter: 'available', permission: 'ui.command-draft', operationKinds: [`feature.${kind}`],
   })),
   control('dialog.sketch-reuse.close', 'Close sketch reuse', 'dialog-action', [idBinding('bw-sketch-reuse-close')], {
     kind: 'dialog-action', semanticAction: 'command.cancel', adapter: 'available', permission: 'ui.navigate',
