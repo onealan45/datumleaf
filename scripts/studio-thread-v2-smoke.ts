@@ -836,6 +836,8 @@ let cosmeticEvidence: JsonRecord;
 let externalArtifactReadback: JsonRecord;
 let taperedArtifactReadback: JsonRecord;
 let interiorSpanReadback: JsonRecord;
+const displacedThreads: { handedness: 'right' | 'left'; body: JsonRecord }[] = [];
+const displacedReadback: JsonRecord[] = [];
 
 try {
   kernel = await createHeadlessKernel();
@@ -925,6 +927,36 @@ try {
     sha256(offsetDiscovery.body.exactBrep),
     'interior offset modeled Thread',
   );
+
+  // The UI uses a displaced YZ support and fractional interior span. Its
+  // temporary helical tools can have conservative face-relative mass error
+  // estimates despite valid BReps. Tool validity must not request unused mass
+  // reports; all intermediate cuts and published body measurements stay strict.
+  const displacedEmpty = runtime.createStudioV5RuntimePartProject({
+    projectId: 'project-thread-v2-displaced', name: 'Displaced YZ thread', units: 'mm', parameters: [], features: [],
+  });
+  const displacedBase = agent.applyCadTransaction(displacedEmpty, {
+    transactionId: 'displaced-source', label: 'Displaced YZ source', expectedRevision: displacedEmpty.revision, atomic: true,
+    operations: [
+      { kind: 'sketch.constrained.create', input: { id: 'sketch-displaced', name: 'YZ profile', plane: 'YZ', z: 7,
+        constrained: { entities: [{ id: 'center-displaced', kind: 'point', at: [4, -2], fixed: true },
+          { id: 'circle-displaced', kind: 'circle', center: 'center-displaced', r: 3 }], constraints: [], blockInstances: [], relations: [] } } },
+      { kind: 'feature.extrude', input: { id: 'feature-displaced-shaft', name: 'M6 shaft', sketchId: 'sketch-displaced',
+        plane: 'YZ', height: 12, resultPolicy: { kind: 'new-body', bodyName: 'M6 shaft' } } },
+    ],
+  }).project;
+  const displacedDiscovery = await discoverCylindricalFace(kernel, displacedBase, 3, 'displaced YZ M6');
+  for (const handedness of ['right', 'left'] as const) {
+    const feature = createThreadFeature(displacedBase, displacedDiscovery.face, 'feature-displaced-' + handedness, {
+      name: 'Displaced ' + handedness + ' thread', mode: 'modeled', threadKind: 'external', handedness,
+      span: { mode: 'fraction', start: 0.1, end: 0.35 }, runout: 'full-profile',
+    });
+    const document = saveReopen(applyThread(displacedBase, feature, 'displaced-' + handedness), 'displaced ' + handedness);
+    const result = await rebuild(kernel, document, 'displaced-' + handedness);
+    const body = assertExactBody(result, document, 'displaced ' + handedness);
+    assertThreadEvidence(body, document, feature, sha256(displacedDiscovery.body.exactBrep), 'displaced ' + handedness);
+    displacedThreads.push({ handedness, body });
+  }
 
   // Updating the typed feature exercises warm feature-checkpoint replay. A
   // cosmetic recipe is still a kernel-validated analytic thread: it must keep
@@ -1229,6 +1261,15 @@ try {
   // measure its exact curves/sections. They intentionally consume neither the
   // authored Thread definition nor the production worker's threadEvidence.
   const independentRc = await independentReplicad();
+  for (const { handedness, body } of displacedThreads) {
+    const frame = exactAxisFrame([1, 0, 0], [7, 4, -2]);
+    displacedReadback.push({ handedness,
+      helix: exactModeledThreadReadback(independentRc, body.exactBrep, frame, {
+        label: 'displaced YZ ' + handedness, handedness, span: [1.2, 4.2], runout: 'full-profile', sectionStation: 2.25,
+      }),
+      span: exactInteriorSpanReadback(independentRc, body.exactBrep, frame, [1.2, 4.2]),
+    });
+  }
   const worldFrame = exactAxisFrame([0, 0, 1]);
   const arbitraryFrame = exactAxisFrame([
     Math.sin(37 * Math.PI / 180),
@@ -1529,6 +1570,7 @@ try {
       externalFullProfile: externalArtifactReadback,
       arbitraryAxisTapered: taperedArtifactReadback,
       interiorOffsetSpan: interiorSpanReadback,
+      displacedYzFractionalSpan: displacedReadback,
       negativeControls: ['plain-cylinder-no-helix', 'wrong-handedness-rejected'],
     },
     refusals: [

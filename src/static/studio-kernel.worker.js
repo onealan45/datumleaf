@@ -2913,6 +2913,16 @@ function studioThreadGrooveDrawing(definition, geometry) {
     .close();
 }
 
+// Temporary Boolean tools need one geometrically valid solid, not a report of
+// their mass, surface area or inertia. Published and intermediate cut results
+// still pass bodyGeometry, including the unchanged precision and volume gates.
+function validStudioThreadTool(shape) {
+  if (solidCount(shape) !== 1) return false;
+  const analyzer = new (rc.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
+  try { return analyzer.IsValid_2(); }
+  finally { analyzer.delete(); }
+}
+
 function buildStudioThreadAllowanceTool(definition, support, geometry, resolvedSpan) {
   if (definition.threadKind !== 'external') return null;
   const radialAllowance = support.radius - geometry.modeledSupportRadius;
@@ -2936,8 +2946,7 @@ function buildStudioThreadAllowanceTool(definition, support, geometry, resolvedS
       support.axisDirection,
     );
     annulus = outer.cut(inner);
-    const exact = bodyGeometry(annulus);
-    if (!exact.valid) throw new Error('External Thread allowance tool is not one valid exact annular solid.');
+    if (!validStudioThreadTool(annulus)) throw new Error('External Thread allowance tool is not one valid exact annular solid.');
     const result = annulus;
     annulus = null;
     return result;
@@ -2961,8 +2970,7 @@ function buildStudioThreadAxialClip(support, geometry, resolvedSpan) {
     origin,
     support.axisDirection,
   );
-  const exact = bodyGeometry(clip);
-  if (!exact.valid) {
+  if (!validStudioThreadTool(clip)) {
     safeDelete(clip);
     throw new Error('Thread axial-span clip is not one valid exact cylindrical solid.');
   }
@@ -3144,8 +3152,7 @@ function buildStudioThreadGroove(definition, support, geometry, resolvedSpan) {
             fullPitchTemplateStation = segment.startStation;
           }
         }
-        const exact = bodyGeometry(piece);
-        if (!exact.valid) throw new Error('Thread helical groove segment is not one valid exact solid.');
+        if (!validStudioThreadTool(piece)) throw new Error('Thread helical groove segment is not one valid exact solid.');
         grooves.push(piece);
         piece = null;
       } finally {
@@ -3461,8 +3468,7 @@ function modeledThreadV2Outcome(feature, shape, names, definition) {
           safeDelete(combinedGrooveTool);
           combinedGrooveTool = fused;
         }
-        const combinedGrooveGeometry = bodyGeometry(combinedGrooveTool);
-        if (!combinedGrooveGeometry.valid) {
+        if (!validStudioThreadTool(combinedGrooveTool)) {
           throw new Error('Modeled Thread tapered groove did not combine into one valid exact tool.');
         }
       }
@@ -3482,8 +3488,7 @@ function modeledThreadV2Outcome(feature, shape, names, definition) {
               ? tool
               : (clippedTool = exactStudioThreadCommon(tool, axialClipTool));
             if (clippedTool) {
-              const clippedGeometry = bodyGeometry(clippedTool);
-              if (!clippedGeometry.valid) {
+              if (!validStudioThreadTool(clippedTool)) {
                 throw new Error(
                   `Modeled Thread exact groove step ${threadToolIndex} did not clip to one valid solid.`,
                 );
