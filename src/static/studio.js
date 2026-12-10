@@ -18517,12 +18517,43 @@
     return String($('bw-drawing-associative-dimension-references').value || '').split(/\r?\n/u)
       .filter((entry) => entry.trim()).map(parseDrawingTopologyReferenceLine);
   }
+  function updateDrawingToleranceFields(prefix) {
+    const kind = $(prefix + '-tolerance-kind')?.value || 'none';
+    for (const [suffix, visible] of [['value', ['symmetric', 'unilateral'].includes(kind)],
+      ['direction', kind === 'unilateral'], ['lower', kind === 'limits'], ['upper', kind === 'limits']]) {
+      const input = $(prefix + '-tolerance-' + suffix);
+      if (input) input.closest('label').hidden = !visible;
+    }
+  }
+  function renderDrawingTolerance(prefix, tolerance) {
+    $(prefix + '-tolerance-kind').value = tolerance?.kind || 'none';
+    $(prefix + '-tolerance-value').value = String(tolerance?.plusMinusMm ?? tolerance?.amountMm ?? 0.1);
+    $(prefix + '-tolerance-direction').value = tolerance?.direction || 'plus';
+    $(prefix + '-tolerance-lower').value = String(tolerance?.lowerDeviationMm ?? -0.1);
+    $(prefix + '-tolerance-upper').value = String(tolerance?.upperDeviationMm ?? 0.1);
+    updateDrawingToleranceFields(prefix);
+  }
+  function authoredDrawingTolerance(prefix) {
+    const kind = $(prefix + '-tolerance-kind').value;
+    const number = (suffix) => {
+      const value = $(prefix + '-tolerance-' + suffix).value.trim();
+      return value ? Number(value) : NaN;
+    };
+    if (kind === 'none') return { kind };
+    if (kind === 'symmetric') return { kind, plusMinusMm: number('value') };
+    if (kind === 'unilateral') return { kind, direction: $(prefix + '-tolerance-direction').value, amountMm: number('value') };
+    return { kind, lowerDeviationMm: number('lower'), upperDeviationMm: number('upper') };
+  }
+  for (const prefix of ['bw-drawing-associative-dimension', 'bw-drawing-model-dimension']) {
+    $(prefix + '-tolerance-kind')?.addEventListener('change', () => updateDrawingToleranceFields(prefix));
+    updateDrawingToleranceFields(prefix);
+  }
   function renderDrawingAssociativeDimensionControls(book, sheet) {
     const ids = ['bw-drawing-associative-dimension', 'bw-drawing-associative-dimension-type',
       'bw-drawing-associative-dimension-view', 'bw-drawing-associative-dimension-capture',
       'bw-drawing-associative-dimension-references', 'bw-drawing-associative-dimension-label',
       'bw-drawing-associative-dimension-add', 'bw-drawing-associative-dimension-update',
-      'bw-drawing-associative-dimension-delete'];
+      'bw-drawing-associative-dimension-delete', ...['kind', 'value', 'direction', 'lower', 'upper'].map(suffix => 'bw-drawing-associative-dimension-tolerance-' + suffix)];
     for (const id of ids) if ($(id)) $(id).disabled = !book;
     if (!book || !sheet) return;
     const graph = currentDrawingAnnotations();
@@ -18543,6 +18574,7 @@
     $('bw-drawing-associative-dimension-view').value = selected.viewId;
     $('bw-drawing-associative-dimension-references').value = drawingAssociativeDimensionReferenceLines(selected.references);
     $('bw-drawing-associative-dimension-label').value = selected.labelMm.join(',');
+    renderDrawingTolerance('bw-drawing-associative-dimension', selected.tolerance);
   }
   function authoredDrawingAssociativeDimension(sheetId) {
     return {
@@ -18551,6 +18583,7 @@
       viewId: $('bw-drawing-associative-dimension-view').value,
       references: parseDrawingAssociativeDimensionReferences(),
       labelMm: drawingNumberList($('bw-drawing-associative-dimension-label').value),
+      tolerance: authoredDrawingTolerance('bw-drawing-associative-dimension'),
     };
   }
   function captureDrawingAssociativeDimensionSelections() {
@@ -18665,7 +18698,7 @@
     const ids = ['bw-drawing-model-dimension', 'bw-drawing-model-dimension-view', 'bw-drawing-model-dimension-feature',
       'bw-drawing-model-dimension-field', 'bw-drawing-model-dimension-anchor-a', 'bw-drawing-model-dimension-anchor-b',
       'bw-drawing-model-dimension-label', 'bw-drawing-model-dimension-add', 'bw-drawing-model-dimension-update',
-      'bw-drawing-model-dimension-delete'];
+      'bw-drawing-model-dimension-delete', ...['kind', 'value', 'direction', 'lower', 'upper'].map(suffix => 'bw-drawing-model-dimension-tolerance-' + suffix)];
     for (const id of ids) if ($(id)) $(id).disabled = !book;
     if (!book || !sheet) return;
     const graph = currentDrawingAnnotations();
@@ -18688,6 +18721,7 @@
     $('bw-drawing-model-dimension-anchor-a').value = selected.anchorA.join(',');
     $('bw-drawing-model-dimension-anchor-b').value = selected.anchorB.join(',');
     $('bw-drawing-model-dimension-label').value = selected.labelMm.join(',');
+    renderDrawingTolerance('bw-drawing-model-dimension', selected.tolerance);
   }
   function authoredDrawingModelDimension(sheetId) {
     return {
@@ -18696,6 +18730,7 @@
       anchorA: drawingNumberList($('bw-drawing-model-dimension-anchor-a').value),
       anchorB: drawingNumberList($('bw-drawing-model-dimension-anchor-b').value),
       labelMm: drawingNumberList($('bw-drawing-model-dimension-label').value),
+      tolerance: authoredDrawingTolerance('bw-drawing-model-dimension'),
     };
   }
   function renderDrawingSymbolControls(book, sheet) {

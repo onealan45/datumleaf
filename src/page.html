@@ -1312,7 +1312,7 @@
             <label>Format
               <select id="bw-drawing-sheet-template">
                 <option value="iso-a4-landscape">ISO A4 landscape</option><option value="iso-a3-landscape">ISO A3 landscape</option>
-                <option value="iso-a2-landscape">ISO A2 landscape</option><option value="ansi-a-landscape">ANSI A landscape</option>
+                <option value="iso-a2-landscape">ISO A2 landscape</option><option value="iso-a1-landscape">ISO A1 landscape</option><option value="iso-a0-landscape">ISO A0 landscape</option><option value="ansi-a-landscape">ANSI A landscape</option>
                 <option value="ansi-b-landscape">ANSI B landscape</option><option value="din-a4-landscape">DIN A4 landscape</option>
                 <option value="din-a3-landscape">DIN A3 landscape</option><option value="custom">Custom size</option>
               </select>
@@ -1354,6 +1354,14 @@
               <div class="ws-tour-actions"><label>Type <select id="bw-drawing-associative-dimension-type"><option value="distance">Projected distance</option><option value="horizontal">Horizontal distance</option><option value="vertical">Vertical distance</option></select></label><label>Exact view <select id="bw-drawing-associative-dimension-view"></select></label><button type="button" id="bw-drawing-associative-dimension-capture">Use two selected subshapes</button></div>
               <label>Persistent references <textarea id="bw-drawing-associative-dimension-references" rows="3" placeholder="body-id|vertex|persistent-topology-name"></textarea></label>
               <label>Sheet label X,Y mm <input id="bw-drawing-associative-dimension-label" value="50,50" autocomplete="off"></label>
+              <div class="ws-tour-actions">
+                <label>尺寸公差 <select id="bw-drawing-associative-dimension-tolerance-kind"><option value="none">無</option><option value="symmetric">對稱 ±</option><option value="limits">上下限</option><option value="unilateral">單向</option></select></label>
+                <label hidden>公差量 mm <input id="bw-drawing-associative-dimension-tolerance-value" type="number" min="0" max="100000" step="0.001" value="0.1"></label>
+                <label hidden>單向方向 <select id="bw-drawing-associative-dimension-tolerance-direction"><option value="plus">正向 +</option><option value="minus">負向 −</option></select></label>
+                <label hidden>下偏差 mm <input id="bw-drawing-associative-dimension-tolerance-lower" type="number" min="-100000" max="100000" step="0.001" value="-0.1"></label>
+                <label hidden>上偏差 mm <input id="bw-drawing-associative-dimension-tolerance-upper" type="number" min="-100000" max="100000" step="0.001" value="0.1"></label>
+              </div>
+              <p class="sk-note">尺寸公差以毫米保存，不受圖紙比例影響；上下限以目前模型尺寸加上偏差重新計算。</p>
               <p class="sk-note">Select exactly two persistently named faces, edges, or vertices in the model, then capture them here. Resolution uses names only and never falls back to proximity or traversal order.</p>
               <div class="ws-tour-actions"><button type="button" id="bw-drawing-associative-dimension-add">Add placed dimension</button><button type="button" id="bw-drawing-associative-dimension-update">Update</button><button type="button" id="bw-drawing-associative-dimension-delete">Delete</button></div>
             </fieldset>
@@ -1372,6 +1380,14 @@
               <label>Saved dimension <select id="bw-drawing-model-dimension"><option value="">New imported dimension</option></select></label>
               <div class="ws-tour-actions"><label>Exact view <select id="bw-drawing-model-dimension-view"></select></label><label>Persistent feature ID <input id="bw-drawing-model-dimension-feature" autocomplete="off" placeholder="feature-extrude-1"></label><label>Driving field <select id="bw-drawing-model-dimension-field"><option value="h">Depth (h)</option><option value="r">Radius (r)</option><option value="t">Thickness (t)</option></select></label></div>
               <div class="ws-tour-actions"><label>Projection endpoint A X,Y <input id="bw-drawing-model-dimension-anchor-a" value="0,0" autocomplete="off"></label><label>Projection endpoint B X,Y <input id="bw-drawing-model-dimension-anchor-b" value="20,0" autocomplete="off"></label><label>Sheet label X,Y mm <input id="bw-drawing-model-dimension-label" value="40,40" autocomplete="off"></label></div>
+              <div class="ws-tour-actions">
+                <label>尺寸公差 <select id="bw-drawing-model-dimension-tolerance-kind"><option value="none">無</option><option value="symmetric">對稱 ±</option><option value="limits">上下限</option><option value="unilateral">單向</option></select></label>
+                <label hidden>公差量 mm <input id="bw-drawing-model-dimension-tolerance-value" type="number" min="0" max="100000" step="0.001" value="0.1"></label>
+                <label hidden>單向方向 <select id="bw-drawing-model-dimension-tolerance-direction"><option value="plus">正向 +</option><option value="minus">負向 −</option></select></label>
+                <label hidden>下偏差 mm <input id="bw-drawing-model-dimension-tolerance-lower" type="number" min="-100000" max="100000" step="0.001" value="-0.1"></label>
+                <label hidden>上偏差 mm <input id="bw-drawing-model-dimension-tolerance-upper" type="number" min="-100000" max="100000" step="0.001" value="0.1"></label>
+              </div>
+              <p class="sk-note">尺寸公差以毫米保存，不受圖紙比例影響；上下限以目前模型尺寸加上偏差重新計算。</p>
               <p class="sk-note">The value and authored expression come from the selected unsuppressed model feature. Endpoints are explicit exact-view coordinates; this does not claim topology-associative placement.</p>
               <div class="ws-tour-actions"><button type="button" id="bw-drawing-model-dimension-add">Import dimension</button><button type="button" id="bw-drawing-model-dimension-update">Update</button><button type="button" id="bw-drawing-model-dimension-delete">Delete</button></div>
             </fieldset>

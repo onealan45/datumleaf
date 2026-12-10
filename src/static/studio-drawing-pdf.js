@@ -1843,7 +1843,7 @@ function drawingContent(response, partName, layout) {
   if (enabled('annotations')) {
     commands.push(text(partName || 'Part', blockX + 3, blockY + 5.5, 10));
     commands.push(text(`Scale ${layout.scaleLabel} | millimetres | ${layout.sheet.projection.replace('-', ' ')}`, blockX + 3, blockY + 13.5, 7.5));
-    commands.push(text('PartMode | print-ready vector PDF', blockX + 3, blockY + 21.5, 7.5));
+    commands.push(text('Datumleaf | print-ready vector PDF', blockX + 3, blockY + 21.5, 7.5));
   }
   return commands.join('\n') + '\n';
 }
@@ -1866,7 +1866,7 @@ function buildPdf(pages, title) {
       `<< /Length ${contentBytes.length} >>\nstream\n${page.content}endstream`,
     );
   }
-  objects.push(`<< /Title ${pdfInfoTitle(title)} /Producer (PartMode ${STUDIO_DRAWING_PDF_SCHEMA}) >>`);
+  objects.push(`<< /Title ${pdfInfoTitle(title)} /Producer (Datumleaf ${STUDIO_DRAWING_PDF_SCHEMA}) >>`);
   const chunks = [encoder.encode('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n')];
   const offsets = [0];
   let length = chunks[0].length;

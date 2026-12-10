@@ -1,18 +1,20 @@
 # Print-ready drawing PDF
 
-PartMode can download or print one A4 landscape PDF from the same exact OpenCascade hidden-line result used by the SVG drawing sheet. Open **Output > PDF / Print**, choose a sheet scale, then download the PDF or open the native print dialog.
+Datumleaf can download a vector PDF or print an ordered drawing set from the exact OpenCascade hidden-line result. Open **Output > PDF / Print**, initialize a drawing set, select each sheet's format, views and scale, then download the PDF or open the browser's native print dialog. A set contains 1–20 sheets and supports ISO A0–A4, ANSI, DIN and custom sizes. The default single-sheet output is A4 landscape.
 
 ## Scale policy
 
-The Fit option chooses the largest supported standard scale that fits the front, top, right, and isometric layout. Explicit choices are 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, and 1:100.
+The Fit option chooses the largest supported standard scale that fits the selected exact views on each sheet. Explicit choices are 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, and 1:100.
 
-An explicit scale is never silently reduced. If the exact projection does not fit the fixed A4 sheet at that scale, output fails with `DRAWING_SCALE_DOES_NOT_FIT` and reports the available fit boundary.
+An explicit scale is never silently reduced. If the exact projection does not fit the selected sheet at that scale, output fails with `DRAWING_SCALE_DOES_NOT_FIT` and reports the available fit boundary. At 1:2, a 100 mm model edge occupies 50 mm on paper and its dimension label retains the 100 mm model value. Select actual size / 100% in the print dialog to preserve the authored physical scale.
 
 ## PDF evidence boundary
 
-The `partmode.drawing-pdf/v1` writer consumes exact `drawing-v5` HLR paths. Straight, cubic, quadratic, reflected, and elliptical-arc SVG path commands are emitted as PDF vector paths. The PDF carries an exact 297 by 210 mm MediaBox, Helvetica text, hidden-line dash geometry, overall dimensions, the selected scale, the title block, and assembly BOM and balloon annotations when present.
+The `partmode.drawing-pdf/v1` writer consumes exact `drawing-v5` HLR paths. Straight, cubic, quadratic, reflected, and elliptical-arc SVG path commands are emitted as PDF vector paths. Each page carries its authored physical MediaBox, Helvetica text, hidden-line dash geometry, overall and authored dimensions, selected scale, title block, and assembly BOM and balloon annotations when present. Persistent dimensions and their manufacturing tolerances are reevaluated against the current model. An unresolved reference rejects output with a visible error.
 
 The writer is deterministic for a fixed drawing result, name, and scale. It validates its source paths and builds a complete PDF 1.7 object table, content stream, cross-reference table, trailer, and producer identity without a remote conversion service.
+
+Direct PDF download supports the font's WinAnsi character repertoire, including `°`, `×`, `·`, `Ø` and `±`. Unsupported characters such as Chinese are rejected explicitly in that download path. Browser printing uses the same validated vector page geometry with the original Unicode text and locally available fonts; its native Save as PDF function can embed those fonts. The two paths therefore have separate text coverage. A PDF readback check verifies serialized pages and text, not a physical printer or installed font coverage on every system.
 
 ## Drawing sets
 

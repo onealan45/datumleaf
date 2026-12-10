@@ -12500,6 +12500,9 @@ async function drawingDocument(request) {
         });
         const visibleRuntimes = built.runtimeBodies.filter((runtime) =>
           runtime.visible && !runtime.suppressed && !runtime.consumed && runtime.exactShape && runtime.geometry?.valid);
+        const topologyBodyIds = new Set((request.document.extensions?.drawingAnnotations?.annotations || [])
+          .flatMap(annotation => annotation.references || (annotation.reference ? [annotation.reference] : []))
+          .map(reference => reference.bodyId));
         const runtimesByOccurrence = new Map();
         for (const runtime of visibleRuntimes) {
           const occurrenceId = runtime.occurrenceInstance?.occurrenceId;
@@ -12517,6 +12520,25 @@ async function drawingDocument(request) {
             const shape = applyRigidMatrix(runtime.exactShape, runtime.exactPlacement || assemblyIdentityMatrix());
             placed.push({ runtime, shape });
             instanceShapes.push(shape);
+            if (topologyBodyIds.has(runtime.bodyId)) {
+              const transformation = new rc.Transformation();
+              let transformed;
+              try {
+                const matrix = runtime.exactPlacement || assemblyIdentityMatrix();
+                transformation.wrapped.SetValues(matrix[0], matrix[4], matrix[8], matrix[12],
+                  matrix[1], matrix[5], matrix[9], matrix[13], matrix[2], matrix[6], matrix[10], matrix[14]);
+                transformed = topo.transformWithNames(runtime.exactShape, transformation, runtime.exactNames);
+                exactBodyEvidence.push({ bodyId: runtime.bodyId, sourceBodyId: runtime.sourceBodyId,
+                  occurrenceId: runtime.occurrenceInstance.occurrenceId,
+                  occurrencePath: structuredClone(runtime.occurrenceInstance.occurrencePath),
+                  exactPlacement: [...matrix], name: runtime.bodyName, geometry: structuredClone(runtime.geometry),
+                  topology: drawingTopologyEvidence(transformed.shape, transformed.names), coordinateSpace: 'assembly-world', visible: true });
+              } finally {
+                disposeNameTable(transformed?.names);
+                safeDelete(transformed?.shape);
+                safeDelete(transformation);
+              }
+            }
           }
         }
         const representativeIds = new Set(plan.annotationRepresentatives.map((entry) => entry.instanceId));
@@ -12793,6 +12815,7 @@ async function drawingDocument(request) {
       post({
         errors: [],
         views,
+        bodies: exactBodyEvidence,
         manifest: {
           units: 'mm',
           names,
