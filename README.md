@@ -4,17 +4,19 @@
 
 Datumleaf（原 FORMCAD）是開放原始碼的自包含式機械 CAD。既有 `.mcad` 專案格式、內部相容性識別碼與歷史發布紀錄維持不變；不需要網站或網域即可離線使用。
 
-以 [PartMode](https://github.com/BOMWiki/partmode) 的真實 OpenCascade B-rep 建模核心為基礎，製作以 Windows Chrome／Edge 直接開啟為目標的離線機械設計工具；**原版已實測 Linux；本版通過 Windows Chrome 離線核心流程**。程式、幾何核心、Worker、樣式、圖示與授權文字全部內嵌在 `Datumleaf.html`；每台設備保存為獨立的 `.mcad` 專案。
+以 [PartMode](https://github.com/BOMWiki/partmode) 的真實 OpenCascade B-rep 建模核心為基礎，製作以 Windows Chrome／Edge 直接開啟為目標的離線機械設計工具；**Windows Chrome 已實測離線建模、專案保護及原生列印預覽**。程式、幾何核心、Worker、樣式、圖示與授權文字全部內嵌在 `Datumleaf.html`；每台設備保存為獨立的 `.mcad` 專案。
 
-**目前為工程驗收版本 `0.1.0-engineering.2`，完整產品驗收尚未通過。** 原始需求保持完整，見 [MCAD-PRD-v1.0](docs/MCAD-PRD-v1.0.md)。此專案不宣稱與 SolidWorks 等效，不把選單或網格畫面當成精確幾何的完成證據。當次測試結果與尚未完成項目分別記錄。
+**目前為工程驗收版本 `0.1.0-engineering.3`，完整產品驗收尚未通過。** 原始需求保持完整，見 [MCAD-PRD-v1.0](docs/MCAD-PRD-v1.0.md)。此專案不宣稱與 SolidWorks 等效，不把選單或網格畫面當成精確幾何的完成證據。當次測試結果與尚未完成項目分別記錄。
 
-原 FORMCAD 工程版於 2026-12-10 已完成來源 commit `7d70752acef3b12183f9c1c4a16e0235422a0766` 的 **107／107 回歸測試**，執行期間輸入穩定。當時的 HTML 另在 Linux 新瀏覽器設定檔中，以真正離線的 `file://` 通過建模／存讀、曲面、曲面 UI、BREP、工程圖／中文列印及座標選取等六組測試。此驗證報告只統計當時的 Linux 測試。來源回歸和 HTML 離線證據的對應見 [原工程版驗證報告](docs/FORMCAD-VERIFICATION-2026-12-10.md)。
+本分支正在整合正式版候選。已發布的工程版與各自附件請從 [Releases](https://github.com/onealan45/datumleaf/releases) 取得；開發中的版本號不代表已發布。歷史報告只適用其中記錄的來源與 HTML SHA-256，不能套用到後續修改。
 
-本版 Datumleaf 已在 Windows Chrome 全新離線瀏覽器環境通過 12 組檢查，包含品牌、精確建模、STEP 往返與原版鈑金專案載入，零 HTTP(S) 請求。詳見 [本版驗證](verification/2026-12-10-datumleaf-brand/README.md)。完整工程驗收、全套 CI 及 Windows 原生列印仍未確認。
+目前新增的可重現檢查包含草圖約束、樣條／橢圓精確輪廓、圓柱面改徑、曲面修剪／延伸、1°～179°鈑金翻邊、40×40鋁擠型與空心管框架、共享／獨立零件、受限滑台，以及工程圖關聯尺寸、公差、A0–A4、完整 SVG／DXF 圖紙與 STEP XCAF 階層交換。Windows Chrome／Edge 的逐項結果必須與最終整合產物重新核對。
+
+STEP XCAF 與跨零件關聯孔位已整合；正式放行仍需核對最終同版的兩套設備端到端流程、跨 Windows 環境搬移，以及代表性千件／萬件場景與長時間操作。發布驗證會拒絕缺少、過期、平台不符或未綁定目前來源與產物的證據。進度以 [驗收矩陣](tests/formcad-acceptance.json) 為準。
 
 ## 開始使用
 
-1. [下載 `Datumleaf.html`](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.2/Datumleaf.html)，再從本機用 Chrome 或 Edge 開啟。[發布頁面](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.2)另附原始碼包、範例、操作指南與驗證檔。
+1. 到 [發布頁面](https://github.com/onealan45/datumleaf/releases) 選擇實際已發布版本，下載附件中的 `Datumleaf.html`，再從本機用 Chrome 或 Edge 開啟。使用與該版本相符的指南、範例和驗證檔。
 2. 從「零件庫與範例」選擇範例，或建立空白零件。設備分類提供通用設備元件與設備組合件。
 3. 編輯草圖、尺寸與特徵；以組合件管理多個零件定義和實例，設定配合、自由度和行程。
 4. 選「儲存專案」下載 `.mcad` 檔。**確認下載檔案存在後再關閉。** 瀏覽器的復原副本不能替代專案檔。
@@ -29,13 +31,13 @@ Datumleaf（原 FORMCAD）是開放原始碼的自包含式機械 CAD。既有 `
 ## 已接入的工程流程
 
 - **參數化精確建模：** 草圖與約束、伸長／除料、旋轉、掃掠、放樣、孔、圓角、倒角、布林、多實體、參數公式與特徵歷程。幾何由 OCCT 計算，顯示網格只用於渲染和選取映射。
-- **匯入改造：** STEP／單一實體 BREP 精確幾何及有條件的推拉、刪面修補、替換面等直接編輯。外來無歷史 STEP 已通過平面推拉、追加貫穿切除、有條件刪面修補、重開及 native CAD 回讀；圓柱面直接改半徑與任意面旋轉仍未完成。不恢復原 CAD 的原始特徵樹。
-- **曲面：** 矩形／圓形平面、放樣、折線路徑掃掠、縫合、偏移、加厚、封閉成實體。開放曲面顯示面積且體積為空值；只有有效封閉實體具有實體體積。修剪、延伸、邊界曲面仍未完成。
-- **鈑金：** 等厚基板、基板直邊 90° 翻邊、角落避讓、K-factor 展開，以及帶外框／折彎中心線／彎曲區邊界的 DXF。一般任意角度和連續折彎尚未完成。
-- **結構與組合：** 結構構件、接合處理、焊道與切割清單；階層組合、配合、情境內編輯、運動行程、間隙與干涉。
+- **匯入改造：** STEP／單一實體 BREP 精確幾何及有條件的推拉、刪面修補、替換面等直接編輯。外來無歷史 STEP 已通過平面推拉、追加貫穿切除、有條件刪面修補、重開及 native CAD 回讀；另支援有條件的完整圓柱孔改徑；以中性平面為基準的平面傾斜使用 Draft。各操作須符合面型與拓樸條件。不恢復原 CAD 的原始特徵樹。
+- **曲面：** 矩形／圓形平面、放樣、折線路徑掃掠、縫合、偏移、加厚、封閉成實體。開放曲面顯示面積且體積為空值；只有有效封閉實體具有實體體積。另支援3～32點直線封閉輪廓的邊界面，以及平面／圓柱面矩形參數區域的修剪、延伸。
+- **鈑金：** 等厚基板、基板直邊 1°～179° 翻邊、角落避讓、K-factor 展開，以及帶外框／折彎中心線／彎曲區邊界的 DXF。支援角度修改與補償長度重算；鍊式翻邊和一般自由造型展開不在已驗證範圍。
+- **結構與組合：** T槽鋁擠型、40×40×2空心方管、端部修剪／延伸／封蓋、接角、焊道與關聯切割清單；階層組合、配合、情境內編輯、運動行程、間隙與干涉。
 - **名稱、PN、BOM：** 零件定義與實例分開管理；BOM 由實際專案計算。不包含成本管理。
 - **設備零件庫：** 通用鋁擠型、滑軌、氣缸、馬達、軸承、螺桿、感測器及腳座。通用尺寸模型不是原廠認證型號，不具備未建模的製造細節或性能資料。
-- **工程圖：** 精確隱藏線投影、基本／衍生視圖、尺寸與公差、表格、BOM，以及 SVG／PDF／DXF 的明確子集。完整要求與尚缺項目見驗收矩陣。
+- **工程圖：** 精確隱藏線投影、基本／衍生視圖、關聯尺寸與四種公差、A0–A4、表格與BOM。PDF與完整單張SVG共用圖紙版面；DXF支援範圍另列於格式契約。
 
 特徵失敗會保留診斷，某些情況顯示最後有效幾何。檢查狀態與文件版本，不能只根據螢幕上的形狀判斷修改成功。
 
@@ -57,7 +59,7 @@ npm run build:offline
 結果：
 
 - `dist/Datumleaf.html`：可獨立使用的程式。
-- `dist/offline-build.json`：HTML、內嵌模組及 WASM 的 SHA-256 和包裝紀錄。
+- `dist/offline-build.json`：HTML、WASM、完整來源輸入的 SHA-256、正規化路徑及包裝紀錄。
 
 已安裝 Chrome／Edge 而不需下載 Puppeteer 瀏覽器時，可在 npm ci 前設定 `PUPPETEER_SKIP_DOWNLOAD=true`。Windows PowerShell：
 
@@ -74,6 +76,7 @@ node scripts/offline-browser-smoke.mjs --executable 'C:\Program Files\Google\Chr
 
 ```sh
 npm run typecheck
+npm run test:release-evidence
 npm run check:integrity
 npm run test:cad
 npm run test:browser
@@ -84,7 +87,7 @@ npm run test:instancing
 npm run test:offline
 ```
 
-儲存庫以 `.gitattributes` 固定文字換行為 LF，供 Windows／Linux 重建比對。
+工程圖獨立回讀測試需要Python與PyMuPDF 1.26.6，可由`FORMCAD_PDF_PYTHON`指定；native CAD回讀另使用CadQuery／OCP。這些只屬開發驗證依賴。儲存庫以`.gitattributes`固定LF換行，供Windows／Linux重建比對。
 
 瀏覽器測試可用 `PUPPETEER_EXECUTABLE_PATH` 或個別腳本的 `--executable` 指向安裝的瀏覽器。`--channel chrome` 和 `--executable` 二擇一。
 
@@ -94,11 +97,11 @@ npm run test:offline
 - [機器可讀的 F01–F15／T01–T16 矩陣](tests/formcad-acceptance.json)
 - [固定來源的 CI 工作流程](.github/workflows/formcad-verify.yml)
 
-`npm run test:prd` 會要求完整 PRD，未完成條件會讓它以非零狀態結束。回歸測試全綠不會自動把原始需求標成完成。CI 檔案存在也不等於 GitHub 上已執行過。
+`npm run test:prd` 要求完整 PRD。`npm run release:check` 另核對當次完整回歸、HTML、來源 fingerprint 與外部報告。未完成、缺證據或 hash 不符都會以非零狀態結束；手動將矩陣標為 `verified` 不會通過。命令及證據 inventory 格式見 [發布檢查](docs/FORMCAD-ACCEPTANCE.md#7-正式發布證據檢查)。
 
-T01、T06、T07、T11 的指定有界情境已有完整覆蓋並在本次通過；F01–F15 的整體功能狀態仍全部為 `partial`。來源回歸最後一輪的 HTML artifact 欄位為 `null`：該輪驗證 compiled/server sources，之後由凍結來源重新打包，再以單獨離線測試驗證 HTML，沒有回填原始報告。
+功能範圍、案例覆蓋與當次執行結果分開記錄。F13 的名稱、PN、工程屬性與BOM已有完整實作契約，仍須在最終HTML重跑。歷史報告保留原始 artifact 欄位，不以新版結果回填舊報告。
 
-目前正式交付仍受這些項目限制：完整曲面與鈑金範圍、IGES／OBJ／GLB 等既定交換格式、組合階層／名稱及其他廠牌 CAD 回讀、代表設備的完整工程圖／改造／機構流程，以及 Windows 的代表萬件資料與長時間穩定性。單件 STEP 與外來件改造後的 STEP 已由 native CadQuery 回讀核對；這不涵蓋前述全部交換要求。專有 CAD 原生格式依 PRD 逐一評估可取得讀取器、授權、離線打包與保真，未確認的擴充不阻擋其他已確認功能的驗收。
+格式交換已接入IGES精確幾何與STL／OBJ／自包含GLB／glTF參考網格。STEP組合階層、名稱、顏色與單位正在完成XCAF整合；native CadQuery回讀屬另一應用的驗證，但仍使用OCCT家族，不能當成所有CAD廠牌的認證。專有格式依PRD逐一評估讀取器、授權、離線打包與保真。
 
 ## 專案結構
 
@@ -119,6 +122,6 @@ T01、T06、T07、T11 的指定有界情境已有完整覆蓋並在本次通過�
 
 基礎版本：BOMWiki/partmode，commit `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f`。完整原始 README 保留於 [README.upstream.md](README.upstream.md)，上游基準 commit、著作權及 [AGPL-3.0-only](LICENSE) 保留可追溯性。目前本地 clone 為 shallow，尚未取得完整上游 git 歷史。
 
-本 fork 主要變更包括單一 HTML 包裝、設備元件、曲面操作、鈑金展開介面／DXF 折彎線、實例渲染、專案規模及測試。2026-12-10 修改 vendored Replicad 的 STEP session ownership，避免 OCCT 物件被重複釋放；原著作權與修改聲明見 vendor NOTICE。
+本 fork 主要變更包括單一 HTML 包裝、設備元件、曲面操作、鈑金展開介面／DXF 折彎線、實例渲染、專案規模及測試。vendored Replicad 的STEP ownership、網格與拓樸物件釋放修補均保留可重現patch及測試；原著作權與修改聲明見vendor NOTICE。自訂核心必須附固定來源、重建配方與雙建置比較結果。
 
 Replicad／Three.js 的授權及 OCCT 的 LGPL-2.1／例外條款隨來源及 HTML 一併提供。元件來源、替換與重建方式見 [THIRD-PARTY.md](docs/THIRD-PARTY.md)。請連同對應來源和建置說明散布修改後版本。
