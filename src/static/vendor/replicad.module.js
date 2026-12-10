@@ -2933,7 +2933,12 @@ const shapeType = (shape) => {
 };
 function deserializeShape(data) {
   const oc = getOC();
-  return cast(oc.BRepToolsWrapper.Read(data));
+  const shape = oc.BRepToolsWrapper.Read(data);
+  try {
+    return cast(shape);
+  } finally {
+    shape.delete();
+  }
 }
 class Shape extends WrappingObj {
   constructor(ocShape) {
@@ -3080,13 +3085,18 @@ class Shape extends WrappingObj {
     return bbox;
   }
   _mesh({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
-    new this.oc.BRepMesh_IncrementalMesh_2(
-      this.wrapped,
-      tolerance,
-      false,
-      angularTolerance,
-      false
-    );
+    let mesher;
+    try {
+      mesher = new this.oc.BRepMesh_IncrementalMesh_2(
+        this.wrapped,
+        tolerance,
+        false,
+        angularTolerance,
+        false
+      );
+    } finally {
+      mesher?.delete();
+    }
   }
   /**
    * Exports the current shape as a set of triangle. These can be used by threejs
@@ -3100,19 +3110,24 @@ class Shape extends WrappingObj {
     let vertices = [];
     let normals = [];
     const faceGroups = [];
-    for (const face of this.faces) {
-      const tri = face.triangulation(vertices.length / 3);
-      if (!tri)
-        continue;
-      const { trianglesIndexes, vertices: faceVertices, verticesNormals } = tri;
-      faceGroups.push({
-        start: triangles.length,
-        count: trianglesIndexes.length,
-        faceId: face.hashCode
-      });
-      triangles = triangles.concat(trianglesIndexes);
-      vertices = vertices.concat(faceVertices);
-      normals = normals.concat(verticesNormals);
+    const faces = this.faces;
+    try {
+      for (const face of faces) {
+        const tri = face.triangulation(vertices.length / 3);
+        if (!tri)
+          continue;
+        const { trianglesIndexes, vertices: faceVertices, verticesNormals } = tri;
+        faceGroups.push({
+          start: triangles.length,
+          count: trianglesIndexes.length,
+          faceId: face.hashCode
+        });
+        triangles = triangles.concat(trianglesIndexes);
+        vertices = vertices.concat(faceVertices);
+        normals = normals.concat(verticesNormals);
+      }
+    } finally {
+      for (const face of faces) face.delete();
     }
     return {
       triangles,
@@ -3129,97 +3144,100 @@ class Shape extends WrappingObj {
    */
   meshEdges({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
     var _a;
-    const r = GCWithScope();
-    const recordedEdges = /* @__PURE__ */ new Set();
-    const lines = [];
-    const edgeGroups = [];
-    const addEdge = () => {
-      const start = lines.length;
-      let previousPoint = null;
-      return [
-        (p) => {
-          if (previousPoint) {
-            lines.push(...previousPoint);
-            previousPoint = [p.X(), p.Y(), p.Z()];
-            lines.push(...previousPoint);
-          } else {
-            previousPoint = [p.X(), p.Y(), p.Z()];
+    const [r, gc] = localGC();
+    try {
+      const recordedEdges = /* @__PURE__ */ new Set();
+      const lines = [];
+      const edgeGroups = [];
+      const addEdge = () => {
+        const start = lines.length;
+        let previousPoint = null;
+        return [
+          (p) => {
+            if (previousPoint) {
+              lines.push(...previousPoint);
+              previousPoint = [p.X(), p.Y(), p.Z()];
+              lines.push(...previousPoint);
+            } else {
+              previousPoint = [p.X(), p.Y(), p.Z()];
+            }
+          },
+          (edgeHash) => {
+            edgeGroups.push({
+              start: start / 3,
+              count: (lines.length - start) / 3,
+              edgeId: edgeHash
+            });
+            recordedEdges.add(edgeHash);
           }
-        },
-        (edgeHash) => {
-          edgeGroups.push({
-            start: start / 3,
-            count: (lines.length - start) / 3,
-            edgeId: edgeHash
-          });
-          recordedEdges.add(edgeHash);
-        }
-      ];
-    };
-    const aLocation = r(new this.oc.TopLoc_Location_1());
-    for (const face of this.faces) {
-      const triangulation = r(
-        this.oc.BRep_Tool.Triangulation(face.wrapped, aLocation, 0)
-      );
-      if (triangulation.IsNull()) {
-        continue;
-      }
-      const tri = triangulation.get();
-      for (const edge of face.edges) {
-        r(edge);
-        if (recordedEdges.has(edge.hashCode))
+        ];
+      };
+      const aLocation = r(new this.oc.TopLoc_Location_1());
+      const faces = this.faces.map(r);
+      for (const face of faces) {
+        const triangulation = r(
+          this.oc.BRep_Tool.Triangulation(face.wrapped, aLocation, 0)
+        );
+        if (triangulation.IsNull()) {
           continue;
-        const edgeLoc = r(new this.oc.TopLoc_Location_1());
-        const polygon = r(
-          this.oc.BRep_Tool.PolygonOnTriangulation_1(
-            edge.wrapped,
-            triangulation,
-            edgeLoc
+        }
+        const tri = triangulation.get();
+        for (const edge of face.edges.map(r)) {
+          if (recordedEdges.has(edge.hashCode))
+            continue;
+          const edgeLoc = r(new this.oc.TopLoc_Location_1());
+          const polygon = r(
+            this.oc.BRep_Tool.PolygonOnTriangulation_1(
+              edge.wrapped,
+              triangulation,
+              edgeLoc
+            )
+          );
+          const edgeNodes = (_a = polygon == null ? void 0 : polygon.get()) == null ? void 0 : _a.Nodes();
+          if (!edgeNodes) {
+            continue;
+          }
+          r(edgeNodes);
+          const [recordPoint, done] = addEdge();
+          for (let i = edgeNodes.Lower(); i <= edgeNodes.Upper(); i++) {
+            const p = r(
+              r(tri.Node(edgeNodes.Value(i))).Transformed(
+                r(edgeLoc.Transformation())
+              )
+            );
+            recordPoint(p);
+          }
+          done(edge.hashCode);
+        }
+      }
+      for (const edge of this.edges.map(r)) {
+        const edgeHash = edge.hashCode;
+        if (recordedEdges.has(edgeHash))
+          continue;
+        const adaptorCurve = r(new this.oc.BRepAdaptor_Curve_2(edge.wrapped));
+        const tangDef = r(
+          new this.oc.GCPnts_TangentialDeflection_2(
+            adaptorCurve,
+            tolerance,
+            angularTolerance,
+            2,
+            1e-9,
+            1e-7
           )
         );
-        const edgeNodes = (_a = polygon == null ? void 0 : polygon.get()) == null ? void 0 : _a.Nodes();
-        if (!edgeNodes) {
-          continue;
-        }
-        r(edgeNodes);
         const [recordPoint, done] = addEdge();
-        for (let i = edgeNodes.Lower(); i <= edgeNodes.Upper(); i++) {
+        for (let j = 0; j < tangDef.NbPoints(); j++) {
           const p = r(
-            r(tri.Node(edgeNodes.Value(i))).Transformed(
-              edgeLoc.Transformation()
-            )
+            tangDef.Value(j + 1).Transformed(r(aLocation.Transformation()))
           );
           recordPoint(p);
         }
-        done(edge.hashCode);
+        done(edgeHash);
       }
+      return { lines, edgeGroups };
+    } finally {
+      gc();
     }
-    for (const edge of this.edges) {
-      r(edge);
-      const edgeHash = edge.hashCode;
-      if (recordedEdges.has(edgeHash))
-        continue;
-      const adaptorCurve = r(new this.oc.BRepAdaptor_Curve_2(edge.wrapped));
-      const tangDef = r(
-        new this.oc.GCPnts_TangentialDeflection_2(
-          adaptorCurve,
-          tolerance,
-          angularTolerance,
-          2,
-          1e-9,
-          1e-7
-        )
-      );
-      const [recordPoint, done] = addEdge();
-      for (let j = 0; j < tangDef.NbPoints(); j++) {
-        const p = r(
-          tangDef.Value(j + 1).Transformed(aLocation.Transformation())
-        );
-        recordPoint(p);
-      }
-      done(edgeHash);
-    }
-    return { lines, edgeGroups };
   }
   /**
    * Exports the current shape as a STEP file as a Blob
@@ -3543,58 +3561,62 @@ class Face extends Shape {
    * @ignore
    */
   triangulation(index0 = 0) {
-    const r = GCWithScope();
-    const aLocation = r(new this.oc.TopLoc_Location_1());
-    const triangulation = r(
-      this.oc.BRep_Tool.Triangulation(this.wrapped, aLocation, 0)
-    );
-    if (triangulation.IsNull())
-      return null;
-    const transformation = r(aLocation.Transformation());
-    const triangulatedFace = {
-      vertices: [],
-      trianglesIndexes: [],
-      verticesNormals: []
-    };
-    const tri = triangulation.get();
-    const nbNodes = tri.NbNodes();
-    triangulatedFace.vertices = new Array(nbNodes * 3);
-    for (let i = 1; i <= nbNodes; i++) {
-      const p = r(r(tri.Node(i)).Transformed(transformation));
-      triangulatedFace.vertices[(i - 1) * 3 + 0] = p.X();
-      triangulatedFace.vertices[(i - 1) * 3 + 1] = p.Y();
-      triangulatedFace.vertices[(i - 1) * 3 + 2] = p.Z();
-    }
-    const normalsArray = r(new this.oc.TColgp_Array1OfDir_2(1, nbNodes));
-    const pc = r(new this.oc.Poly_Connect_2(triangulation));
-    this.oc.StdPrs_ToolTriangulatedShape.Normal(this.wrapped, pc, normalsArray);
-    triangulatedFace.verticesNormals = new Array(normalsArray.Length() * 3);
-    for (let i = normalsArray.Lower(); i <= normalsArray.Upper(); i++) {
-      const d = r(r(normalsArray.Value(i)).Transformed(transformation));
-      triangulatedFace.verticesNormals[(i - 1) * 3 + 0] = d.X();
-      triangulatedFace.verticesNormals[(i - 1) * 3 + 1] = d.Y();
-      triangulatedFace.verticesNormals[(i - 1) * 3 + 2] = d.Z();
-    }
-    const orient = this.orientation;
-    const nbTriangles = tri.NbTriangles();
-    triangulatedFace.trianglesIndexes = new Array(nbTriangles * 3);
-    let validFaceTriCount = 0;
-    for (let nt = 1; nt <= nbTriangles; nt++) {
-      const t = r(tri.Triangle(nt));
-      let n1 = t.Value(1);
-      let n2 = t.Value(2);
-      const n3 = t.Value(3);
-      if (orient === "backward") {
-        const tmp = n1;
-        n1 = n2;
-        n2 = tmp;
+    const [r, gc] = localGC();
+    try {
+      const aLocation = r(new this.oc.TopLoc_Location_1());
+      const triangulation = r(
+        this.oc.BRep_Tool.Triangulation(this.wrapped, aLocation, 0)
+      );
+      if (triangulation.IsNull())
+        return null;
+      const transformation = r(aLocation.Transformation());
+      const triangulatedFace = {
+        vertices: [],
+        trianglesIndexes: [],
+        verticesNormals: []
+      };
+      const tri = triangulation.get();
+      const nbNodes = tri.NbNodes();
+      triangulatedFace.vertices = new Array(nbNodes * 3);
+      for (let i = 1; i <= nbNodes; i++) {
+        const p = r(r(tri.Node(i)).Transformed(transformation));
+        triangulatedFace.vertices[(i - 1) * 3 + 0] = p.X();
+        triangulatedFace.vertices[(i - 1) * 3 + 1] = p.Y();
+        triangulatedFace.vertices[(i - 1) * 3 + 2] = p.Z();
       }
-      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 0] = n1 - 1 + index0;
-      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 1] = n2 - 1 + index0;
-      triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 2] = n3 - 1 + index0;
-      validFaceTriCount++;
+      const normalsArray = r(new this.oc.TColgp_Array1OfDir_2(1, nbNodes));
+      const pc = r(new this.oc.Poly_Connect_2(triangulation));
+      this.oc.StdPrs_ToolTriangulatedShape.Normal(this.wrapped, pc, normalsArray);
+      triangulatedFace.verticesNormals = new Array(normalsArray.Length() * 3);
+      for (let i = normalsArray.Lower(); i <= normalsArray.Upper(); i++) {
+        const d = r(r(normalsArray.Value(i)).Transformed(transformation));
+        triangulatedFace.verticesNormals[(i - 1) * 3 + 0] = d.X();
+        triangulatedFace.verticesNormals[(i - 1) * 3 + 1] = d.Y();
+        triangulatedFace.verticesNormals[(i - 1) * 3 + 2] = d.Z();
+      }
+      const orient = this.orientation;
+      const nbTriangles = tri.NbTriangles();
+      triangulatedFace.trianglesIndexes = new Array(nbTriangles * 3);
+      let validFaceTriCount = 0;
+      for (let nt = 1; nt <= nbTriangles; nt++) {
+        const t = r(tri.Triangle(nt));
+        let n1 = t.Value(1);
+        let n2 = t.Value(2);
+        const n3 = t.Value(3);
+        if (orient === "backward") {
+          const tmp = n1;
+          n1 = n2;
+          n2 = tmp;
+        }
+        triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 0] = n1 - 1 + index0;
+        triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 1] = n2 - 1 + index0;
+        triangulatedFace.trianglesIndexes[validFaceTriCount * 3 + 2] = n3 - 1 + index0;
+        validFaceTriCount++;
+      }
+      return triangulatedFace;
+    } finally {
+      gc();
     }
-    return triangulatedFace;
   }
 }
 class _3DShape extends Shape {

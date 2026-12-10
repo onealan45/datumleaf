@@ -1,0 +1,16 @@
+{
+  "schema": "datumleaf.vendor-patch/v1",
+  "module": "src/static/vendor/replicad.module.js",
+  "upstream": {
+    "package": "replicad",
+    "version": "0.23.1",
+    "source": "https://github.com/sgenoud/replicad/tree/v0.23.1",
+    "license": "MIT"
+  },
+  "baselineNote": "Repository vendor input already contains the documented STEP WorkSession ownership correction. This is not a pristine upstream checksum.",
+  "baseSha256": "2664582e22c1281d30e097bbbc890a60710ceb1757e77690a2d54202c66fd63f",
+  "patchedSha256": "335ca99ae194b4b651784c3a3bb324b82d7edd1b15040b5e66be72ade6e05da0",
+  "patchSha256": "a5c4cadde93ec795ab74217167c6b8b810e86faa3cec8cbe50d70c2a8d22e2a9",
+  "patch": "patches/replicad-native-lifetime.patch",
+  "baseRepositoryCommit": "5248d9ee49e977e57fb768ce0e6cdcdabb920bdf"
+}
