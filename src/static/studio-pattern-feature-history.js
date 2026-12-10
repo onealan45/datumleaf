@@ -554,7 +554,7 @@ export function createStudioPatternFeatureHistory(rc) {
       validateCompleteTables(right.shape, right.names);
       progress = new oc.Message_ProgressRange_1();
       builder = new oc.BRepAlgoAPI_Fuse_3(left.shape.wrapped, right.shape.wrapped, progress);
-      builder.Build(progress);
+      // The shape-taking constructor has already built this exact fusion.
       if (!builder.IsDone()) {
         fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.operationFailed, 'OCCT could not fuse pattern occurrences.', {
           reason: 'fuse-builder-not-done',

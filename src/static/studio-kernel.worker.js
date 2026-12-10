@@ -7190,9 +7190,13 @@ async function buildV5Document(document, options = {}) {
     reusedFeatureIds.push(...rebuildPlan.reusedFeatureIds);
     let failure = null;
     let currentFeature = null;
-    const finishFeature = (feature, descriptor) => {
+    const finishFeature = (feature, descriptor, checkedResult = null) => {
       if (!shape) throw new Error('the feature produced no geometry');
-      const geometry = bodyGeometry(shape, body.kind);
+      // The Boolean path has just checked this exact result. Carry that local
+      // evidence across assignment; a different shape still gets a full check.
+      const geometry = checkedResult?.shape === shape
+        ? checkedResult.geometry
+        : bodyGeometry(shape, body.kind);
       if (!geometry.valid) {
         throw new Error(body.kind === 'surface'
           ? 'feature result is not one valid connected surface without solids'
@@ -7291,6 +7295,7 @@ async function buildV5Document(document, options = {}) {
         const feature = activeFeatures[featureIndex];
         const descriptor = activeFeatureDescriptors[featureIndex];
         currentFeature = feature;
+        let checkedResult = null;
         evaluatedFeatureIds.push(feature.id);
         const policy = feature.resultPolicy;
         const featureContract = assertStudioV5FeatureContract(feature);
@@ -7431,6 +7436,7 @@ async function buildV5Document(document, options = {}) {
             nextNames = operatedNames;
           }
           const after = bodyGeometry(next);
+          checkedResult = { shape: next, geometry: after };
           const abandonBoolean = () => {
             if (next !== shape) safeDelete(next);
             if (nextNames !== names) disposeNameTable(nextNames);
@@ -7521,6 +7527,7 @@ async function buildV5Document(document, options = {}) {
           disposeNameTable(toolNames);
           const before = bodyGeometry(shape);
           const after = bodyGeometry(next);
+          checkedResult = { shape: next, geometry: after };
           // The tool solid stays alive until the checks below have run: when one
           // fails it is the only thing that can explain why.
           const rejectBoolean = (message) => {
@@ -7555,7 +7562,7 @@ async function buildV5Document(document, options = {}) {
           shape = next;
           names = nextNames;
         }
-        finishFeature(feature, descriptor);
+        finishFeature(feature, descriptor, checkedResult);
       }
       if (!shape) throw new Error('body history produced no solid');
     } catch (error) {
@@ -9798,9 +9805,10 @@ function serializeShape(shape, nameTable = null, options = {}) {
       // triangles for rendering, but omit both selectable topology records.
       if (ambiguousFaceHashes.has(displayHash)) continue;
       const name = wireNames.getFaceName(face);
-      topologyFaces.push({ faceId: displayHash, sig: faceSignature(face), geomType: face.geomType || 'OTHER', ...(name ? { name } : {}) });
+      const signature = faceSignature(face);
+      topologyFaces.push({ faceId: displayHash, sig: signature, geomType: face.geomType || 'OTHER', ...(name ? { name } : {}) });
       if (face.geomType === 'PLANE') {
-        planarFaces.push({ faceId: displayHash, sig: faceSignature(face), outline: faceOutline(face), ...(name ? { name } : {}) });
+        planarFaces.push({ faceId: displayHash, sig: structuredClone(signature), outline: faceOutline(face), ...(name ? { name } : {}) });
       }
     }
     const edges = [];

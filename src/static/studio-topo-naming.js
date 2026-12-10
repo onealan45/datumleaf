@@ -733,7 +733,8 @@ export function createStudioTopoNaming(rc) {
         kind === 'fuse' ? new oc.BRepAlgoAPI_Fuse_3(targetShape.wrapped, toolShape.wrapped, progress)
         : kind === 'cut' ? new oc.BRepAlgoAPI_Cut_3(targetShape.wrapped, toolShape.wrapped, progress)
         : new oc.BRepAlgoAPI_Common_3(targetShape.wrapped, toolShape.wrapped, progress);
-      builder.Build(progress);
+      // These shape-taking OCCT constructors already call Build. No options
+      // change here; rebuilding repeats the same Boolean and its history.
       builder.SimplifyResult(true, true, 1e-3);
       rawResult = builder.Shape();
       resultShape = rc.cast(rawResult);
