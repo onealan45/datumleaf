@@ -1,9 +1,9 @@
 // Exact, bounded surface features. This module does not emulate geometry with
 // display meshes: every result is constructed and validated by the loaded OCCT.
 export const FORMCAD_SURFACE_SCHEMA = 'formcad.surface/v1';
-export const FORMCAD_SURFACE_OPERATIONS = Object.freeze(['plane', 'loft', 'sweep', 'sew', 'offset', 'thicken', 'solidify']);
+export const FORMCAD_SURFACE_OPERATIONS = Object.freeze(['plane', 'boundary', 'loft', 'sweep', 'trim', 'extend', 'sew', 'offset', 'thicken', 'solidify']);
 const solidOperations = new Set(['thicken', 'solidify']);
-const sourceOperations = new Set(['sew', 'offset', 'thicken', 'solidify']);
+const sourceOperations = new Set(['trim', 'extend', 'sew', 'offset', 'thicken', 'solidify']);
 const fail = (message) => { const error = new Error(message); error.code = 'SURFACE_FEATURE_INVALID'; throw error; };
 const record = (value, label) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail(label + ' must be an object.');
@@ -46,11 +46,21 @@ export function assertFormcadSurfaceFeature(feature, label = 'surface feature') 
   const sources = formcadSurfaceSourceIds(feature);
   if (sourceOperations.has(feature.operation)) {
     if (!sources.length || sources.length > 64 || new Set(sources).size !== sources.length || sources.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(id))) fail(label + ' requires 1 to 64 distinct source-body IDs.');
-    if (['offset', 'thicken'].includes(feature.operation) && sources.length !== 1) fail(label + ' requires exactly one source surface body.');
+    if (['trim', 'extend', 'offset', 'thicken'].includes(feature.operation) && sources.length !== 1) fail(label + ' requires exactly one source surface body.');
   } else if (definition.sourceBodyIds !== undefined) fail(label + ' cannot reference source bodies for this operation.');
   const common = ['schema', 'sourceBodyIds'];
   if (feature.operation === 'plane') {
     keys(definition, ['schema', 'section'], label); section(definition.section, label + '.section');
+  } else if (feature.operation === 'boundary') {
+    keys(definition, ['schema', 'points', 'tolerance'], label);
+    if (!Array.isArray(definition.points) || definition.points.length < 3 || definition.points.length > 32) fail(label + ' needs 3 to 32 ordered boundary points.');
+    definition.points.forEach((entry, index) => vector(entry, label + '.points[' + index + ']'));
+    expression(definition.tolerance, label + '.tolerance');
+  } else if (['trim', 'extend'].includes(feature.operation)) {
+    keys(definition, [...common, 'bounds', 'tolerance'], label);
+    if (!Array.isArray(definition.bounds) || definition.bounds.length !== 4) fail(label + ' needs four normalized surface bounds: U start, U end, V start, V end.');
+    definition.bounds.forEach((entry, index) => expression(entry, label + '.bounds[' + index + ']'));
+    expression(definition.tolerance, label + '.tolerance');
   } else if (feature.operation === 'loft') {
     keys(definition, ['schema', 'sections', 'ruled'], label);
     if (!Array.isArray(definition.sections) || definition.sections.length < 2 || definition.sections.length > 16) fail(label + ' needs 2 to 16 closed sections.');
@@ -184,6 +194,54 @@ export function buildFormcadSurface(rc, feature, { evaluate = Number, getSource 
   try {
     if (feature.operation === 'plane') {
       result = rc.makeFace(sectionWire(data.section));
+    } else if (feature.operation === 'boundary') {
+      const points = data.points.map((entry) => point(entry, 'Boundary point'));
+      const tolerance = number(data.tolerance, 'Boundary tolerance', 1e-7, 1e-2);
+      const edges = points.map((entry, index) => {
+        const end = points[(index + 1) % points.length];
+        if (Math.hypot(...subtract(entry, end)) <= tolerance * 10) fail('Adjacent boundary points must be distinct and farther apart than the geometric tolerance.');
+        return keep(rc.makeLine(entry, end));
+      });
+      const wire = keep(rc.assembleWire(edges));
+      const checker = keep(new oc.BRepCheck_Analyzer(wire.wrapped, true, false));
+      if (!checker.IsValid_2()) fail('Boundary edges must form one valid closed wire.');
+      const builder = keep(new oc.BRepOffsetAPI_MakeFilling(3, 20, 3, false, tolerance, tolerance, 0.01, 0.1, 8, 12));
+      edges.forEach((edge) => builder.Add_1(edge.wrapped, oc.GeomAbs_Shape.GeomAbs_C0, true));
+      builder.Build(keep(new oc.Message_ProgressRange_1()));
+      if (!builder.IsDone() || !Number.isFinite(builder.G0Error_1()) || builder.G0Error_1() > tolerance) fail('The boundary surface could not meet the requested positional tolerance.');
+      result = rc.cast(builder.Shape());
+    } else if (['trim', 'extend'].includes(feature.operation)) {
+      const [input] = sources();
+      const faces = input instanceof rc.Face ? [input] : input.faces.map(keep);
+      if (faces.length !== 1) fail('Trim and extend require a single surface face, not a multi-face shell.');
+      const [source] = faces;
+      const tolerance = number(data.tolerance, 'Surface tolerance', 1e-9, 1e-2);
+      const bounds = data.bounds.map((entry) => number(entry, 'Normalized surface bound', -100, 101));
+      const [u0, u1, v0, v1] = bounds;
+      if (!(u1 - u0 > 1e-6 && v1 - v0 > 1e-6)) fail('Surface bounds must increase in both directions.');
+      const trimming = feature.operation === 'trim';
+      if (trimming && !(u0 >= 0 && u1 <= 1 && v0 >= 0 && v1 <= 1 && (u0 > 0 || u1 < 1 || v0 > 0 || v1 < 1))) fail('Trim bounds must reduce the current surface within 0 to 1.');
+      if (!trimming && !(u0 <= 0 && u1 >= 1 && v0 <= 0 && v1 >= 1 && (u0 < 0 || u1 > 1 || v0 < 0 || v1 > 1))) fail('Extend bounds must contain and enlarge the current surface.');
+      const adaptor = keep(new oc.BRepAdaptor_Surface_2(source.wrapped, true));
+      const type = adaptor.GetType();
+      if (![oc.GeomAbs_SurfaceType.GeomAbs_Plane, oc.GeomAbs_SurfaceType.GeomAbs_Cylinder].includes(type)) fail('Trim and extend currently support rectangular parameter regions on planes and cylinders.');
+      const original = source.UVBounds;
+      const support = keep(oc.BRep_Tool.Surface_2(source.wrapped));
+      const patch = (limits) => {
+        const builder = keep(new oc.BRepBuilderAPI_MakeFace_14(support, ...limits, tolerance));
+        if (!builder.IsDone()) fail('The surface bounds are outside the supported geometric domain.');
+        return rc.cast(builder.Face());
+      };
+      const full = keep(patch([original.uMin, original.uMax, original.vMin, original.vMax]));
+      const area = rc.measureArea(source);
+      if (Math.abs(rc.measureArea(full) - area) > Math.max(1e-6, area * 1e-8)) fail('Trim and extend require an unperforated rectangular parameter region; holes and nonrectangular boundaries are not supported.');
+      const uSpan = original.uMax - original.uMin;
+      const vSpan = original.vMax - original.vMin;
+      const next = [original.uMin + u0 * uSpan, original.uMin + u1 * uSpan, original.vMin + v0 * vSpan, original.vMin + v1 * vSpan];
+      if (adaptor.IsUPeriodic() && next[1] - next[0] > adaptor.UPeriod() + 1e-9) fail('A periodic surface cannot be extended past one full period.');
+      if (adaptor.IsVPeriodic() && next[3] - next[2] > adaptor.VPeriod() + 1e-9) fail('A periodic surface cannot be extended past one full period.');
+      result = patch(next);
+      if (source.wrapped.Orientation_1().value !== result.wrapped.Orientation_1().value) result.wrapped.Reverse();
     } else if (feature.operation === 'loft') {
       const wires = data.sections.map(sectionWire);
       result = rc.loft(wires, { ruled: data.ruled }, true);

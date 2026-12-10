@@ -22,7 +22,7 @@ const createPage=async()=>{
   context.on('request',request=>{if(/^https?:/i.test(request.url()))report.networkRequests.push(request.url());});
   const page=await context.newPage();page.setDefaultTimeout(30000);
   page.on('pageerror',error=>report.errors.push(String(error)));page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
-  await page.goto(pathToFileURL(htmlPath).href,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__bwStudio?.mode().kind==='idle',null,{timeout:60000});return page;
+  await page.goto(pathToFileURL(htmlPath).href,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>{const studio=window.__bwStudio;return studio?.mode().kind==='idle'&&studio.documentRevision()>0&&studio.appliedRevision()===studio.documentRevision();},null,{timeout:60000});return page;
 };
 const state=async(page,count)=>{
   await page.waitForFunction(expected=>{const studio=window.__bwStudio;return studio?.mode().kind==='idle'&&studio.appliedRevision()===studio.documentRevision()&&studio.bodyResults().length===expected;},count,{timeout:60000});
@@ -82,6 +82,29 @@ try{
   assert.equal(await activePage.locator('#fc-surface-input-mode').inputValue(),'advanced');assert.equal(await activePage.locator('#fc-surface-sections').isDisabled(),true);assert.deepEqual(JSON.parse(await activePage.locator('#fc-surface-json').inputValue()),advancedDefinition);
   await activePage.locator('#fc-surface-input-mode').selectOption('basic');assert.equal(await activePage.locator('#fc-surface-input-mode').inputValue(),'advanced');assert.match(await activePage.locator('#fc-surface-error').textContent(),/無法完整表示/u);assert.deepEqual(JSON.parse(await activePage.locator('#fc-surface-json').inputValue()),advancedDefinition);
   await activePage.locator('#fc-surface-cancel').click();report.checks.advancedMode={surfaceArea:advanced.bodies[0].geometry.surfaceArea,basicFieldsDisabled:true,unsupportedConversionRejected:true,definitionPreserved:true};
+  activePage=await createPage();
+  await activePage.locator('#formcad-surface-open').click();await activePage.locator('#fc-surface-operation').selectOption('plane');
+  await activePage.locator('#fc-surface-name').fill('來源平面');await activePage.locator('#fc-surface-width').fill('100');await activePage.locator('#fc-surface-height').fill('60');
+  await activePage.locator('#fc-surface-form button[type="submit"]').click();const sourcePlane=await state(activePage,1);const sourceId=sourcePlane.bodies[0].bodyId;
+  await activePage.locator('#formcad-surface-open').click();await activePage.locator('#fc-surface-operation').selectOption('boundary');await activePage.locator('#fc-surface-name').fill('非共平面邊界');
+  await activePage.locator('#fc-surface-boundary').fill('-20, -20, 0\n20, -20, 5\n20, 20, 0\n-20, 20, 5');await activePage.locator('#fc-surface-tolerance').fill('0.00001');
+  await activePage.locator('#fc-surface-form button[type="submit"]').click();const boundaryState=await state(activePage,2);
+  const boundaryBody=boundaryState.bodies.find(body=>body.bodyId!==sourceId);assert.equal(boundaryBody.geometry.solidCount,0);assert.equal(boundaryBody.geometry.edgeCount,4);assert(boundaryBody.geometry.surfaceArea>1600&&boundaryBody.geometry.surfaceArea<1700);report.checks.boundary=boundaryBody.geometry;
+  const created={};
+  for(const [operation,bounds,area,count] of [['trim','25, 75, 25, 75',1500,3],['extend','-25, 125, -25, 125',13500,4]]){
+    await activePage.locator('#formcad-surface-open').click();await activePage.locator('#fc-surface-operation').selectOption(operation);await activePage.locator('#fc-surface-name').fill(operation);
+    await activePage.locator('#fc-surface-sources').selectOption(sourceId);await activePage.locator('#fc-surface-bounds').fill(bounds);await activePage.locator('#fc-surface-tolerance').fill('0.000001');
+    await activePage.locator('#fc-surface-form button[type="submit"]').click();const current=await state(activePage,count);
+    const stored=await activePage.evaluate(op=>JSON.parse(window.__bwStudio.docJson()).partDefinitions[0].features.find(feature=>feature.operation===op),operation);
+    const geometry=current.bodies.find(body=>body.bodyId===stored.createdBodyId).geometry;near(geometry.surfaceArea,area);created[operation]=stored.createdBodyId;report.checks[operation]={bounds:stored.surface.bounds,geometry};
+  }
+  const sourceFeature=await activePage.evaluate(()=>JSON.parse(window.__bwStudio.docJson()).partDefinitions[0].features.find(feature=>feature.operation==='plane').id);
+  await activePage.locator('#formcad-surface-open').click();await activePage.locator('#fc-surface-existing').selectOption(sourceFeature);await activePage.locator('#fc-surface-width').fill('200');await activePage.locator('#fc-surface-form button[type="submit"]').click();
+  await activePage.waitForFunction(id=>Math.abs((window.__bwStudio.bodyResults().find(body=>body.bodyId===id)?.geometry?.surfaceArea||0)-27000)<1e-6,created.extend,{timeout:60000});
+  const dependent=await state(activePage,4);near(dependent.bodies.find(body=>body.bodyId===created.trim).geometry.surfaceArea,3000);near(dependent.bodies.find(body=>body.bodyId===created.extend).geometry.surfaceArea,27000);report.checks.trimExtendRebuild={sourceWidth:200,trimArea:3000,extendArea:27000};
+  const newOperationsDocument=JSON.parse(await activePage.evaluate(()=>window.__bwStudio.docJson()));
+  const [newOperationsDownload]=await Promise.all([activePage.waitForEvent('download'),activePage.locator('#bw-save-file').click()]);const newOperationsPath=resolve(dirname(reportPath),'boundary-trim-extend.mcad');await newOperationsDownload.saveAs(newOperationsPath);
+  activePage=await createPage();await activePage.locator('#bw-open-file').setInputFiles(newOperationsPath);await state(activePage,4);assert.deepEqual(JSON.parse(await activePage.evaluate(()=>window.__bwStudio.docJson())),newOperationsDocument);report.checks.boundaryTrimExtendRoundTrip={canonicalDocumentEqual:true,bodyCount:4};
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.networkRequests,[]);report.ok=true;
 }catch(error){report.failure={message:String(error),stack:error?.stack};if(activePage){report.failure.live=await activePage.evaluate(()=>({error:document.getElementById('fc-surface-error')?.textContent,message:document.getElementById('bw-studio-msg')?.textContent,errors:window.__bwStudio?.errors(),mode:window.__bwStudio?.mode()})).catch(()=>null);await activePage.screenshot({path:resolve(dirname(reportPath),'offline-surface-ui-failure.png')}).catch(()=>{});}}
 finally{await browser?.close();await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');}
