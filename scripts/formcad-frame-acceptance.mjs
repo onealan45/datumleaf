@@ -94,7 +94,7 @@ async function exact(project, width, height, label) {
   for (const [index, side] of sides.entries()) {
     const row = table.rows.find((entry) => entry[1] === `Frame ${side}`);
     assert(row); assert.equal(row[4], 1); close(row[5], index % 2 === 0 ? width : height, side + ' cut length');
-    close(row[6], 45, side + ' start cut'); close(row[7], 45, side + ' end cut');
+    assert.equal(row[6], 45, side + ' displayed start cut'); assert.equal(row[7], 45, side + ' displayed end cut');
   }
   report.checks[label] = { width, height, members: records, cutRows: table.rows };
   await writeFile(resolve(dirname(reportPath), `${label}.pdf`), Buffer.from(pdf.bytes));
