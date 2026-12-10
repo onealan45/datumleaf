@@ -8,7 +8,7 @@
 
 ## 開始使用
 
-1. [下載 `CAD.html`](https://github.com/onealan45/formcad-offline/releases/download/v0.1.0-engineering.1/CAD.html)，再從本機用 Chrome 或 Edge 開啟。[發布頁面](https://github.com/onealan45/formcad-offline/releases/tag/v0.1.0-engineering.1)另附原始碼包、範例、操作指南與驗證檔。
+1. [下載 `CAD.html`](https://github.com/onealan45/formcad/releases/download/v0.1.0-engineering.1/CAD.html)，再從本機用 Chrome 或 Edge 開啟。[發布頁面](https://github.com/onealan45/formcad/releases/tag/v0.1.0-engineering.1)另附原始碼包、範例、操作指南與驗證檔。
 2. 從「零件庫與範例」選擇範例，或建立空白零件。設備分類提供通用設備元件與設備組合件。
 3. 編輯草圖、尺寸與特徵；以組合件管理多個零件定義和實例，設定配合、自由度和行程。
 4. 選「儲存專案」下載 `.mcad` 檔。**確認下載檔案存在後再關閉。** 瀏覽器的復原副本不能替代專案檔。
