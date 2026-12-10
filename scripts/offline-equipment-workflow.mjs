@@ -28,6 +28,10 @@ const expectedBodyCount = sourceOracle.graph.leaves.length;
 const redQuantity = sourceOracle.graph.leaves.filter(item => item.name === 'Red block 紅色塊').length;
 const blueQuantity = sourceOracle.graph.leaves.filter(item => item.name === 'Blue bracket 藍支座').length;
 assert.equal(sourceOracle.graph.leaves.filter(item => item.name === 'Green pin 綠插銷').length, 1);
+const expectedInitialBom = [...new Set(sourceOracle.graph.leaves.map(item => item.name))]
+  .map(name => [sourceManifest.engineeringPartNumbers[name], sourceOracle.graph.leaves.filter(item => item.name === name).length]).sort();
+assert(expectedInitialBom.every(([pn]) => pn));
+const expectedFinalBom = expectedInitialBom.filter(([pn]) => pn !== 'EQ-PIN-303').map(([pn, quantity]) => [pn, quantity + (pn === 'EQ-BKT-202' ? 1 : 0)]);
 const browserExecutable = options.channel || options.executable || puppeteer.executablePath();
 const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
 const report = { schema: 'datumleaf.offline-equipment-workflow/v1', ok: false,
@@ -71,6 +75,7 @@ async function snapshot(label) {
   });
   for (const body of result.bodies) assert(body.geometry.brepValid && body.geometry.solidCount === 1);
   report.states.push({ label, projectId: result.project.projectId, canonicalHash: result.canonicalHash });
+  console.log(JSON.stringify({ stage: label, instances: expectedBodyCount }));
   return result;
 }
 async function selectOccurrence(id) {
@@ -123,11 +128,21 @@ try {
   const pin = rootAssembly.occurrences.find(item => item.name === 'pin centre');
   assert(red && blue && green && left && gold && pin);
   volumes(imported, red.id, 6000, redQuantity); volumes(imported, blue.id, 1536, blueQuantity); volumes(imported, green.id, 225 * Math.PI, 1);
+  const nativeOccurrences = new Map(imported.project.assemblyDefinitions.flatMap(assembly => assembly.occurrences).map(item => [item.id, item.name]));
+  const nativeLeaves = new Map(sourceOracle.graph.leaves.map(item => [JSON.stringify(item.path), item]));
+  for (const body of imported.bodies) {
+    const expected = nativeLeaves.get(JSON.stringify(body.occurrenceInstance.occurrencePath.map(id => nativeOccurrences.get(id))));
+    assert(expected, 'Every rendered body must map to its native hierarchy path');
+    close(body.geometry.volume, expected.geometry.volume, body.bodyId + ' native volume');
+    body.geometry.bounds.flat().forEach((value, index) => close(value, expected.geometry.bounds.flat()[index], body.bodyId + ' native bounds'));
+  }
   report.checks.import = { projectId: imported.project.projectId, parts: imported.project.partDefinitions.length,
-    assemblies: imported.project.assemblyDefinitions.length, bodies: imported.bodies };
+    assemblies: imported.project.assemblyDefinitions.length, bodies: imported.bodies, everyNativeInstanceBoundsAndVolumeMatched: true };
 
   await page.locator('#bw-bom-open').click();
-  for (const [part, pn] of [[red, 'EQ-BLK-101'], [blue, 'EQ-BKT-202'], [green, 'EQ-PIN-303']]) {
+  for (const part of imported.project.partDefinitions) {
+    const pn = sourceManifest.engineeringPartNumbers[part.name];
+    assert(pn);
     await page.locator(`#bw-bom-table [data-definition-id="${part.id}"] .bom-row-select`).click();
     await page.locator('#bw-bom-partNumber').fill(pn);
     await page.locator('#bw-bom-properties [type="submit"]').click();
@@ -141,6 +156,7 @@ try {
   await page.screenshot({ path: resolve(dirname(reportPath), 'pn-search.png') });
   await page.locator('#bw-bom-search').fill(''); await page.locator('#bw-bom-close').click();
   const authored = await snapshot('authorPNsAndSearch');
+  assert.deepEqual(createStudioBom(authored.project).flatRows.map(row => [row.partNumber, row.quantity]).sort(), expectedInitialBom);
   report.checks.pnSearch = { query: 'EQ-BLK-101', matchingDefinition: red.id, quantity: redQuantity,
     rows: createStudioBom(authored.project).flatRows };
 
@@ -191,7 +207,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('#bw-direct-edit').open || Boolean(document.querySelector('#bw-direct-edit-error').textContent), null, { timeout: 120000 });
   assert.equal(await page.locator('#bw-direct-edit-error').textContent(), '');
   await settled(); await page.locator('[data-workspace="assembly"]').click();
-  await page.locator('[data-assembly-command="exit-context"]:visible').click(); await applyDialog();
+  await page.locator('#bw-edit-context-banner [data-assembly-command="exit-context"]').click(); await applyDialog();
   const edited = await snapshot('directEditSharedImportedPart'); volumes(edited, red.id, 6400, redQuantity);
   assert.deepEqual(edited.project.resources, imported.project.resources);
   report.checks.directEdit = { operation: 'push-pull', face: face.reference, distanceMm: 2,
@@ -202,7 +218,7 @@ try {
   const replacementOccurrence = replaced.project.assemblyDefinitions.find(item => item.id === rootAssembly.id).occurrences.find(item => item.id === pin.id);
   assert.deepEqual(replacementOccurrence.baseTransform, pin.baseTransform); assert.equal(replacementOccurrence.id, pin.id);
   const finalBom = createStudioBom(replaced.project);
-  assert.deepEqual(finalBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), [['EQ-BKT-202', blueQuantity + 1], ['EQ-BLK-101', redQuantity]]);
+  assert.deepEqual(finalBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
   report.checks.replace = { occurrenceIdPreserved: true, placementPreserved: true, bom: finalBom.flatRows };
   await selectOccurrence(left.id); const clearance = await inspection('clearance');
   assert.equal(clearance.pairs.length, 1); close(clearance.pairs[0].minimumClearanceMm, Math.sqrt(674), 'Post-edit exact clearance');
@@ -211,7 +227,7 @@ try {
   const interference = await inspection('interference'); assert.equal(interference.bodyCount, expectedBodyCount);
   assert(interference.pairs.every(pair => pair.interferenceVolumeMm3 < 1e-7));
   report.checks.clearanceAndInterference = { clearance: clearance.pairs[0], allBodies: interference.bodyCount,
-    exactPairs: interference.pairs, broadPhasePairs: interference.broadPhasePairs, noInterference: true };
+    exactPairs: interference.pairs, broadPhasePairs: interference.broadPhasePairs, exactPairClassCount: interference.exactPairClassCount, noInterference: true };
   await page.locator('[data-inspection-context="clear"]').click();
 
   await page.locator('[data-workspace="output"]').click();
@@ -223,14 +239,24 @@ try {
   await page.locator('#bw-drawing-pdf-close').click();
   const svg = await download('[data-command-target="bw-export-drawing"]:visible', 'equipment-service.svg');
   const svgText = svg.bytes.toString();
-  for (const pn of ['EQ-BLK-101', 'EQ-BKT-202']) assert(svgText.includes(pn));
-  assert(svgText.includes('data-bom-rows="2"')); assert(svgText.includes('紅色塊') && svgText.includes('藍支座'));
+  for (const [pn] of expectedFinalBom) assert(svgText.includes(pn));
+  const sheet = await page.evaluate(text => {
+    const xml = new DOMParser().parseFromString(text, 'image/svg+xml');
+    if (xml.querySelector('parsererror')) throw new Error('Downloaded SVG is not valid XML');
+    return JSON.parse(xml.querySelector('#datumleaf-drawing-sheet').textContent);
+  }, svgText);
+  assert.equal(sheet.schema, 'datumleaf.drawing-sheet-svg/v1');
+  assert.equal(sheet.exactProjectionEvidence.kind, 'occt-hlr-exact');
+  assert.equal(sheet.sheet.name, 'Equipment service revision A');
+  assert.deepEqual([sheet.sheet.format.widthMm, sheet.sheet.format.heightMm], [420, 297]);
+  assert(svgText.includes('紅色塊') && svgText.includes('藍支座'));
   await page.locator('#bw-bom-open').click();
-  assert.equal(await page.locator('#bw-bom-table tbody tr').count(), 2);
+  assert.equal(await page.locator('#bw-bom-table tbody tr').count(), expectedFinalBom.length);
   const csv = await download('#bw-bom-csv', 'equipment-bom.csv');
-  assert(csv.bytes.toString().includes('EQ-BLK-101')); assert(csv.bytes.toString().includes('EQ-BKT-202'));
+  for (const [pn] of expectedFinalBom) assert(csv.bytes.toString().includes(pn));
   await page.locator('#bw-bom-close').click();
-  report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, unicodeNamesPreserved: true, quantities: finalBom.flatRows };
+  report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, sheet: sheet.sheet,
+    unicodeNamesPreserved: true, quantities: finalBom.flatRows };
   const finalState = await snapshot('drawingAndBomExport');
   const exact = await page.evaluate(() => window.__bwStudio.exactBodyResultsForTest()); assert.deepEqual(exact.errors, []);
   const saved = await download('#bw-save-file', 'equipment-complete.mcad');

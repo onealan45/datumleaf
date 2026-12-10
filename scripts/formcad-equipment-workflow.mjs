@@ -8,7 +8,8 @@ import { prepareStudioV5Project, parseStudioV5Project } from '../src/static/stud
 import { studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
 import { applyCadTransaction } from '../src/static/studio-agent-service.js';
 import { createStudioBom, studioBomCsv, updateStudioBomDefinition } from '../src/static/studio-bom.js';
-import { createStudioDrawingSvg } from '../src/static/studio-drawing-svg.js';
+import { createStudioDrawingBookSvg } from '../src/static/studio-drawing-pdf.js';
+import { inspectStudioDrawingBook } from '../src/static/studio-drawing-book.js';
 import { studioAssemblyEditContextDisplayProject } from '../src/static/studio-assembly-edit-context.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +22,9 @@ for (let index = 2; index < process.argv.length; index += 2) {
 const reportPath = resolve(root, options.report || 'reports/equipment-workflow/report.json');
 await mkdir(dirname(reportPath), { recursive: true });
 const sha256 = value => createHash('sha256').update(value).digest('hex');
+const staticRoot = resolve(process.env.PARTMODE_STATIC_DIR || resolve(root, 'src/static'));
+const kernelInputs = Object.fromEntries(await Promise.all(['replicad-oc.module.js', 'replicad_single.wasm'].map(async name =>
+  [name, sha256(await readFile(resolve(staticRoot, 'vendor', name)))])));
 const sourcePath = resolve(root, options.source || 'tests/fixtures/equipment-workflow/equipment-ap242-mm.step');
 const sourceBytes = await readFile(sourcePath);
 const sourceManifest = JSON.parse(await readFile(resolve(dirname(sourcePath), 'fixtures.json'), 'utf8'));
@@ -30,17 +34,25 @@ const expectedBodyCount = sourceOracle.graph.leaves.length;
 const redQuantity = sourceOracle.graph.leaves.filter(item => item.name === 'Red block 紅色塊').length;
 const blueQuantity = sourceOracle.graph.leaves.filter(item => item.name === 'Blue bracket 藍支座').length;
 assert.equal(sourceOracle.graph.leaves.filter(item => item.name === 'Green pin 綠插銷').length, 1);
+const expectedInitialBom = [...new Set(sourceOracle.graph.leaves.map(item => item.name))]
+  .map(name => [sourceManifest.engineeringPartNumbers[name], sourceOracle.graph.leaves.filter(item => item.name === name).length]).sort();
+assert(expectedInitialBom.every(([pn]) => pn));
+const expectedFinalBom = expectedInitialBom.filter(([pn]) => pn !== 'EQ-PIN-303').map(([pn, quantity]) => [pn, quantity + (pn === 'EQ-BKT-202' ? 1 : 0)]);
 const report = { schema: 'datumleaf.equipment-workflow/v1', ok: false,
   verifier: { path: 'scripts/formcad-equipment-workflow.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
   source: { name: sourceOracle.source.name, sha256: sha256(sourceBytes), exactInstances: expectedBodyCount },
-  environment: { platform: process.platform, node: process.version }, checks: {}, states: [],
+  environment: { platform: process.platform, node: process.version, kernelInputs }, checks: {}, states: [],
   limitations: ['Synthetic equipment uses repeated shared module definitions; this functional workflow does not replace latency and memory performance gates.',
     'PNs are authored through the BOM editing API, not recovered from source PRODUCT.id.',
     'Actual PN search, isolation and visible commands are exercised by the companion offline browser workflow.'] };
 const close = (actual, expected, label) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < 2e-5, `${label}: ${actual} differs from ${expected}`);
 const saveReopen = project => parseStudioV5Project(JSON.stringify(prepareStudioV5Project(project)));
 let kernel, project, revision = 0;
-function record(label) { report.states.push({ label, projectId: project.projectId, canonicalHash: studioV5CanonicalHash(project) }); }
+function record(label) {
+  const rssBytes = process.memoryUsage().rss;
+  report.states.push({ label, projectId: project.projectId, canonicalHash: studioV5CanonicalHash(project), rssBytes });
+  console.log(JSON.stringify({ stage: label, instances: expectedBodyCount, rssBytes }));
+}
 function apply(kind, input) {
   const before = JSON.stringify(project);
   const result = applyCadTransaction(project, { transactionId: 'equipment-' + ++revision, expectedRevision: 0, atomic: true,
@@ -73,7 +85,8 @@ try {
   const imported = await kernel.request({ kind: 'import-step-v5', requestId: 'equipment-import', projectId: 'equipment-import', revision: ++revision,
     filename: 'native-equipment.step', blob: new Blob([sourceBytes]) }, 180_000);
   project = saveReopen(imported.project); record('nativeStepImport');
-  assert.equal(project.partDefinitions.length, 3); assert.equal(project.assemblyDefinitions.length, 2);
+  assert.equal(project.partDefinitions.length, sourceOracle.graph.definitions.filter(item => item.kind === 'part').length);
+  assert.equal(project.assemblyDefinitions.length, sourceOracle.graph.definitions.filter(item => item.kind === 'assembly').length);
   const originalResources = structuredClone(project.resources);
   const rootAssemblyId = project.rootDocument.assemblyId;
   const rootAssembly = project.assemblyDefinitions.find(assembly => assembly.id === rootAssemblyId);
@@ -85,12 +98,23 @@ try {
   const pin = rootAssembly.occurrences.find(occurrence => occurrence.name === 'pin centre');
   const originalPin = structuredClone(pin);
   const baseline = await rebuild();
-  report.checks.import = { exactBodies: baseline.bodies.length, localDefinitions: 3, resources: originalResources.length };
-  for (const [part, partNumber] of [[red, 'EQ-BLK-101'], [blue, 'EQ-BKT-202'], [green, 'EQ-PIN-303']]) {
+  const nativeOccurrences = new Map(project.assemblyDefinitions.flatMap(assembly => assembly.occurrences).map(item => [item.id, item.name]));
+  const nativeLeaves = new Map(sourceOracle.graph.leaves.map(item => [JSON.stringify(item.path), item]));
+  for (const body of baseline.bodies) {
+    const expected = nativeLeaves.get(JSON.stringify(body.occurrenceInstance.occurrencePath.map(id => nativeOccurrences.get(id))));
+    assert(expected, 'Every runtime instance must map to its native hierarchy path');
+    close(body.geometry.volume, expected.geometry.volume, body.bodyId + ' native volume');
+    body.geometry.bounds.flat().forEach((value, index) => close(value, expected.geometry.bounds.flat()[index], body.bodyId + ' native bounds'));
+  }
+  report.checks.import = { exactBodies: baseline.bodies.length, localDefinitions: project.partDefinitions.length, resources: originalResources.length,
+    everyNativeInstanceBoundsAndVolumeMatched: true };
+  for (const part of project.partDefinitions) {
+    const partNumber = sourceManifest.engineeringPartNumbers[part.name];
+    assert(partNumber);
     project = saveReopen(updateStudioBomDefinition(project, { kind: 'part', id: part.id }, { partNumber, classification: 'Synthetic equipment component' }));
   }
   const initialBom = createStudioBom(project);
-  assert.deepEqual(initialBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), [['EQ-BKT-202', blueQuantity], ['EQ-BLK-101', redQuantity], ['EQ-PIN-303', 1]]);
+  assert.deepEqual(initialBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), expectedInitialBom);
   record('authorEngineeringPNs'); report.checks.authoredPNs = initialBom.flatRows;
   apply('section.create', { id: 'equipment-section', name: 'Module service section', kind: 'plane',
     planes: [{ normal: [1, 0, 0], offset: 100 }], scopeOccurrenceIds: [moduleLeft.id], cap: true });
@@ -127,7 +151,7 @@ try {
   const replacement = await rebuild();
   assert.equal(replacement.bodies.filter(body => body.occurrenceInstance.definition.partId === blue.id).length, blueQuantity + 1);
   const finalBom = createStudioBom(project);
-  assert.deepEqual(finalBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), [['EQ-BKT-202', blueQuantity + 1], ['EQ-BLK-101', redQuantity]]);
+  assert.deepEqual(finalBom.flatRows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
   report.checks.replacement = { occurrenceIdPreserved: true, placementPreserved: true, bom: finalBom.flatRows };
   const clearance = await inspect('clearance', [leftBlock.bodyId, leftBracket.bodyId]);
   assert.equal(clearance.pairs.length, 1); close(clearance.pairs[0].minimumClearanceMm, Math.sqrt(674), 'Post-edit clearance');
@@ -135,7 +159,8 @@ try {
   assert.equal(interference.bodyCount, expectedBodyCount);
   assert(interference.pairs.every(pair => pair.interferenceVolumeMm3 < 1e-7));
   report.checks.inspection = { clearance: clearance.pairs[0], checkedBodies: interference.bodyCount,
-    broadPhasePairs: interference.broadPhasePairs, exactPairs: interference.pairs, noInterference: true };
+    broadPhasePairs: interference.broadPhasePairs, exactPairClassCount: interference.exactPairClassCount, exactPairs: interference.pairs, noInterference: true };
+  record('completeExactInspection');
   apply('drawing.book.initialize', { title: 'Equipment service drawing', templateId: 'iso-a3-landscape', name: 'Service revision A',
     scale: 'fit', views: ['front', 'top', 'right', 'iso'] });
   const drawing = await kernel.request({ kind: 'drawing-v5', requestId: 'equipment-drawing-' + ++revision, projectId: project.projectId,
@@ -143,13 +168,18 @@ try {
   assert.deepEqual(drawing.errors, []); assert.equal(drawing.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
   assert.equal(drawing.manifest.hlrPerformance.placedCompoundEvidence.solidCount, expectedBodyCount);
   assert.deepEqual(drawing.manifest.bom, finalBom.flatRows);
-  const svg = createStudioDrawingSvg(drawing, project.name, { date: '2026-12-10' });
-  for (const pn of ['EQ-BLK-101', 'EQ-BKT-202']) assert(svg.includes(pn));
+  const sheet = createStudioDrawingBookSvg(drawing, project.name, inspectStudioDrawingBook(project), project.extensions.drawingStandards,
+    project.extensions.drawingAnnotations, project.extensions.drawingTables, project);
+  const svg = sheet.svg;
+  assert.equal(sheet.manifest.schema, 'datumleaf.drawing-sheet-svg/v1');
+  assert.equal(sheet.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
+  for (const [pn] of expectedFinalBom) assert(svg.includes(pn));
   const csv = studioBomCsv(finalBom.flatRows);
   await writeFile(resolve(dirname(reportPath), 'equipment-service.svg'), svg);
   await writeFile(resolve(dirname(reportPath), 'equipment-bom.csv'), csv);
   report.checks.drawingAndBom = { svgSha256: sha256(svg), csvSha256: sha256(csv), exactSolidCount: expectedBodyCount,
-    views: drawing.views.map(view => view.view), bom: drawing.manifest.bom };
+    views: drawing.views.map(view => view.view), sheet: sheet.manifest.sheet, bom: drawing.manifest.bom };
+  record('completeExactDrawing');
   const persisted = JSON.stringify(project);
   await writeFile(resolve(dirname(reportPath), 'equipment-complete.mcad'), persisted + '\n');
   await kernel.dispose(); kernel = await createHeadlessKernel(); await kernel.waitForKernel();
