@@ -39,8 +39,9 @@ async function dependencies() {
   return Promise.all([...visited].sort().map(async (path) => ({ path, sha256: digest(await readFile(resolve(root, path))) })));
 }
 const html = await readFile(htmlPath);
+const pdfPython = process.env.FORMCAD_PDF_PYTHON || 'python';
 const executablePath = options.channel ? undefined : options.executable || process.env.PUPPETEER_EXECUTABLE_PATH || puppeteer.executablePath();
-const browserArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
+const browserArgs = ['--enable-automation', ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])];
 const report = { schema: 'datumleaf.offline-g7-automation/v1', ok: false, startedAt: new Date().toISOString(),
   htmlSha256: digest(html), html: { path: htmlPath, bytes: html.length, sha256: digest(html) },
   verifier: { path: 'scripts/offline-g7-automation.mjs', sha256: digest(await readFile(fileURLToPath(import.meta.url))), dependencies: await dependencies() },
@@ -138,17 +139,18 @@ async function download(selector, name) {
 async function pdf(name, text, segmentMm = null) {
   await page.locator('[data-workspace="output"]').click(); await page.locator('[data-command-target="bw-export-pdf-open"]:visible').click();
   await page.locator('#bw-drawing-pdf').waitFor({ state: 'visible' });
+  await screenshot(name + '.png');
   const path = await download('#bw-drawing-pdf-download', name + '.pdf');
+  await page.waitForFunction(() => !document.getElementById('bw-drawing-pdf').open);
   const inspectionPath = resolve(artifacts, name + '-inspection.json');
   const command = [resolve(root, 'scripts/formcad-inspect-print.py'), '--pdf', path, '--report', inspectionPath, '--pages', '1'];
   for (const value of text) command.push('--expect-text', value);
   if (segmentMm != null) command.push('--expected-mm-segment', String(segmentMm));
-  const child = spawnSync(process.env.FORMCAD_PDF_PYTHON || 'python', command, { encoding: 'utf8', timeout: 30_000, maxBuffer: 1_000_000 });
+  const child = spawnSync(pdfPython, command, { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' }, timeout: 30_000, maxBuffer: 1_000_000 });
   assert.equal(child.status, 0, String(child.error || child.stderr || child.stdout));
   const inspected = JSON.parse(await readFile(inspectionPath, 'utf8')); assert.equal(inspected.ok, true);
   near(inspected.pages[0].sizeMm[0], 420, 'A3 width', 0.002); near(inspected.pages[0].sizeMm[1], 297, 'A3 height', 0.002);
   assert(inspected.pages[0].vectorLineCount > 50);
-  await screenshot(name + '.png'); await page.locator('#bw-drawing-pdf-close').click();
   return { path, sha256: inspected.pdf.sha256, inspection: { path: inspectionPath, sha256: digest(await readFile(inspectionPath)) },
     sizeMm: inspected.pages[0].sizeMm, vectorLineCount: inspected.pages[0].vectorLineCount, matchingVectorLengthsMm: inspected.pages[0].matchingVectorLengthsMm };
 }
@@ -187,6 +189,10 @@ async function moveStation(station, accepted = true) {
   return { station, degreesOfFreedom: 1, exactBodies: state.bodies.length, interference: await interference() };
 }
 try {
+  const inspector = spawnSync(pdfPython, ['-c', 'import json,sys,fitz; print(json.dumps({"executable":sys.executable,"python":sys.version,"pymupdf":fitz.version[0]}))'],
+    { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' }, timeout: 30_000, maxBuffer: 1_000_000 });
+  assert.equal(inspector.status, 0, 'PDF inspection dependency unavailable: ' + String(inspector.error || inspector.stderr || inspector.stdout));
+  report.environment.pdfInspector = JSON.parse(inspector.stdout);
   browser = await chromium.launch({ headless: true, ...(options.channel ? { channel: options.channel } : { executablePath }), args: browserArgs });
   report.environment.browser = browser.version();
   const browserSession = await browser.newBrowserCDPSession();
@@ -217,12 +223,17 @@ try {
     report.stages.push(entry); await writeFile(output, JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify({ stage: stage.id, exactBodies: state.bodies.length, method: entry.method }));
   }
-  const beforeOrbit = await page.evaluate(() => ({ direction: window.__bwStudio.cameraDir(), serial: window.__bwStudio.sceneInstancingState().renderSerial }));
+  await page.locator('[role="tab"][data-workspace="view"]').click();
   await page.locator('[data-view="iso"]:visible').click(); await page.locator('[data-nav-mode="orbit"]:visible').click();
+  const beforeOrbit = await page.evaluate(() => ({ direction: window.__bwStudio.cameraDir(), serial: window.__bwStudio.sceneInstancingState().renderSerial }));
   const canvas = await page.locator('#bw-studio > canvas').first().boundingBox(); assert(canvas);
   const point = { x: canvas.x + canvas.width * 0.57, y: canvas.y + canvas.height * 0.53 };
   assert(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y) === document.querySelector('#bw-studio > canvas'), point));
   await page.mouse.move(point.x, point.y); await page.mouse.down(); await page.mouse.move(point.x + 100, point.y + 60, { steps: 24 }); await page.mouse.up();
+  await page.waitForFunction((before) => {
+    const s = window.__bwStudio;
+    return s.sceneInstancingState().renderSerial > before.serial && Math.hypot(...s.cameraDir().map((value, index) => value - before.direction[index])) > 1e-4;
+  }, beforeOrbit);
   const afterOrbit = await page.evaluate(() => ({ direction: window.__bwStudio.cameraDir(), serial: window.__bwStudio.sceneInstancingState().renderSerial }));
   assert(afterOrbit.serial > beforeOrbit.serial); assert(Math.hypot(...afterOrbit.direction.map((value, index) => value - beforeOrbit.direction[index])) > 1e-4);
   report.checks.pointerOrbit = { trustedMouseDrag: true, before: beforeOrbit, after: afterOrbit };

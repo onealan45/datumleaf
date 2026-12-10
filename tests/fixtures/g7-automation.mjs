@@ -176,12 +176,14 @@ export function createG7AutomationPlan() {
   ], { expectedBodies: 32, mountPitchX: 64, mountRadius: 4 });
 
   append('part-drawing', 'Create linked bracket detail drawing', [
-    activate(ids.bracket), op('drawing.book.initialize', { title: 'G7 equipment drawings', name: 'G7 associative bracket', templateId: 'iso-a3-landscape', scale: 0.5, views: ['front', 'top', 'right', 'iso'] }),
+    activate(ids.bracket), op('project.rename', { name: 'G7 associative bracket' }),
+    op('drawing.book.initialize', { title: 'G7 equipment drawings', name: 'G7 associative bracket', templateId: 'iso-a3-landscape', scale: 0.5, views: ['front', 'top', 'right', 'iso'] }),
     op('drawing.annotation.create', { kind: 'model-dimension', sheetId: 'sheet-000001', viewId: 'front', featureId: 'g7-bracket-base', sourceField: 'h', anchorA: [0, 0], anchorB: [0, -6], labelMm: [60, 55] }),
   ], { expectedBodies: 1, drawing: 'part', modelPartId: ids.bracket });
   const annotations = project.extensions.drawingAnnotations.annotations;
   append('assembly-drawing', 'Create total assembly drawing and BOM from the same project', [
     ...annotations.map((annotation) => op('drawing.annotation.delete', { annotationId: annotation.id })), assembly(),
+    op('project.rename', { name: 'G7 automation handling cell' }),
     op('drawing.sheet.update', { sheetId: 'sheet-000001', patch: { name: 'G7 total assembly', scale: 'fit', views: ['front', 'top', 'right', 'iso'] } }),
   ], { expectedBodies: 32, drawing: 'assembly', modelAssemblyId: ids.root });
   return { schema: 'datumleaf.g7-automation-plan/v1', initialProject, stages, project,
