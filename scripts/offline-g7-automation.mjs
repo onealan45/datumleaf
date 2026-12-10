@@ -22,6 +22,7 @@ const htmlPath = resolve(root, options.html || 'dist/Datumleaf.html');
 const output = resolve(root, options.report || 'reports/g7-automation/browser.json');
 const artifacts = dirname(output);
 await mkdir(artifacts, { recursive: true });
+const exactRequestTimeoutMs = 180_000;
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const near = (actual, expected, label, tolerance = 1e-6) => assert(Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance, `${label}: ${actual} != ${expected}`);
 async function dependencies() {
@@ -47,15 +48,31 @@ const report = { schema: 'datumleaf.offline-g7-automation/v1', ok: false, starte
   verifier: { path: 'scripts/offline-g7-automation.mjs', sha256: digest(await readFile(fileURLToPath(import.meta.url))), dependencies: await dependencies() },
   environment: { platform: process.platform, architecture: process.arch, node: process.version, protocol: 'file:', offline: true, freshContext: true,
     browserChannel: options.channel || (/msedge(?:\.exe)?$/iu.test(executablePath) ? 'msedge' : /chrome(?:\.exe)?$/iu.test(executablePath) ? 'chrome' : 'chromium'),
-    browserExecutable: executablePath || options.channel, headless: true, browserArgs, viewport: { width: 1600, height: 1100 } },
+    browserExecutable: executablePath || options.channel, headless: true, browserArgs, exactRequestTimeoutMs, viewport: { width: 1600, height: 1100 } },
   authoring: { api: 'From one empty project, production cad_preview/cad_commit builds frame, enclosure, parts, catalog insertions, in-context external holes, mates and drawings. Every preview must be exact and every commit settled.',
     ui: 'Real parameter inputs; tree selection; camera pointer drag; constrained Move/rotate station fields; BOM property edit and CSV download; drawing PDF downloads; project download; new offline context reopen and source edit.' },
-  stages: [], checks: {}, downloads: [], screenshots: [], errors: [], networkRequests: [],
+  stages: [], checks: {}, progress: [], downloads: [], screenshots: [], errors: [], networkRequests: [],
   limitations: ['Five sampled exact carriage poses do not prove continuous collision freedom.', 'Catalog equipment is a fictional nominal installation model, not machine safety or manufacturing certification.', 'Part and assembly drawings are exported while their respective document is active; the saved drawing book contains the final assembly sheet.'] };
 const plan = createG7AutomationPlan(); report.expected = plan.expected;
 const blankPath = resolve(artifacts, 'g7-initial-blank.mcad');
 await writeFile(blankPath, JSON.stringify(plan.initialProject) + '\n');
 let browser, context, page;
+async function checkpoint(phase, status, details = {}) {
+  report.currentPhase = phase;
+  const entry = { phase, status, at: new Date().toISOString(), ...details };
+  report.progress.push(entry);
+  await writeFile(output, JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify(entry));
+}
+async function exactRequest(label, callback, argument) {
+  let timer;
+  try {
+    return await Promise.race([
+      page.evaluate(callback, argument),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label + ' exceeded the ' + exactRequestTimeoutMs + ' ms exact-request deadline.')), exactRequestTimeoutMs); }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
 const document = () => page.evaluate(() => JSON.parse(window.__bwStudio.docJson()));
 const revision = () => page.evaluate(() => window.__bwStudio.documentRevision());
 async function settled(previous = -1, expected = 32) {
@@ -96,7 +113,7 @@ async function open(path, expected) {
 }
 async function commit(operations, label, expected) {
   const previous = await revision();
-  const receipt = await page.evaluate(async ({ operations, label }) => {
+  const receipt = await exactRequest('Exact authoring ' + label, async ({ operations, label }) => {
     const studio = window.__bwStudio, agent = window.partmodeAgent;
     const connection = await studio.connectAgentForTest({ clientLabel: 'G7 cumulative equipment acceptance', mode: 'scoped-auto-commit',
       permissionContext: { granted: ['project.read', 'project.edit', 'ui.read', 'ui.command-draft', 'ui.present-preview'], operationKinds: [...new Set(operations.map((op) => op.kind))], maxCommits: 1 } });
@@ -137,6 +154,7 @@ async function download(selector, name) {
   report.downloads.push({ path, bytes: bytes.length, sha256: digest(bytes) }); return path;
 }
 async function pdf(name, text, segmentMm = null) {
+  await checkpoint('drawing/' + name, 'started');
   await page.locator('[data-workspace="output"]').click(); await page.locator('[data-command-target="bw-export-pdf-open"]:visible').click();
   await page.locator('#bw-drawing-pdf').waitFor({ state: 'visible' });
   await screenshot(name + '.png');
@@ -151,11 +169,13 @@ async function pdf(name, text, segmentMm = null) {
   const inspected = JSON.parse(await readFile(inspectionPath, 'utf8')); assert.equal(inspected.ok, true);
   near(inspected.pages[0].sizeMm[0], 420, 'A3 width', 0.002); near(inspected.pages[0].sizeMm[1], 297, 'A3 height', 0.002);
   assert(inspected.pages[0].vectorLineCount > 50);
+  await checkpoint('drawing/' + name, 'completed', { pdfSha256: inspected.pdf.sha256 });
   return { path, sha256: inspected.pdf.sha256, inspection: { path: inspectionPath, sha256: digest(await readFile(inspectionPath)) },
     sizeMm: inspected.pages[0].sizeMm, vectorLineCount: inspected.pages[0].vectorLineCount, matchingVectorLengthsMm: inspected.pages[0].matchingVectorLengthsMm };
 }
-async function interference(expectClear = true) {
-  const result = await page.evaluate(async () => {
+async function interference(expectClear = true, phase = 'exact-interference') {
+  await checkpoint(phase, 'started');
+  const result = await exactRequest(phase, async () => {
     const agent = window.partmodeAgent, connection = await window.__bwStudio.connectAgentForTest({ clientLabel: 'G7 exact interference', mode: 'scoped-auto-commit',
       permissionContext: { granted: ['project.read', 'ui.read'], operationKinds: [], maxCommits: 0 } });
     try { return (await agent.requestTool(connection.connectionToken, 'cad_query', { query: { kind: 'assembly.interference', scope: 'visible-model' }, presentation: 'silent' }, 'g7-interference')).result; }
@@ -164,10 +184,12 @@ async function interference(expectClear = true) {
   assert.equal(result.exactGeometry, true); assert.equal(result.aggregate.valid, true); assert.equal(result.scope.bodyIds.length, 32);
   const overlap = result.pairs.reduce((sum, pair) => sum + pair.interferenceVolumeMm3, 0);
   if (expectClear) near(overlap, 0, 'Sampled exact assembly interference');
+  await checkpoint(phase, 'completed', { bodyCount: result.scope.bodyIds.length, overlapMm3: overlap });
   return { bodyCount: result.scope.bodyIds.length, documentHash: result.documentHash, pairCount: result.pairs.length, overlapMm3: overlap,
     positivePairs: result.pairs.filter((pair) => pair.interferenceVolumeMm3 > 1e-6) };
 }
 async function moveStation(station, accepted = true) {
+  await checkpoint('stroke/' + station, 'started', { expectedAccepted: accepted });
   const before = await document(), previous = await revision();
   await page.locator('[data-occurrence-id="g7-carriage-occ"] > [data-occurrence-action="select"]').click();
   await page.locator('[role="tab"][data-workspace="assembly"]').click(); await page.locator('[data-assembly-command="transform"]').click();
@@ -178,7 +200,9 @@ async function moveStation(station, accepted = true) {
     await (await preview.isVisible() ? preview : page.locator('#bw-v5-command-apply')).click();
     await page.waitForFunction(() => Boolean(document.querySelector('#bw-v5-command-error')?.textContent));
     assert.deepEqual(await document(), before); assert.equal(await revision(), previous);
-    await page.locator('#bw-v5-command-cancel').click(); return { station, rejectedBeforeMutation: true };
+    await page.locator('#bw-v5-command-cancel').click();
+    await checkpoint('stroke/' + station, 'completed', { rejectedBeforeMutation: true });
+    return { station, rejectedBeforeMutation: true };
   }
   if (await preview.isVisible()) { await preview.click(); await page.waitForFunction(() => !document.getElementById('bw-v5-command-apply').disabled); }
   await page.locator('#bw-v5-command-apply').click();
@@ -186,9 +210,12 @@ async function moveStation(station, accepted = true) {
   const state = await settled(previous); assert.equal(state.trace.degreesOfFreedom['g7-carriage-occ'], 1);
   const occurrence = state.document.assemblyDefinitions.find((assembly) => assembly.id === ids.root).occurrences.find((occurrence) => occurrence.id === 'g7-carriage-occ');
   near(occurrence.baseTransform[13], 300 + station, 'UI carriage station', 1e-5);
-  return { station, degreesOfFreedom: 1, exactBodies: state.bodies.length, interference: await interference() };
+  const exactInterference = await interference(true, 'stroke/' + station + '/interference');
+  await checkpoint('stroke/' + station, 'completed', { exactBodies: state.bodies.length });
+  return { station, degreesOfFreedom: 1, exactBodies: state.bodies.length, interference: exactInterference };
 }
 try {
+  await checkpoint('initialization', 'started');
   const inspector = spawnSync(pdfPython, ['-c', 'import json,sys,fitz; print(json.dumps({"executable":sys.executable,"python":sys.version,"pymupdf":fitz.version[0]}))'],
     { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' }, timeout: 30_000, maxBuffer: 1_000_000 });
   assert.equal(inspector.status, 0, 'PDF inspection dependency unavailable: ' + String(inspector.error || inspector.stderr || inspector.stdout));
@@ -203,7 +230,9 @@ try {
   } finally { await browserSession.detach(); }
   let state = await open(blankPath, 0); report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
   assert.deepEqual(state.document, plan.initialProject); assert.equal(state.document.partDefinitions[0].features.length, 0);
+  await checkpoint('initialization', 'completed');
   for (const stage of plan.stages) {
+    await checkpoint('authoring/' + stage.id, 'started');
     let receipt = null;
     if (stage.id === 'source-change') {
       await parameter('mount_pitch_x', 64); state = await parameter('mount_hole_radius', 4);
@@ -220,9 +249,10 @@ try {
     }
     if (stage.evidence.drawing === 'part') entry.drawing = await pdf('g7-bracket-detail', ['G7 associative bracket', '6 mm', 'Scale 1:2'], 50);
     if (stage.evidence.drawing === 'assembly') entry.drawing = { deferredUntilBomPropertyEdit: true };
-    report.stages.push(entry); await writeFile(output, JSON.stringify(report, null, 2) + '\n');
-    console.log(JSON.stringify({ stage: stage.id, exactBodies: state.bodies.length, method: entry.method }));
+    report.stages.push(entry);
+    await checkpoint('authoring/' + stage.id, 'completed', { exactBodies: state.bodies.length, method: entry.method });
   }
+  await checkpoint('pointer-orbit', 'started');
   await page.locator('[role="tab"][data-workspace="view"]').click();
   await page.locator('[data-view="iso"]:visible').click(); await page.locator('[data-nav-mode="orbit"]:visible').click();
   const beforeOrbit = await page.evaluate(() => ({ direction: window.__bwStudio.cameraDir(), serial: window.__bwStudio.sceneInstancingState().renderSerial }));
@@ -237,19 +267,23 @@ try {
   const afterOrbit = await page.evaluate(() => ({ direction: window.__bwStudio.cameraDir(), serial: window.__bwStudio.sceneInstancingState().renderSerial }));
   assert(afterOrbit.serial > beforeOrbit.serial); assert(Math.hypot(...afterOrbit.direction.map((value, index) => value - beforeOrbit.direction[index])) > 1e-4);
   report.checks.pointerOrbit = { trustedMouseDrag: true, before: beforeOrbit, after: afterOrbit };
+  await checkpoint('pointer-orbit', 'completed');
   const stations = []; for (const station of [-100, -50, 0, 50, 100]) stations.push(await moveStation(station));
   report.checks.strokeAndInterference = { stations, rejected: [await moveStation(-101, false), await moveStation(101, false)], continuousCollisionProof: false };
   await moveStation(0);
+  await checkpoint('interference-positive-control', 'started');
   const cleanDocument = await document();
   await commit([{ kind: 'component.update', input: { occurrenceId: ids.sensor + '-occ', patch: { baseTransform: studioV5TranslationMatrix([400, 300, 753]) } } }], 'intentional-sensor-collision', 32);
-  const collided = await interference(false);
+  const collided = await interference(false, 'interference-positive-control/collision');
   const positive = collided.positivePairs.find((pair) => [pair.leftOccurrencePath, pair.rightOccurrencePath].some((path) => path.includes(ids.sensor + '-occ'))
     && [pair.leftOccurrencePath, pair.rightOccurrencePath].some((path) => path.includes(ids.carriage + '-occ')));
   assert(positive); near(positive.interferenceVolumeMm3, Math.PI * 1640, 'Deliberate sensor/carriage overlap', 1e-5);
   const collisionRevision = await revision(); await page.locator('#bw-undo').click(); await settled(collisionRevision);
   assert.deepEqual(await document(), cleanDocument);
-  report.checks.interferencePositiveControl = { ...positive, expectedVolumeMm3: Math.PI * 1640, visibleUndoRestoredDocument: true, restored: await interference() };
+  report.checks.interferencePositiveControl = { ...positive, expectedVolumeMm3: Math.PI * 1640, visibleUndoRestoredDocument: true, restored: await interference(true, 'interference-positive-control/restored') };
+  await checkpoint('interference-positive-control', 'completed');
   await screenshot('g7-complete-equipment.png');
+  await checkpoint('bom-and-assembly-drawing', 'started');
   await page.locator('#bw-bom-open').click(); await page.waitForFunction(() => document.querySelector('#bw-bom-summary')?.dataset.quantity === '18');
   await page.locator('#bw-bom-definition').selectOption(JSON.stringify(['part', ids.bracket]));
   await page.locator('#bw-bom-partNumber').fill('DL-G7-BRACKET-001');
@@ -261,6 +295,8 @@ try {
   await screenshot('g7-automation-bom.png'); await page.locator('#bw-bom-close').click();
   report.stages.find((stage) => stage.id === 'assembly-drawing').drawing = await pdf('g7-total-assembly', ['G7 total assembly', 'ISO4017-M6x12', 'DL-G7-BRACKET-001']);
   report.checks.bom = { includedQuantity: 18, uniquePartDefinitions: 10, sharedScrewQuantity: 8, rows: bom.flatRows, csvPath, propertyEditedViaUi: true };
+  await checkpoint('bom-and-assembly-drawing', 'completed');
+  await checkpoint('save-and-fresh-offline-reopen', 'started');
   const savedDocument = await document(), savedPath = await download('#bw-save-file', 'g7-automation.mcad');
   assert.deepEqual(JSON.parse(await readFile(savedPath, 'utf8')), savedDocument);
   await context.close(); context = null;
@@ -270,8 +306,9 @@ try {
   assert.equal(await page.locator('#bw-bom-diagnostics').textContent(), ''); await page.locator('#bw-bom-close').click();
   report.checks.freshOfflineReopen = { savedPath, canonicalEquality: true, oldContextClosed: true, noRuntimeCacheReused: true, bomEquality: true, original, sourceEditedAfterReopen: edited };
   await screenshot('g7-reopened-source-edit.png');
+  await checkpoint('save-and-fresh-offline-reopen', 'completed');
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
-} catch (error) { report.failure = { message: String(error), stack: error.stack }; if (page) await screenshot('g7-failure.png').catch(() => {}); }
+} catch (error) { report.failure = { message: String(error), phase: report.currentPhase, stack: error.stack }; if (page) await screenshot('g7-failure.png').catch(() => {}); }
 finally { report.completedAt = new Date().toISOString(); await writeFile(output, JSON.stringify(report, null, 2) + '\n'); await context?.close(); await browser?.close(); }
 console.log(JSON.stringify({ ok: report.ok, output, stages: report.stages.map((stage) => stage.id), checks: Object.keys(report.checks), failure: report.failure?.message }));
 if (!report.ok) process.exitCode = 1;
