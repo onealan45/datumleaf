@@ -2217,8 +2217,10 @@ function patternInstanceMisses(feature, targetBounds, N, NS) {
 }
 
 function boundsOverlap(left, right, tolerance = 1e-7) {
-  const a = left?.boundingBox?.bounds;
-  const b = right?.boundingBox?.bounds;
+  return boundsArraysOverlap(left?.boundingBox?.bounds, right?.boundingBox?.bounds, tolerance);
+}
+
+function boundsArraysOverlap(a, b, tolerance = 1e-7) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 2 || b.length !== 2) return true;
   return [0, 1, 2].every((axis) => a[0][axis] <= b[1][axis] + tolerance && b[0][axis] <= a[1][axis] + tolerance);
 }
@@ -8039,7 +8041,7 @@ function bodyStepPresentation(document, body, occurrencePath = []) {
   return { appearance: appearanceMaterial?.extensions?.studioAppearance, sourceColor: appearanceMaterial?.extensions?.sourceStepColor };
 }
 
-function flattenStepRootLocation(shape) {
+function flattenRootLocation(shape) {
   const oc = rc.getOC();
   const location = shape.wrapped.Location_1();
   let transform, identity, unlocated, builder, raw;
@@ -8049,7 +8051,7 @@ function flattenStepRootLocation(shape) {
     identity = new oc.TopLoc_Location_1();
     unlocated = shape.wrapped.Located(identity, false);
     builder = new oc.BRepBuilderAPI_Transform_2(unlocated, transform, true);
-    if (!builder.IsDone()) throw new Error('Could not flatten the selected STEP placement into exact geometry.');
+    if (!builder.IsDone()) throw new Error('Could not resolve the shape placement into exact geometry.');
     raw = builder.Shape();
     return rc.cast(raw);
   } finally {
@@ -8069,7 +8071,7 @@ function createFlatXcafStep(document, entries) {
     const shapes = shapeHandle.get();
     const colors = colorHandle.get();
     for (const entry of entries) {
-      const flat = flattenStepRootLocation(entry.shape);
+      const flat = flattenRootLocation(entry.shape);
       let label;
       try {
         label = shapes.AddShape(flat.wrapped, false, false);
@@ -10424,8 +10426,14 @@ function evaluateSavedMeasurement(measurement, placedByBodyId) {
   if (measurement.kind === 'minimum-clearance') {
     const left = body(definition.bodyIds[0]); const right = body(definition.bodyIds[1]);
     const distanceTool = new rc.DistanceTool();
-    try { return { ...result, value: distanceTool.distanceBetween(left.shape, right.shape), unit: 'mm' }; }
-    finally { distanceTool.delete(); }
+    let leftShape, rightShape;
+    try {
+      leftShape = flattenRootLocation(left.shape);
+      rightShape = flattenRootLocation(right.shape);
+      const value = distanceTool.distanceBetween(leftShape, rightShape);
+      if (!distanceTool.wrapped.IsDone() || !Number.isFinite(value)) throw new Error('Exact clearance could not be computed.');
+      return { ...result, value, unit: 'mm' };
+    } finally { safeDelete(leftShape); safeDelete(rightShape); distanceTool.delete(); }
   }
   throw new Error('Measurement kind is unsupported.');
 }
@@ -10503,6 +10511,16 @@ async function inspectV5(request) {
   }
   const placed = [];
   const collisionMeshes = new Map();
+  const envelopeFor = entry => {
+    const runtime = entry.runtime;
+    const key = runtime.sourceKey || runtime.sourceBodyId || runtime.bodyId;
+    let mesh = collisionMeshes.get(key);
+    if (!mesh) {
+      mesh = collisionMesh(runtime.renderShape || runtime.exactShape);
+      collisionMeshes.set(key, mesh);
+    }
+    return collisionEnvelope(mesh, runtime.renderTransform || runtime.exactPlacement || assemblyIdentityMatrix());
+  };
   try {
     if (selected.some((runtime) => runtime.geometry?.kind === 'surface' || runtime.geometry?.solidCount === 0)) {
       throw codedFeatureError(
@@ -10511,7 +10529,11 @@ async function inspectV5(request) {
       );
     }
     for (const runtime of selected) {
-      const shape = applyRigidMatrix(runtime.exactShape, runtime.exactPlacement || assemblyIdentityMatrix());
+      let shape = applyRigidMatrix(runtime.exactShape, runtime.exactPlacement || assemblyIdentityMatrix());
+      if (request.mode === 'clearance') {
+        const located = shape;
+        try { shape = flattenRootLocation(located); } finally { safeDelete(located); }
+      }
       const physical = shapePhysicalProperties(shape, { includeInertia: true });
       const { part, body, material } = inspectionMaterial(inspectedDocument, runtime);
       const densityKgM3 = material?.densityKgM3 ?? null;
@@ -10520,16 +10542,6 @@ async function inspectV5(request) {
       const massInertia = massKg == null
         ? null
         : inertiaSummary(scaleInertiaTensor(physical.volumeInertiaTensor, densityKgM3 * 1e-9), massKg);
-      let envelope = null;
-      if (request.mode === 'interference') {
-        const collisionKey = runtime.sourceKey || runtime.sourceBodyId || runtime.bodyId;
-        let mesh = collisionMeshes.get(collisionKey);
-        if (!mesh) {
-          mesh = collisionMesh(runtime.renderShape || runtime.exactShape);
-          collisionMeshes.set(collisionKey, mesh);
-        }
-        envelope = collisionEnvelope(mesh, runtime.renderTransform || runtime.exactPlacement || assemblyIdentityMatrix());
-      }
       placed.push({
         runtime, shape,
         orientedBounds: orientedBounds(
@@ -10537,7 +10549,6 @@ async function inspectV5(request) {
           runtime.renderTransform || runtime.exactPlacement || assemblyIdentityMatrix(),
           Number(request.tolerance) || 1e-7,
         ),
-        collisionEnvelope: envelope,
         properties: {
           bodyId: runtime.bodyId,
           bodyName: runtime.bodyName,
@@ -10605,6 +10616,7 @@ async function inspectV5(request) {
     const pairs = [];
     let broadPhasePairs = 0;
     const exactPairCache = new Map();
+    const separatedPairKeys = new Set();
     const broadPhaseClassKeys = new Set();
     if (request.mode === 'interference' || request.mode === 'clearance') {
       const pairFilter = Array.isArray(request.pairBodyIds) && request.pairBodyIds.length === 2 ? new Set(request.pairBodyIds) : null;
@@ -10614,10 +10626,41 @@ async function inspectV5(request) {
         for (let rightIndex = leftIndex + 1; rightIndex < placed.length; rightIndex++) {
           const right = placed[rightIndex];
           if (pairFilter && (!pairFilter.has(left.runtime.bodyId) || !pairFilter.has(right.runtime.bodyId))) continue;
-          const overlaps = boundsOverlap(left.shape, right.shape, Number(request.tolerance) || 0)
-            && orientedBoundsOverlap(left.orientedBounds, right.orientedBounds)
-            && collisionEnvelopesOverlap(left.collisionEnvelope, right.collisionEnvelope);
+          const overlaps = boundsArraysOverlap(left.properties.bounds, right.properties.bounds, Number(request.tolerance) || 0)
+            && orientedBoundsOverlap(left.orientedBounds, right.orientedBounds);
           const equivalenceKey = overlaps ? interferenceEquivalenceKey(left, right) : null;
+          if (request.mode === 'interference') {
+            if (!overlaps || (equivalenceKey && separatedPairKeys.has(equivalenceKey))) continue;
+            let result = equivalenceKey ? exactPairCache.get(equivalenceKey) : null;
+            if (!result) {
+              const leftEnvelope = envelopeFor(left);
+              const rightEnvelope = envelopeFor(right);
+              if (!collisionEnvelopesOverlap(leftEnvelope, rightEnvelope)) {
+                if (equivalenceKey) separatedPairKeys.add(equivalenceKey);
+                continue;
+              }
+              let leftShape, rightShape;
+              try {
+                leftShape = flattenRootLocation(left.shape);
+                rightShape = flattenRootLocation(right.shape);
+                const volumes = batchInterferenceVolumes(
+                  { ...left, shape: leftShape, collisionEnvelope: leftEnvelope },
+                  [{ index: rightIndex, entry: { ...right, shape: rightShape, collisionEnvelope: rightEnvelope } }],
+                  Number(request.tolerance) || 0,
+                );
+                result = { interferenceVolumeMm3: volumes.get(rightIndex) || 0 };
+                if (equivalenceKey) exactPairCache.set(equivalenceKey, result);
+              } finally { safeDelete(leftShape); safeDelete(rightShape); }
+            }
+            broadPhasePairs++;
+            if (equivalenceKey) broadPhaseClassKeys.add(equivalenceKey);
+            pairs.push({
+              leftBodyId: left.runtime.bodyId, rightBodyId: right.runtime.bodyId,
+              leftOccurrencePath: left.runtime.occurrenceInstance?.occurrencePath || [], rightOccurrencePath: right.runtime.occurrenceInstance?.occurrencePath || [],
+              interferenceVolumeMm3: result.interferenceVolumeMm3, minimumClearanceMm: 0,
+            });
+            continue;
+          }
           if (overlaps) {
             broadPhasePairs++;
             if (equivalenceKey) broadPhaseClassKeys.add(equivalenceKey);
@@ -10625,24 +10668,7 @@ async function inspectV5(request) {
           }
           if (request.mode === 'clearance' && !overlaps) candidates.push({ index: rightIndex, entry: right, equivalenceKey: null });
         }
-        if (request.mode === 'interference') {
-          const uncached = candidates.filter((candidate) => !candidate.equivalenceKey || !exactPairCache.has(candidate.equivalenceKey));
-          const batchVolumes = batchInterferenceVolumes(left, uncached, Number(request.tolerance) || 0);
-          for (const candidate of uncached) if (candidate.equivalenceKey) {
-            exactPairCache.set(candidate.equivalenceKey, { interferenceVolumeMm3: batchVolumes.get(candidate.index) || 0 });
-          }
-          for (const candidate of candidates) {
-            const interferenceVolumeMm3 = candidate.equivalenceKey && exactPairCache.has(candidate.equivalenceKey)
-              ? exactPairCache.get(candidate.equivalenceKey).interferenceVolumeMm3
-              : batchVolumes.get(candidate.index) || 0;
-            pairs.push({
-              leftBodyId: left.runtime.bodyId, rightBodyId: candidate.entry.runtime.bodyId,
-              leftOccurrencePath: left.runtime.occurrenceInstance?.occurrencePath || [], rightOccurrencePath: candidate.entry.runtime.occurrenceInstance?.occurrencePath || [],
-              interferenceVolumeMm3, minimumClearanceMm: 0,
-            });
-          }
-          continue;
-        }
+        if (request.mode === 'interference') continue;
         const distanceQuery = new rc.DistanceQuery(left.shape);
         try {
           for (const candidate of candidates) {
@@ -13680,7 +13706,7 @@ function createStructuredImportedProject(filename, manifest, solids, solidGeomet
       const placed = applyRigidMatrix(found.solid, studioV5RigidInverse(found.instance.transform));
       let localShape;
       try {
-        localShape = flattenStepRootLocation(placed);
+        localShape = flattenRootLocation(placed);
         const suffix = (++sequence).toString(36);
         const record = importedBodyRecord({
           bodyId: originalBody.id,
