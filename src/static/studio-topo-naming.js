@@ -75,10 +75,15 @@ export function createStudioTopoNaming(rc) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
+    let assigned = null;
     try {
-      copy.Assign(list);
+      // Embind returns an additional owned list from Assign.
+      assigned = copy.Assign(list);
       while (copy.Size() > 0) { shapes.push(copy.First_1()); copy.RemoveFirst(); }
-    } finally { safeDelete(copy); safeDelete(list); }
+    } catch (error) {
+      shapes.forEach(safeDelete);
+      throw error;
+    } finally { safeDelete(assigned); safeDelete(copy); safeDelete(list); }
     return shapes;
   }
 
