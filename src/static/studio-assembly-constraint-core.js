@@ -631,7 +631,10 @@ function solveNormalEquations(rows, variableCount, damping, options) {
   for (let iteration = 0; iteration < options.maxLinearIterations; iteration++) {
     const product = normalProduct(rows, direction, damping);
     const denominator = dotVectors(direction, product);
-    if (!(Math.abs(denominator) > EPSILON)) break;
+    // CG curvature and r·M⁻¹r scale with the square of the residual.
+    // An absolute epsilon here discards valid small corrections long before
+    // the linear residual reaches its requested tolerance.
+    if (!(denominator > 0) || !Number.isFinite(denominator) || !(rz > 0) || !Number.isFinite(rz)) break;
     const alpha = rz / denominator;
     for (let index = 0; index < variableCount; index++) {
       solution[index] += alpha * direction[index];
@@ -641,7 +644,7 @@ function solveNormalEquations(rows, variableCount, damping, options) {
     if (residualNorm <= target) break;
     preconditioned = Float64Array.from(residual, (value, index) => value / Math.max(diagonal[index], EPSILON));
     const nextRz = dotVectors(residual, preconditioned);
-    const beta = nextRz / Math.max(Math.abs(rz), EPSILON);
+    const beta = nextRz / rz;
     for (let index = 0; index < variableCount; index++) direction[index] = preconditioned[index] + beta * direction[index];
     rz = nextRz;
   }
@@ -651,7 +654,13 @@ function solveNormalEquations(rows, variableCount, damping, options) {
 function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeResidual = false) {
   const { basis, pivotColumns } = echelon;
   const augmentedColumn = options.variableCount;
-  for (const source of inputRows) {
+  // Eliminate the strongest equations first; otherwise a nearly zero row
+  // becomes a unit constraint before its roundoff can cancel against a
+  // well-scaled equation (for example a path projection at a spline knot).
+  const strength = (source) => Math.max(0, ...[...source.values]
+    .filter(([column]) => !columnFilter || columnFilter.has(column)).map(([, value]) => Math.abs(value)),
+    includeResidual ? Math.abs(source.residual) : 0);
+  for (const source of [...inputRows].sort((left, right) => strength(right) - strength(left))) {
     const vector = new Map();
     for (const [column, value] of source.values) {
       if ((!columnFilter || columnFilter.has(column)) && Math.abs(value) > options.rankTolerance) vector.set(column, value);
@@ -659,7 +668,9 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     if (includeResidual && Math.abs(source.residual) > options.rankTolerance) vector.set(augmentedColumn, -source.residual);
     const norm = Math.max(0, ...[...vector.values()].map(Math.abs));
     if (!(norm > options.rankTolerance)) continue;
-    for (const [column, value] of [...vector]) vector.set(column, value / norm);
+    // Scale large rows down without amplifying sub-unit roundoff into a
+    // separately constraining equation before elimination.
+    for (const [column, value] of [...vector]) vector.set(column, value / Math.max(1, norm));
     for (const pivot of pivotColumns) {
       const factor = vector.get(pivot) || 0;
       if (Math.abs(factor) <= options.rankTolerance) continue;
@@ -669,7 +680,8 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
         else vector.set(column, next);
       }
     }
-    const candidates = [...vector.keys()].filter((column) => Math.abs(vector.get(column)) > options.rankTolerance).sort((left, right) => left - right);
+    const candidates = [...vector.keys()].filter((column) => Math.abs(vector.get(column)) > options.rankTolerance)
+      .sort((left, right) => Math.abs(vector.get(right)) - Math.abs(vector.get(left)) || left - right);
     if (!candidates.length) continue;
     const pivot = candidates[0];
     const pivotValue = vector.get(pivot);
@@ -680,7 +692,6 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     }
     basis.set(pivot, vector);
     pivotColumns.push(pivot);
-    pivotColumns.sort((left, right) => left - right);
   }
   echelon.rank = basis.size;
   return echelon;
