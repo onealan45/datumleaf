@@ -13,7 +13,17 @@ export function mountReferenceMeshTools({ getProject, getRevision, commitProject
     <div class="ws-v5-command-fields"><label>匯出內容<select id="bw-mesh-export-scope"><option value="references">可見參考網格</option><option value="model">可見模型與參考網格</option></select></label><label>匯出格式<select id="bw-mesh-export-format"><option value="obj">OBJ（mm / Z-up）</option><option value="stl">STL（二進位，mm / Z-up）</option><option value="glb">GLB（自包含，m / Y-up）</option><option value="gltf">glTF（自包含，m / Y-up）</option></select></label></div>
     <p>模型匯出採目前顯示的三角網格近似精度。需精確幾何時，使用 STEP 或 BREP 匯出。</p><p id="bw-mesh-status" role="status"></p><p id="bw-mesh-error" class="ws-v5-command-error" role="alert"></p><footer><button id="bw-mesh-export" type="button">下載網格</button><button id="bw-mesh-close" type="button">完成／取消匯入</button></footer>`;
   document.querySelector('.cadstudio-app').append(dialog);
-  const style = document.createElement('style'); style.textContent = '#bw-reference-mesh{max-width:720px;width:calc(100vw - 48px)}#bw-reference-mesh>p{font-size:12px;line-height:1.6;color:var(--v3-muted,#abb8c7)}#bw-mesh-list{max-height:230px;overflow:auto;display:grid;gap:6px;margin:8px 0 16px}.mesh-reference-row{display:flex;align-items:center;gap:8px;padding:6px;border-bottom:1px solid var(--v3-line-soft,#35404d)}.mesh-reference-row span{flex:1;overflow-wrap:anywhere}.mesh-reference-row button{font:inherit;padding:5px 8px}.mesh-reference-row small{display:block;font-size:11px;color:var(--v3-muted,#abb8c7)}'; document.head.append(style);
+  const style = document.createElement('style'); style.textContent = `
+    #bw-reference-mesh{max-width:720px;width:calc(100vw - 48px)}
+    #bw-reference-mesh>header{padding:12px 16px}#bw-reference-mesh>h3{margin:12px 16px}
+    #bw-reference-mesh>p{margin:12px 16px;font-size:12px;line-height:1.6;color:var(--v3-muted,#abb8c7)}
+    #bw-mesh-list{max-height:230px;overflow:auto;display:grid;gap:6px;margin:8px 16px 16px}
+    .mesh-reference-row{display:flex;align-items:center;gap:8px;padding:6px;border-bottom:1px solid var(--v3-line-soft,#35404d)}
+    .mesh-reference-row span{flex:1;overflow-wrap:anywhere}
+    .mesh-reference-row button{font:inherit;padding:6px 9px;border:1px solid var(--v3-line,#455869);border-radius:3px;background:var(--v3-rail,#253542);color:inherit;cursor:pointer}
+    .mesh-reference-row button:hover{border-color:#70c5c2}.mesh-reference-row button:focus-visible{outline:2px solid #70c5c2;outline-offset:2px}
+    .mesh-reference-row small{display:block;font-size:11px;color:var(--v3-muted,#abb8c7)}
+  `; document.head.append(style);
   const $ = id => document.getElementById('bw-mesh-' + id);
   const group = new THREE.Group(); group.name = 'Reference meshes (approximate)'; group.rotation.x = -Math.PI / 2; scene.add(group);
   const rendered = new Map(); let generation = 0;
