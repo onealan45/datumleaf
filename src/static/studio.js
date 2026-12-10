@@ -88,6 +88,8 @@
   const formcadSheetMetalTools = await import('/static/formcad-sheetmetal-ui.js');
   const formcadSurfaceTools = await import('/static/formcad-surfaces-ui.js');
   const studioBomTools = await import('/static/studio-bom-ui.js');
+  const referenceMeshTools = await import('/static/studio-reference-mesh-ui.js');
+  const meshExchangeTools = await import('/static/studio-mesh-exchange.js');
   const selectionTools = await import('/static/studio-selection-tools.js');
   const inputCustomizationTools = await import('/static/studio-input-customization.js');
   const viewStateTools = await import('/static/studio-view-states.js');
@@ -1230,6 +1232,7 @@
   let lastKernelWarnings = [];
   let selectedBodyId = null;
   let studioBomUi = null;
+  let referenceMeshUi = null;
   let selectedOccurrenceId = null;
   let selectedMateId = null;
   let selectedAssemblyFeatureId = null;
@@ -10049,6 +10052,22 @@
   const structuralTreatmentDialog = $('bw-structural-treatment');
   formcadSheetMetalTools.mountSheetMetalTools({ getProject: () => doc, commitOperations: commitHumanOperations, notify: say, newId });
   const formcadSurfaceUi = formcadSurfaceTools.mountSurfaceTools({ getProject: () => doc, commitProject: (label, update) => commit(label, () => update(doc)), beginOperation: (action) => startOperation(action, { nextLabel: '曲面' }), notify: say, newId });
+  referenceMeshUi = referenceMeshTools.mountReferenceMeshTools({
+    getProject: () => doc, getRevision: () => doc.projectId + ':' + commandRevision + ':' + currentDocumentHash(),
+    commitProject: (label, update) => commit(label, () => update(doc)),
+    beginOperation: action => startOperation(action, { nextLabel: '參考網格' }), notify: say, newId, scene,
+    fitBounds: bounds => fitV6Bounds(bounds),
+    modelMeshes: () => {
+      if (latestAppliedRevision !== documentRevision || lastKernelErrors.length) throw new Error('請等候模型重建完成並修正錯誤，再匯出網格。');
+      const group = new THREE.Group();
+      for (const [id, source] of bodyMeshes) {
+        if (!source.visible || source.userData.editContextRole === 'surrounding') continue;
+        const mesh = new THREE.Mesh(source.geometry, source.material); mesh.matrix.copy(source.matrix); mesh.matrixAutoUpdate = false;
+        mesh.name = lastBodyResults.find(entry => entry.bodyId === id)?.name || id; group.add(mesh);
+      }
+      return meshExchangeTools.meshRecordsFromObject(group);
+    },
+  });
   studioBomUi = studioBomTools.mountStudioBom({
     getProject: () => doc,
     commitProject: (label, update) => commit(label, () => update(doc)),
@@ -16628,6 +16647,7 @@
   }
 
   function renderHistory() {
+    referenceMeshUi?.refresh();
     const list = $('bw-history');
     list.innerHTML = '';
     renderPartConfigurationButton();

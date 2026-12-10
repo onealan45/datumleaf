@@ -50,6 +50,7 @@ import {
   isStudioMechanicalMateKind,
 } from './studio-mechanical-mates.js';
 import { studioSha256BytesHex } from './studio-sha256.js';
+import { REFERENCE_MESH_MIME, validateProjectReferenceMeshes } from './studio-reference-mesh.js';
 
 // Canonical schema-5 project boundary. Slice 5A-runtime now uses this boundary
 // for production multi-body part documents; later slices will consume the same
@@ -122,7 +123,7 @@ const MATE_KINDS = new Set([
 const PATTERN_KINDS = new Set(['linear', 'circular', 'curve']);
 const BODY_PATTERN_KINDS = new Set(['linear', 'circular', 'curve', 'mirror', 'sketch', 'fill', 'variable']);
 const SECTION_KINDS = new Set(['plane', 'quarter', 'box']);
-const RESOURCE_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/dxf', 'application/step', 'model/step', 'image/svg+xml']);
+const RESOURCE_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/dxf', 'application/step', 'model/step', 'image/svg+xml', REFERENCE_MESH_MIME]);
 const STEP_HEALING_SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const STEP_HEALING_TOKEN_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,99}$/;
 const STEP_HEALING_BOUNDS_EPSILON_MM = 1e-9;
@@ -2935,6 +2936,7 @@ export function prepareStudioV5Project(candidate) {
   validateStepHealingEvidenceLinks(parts, resourceEntries);
   requireRecord(candidate.metadata, 'project.metadata');
   validateOptionalRecord(candidate.extensions, 'project.extensions');
+  validateProjectReferenceMeshes(candidate);
 
   // Configuration sets depend on already-validated part parameters and feature
   // IDs. Keep them outside the core part records so selecting a row never

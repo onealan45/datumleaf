@@ -77,6 +77,8 @@ jobs:
           node scripts/offline-surfaces-smoke.mjs --report reports/offline-surfaces/report.json
           node scripts/offline-surface-ui-smoke.mjs --report reports/offline-surface-ui/report.json
           node scripts/offline-sheetmetal-ui-smoke.mjs --report reports/offline-sheetmetal-ui/report.json
+          node scripts/offline-bom-smoke.mjs --report reports/offline-bom/report.json
+          node scripts/offline-mesh-ui-smoke.mjs --report reports/offline-mesh-ui/report.json
           node scripts/offline-brep-smoke.mjs --report reports/offline-brep/report.json
       - name: Verify offline occurrence placement and pointer selection
         run: |
@@ -202,6 +204,10 @@ jobs:
           node scripts/offline-surface-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/surface-ui-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-sheetmetal-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/sheetmetal-ui-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-bom-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/bom-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-mesh-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/mesh-ui-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-brep-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/brep-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

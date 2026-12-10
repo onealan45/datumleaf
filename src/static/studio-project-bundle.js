@@ -57,6 +57,10 @@ export function createStudioProjectBundleManifest(project) {
   }
 
   const resourceReferences = [];
+  for (const reference of project.extensions?.meshReferences || []) {
+    if (!resources.has(reference.resourceId)) throw new StudioProjectBundleError('MISSING_BUNDLE_RESOURCE', 'Reference mesh geometry is absent from the project bundle.');
+    resourceReferences.push({ partId: '', featureId: reference.id, resourceId: reference.resourceId });
+  }
   for (const part of parts.values()) {
     for (const feature of part.features || []) {
       if (feature?.type !== 'imported-step') continue;

@@ -48,6 +48,9 @@ const STATIC_FILES = Object.freeze([
   'studio-brep-evidence.js',
   'studio-bom.js',
   'studio-bom-ui.js',
+  'studio-reference-mesh.js',
+  'studio-reference-mesh-ui.js',
+  'studio-mesh-exchange.js',
   'studio-cloud-agent-bridge.js',
   'studio-document-history.js',
   'studio-direct-edit.js',
@@ -131,6 +134,13 @@ const STATIC_FILES = Object.freeze([
   'vendor/replicad_single.wasm',
   'vendor/three.core.min.js',
   'vendor/three.module.min.js',
+  'vendor/mesh/loaders-GLTFLoader.js',
+  'vendor/mesh/loaders-OBJLoader.js',
+  'vendor/mesh/loaders-STLLoader.js',
+  'vendor/mesh/utils-BufferGeometryUtils.js',
+  'vendor/mesh/exporters-GLTFExporter.js',
+  'vendor/mesh/exporters-OBJExporter.js',
+  'vendor/mesh/exporters-STLExporter.js',
 ]);
 
 function sha256(value: Buffer | string): string {

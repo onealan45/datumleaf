@@ -350,25 +350,32 @@
     {
       "id": "F13",
       "name": "名稱、PN 與 BOM",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
-        "零件中繼資料、共享定義與圖面 BOM 表格"
+        "完整工作頁籤：多層／展平BOM、搜尋、CSV與模型雙向定位。",
+        "Name、PN、Revision、材料標記、製造商型號、分類與型別化自訂工程屬性；固定ID維持配合。",
+        "BOM、圖面表格及氣球共用同一有效實例樹；參考件保留幾何但不計數，隱藏件仍計數，抑制件排除，同PN不同ID診斷且分列。"
       ],
       "remainingAcceptance": [
-        "T13 多層模組 4 螺絲 ×2＝8、同 PN 不同 ID、抑制／參考件及替換規則尚須專用案例",
-        "成本、售價、採購與 ERP 不列需求"
+        "需在最終整合HTML重跑Windows Chrome/Edge離線驗收；成本、售價、採購與ERP不列需求。"
       ],
       "supportingTests": [
         "studio-assembly-drawing-plan-smoke",
         "studio-assembly-drawing-runtime-smoke",
         "studio-drawing-tables-smoke",
         "studio-part-configurations-smoke",
-        "formcad-assembly-scale"
+        "formcad-assembly-scale",
+        "formcad-bom-test",
+        "formcad-bom-kernel"
       ],
       "sourceEvidence": [
         "src/static/studio-v5-assembly.js",
-        "scripts/studio-drawing-tables-smoke.ts"
+        "scripts/studio-drawing-tables-smoke.ts",
+        "src/static/studio-bom.js",
+        "src/static/studio-bom-ui.js",
+        "scripts/offline-bom-smoke.mjs",
+        "docs/BOM.md"
       ]
     },
     {
@@ -408,10 +415,11 @@
         "STEP 精確 B-rep 路徑與 STL 等已有輸出",
         "限定 DXF 草圖／幾何交換",
         "新增原生OpenCascade BREP單一實體匯入/匯出；明確要求毫米單位，拒絕曲面、多實體與偽裝格式",
-        "獨立CadQuery2.7/native OCP7.8應用流程回讀瀏覽器實際匯出的單件STEP：有效實體、體積、尺寸、毫米宣告與四孔解析幾何"
+        "獨立CadQuery2.7/native OCP7.8應用流程回讀瀏覽器實際匯出的單件STEP：有效實體、體積、尺寸、毫米宣告與四孔解析幾何",
+        "STL/OBJ及自包含靜態GLB/glTF參考網格匯入與網格匯出；明確單位/向上軸、40MiB及頂點/三角形上限、專案內嵌雜湊驗證，拒絕外部資源、動畫與壓縮擴充，不冒充BRep。"
       ],
       "remainingAcceptance": [
-        "IGES、OBJ／GLB／glTF 與專有格式需逐格式實作與驗證",
+        "IGES應用流程仍待整合與驗證；專有格式依PRD僅在讀取器、授權與離線保真可行時擴充",
         "原生 BREP 的有界單體交換仍需更多來源與格式版本案例；不保留名稱、單位或階層",
         "已有獨立 native CadQuery 單件回讀；STEP 組合階層、名稱、PN／PMI 與其他廠牌 CAD 尚未全面驗證",
         "單次 STEP 匯入有 1,000 exact-body resource 上限，不等於 10,000 實例設備能力"
@@ -420,14 +428,18 @@
         "step-export-determinism-smoke",
         "studio-step-import-healing-smoke",
         "studio-drawing-dxf-smoke",
-        "studio-project-bundle-smoke"
+        "studio-project-bundle-smoke",
+        "formcad-mesh-exchange-test"
       ],
       "sourceEvidence": [
         "src/static/studio.js",
         "src/static/studio-kernel.worker.js",
         "docs/dxf-export.md",
         "scripts/offline-brep-smoke.mjs",
-        "scripts/formcad-independent-cad.py"
+        "scripts/formcad-independent-cad.py",
+        "src/static/studio-reference-mesh.js",
+        "src/static/studio-mesh-exchange.js",
+        "scripts/offline-mesh-ui-smoke.mjs"
       ]
     }
   ],
@@ -589,13 +601,15 @@
     },
     {
       "id": "T13",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-drawing-tables-smoke",
-        "studio-assembly-drawing-runtime-smoke"
+        "studio-assembly-drawing-runtime-smoke",
+        "formcad-bom-test",
+        "formcad-bom-kernel"
       ],
       "remainingAcceptance": [
-        "4 螺絲模組 ×2、排除件、同 PN 不同 ID、替換零件的完整資料集。"
+        "最終整合HTML的離線UI證據由外部gate驗證；範例、原生BRep與圖面數量已有專用assertions。"
       ]
     },
     {
@@ -795,6 +809,60 @@
       "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T07",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "linux-offline-mesh-ui",
+      "command": "node scripts/offline-mesh-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T14",
+        "T15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-mesh-ui",
+      "command": "node scripts/offline-mesh-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T14",
+        "T15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-mesh-ui",
+      "command": "node scripts/offline-mesh-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T14",
+        "T15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "linux-offline-bom-ui",
+      "command": "node scripts/offline-bom-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T13",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-bom-ui",
+      "command": "node scripts/offline-bom-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T13",
+        "T14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-bom-ui",
+      "command": "node scripts/offline-bom-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T13",
         "T14"
       ],
       "status": "requires-run"
@@ -1669,6 +1737,38 @@
       ],
       "timeoutSeconds": 120,
       "evidence": "Geometry-only native CadQuery STEP enters production OCCT worker: planar push, added cylindrical through-cut, rectangular through-cut, bounded boss-face patch, exact analytic volumes/bounds/radii, canonical save/fresh-worker reopen and STEP export. Cylindrical face editing is explicitly refused; added cuts do not certify direct radius-face editing."
+    },
+    {
+      "id": "formcad-bom-test",
+      "suite": "document",
+      "source": "scripts/formcad-bom-test.mjs",
+      "entry": "scripts/formcad-bom-test.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Dedicated T13: hierarchical 4+4=8 and 16, reference/suppression/pattern exclusion, immutable IDs, PN collision, replacement and canonical persistence."
+    },
+    {
+      "id": "formcad-bom-kernel",
+      "suite": "kernel",
+      "source": "scripts/formcad-bom-kernel.mjs",
+      "entry": "scripts/formcad-bom-kernel.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Production exact worker and HLR: 6 counted + 2 reference solids, 6 balloons; all-reference keeps 8 solids with zero BOM and balloons."
+    },
+    {
+      "id": "formcad-mesh-exchange-test",
+      "suite": "document",
+      "source": "scripts/formcad-mesh-exchange-test.mjs",
+      "entry": "scripts/formcad-mesh-exchange-test.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Actual vendored Three.js parses and exports STL/OBJ/GLB/glTF, geometry and unit/axis roundtrips, self-contained project/checksum, bounded malformed/external-resource rejection."
+    },
+    {
+      "id": "formcad-parameter-capacity",
+      "suite": "document",
+      "source": "scripts/formcad-parameter-capacity.mjs",
+      "entry": "scripts/formcad-parameter-capacity.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Detailed thousand-definition document: 20,000 parameters accepted; 20,001 rejected before mutation, canonical reopen and atomic transaction preservation."
     }
   ]
 }
