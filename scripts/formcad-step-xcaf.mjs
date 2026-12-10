@@ -12,13 +12,16 @@ const reportPath = resolve(root, process.argv[2] || 'reports/step-xcaf/report.js
 const output = dirname(reportPath);
 await mkdir(output, { recursive: true });
 const sha256 = value => createHash('sha256').update(value).digest('hex');
+const staticRoot = resolve(process.env.PARTMODE_STATIC_DIR || resolve(root, 'src/static'));
+const kernelInputs = Object.fromEntries(await Promise.all(['replicad-oc.module.js', 'replicad_single.wasm'].map(async name =>
+  [name, sha256(await readFile(resolve(staticRoot, 'vendor', name)))])));
 const fixtureDirectory = resolve(root, 'tests/fixtures/step-xcaf');
 const fixturesBytes = await readFile(resolve(fixtureDirectory, 'fixtures.json'));
 const fixtures = JSON.parse(fixturesBytes);
 const report = { schema: 'datumleaf.step-xcaf/v1', ok: false,
   verifier: { path: 'scripts/formcad-step-xcaf.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
   fixtures: { path: 'tests/fixtures/step-xcaf/fixtures.json', sha256: sha256(fixturesBytes) },
-  environment: { platform: process.platform, node: process.version }, checks: {}, exports: [],
+  environment: { platform: process.platform, node: process.version, kernelInputs }, checks: {}, exports: [],
   tolerances: { positionMm: 2e-5, volumeMm3: 2e-5, srgbChannel: 1 / 255 + 1e-6 },
 };
 const close = (actual, expected, label, tolerance = 2e-5) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < tolerance,

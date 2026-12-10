@@ -11,6 +11,8 @@ from pathlib import Path
 import cadquery as cq
 import OCP
 from OCP.IFSelect import IFSelect_RetDone
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.GeomAbs import GeomAbs_Cylinder
 from OCP.Interface import Interface_Static
 from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
@@ -24,6 +26,11 @@ from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool, XCAFDoc_ColorTo
 from OCP.gp import gp_Trsf
 
 ROOT = Path(__file__).resolve().parents[1]
+ENGINEERING_PART_NUMBERS = {
+    "Red block 紅色塊": "EQ-BLK-101", "Blue bracket 藍支座": "EQ-BKT-202", "Green pin 綠插銷": "EQ-PIN-303",
+    "Hollow frame tube 空心框架管": "EQ-FRM-401", "Flanged chamber 法蘭腔體": "EQ-CHM-501",
+    "Linear rail 滑軌": "EQ-RAL-601", "Transfer carriage 傳輸座": "EQ-CAR-701", "Thin guard 薄壁外罩": "EQ-GRD-801",
+}
 parser = argparse.ArgumentParser()
 parser.add_argument("stage", choices=["fixtures", "readback"])
 parser.add_argument("--directory", type=Path, default=ROOT / "tests/fixtures/step-xcaf")
@@ -87,9 +94,13 @@ def geometry(shape):
     wrapped = cq.Shape.cast(shape)
     box = wrapped.BoundingBox()
     center = wrapped.Center()
+    faces = wrapped.Faces()
+    cylinders = [BRepAdaptor_Surface(face.wrapped, True).Cylinder().Radius() for face in faces
+                 if BRepAdaptor_Surface(face.wrapped, True).GetType() == GeomAbs_Cylinder]
     return {"valid": wrapped.isValid(), "solidCount": len(wrapped.Solids()), "volume": wrapped.Volume(),
             "bounds": [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
-            "center": [center.x, center.y, center.z]}
+            "center": [center.x, center.y, center.z], "faceCount": len(faces),
+            "innerWireCount": sum(len(face.innerWires()) for face in faces), "cylinderRadii": sorted(cylinders)}
 
 
 def read_graph(path):
@@ -179,24 +190,81 @@ def fixture_document(instances=6):
     named(shapes.AddComponent(root, module, placement([-40, 80, 10], "z", -45)), "module right")
     override = named(shapes.AddComponent(root, parts[0], placement([0, -50, 20], "x", 90)), "block gold override")
     set_color(override, "#e6b83a")
-    for index in range((instances - 6) // 2):
-        location = placement([400 + 200 * (index % 25), 200 + 200 * (index // 25), 0], "z", (index % 4) * 90)
-        named(shapes.AddComponent(root, module, location), "module repeat " + str(index + 1).zfill(4))
+    if instances > 6:
+        tube = cq.Solid.makeBox(40, 40, 240).cut(cq.Solid.makeBox(36, 36, 240, cq.Vector(2, 2, 0)))
+        chamber = cq.Solid.makeBox(120, 100, 80).cut(cq.Solid.makeBox(110, 90, 75, cq.Vector(5, 5, 5)))
+        flange = cq.Solid.makeBox(140, 120, 5, cq.Vector(-10, -10, 75)).cut(cq.Solid.makeBox(110, 90, 5, cq.Vector(5, 5, 75)))
+        chamber = chamber.fuse(flange).clean()
+        for x, y in [(-5, -5), (125, -5), (125, 105), (-5, 105)]:
+            chamber = chamber.cut(cq.Solid.makeCylinder(3, 5, cq.Vector(x, y, 75)))
+        rail = cq.Solid.makeBox(12, 16, 180)
+        for z in [30, 90, 150]:
+            rail = rail.cut(cq.Solid.makeCylinder(2, 12, cq.Vector(0, 8, z), cq.Vector(1, 0, 0)))
+        carriage = cq.Solid.makeBox(50, 40, 18).cut(cq.Solid.makeBox(14, 18, 18, cq.Vector(18, 11, 0)))
+        for x, y in [(8, 8), (42, 8), (8, 32), (42, 32)]:
+            carriage = carriage.cut(cq.Solid.makeCylinder(2.5, 18, cq.Vector(x, y, 0)))
+        guard = cq.Solid.makeBox(150, 120, 100).cut(cq.Solid.makeBox(146, 116, 98, cq.Vector(2, 2, 0)))
+        equipment = {}
+        for part_name, shape, hex_color in [
+            ("Hollow frame tube 空心框架管", tube, "#8c9ba7"),
+            ("Flanged chamber 法蘭腔體", chamber, "#647d8e"),
+            ("Linear rail 滑軌", rail, "#3f4852"),
+            ("Transfer carriage 傳輸座", carriage, "#bd8f32"),
+            ("Thin guard 薄壁外罩", guard, "#d7dde2"),
+        ]:
+            solids = shape.Solids()
+            assert len(solids) == 1 and solids[0].isValid(), part_name
+            label = named(shapes.AddShape(solids[0].wrapped, False, False), part_name)
+            set_color(label, hex_color)
+            equipment[part_name] = label
+        transmission = named(shapes.NewShape(), "Transmission 傳輸組")
+        named(shapes.AddComponent(transmission, equipment["Linear rail 滑軌"], placement([0, 0, 0])), "guide rail")
+        named(shapes.AddComponent(transmission, equipment["Transfer carriage 傳輸座"], placement([-19, -12, 65])), "sliding carriage")
+        bay = named(shapes.NewShape(), "Process bay 製程設備模組")
+        for index, point in enumerate([[0, 0, 0], [280, 0, 0], [0, 240, 0], [280, 240, 0]]):
+            named(shapes.AddComponent(bay, equipment["Hollow frame tube 空心框架管"], placement(point)), "frame column " + str(index + 1))
+        for index, point in enumerate([[40, 0, 240], [40, 240, 240]]):
+            named(shapes.AddComponent(bay, equipment["Hollow frame tube 空心框架管"], placement(point, "y", 90)), "frame crossbeam " + str(index + 1))
+        named(shapes.AddComponent(bay, equipment["Flanged chamber 法蘭腔體"], placement([80, 60, 40])), "process chamber")
+        named(shapes.AddComponent(bay, transmission, placement([350, 20, 20])), "linear transmission")
+        named(shapes.AddComponent(bay, equipment["Thin guard 薄壁外罩"], placement([60, 40, 130])), "service guard")
+        bay_count, remaining = divmod(instances - 6, 10)
+        for index in range(bay_count):
+            location = placement([800 + 1200 * (index % 25), 600 + 1200 * (index // 25), 0], "z", (index % 4) * 90)
+            named(shapes.AddComponent(root, bay, location), "equipment bay " + str(index + 1).zfill(4))
+        for index in range(remaining // 2):
+            named(shapes.AddComponent(root, module, placement([400 + 150 * index, -200, 0])), "service module " + str(index + 1))
     shapes.UpdateAssemblies()
     return document
 
 
 def check_source(graph, instances=6):
     assert len(graph["roots"]) == 1
-    assert len(graph["definitions"]) == 5
+    assert len(graph["definitions"]) == (5 if instances == 6 else 12)
     parts = {item["name"]: item for item in graph["definitions"] if item["kind"] == "part"}
-    assert set(parts) == {"Red block 紅色塊", "Blue bracket 藍支座", "Green pin 綠插銷"}
+    assert set(parts) == ({"Red block 紅色塊", "Blue bracket 藍支座", "Green pin 綠插銷"} if instances == 6 else set(ENGINEERING_PART_NUMBERS))
     for part_name, volume in [("Red block 紅色塊", 6000), ("Blue bracket 藍支座", 1536), ("Green pin 綠插銷", 225 * math.pi)]:
         assert abs(parts[part_name]["geometry"]["volume"] - volume) < 1e-6
     assert len(graph["leaves"]) == instances
     assert len({item["definition"] for item in graph["leaves"] if item["name"] == "Red block 紅色塊"}) == 1
-    assert sum(item["kind"] == "assembly" for item in graph["definitions"]) == 2
-    expected_colors = {"Red block 紅色塊": "#c34e2a", "Blue bracket 藍支座": "#2770c2", "Green pin 綠插銷": "#2a995a"}
+    assert sum(item["kind"] == "assembly" for item in graph["definitions"]) == (2 if instances == 6 else 4)
+    expected_colors = {"Red block 紅色塊": "#c34e2a", "Blue bracket 藍支座": "#2770c2", "Green pin 綠插銷": "#2a995a",
+                       "Hollow frame tube 空心框架管": "#8c9ba7", "Flanged chamber 法蘭腔體": "#647d8e", "Linear rail 滑軌": "#3f4852",
+                       "Transfer carriage 傳輸座": "#bd8f32", "Thin guard 薄壁外罩": "#d7dde2"}
+    if instances > 6:
+        for part_name, volume, cylinders in [
+            ("Hollow frame tube 空心框架管", 304 * 240, []),
+            ("Flanged chamber 法蘭腔體", 241500 - 180 * math.pi, [3] * 4),
+            ("Linear rail 滑軌", 34560 - 144 * math.pi, [2] * 3),
+            ("Transfer carriage 傳輸座", 31464 - 450 * math.pi, [2.5] * 4),
+            ("Thin guard 薄壁外罩", 140272, []),
+        ]:
+            actual = parts[part_name]["geometry"]
+            assert abs(actual["volume"] - volume) < 1e-5, (part_name, actual["volume"], volume)
+            assert actual["cylinderRadii"] == cylinders
+        assert parts["Hollow frame tube 空心框架管"]["geometry"]["innerWireCount"] == 2
+        assert parts["Thin guard 薄壁外罩"]["geometry"]["innerWireCount"] >= 1
+        assert max(len(item["path"]) for item in graph["leaves"]) == 3
     for item in graph["leaves"]:
         hex_color = "#e6b83a" if item["path"] == ["block gold override"] else expected_colors[item["name"]]
         rgb = [int(hex_color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
@@ -257,13 +325,15 @@ try:
                 return match.group(1) + "'PN-NATIVE-" + str(counter[0]).zfill(3) + "',"
 
             source = re.sub(r"(\bPRODUCT\()'(?:''|[^'])*',", distinct_product_id, source)
-            assert counter[0] == 5
+            assert counter[0] == (5 if args.instances == 6 else 12)
             path.write_text(source, encoding="utf-8")
             graph = read_graph(path)
             check_source(graph, args.instances)
             cases.append({"id": case, "source": digest(path), "sourceUnits": "in" if unit == "INCH" else "mm", "graph": graph})
-            report["checks"][case] = {"source": digest(path), "definitions": 5, "expandedSolids": args.instances, "units": unit}
-        (args.directory / "fixtures.json").write_text(json.dumps({"schema": "datumleaf.step-xcaf-fixtures/v1", "generator": report["verifier"], "environment": report["environment"], "cases": cases}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            report["checks"][case] = {"source": digest(path), "definitions": len(graph["definitions"]), "expandedSolids": args.instances, "units": unit}
+        (args.directory / "fixtures.json").write_text(json.dumps({"schema": "datumleaf.step-xcaf-fixtures/v1", "generator": report["verifier"], "environment": report["environment"],
+                                                                   "engineeringPartNumbers": ENGINEERING_PART_NUMBERS, "cases": cases},
+                                                                  ensure_ascii=False, indent=2 if args.instances == 6 else None) + "\n", encoding="utf-8")
     else:
         assert args.exports is not None, "--exports DIRECTORY is required"
         fixtures = json.loads((args.directory / "fixtures.json").read_text(encoding="utf-8"))

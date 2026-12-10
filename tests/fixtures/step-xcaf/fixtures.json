@@ -2,8 +2,8 @@
   "schema": "datumleaf.step-xcaf-fixtures/v1",
   "generator": {
     "name": "formcad-step-xcaf-native.py",
-    "bytes": 16503,
-    "sha256": "620307ee63277e3cb7fc2344b85322c0dd954cd21a3354ca3b4f9e1e2bc203f1"
+    "bytes": 22022,
+    "sha256": "fc76dce0e76dc041990c4cb6e05db1d8a9b9949d484f0db299e282df8f66a00b"
   },
   "environment": {
     "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
@@ -11,13 +11,23 @@
     "cadquery": "2.7.0",
     "nativeOCP": "7.8.1.1"
   },
+  "engineeringPartNumbers": {
+    "Red block 紅色塊": "EQ-BLK-101",
+    "Blue bracket 藍支座": "EQ-BKT-202",
+    "Green pin 綠插銷": "EQ-PIN-303",
+    "Hollow frame tube 空心框架管": "EQ-FRM-401",
+    "Flanged chamber 法蘭腔體": "EQ-CHM-501",
+    "Linear rail 滑軌": "EQ-RAL-601",
+    "Transfer carriage 傳輸座": "EQ-CAR-701",
+    "Thin guard 薄壁外罩": "EQ-GRD-801"
+  },
   "cases": [
     {
       "id": "ap214-mm",
       "source": {
         "name": "ap214-mm.step",
         "bytes": 43318,
-        "sha256": "b28aaef127758682c4fc43f0a429bc72802c2357f97a49d764e26e2884f31e46"
+        "sha256": "c422fc03affe70218708db1c6ab32c9ba1857b58e48233ce8e8935d90147456d"
       },
       "sourceUnits": "mm",
       "graph": {
@@ -212,7 +222,10 @@
                 4.0,
                 6.0,
                 8.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -244,7 +257,10 @@
                 5.0,
                 10.0,
                 15.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -276,6 +292,11 @@
                 3.6187644375762673e-16,
                 -6.233216137860167e-17,
                 12.5
+              ],
+              "faceCount": 3,
+              "innerWireCount": 0,
+              "cylinderRadii": [
+                3.0
               ]
             }
           }
@@ -331,7 +352,10 @@
                 127.44486372866584,
                 27.392304845419822,
                 -0.07179676972612725
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -384,7 +408,10 @@
                 94.66987298107797,
                 -0.7679491924322916,
                 17.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -436,6 +463,11 @@
                 60.0,
                 41.161165235168156,
                 -1.1611652351681556
+              ],
+              "faceCount": 3,
+              "innerWireCount": 0,
+              "cylinderRadii": [
+                3.0
               ]
             }
           },
@@ -489,7 +521,10 @@
                 -6.437811885007964,
                 60.57994750873892,
                 9.928203230273873
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -542,7 +577,10 @@
                 -42.121320343559645,
                 84.94974746830583,
                 27.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -594,7 +632,10 @@
                 5.0,
                 -65.0,
                 30.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           }
         ]
@@ -605,7 +646,7 @@
       "source": {
         "name": "ap242-mm.step",
         "bytes": 43353,
-        "sha256": "af10ffb2c8219c55951fa4b79c25842e8f69fc3779cd17b2a16e06695a7feb6a"
+        "sha256": "94c871b8814ee26795d68762d05896be7530ec97973231c9a6a121aa116fa064"
       },
       "sourceUnits": "mm",
       "graph": {
@@ -800,7 +841,10 @@
                 4.0,
                 6.0,
                 8.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -832,7 +876,10 @@
                 5.0,
                 10.0,
                 15.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -864,6 +911,11 @@
                 3.6187644375762673e-16,
                 -6.233216137860167e-17,
                 12.5
+              ],
+              "faceCount": 3,
+              "innerWireCount": 0,
+              "cylinderRadii": [
+                3.0
               ]
             }
           }
@@ -919,7 +971,10 @@
                 127.44486372866584,
                 27.392304845419822,
                 -0.07179676972612725
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -972,7 +1027,10 @@
                 94.66987298107797,
                 -0.7679491924322916,
                 17.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1024,6 +1082,11 @@
                 60.0,
                 41.161165235168156,
                 -1.1611652351681556
+              ],
+              "faceCount": 3,
+              "innerWireCount": 0,
+              "cylinderRadii": [
+                3.0
               ]
             }
           },
@@ -1077,7 +1140,10 @@
                 -6.437811885007964,
                 60.57994750873892,
                 9.928203230273873
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1130,7 +1196,10 @@
                 -42.121320343559645,
                 84.94974746830583,
                 27.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1182,7 +1251,10 @@
                 5.0,
                 -65.0,
                 30.0
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           }
         ]
@@ -1193,7 +1265,7 @@
       "source": {
         "name": "ap214-inch.step",
         "bytes": 45869,
-        "sha256": "9f7e264bc534e3121f2512019e7e02cb8dedff4c6a4da429ba74ff2100876e3e"
+        "sha256": "4c06235f40426d3e5b489d10ca508152c48825b5e8b3ec74746cb68c88f445ae"
       },
       "sourceUnits": "in",
       "graph": {
@@ -1388,7 +1460,10 @@
                 3.9999999999966995,
                 6.0000000000014,
                 8.000000000006098
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1420,7 +1495,10 @@
                 5.000000000005399,
                 9.999999999998103,
                 15.0000000000035
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1452,6 +1530,11 @@
                 9.448996031524131e-16,
                 -1.6018899505394163e-17,
                 12.5000000000008
+              ],
+              "faceCount": 3,
+              "innerWireCount": 0,
+              "cylinderRadii": [
+                2.999999999988
               ]
             }
           }
@@ -1507,7 +1590,10 @@
                 127.44486372867307,
                 27.392304845432772,
                 -0.07179676972459514
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1560,7 +1646,10 @@
                 94.669872981082,
                 -0.7679491924135737,
                 17.000000000003375
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1612,6 +1701,11 @@
                 59.999999999988596,
                 41.161165235170785,
                 -1.1611652351783892
+              ],
+              "faceCount": 3,
+              "innerWireCount": 0,
+              "cylinderRadii": [
+                2.999999999988
               ]
             }
           },
@@ -1665,7 +1759,10 @@
                 -6.437811884987639,
                 60.57994750875167,
                 9.928203230286202
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1718,7 +1815,10 @@
                 -42.12132034353458,
                 84.94974746832318,
                 27.00000000001417
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           },
           {
@@ -1770,7 +1870,10 @@
                 5.000000000005398,
                 -65.00000000000671,
                 29.999999999994298
-              ]
+              ],
+              "faceCount": 6,
+              "innerWireCount": 0,
+              "cylinderRadii": []
             }
           }
         ]
