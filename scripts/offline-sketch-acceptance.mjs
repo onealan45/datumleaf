@@ -53,7 +53,7 @@ try {
   const index = JSON.parse(state.document).parameters.findIndex(p => p.name === 'plate_width');
   await page.locator(`[data-pval="${index}"]`).fill('150'); await page.locator(`[data-pval="${index}"]`).press('Tab');
   state = await settled(150); report.checks.widthEdit = { width: 150, volume: state.bodies[0].geometry.volume };
-  await page.locator('[data-workspace="sketch"]').click(); await page.locator('#bw-sketch-reuse-open').click();
+  await page.locator('[data-workspace="solid"]').click(); await page.locator('#bw-sketch-reuse-open').click();
   await page.locator('#bw-sketch-reuse-sketch').selectOption('plate-profile'); await page.locator('#bw-sketch-reuse-edit-members').click();
   await page.waitForFunction(() => window.__bwStudio.sketchVisualState()?.memberTarget?.id === 'plate-profile' && window.__bwStudio.sketchVisualState().visible);
   const visual = await page.evaluate(() => window.__bwStudio.sketchVisualState());

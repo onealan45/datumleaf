@@ -13069,6 +13069,19 @@
     else v5Dialog?.removeAttribute('open');
   }
 
+  function renderConstrainedSolidFields(candidate, command, sketch) {
+    const part = v5RuntimeTools.studioV5RootPart(candidate);
+    const cut = command === 'constrained-cut';
+    const sketches = constrainedPartSketches(part);
+    const bodies = part.bodies.filter((body) => body.kind === 'solid' && !body.suppressed);
+    const attribute = (value) => escapeHtml(value).replaceAll('"', '&quot;');
+    v5Fields.innerHTML = '<label class="is-wide">Name<input name="name" maxlength="200" value="' + attribute((cut ? 'Cut ' : 'Extrude ') + (sketch?.name || 'sketch')) + '" /></label>'
+      + '<label class="is-wide">Profile sketch<select name="sketchId">' + sketches.map((entry) => '<option value="' + attribute(entry.id) + '"' + (entry.id === sketch?.id ? ' selected' : '') + '>' + escapeHtml(entry.name) + '</option>').join('') + '</select></label>'
+      + '<label>Depth (mm or formula)<input name="height" inputmode="decimal" value="8" maxlength="500" /></label>'
+      + (cut ? '<label class="is-wide">Target body<select name="targetBodyId">' + bodies.map((body) => '<option value="' + attribute(body.id) + '"' + (body.id === selectedBodyId ? ' selected' : '') + '>' + escapeHtml(body.name) + '</option>').join('') + '</select></label><label><input name="through" type="checkbox" /> Through all</label>' : '')
+      + '<p class="is-wide">The solid stays linked to this sketch. Apply checks the exact geometry before changing your project.</p>';
+  }
+
   function openV5Command(command, datumId = null, featureId = null, sketchId = null, patternId = null) {
     if (!v5Dialog || !v5Fields) return;
     if (directEditDialog?.open) closeDirectEdit();
@@ -13126,6 +13139,11 @@
     else if (command === 'profile' || command === 'path') renderSketchCommandFields(candidate, command, sketch);
     else if (command === 'loft' || command === 'sweep') renderAdvancedShapeFields(candidate, command, feature);
     else if (command === 'revolve-advanced' || modifierCommands.has(command)) renderAdvancedModifierFields(candidate, command, feature);
+    else if (command === 'constrained-extrude' || command === 'constrained-cut') {
+      $('bw-v5-command-kind').textContent = 'Linked sketch feature';
+      $('bw-v5-command-title').textContent = command === 'constrained-cut' ? 'Cut with sketch' : 'Extrude sketch';
+      renderConstrainedSolidFields(candidate, command, sketch);
+    }
     else if (command === 'pattern') renderBodyPatternFields(candidate, pattern);
     else if (command === 'split') renderBooleanSplitFields(candidate);
     else renderTransformCommandFields(candidate, command, feature);
@@ -13263,6 +13281,20 @@
               : command === 'face-fillet'
                 ? v5RuntimeTools.createStudioV5FaceFilletFeature(candidate, { id: 'feature-face-fillet-' + newId(), ...patch })
                 : v5RuntimeTools.createStudioV5VariableFilletFeature(candidate, { id: 'feature-variable-fillet-' + newId(), ...patch });
+      } else if (command === 'constrained-extrude' || command === 'constrained-cut') {
+        const cut = command === 'constrained-cut';
+        const name = form.elements.namedItem('name').value.trim();
+        const height = form.elements.namedItem('height').value.trim();
+        if (!Number.isFinite(N(height)) || N(height) <= 0) throw new Error('Depth must be a positive length or a valid formula.');
+        candidate = agentTools.applyCadTransaction(candidate, {
+          transactionId: 'human-linked-solid-' + newId(), expectedRevision: 0, atomic: true,
+          label: name, operations: [{ kind: cut ? 'feature.cut' : 'feature.extrude', input: {
+            id: 'linked-' + (cut ? 'cut-' : 'extrude-') + newId(), name,
+            sketchId: form.elements.namedItem('sketchId').value, height,
+            ...(cut ? { targetBodyId: form.elements.namedItem('targetBodyId').value, through: form.elements.namedItem('through').checked }
+              : { resultPolicy: { kind: 'new-body', bodyName: name } }),
+          } }],
+        }).project;
       } else if (command === 'split') {
         candidate = v5RuntimeTools.createStudioV5BooleanSplit(candidate, {
           id: 'split-' + newId(), name: form.elements.namedItem('name').value.trim(),
@@ -15525,6 +15557,8 @@
         : 'Open the constraint-native canvas for this first-class sketch.';
     }
     $('bw-sketch-reuse-promote').disabled = !selectedFeature;
+    $('bw-sketch-reuse-extrude').disabled = !targetSketch;
+    $('bw-sketch-reuse-cut').disabled = !targetSketch || !part.bodies.some((body) => body.kind === 'solid' && !body.suppressed);
     $('bw-sketch-reuse-delete-sketch').disabled = !targetSketch;
     $('bw-sketch-reuse-make').disabled = !canMakeBlock;
     $('bw-sketch-reuse-edit-definition').disabled = !selectedDefinition;
@@ -16302,6 +16336,10 @@
           contextEntities: resolvedSketchMemberContext(part, source),
           returnSketchId: selectedId,
         });
+      } else if (action === 'bw-sketch-reuse-extrude' || action === 'bw-sketch-reuse-cut') {
+        const sketchId = sketchReuseSelection('bw-sketch-reuse-sketch', 'working sketch');
+        sketchReuseDialog.close();
+        openV5Command(action === 'bw-sketch-reuse-cut' ? 'constrained-cut' : 'constrained-extrude', null, null, sketchId);
       } else if (action === 'bw-sketch-reuse-delete-sketch') {
         const sketchId = sketchReuseSelection('bw-sketch-reuse-sketch', 'working sketch');
         const sketch = part.sketches.find((entry) => entry.id === sketchId);
