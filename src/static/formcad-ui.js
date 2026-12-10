@@ -1,19 +1,26 @@
-// FORMCAD offline presentation. Geometry and commands remain in the CAD modules.
+// Datumleaf offline presentation. Geometry and commands remain in the CAD modules.
 // User-authored names, parameter expressions and document values are not translated.
 if (window.__FORMCAD_OFFLINE__ === true) {
   document.documentElement.lang = 'zh-Hant-TW';
-  document.title = 'FORMCAD｜離線機械設計';
+  document.title = 'Datumleaf｜離線機械設計';
   document.body.classList.add('formcad-offline');
   const byId = (id) => document.getElementById(id);
   const brand = document.querySelector('.ws-brand');
   if (brand) {
     brand.href = '#';
-    brand.setAttribute('aria-label', 'FORMCAD 離線說明');
-    brand.querySelector('.ws-brand-mark').textContent = 'FC';
-    brand.querySelector('b').textContent = 'FORMCAD';
+    brand.setAttribute('aria-label', 'Datumleaf 離線說明');
+    brand.querySelector('.ws-brand-mark').textContent = 'DL';
+    brand.querySelector('b').textContent = 'Datumleaf';
     brand.querySelector('small').textContent = '離線機械設計 · PartMode 核心';
   }
   document.querySelector('.ws-document-kind').textContent = 'MCAD';
+  byId('bw-help-title').textContent = 'Datumleaf';
+  const statusBrand = document.querySelector('.ws-status-right > a');
+  if (statusBrand) statusBrand.textContent = 'Datumleaf';
+  const documentMenu = document.querySelector('.ws-doc-menu');
+  if (documentMenu) documentMenu.setAttribute('aria-label', 'Datumleaf 離線說明');
+  const aboutLink = byId('bw-help-about');
+  if (aboutLink) aboutLink.textContent = 'About Datumleaf';
   byId('bw-open-file').accept = '.mcad,.json,.step,.stp,.brep,.dxf';
   byId('bw-save-file').title = '下載完整 .mcad 專案檔（含設計資料與內嵌資源）';
   byId('bw-open-btn').title = '開啟設備專案、STEP 精確幾何或 DXF 草圖';
@@ -67,7 +74,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'All parts':'全部零件', 'Standard parts':'標準件', 'Basics':'基本零件', 'Mounting':'固定件',
     'Mechanical':'機械', 'Enclosures':'外殼', 'Workshop':'工場', 'Equipment':'設備元件',
     'For people':'開始操作', 'Keyboard and pointer':'鍵盤與滑鼠',
-    'Show guided walkthrough':'操作導覽', 'Open full Help':'離線操作說明', 'About PartMode':'關於 FORMCAD',
+    'Show guided walkthrough':'操作導覽', 'Open full Help':'離線操作說明', 'About Datumleaf':'關於 Datumleaf',
     'Reset keyboard shortcuts':'重設快捷鍵', 'Selection':'選取', 'Face':'面', 'Edge':'邊',
     'Vertex':'頂點', 'Body':'實體', 'Suppressed':'抑制', 'Suppress':'抑制', 'Unsuppress':'解除抑制',
     'Through all':'完全貫穿', 'Blind':'給定深度', 'Up to face':'到指定面',
@@ -80,7 +87,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }));
   const originalTexts = new WeakMap();
   let language = 'zh-Hant';
-  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, .ws-help h3, button[data-v5-command], button[data-command-target]';
+  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target]';
   const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
   function translateControl(element) {
     if (element.closest(documentSelector)) return;
@@ -130,7 +137,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   const about = document.createElement('dialog');
   about.id = 'formcad-about';
   about.setAttribute('aria-labelledby', 'formcad-about-title');
-  about.innerHTML = `<form method="dialog" class="formcad-about-head"><div><small>FORMCAD · OFFLINE MECHANICAL CAD</small><h2 id="formcad-about-title">離線機械設計工作區</h2></div><button value="close" aria-label="關閉說明">×</button></form>
+  about.innerHTML = `<form method="dialog" class="formcad-about-head"><div><small>Datumleaf · OFFLINE MECHANICAL CAD</small><h2 id="formcad-about-title">離線機械設計工作區</h2></div><button value="close" aria-label="關閉說明">×</button></form>
     <div class="formcad-about-content">
       <p>在同一個工作區建立參數化零件、組合件、配合與工程圖。計算由內嵌的 OpenCascade 幾何核心執行，資料留在此裝置。</p>
       <h3>開始設計</h3><ol><li>從「零件庫與範例」選取可編輯範例，或新增空白零件。</li><li>建立草圖、輸入尺寸，選擇伸長、除料或旋轉；特徵歷程保留後續修改能力。</li><li>組合件中插入零組件，設定固定件與配合，再檢查活動自由度、行程、間隙和干涉。</li><li>從「輸出」匯出 STEP、網格或工程圖。每台設備使用獨立的 .mcad 專案檔。</li></ol>
@@ -148,12 +155,16 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   };
   brand?.addEventListener('click', openAbout);
   byId('formcad-about-open').addEventListener('click', openAbout);
-  for (const id of ['bw-help-full', 'bw-help-about']) byId(id)?.addEventListener('click', openAbout);
+  for (const link of [statusBrand, documentMenu, byId('bw-help-full'), aboutLink]) {
+    if (!link) continue;
+    link.href = '#';
+    link.addEventListener('click', openAbout);
+  }
   const faq = document.querySelector('#bw-help .cs-faq');
   if (faq) {
     faq.replaceChildren();
     const note = document.createElement('p');
-    note.textContent = 'FORMCAD 是 PartMode 的離線衍生版本。點選右上角「說明」可查看儲存方式、目前驗收範圍及完整授權。';
+    note.textContent = 'Datumleaf 是 PartMode 的離線衍生版本。點選右上角「說明」可查看儲存方式、目前驗收範圍及完整授權。';
     faq.appendChild(note);
   }
   const licenseContainer = byId('formcad-licenses');

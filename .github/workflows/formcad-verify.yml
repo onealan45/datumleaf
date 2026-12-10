@@ -1,4 +1,4 @@
-name: FORM CAD regression and offline compatibility
+name: Datumleaf regression and offline compatibility
 
 on:
   push:
@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: 22.13.1
           cache: npm
+      - name: Install independent PDF inspection tool
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils
       - run: npm ci
       - name: Compile TypeScript and application
         run: npm run build
@@ -43,7 +45,7 @@ jobs:
             reports/
             test-results/
             artifacts/
-            dist/CAD.html
+            dist/Datumleaf.html
             dist/offline-build.json
             tests/formcad-acceptance.json
           if-no-files-found: error
@@ -59,6 +61,8 @@ jobs:
         with:
           node-version: 22.13.1
           cache: npm
+      - name: Install independent PDF inspection tool
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils
       - run: npm ci
       - run: npm run build
       - run: node scripts/build-offline.mjs
@@ -160,14 +164,14 @@ jobs:
         env:
           FORMCAD_CHANNEL: ${{ matrix.channel }}
         run: |
-          node scripts/offline-browser-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/CAD.html --report "reports/offline-$env:FORMCAD_CHANNEL.json"
+          node scripts/offline-browser-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/Datumleaf.html --report "reports/offline-$env:FORMCAD_CHANNEL.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify offline occurrence placement and pointer selection
         shell: pwsh
         env:
           FORMCAD_CHANNEL: ${{ matrix.channel }}
         run: |
-          node scripts/formcad-coordinates-browser.mjs --executable $env:FORMCAD_BROWSER_PATH --gpu software --html dist/CAD.html --report "reports/coordinates-$env:FORMCAD_CHANNEL/results.json"
+          node scripts/formcad-coordinates-browser.mjs --executable $env:FORMCAD_BROWSER_PATH --gpu software --html dist/Datumleaf.html --report "reports/coordinates-$env:FORMCAD_CHANNEL/results.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare independent PDF inspection
         shell: pwsh
@@ -183,7 +187,7 @@ jobs:
         env:
           FORMCAD_CHANNEL: ${{ matrix.channel }}
         run: |
-          node scripts/formcad-offline-output.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/CAD.html --report "reports/output-$env:FORMCAD_CHANNEL/report.json"
+          node scripts/formcad-offline-output.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/Datumleaf.html --report "reports/output-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify offline surfaces and single-solid BREP
         shell: pwsh
@@ -203,7 +207,7 @@ jobs:
           name: formcad-windows-${{ matrix.channel }}-${{ github.sha }}
           path: |
             reports/
-            dist/CAD.html
+            dist/Datumleaf.html
             dist/offline-build.json
             tests/formcad-acceptance.json
           if-no-files-found: error

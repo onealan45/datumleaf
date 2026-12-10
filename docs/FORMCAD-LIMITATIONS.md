@@ -1,8 +1,8 @@
-# FORM CAD 已知範圍與限制
+# Datumleaf 已知範圍與限制
 
 本文件描述目前實作和原始 MCAD PRD 的差距，搭配 [驗收規格](FORMCAD-ACCEPTANCE.md) 與 [機器矩陣](../tests/formcad-acceptance.json) 閱讀。它不是把原始「完整產品優先」需求縮減成展示版，也不是上游 roadmap 的完成宣告。
 
-2026-12-10 的來源 commit `7d70752acef3b12183f9c1c4a16e0235422a0766` 已完成 **107／107 回歸、inputsStable=true**；最終 HTML 另通過六組 Linux 離線 `file://` 測試。T01、T06、T07、T11 的指定有界情境完整並在本次通過，**F01–F15 仍全部為 `partial`**。詳細報告與 HTML 包裝對應見 [本次驗證報告](FORMCAD-VERIFICATION-2026-12-10.md)。Windows 與 GitHub 發布／Actions 執行尚未完成。
+2026-12-10 的來源 commit `7d70752acef3b12183f9c1c4a16e0235422a0766` 已完成 **107／107 回歸、inputsStable=true**；最終 HTML 另通過六組 Linux 離線 `file://` 測試。T01、T06、T07、T11 的指定有界情境完整並在本次通過，**F01–F15 仍全部為 `partial`**。詳細報告與 HTML 包裝對應見 [本次驗證報告](FORMCAD-VERIFICATION-2026-12-10.md)。上述為原 FORMCAD 驗收時的狀態；Datumleaf 版 Windows Chrome 離線核心流程已通過，完整 CI 與原生列印仍待確認。見 [本版驗證](../verification/2026-12-10-datumleaf-brand/README.md)。
 
 ## 1. 真實核心的範圍
 
@@ -18,7 +18,7 @@
 
 ## 3. 鈑金為有界子集
 
-詳見 [sheet-metal.md](sheet-metal.md)。目前可以精確計算基板、從基板直邊長出的 90° 翻邊、直角的矩形／圓形避讓及導出的平板。K-factor 與折彎表有明確的數值契約，並有 folded／flat exact volume 回歸。FORM CAD 另加入展開／避讓對話框、折彎／展開顯示切換及含折彎參照線的 DXF 輸出；這些新增介面要以本 fork 的 source 與當次測試判定，不能只依上游文件仍寫的 typed-only 狀態。
+詳見 [sheet-metal.md](sheet-metal.md)。目前可以精確計算基板、從基板直邊長出的 90° 翻邊、直角的矩形／圓形避讓及導出的平板。K-factor 與折彎表有明確的數值契約，並有 folded／flat exact volume 回歸。Datumleaf 另加入展開／避讓對話框、折彎／展開顯示切換及含折彎參照線的 DXF 輸出；這些新增介面要以本 fork 的 source 與當次測試判定，不能只依上游文件仍寫的 typed-only 狀態。
 
 以下仍非完整能力：
 
@@ -73,7 +73,7 @@ T16 必須使用代表性千件與萬件資料，記錄版本、CPU／GPU／RAM�
 
 ## 8. 零件庫、名稱與 PN
 
-上游標準件 catalog 以 ISO 4017 螺絲、ISO 4032 螺帽、ISO 7089 墊圈的有限規格為主。FORM CAD 另有八類自製通用元件：T 槽鋁擠型、線性滑軌、氣缸、馬達、軸承、滾珠螺桿、感測器與調整腳，具參數、PN、名目材料與安裝參照；精確測試比較改尺寸前後的解析體積及存讀。它們明確標記 `not-certified`，不能拿通用設備包絡當原廠精確型號；螺旋滾道、細部內構與加工尺寸仍需設計者確認。57／129 實例範例也不等於整台設備已完成製造設計。
+上游標準件 catalog 以 ISO 4017 螺絲、ISO 4032 螺帽、ISO 7089 墊圈的有限規格為主。Datumleaf 另有八類自製通用元件：T 槽鋁擠型、線性滑軌、氣缸、馬達、軸承、滾珠螺桿、感測器與調整腳，具參數、PN、名目材料與安裝參照；精確測試比較改尺寸前後的解析體積及存讀。它們明確標記 `not-certified`，不能拿通用設備包絡當原廠精確型號；螺旋滾道、細部內構與加工尺寸仍需設計者確認。57／129 實例範例也不等於整台設備已完成製造設計。
 
 名稱與 PN 是工程識別，不能把 PN 字串等同唯一內部零件 ID。BOM 應按明確的定義／實例和排除規則計數，並對同 PN 不同定義、參考件、抑制件與替換作測試。成本、價格、採購與 ERP 已排除。
 

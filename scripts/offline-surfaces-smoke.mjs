@@ -15,7 +15,7 @@ for (let index = 2; index < process.argv.length; index += 2) {
   opts[process.argv[index].slice(2)] = process.argv[index+1];
 }
 assert(!(opts.executable && opts.channel));
-const htmlPath = resolve(root,opts.html || 'dist/CAD.html');
+const htmlPath = resolve(root,opts.html || 'dist/Datumleaf.html');
 const reportPath = resolve(root,opts.report || 'artifacts/offline-surfaces.json');
 await mkdir(dirname(reportPath),{recursive:true});
 let project = createEmptyStudioV5PartProject({projectId:'surface-matrix-project',partId:'surface-part',name:'精確曲面驗證'});

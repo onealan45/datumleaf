@@ -1,4 +1,4 @@
-# FORM CAD 驗收與測試
+# Datumleaf 驗收與測試
 
 原始目標仍是機械零件、自動化設備及大型製程設備用的完整工程 CAD：Windows、單一 HTML、首次啟動完全離線、每台設備獨立專案、Hybrid 設計、1,000～10,000 個實例。本次引入的實作基礎為 [PartMode](https://github.com/BOMWiki/partmode) `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f`，採 AGPL-3.0-only；原始授權與著作權聲明須保留。
 
@@ -21,7 +21,7 @@
 | PDF／SVG／BOM／多頁／中文與符號列印回讀 | `reports/delivery-offline-output/report.json` |
 | 非對稱三軸位置、旋轉、精確 bounds 與實際 pointer 選取 | `reports/delivery-coordinates/report.json` |
 
-T01、T06、T07、T11 的指定有界情境覆蓋為 `complete`，其斷言在本次已通過；**F01–F15 的整體功能狀態仍全部是 `partial`**。Windows 實機、GitHub 發布與 Actions 執行尚未完成。本次大型組裝瀏覽器量測由 [驗證總表](FORMCAD-VERIFICATION-2026-12-10.md) 另列，本文件不預先宣告其結果。
+T01、T06、T07、T11 的指定有界情境覆蓋為 `complete`，其斷言在本次已通過；**F01–F15 的整體功能狀態仍全部是 `partial`**。上述為原 FORMCAD 驗收時的狀態；Datumleaf 品牌版的 Windows Chrome 離線測試見 [本版驗證](../verification/2026-12-10-datumleaf-brand/README.md)，完整 CI 與原生列印仍待確認。本次大型組裝瀏覽器量測由 [驗證總表](FORMCAD-VERIFICATION-2026-12-10.md) 另列，本文件不預先宣告其結果。
 
 ## 1. 狀態與證據
 
@@ -47,7 +47,7 @@ node scripts/build-offline.mjs
 node scripts/formcad-ci.mjs --suite document,kernel --require-stable
 ```
 
-`npm run build` 編譯 TypeScript 並產生原始應用。`build-offline.mjs` 產生 `dist/CAD.html`。runner 不重建或清除 `.build`，避免把正在執行的編譯輸出刪掉。程式來源修改後應重新編譯再測。
+`npm run build` 編譯 TypeScript 並產生原始應用。`build-offline.mjs` 產生 `dist/Datumleaf.html`。runner 不重建或清除 `.build`，避免把正在執行的編譯輸出刪掉。程式來源修改後應重新編譯再測。
 
 需要瀏覽器回歸時：
 
@@ -99,13 +99,13 @@ Linux 軟體繪圖環境的輸出不能拿來宣稱 Windows 實體工作站的�
 2. Linux 執行 upstream browser 回歸與離線 PDF／SVG 輸出案例。
 3. Windows 分別使用已安裝的 Chrome 與 Edge，執行最終 HTML 的獨立離線建模、曲面與輸出 smoke。
 
-Windows 的重現命令可使用已觀察到的瀏覽器 executable；以下列出測試方式，不表示已在 Windows 執行通過。`formcad-offline-output.mjs` 的獨立 PDF 檢查另需 **Python 與 PyMuPDF 1.26.6**，可用 `FORMCAD_PDF_PYTHON` 指定已安裝該套件的 Python 執行檔。這些是測試工具的依賴，**不是使用者執行 CAD.html 的依賴**；CI 會建立測試環境並安裝它們。
+Windows 的重現命令可使用已觀察到的瀏覽器 executable；以下列出測試方式，不表示已在 Windows 執行通過。`formcad-offline-output.mjs` 的獨立 PDF 檢查另需 **Python 與 PyMuPDF 1.26.6**，可用 `FORMCAD_PDF_PYTHON` 指定已安裝該套件的 Python 執行檔。這些是測試工具的依賴，**不是使用者執行 Datumleaf.html 的依賴**；CI 會建立測試環境並安裝它們。
 
 ```powershell
-node scripts/offline-browser-smoke.mjs --executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --html dist/CAD.html --report reports/offline-chrome.json
-node scripts/offline-browser-smoke.mjs --executable "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --html dist/CAD.html --report reports/offline-msedge.json
-node scripts/formcad-offline-output.mjs --executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --html dist/CAD.html --report reports/output-chrome/report.json
-node scripts/offline-surfaces-smoke.mjs --executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --html dist/CAD.html --report reports/surfaces-chrome/report.json
+node scripts/offline-browser-smoke.mjs --executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --html dist/Datumleaf.html --report reports/offline-chrome.json
+node scripts/offline-browser-smoke.mjs --executable "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --html dist/Datumleaf.html --report reports/offline-msedge.json
+node scripts/formcad-offline-output.mjs --executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --html dist/Datumleaf.html --report reports/output-chrome/report.json
+node scripts/offline-surfaces-smoke.mjs --executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --html dist/Datumleaf.html --report reports/surfaces-chrome/report.json
 ```
 
 這個 gate 應具備：新的瀏覽器設定檔、真正 `file://` 開啟、網路離線、記錄所有 HTTP(S) 請求、實際 kernel 建模與專案 round trip。它不能採用關閉 web security、先在線載入快取、CDN、同源 HTTP 伺服器或未宣告的外部檔案來通過。實際執行範圍與版本須由 `offline-browser-smoke.mjs` 的當次 report 證明。
@@ -114,7 +114,7 @@ workflow 檔案存在只代表已配置。Windows 證據可來自 GitHub Actions
 
 [離線輸出測試](../scripts/formcad-offline-output.mjs) 直接按輸出控制元件下載檔案，檢查 PDF byte offsets、頁數、紙張、向量線段比例與真實尺寸標示；寬度 100 → 150 mm 的模型，在 1:2 PDF 上應分別長 50／75 mm。另檢查 SVG 的實際比例、BOM PN／數量，以及 A4／A3 兩頁輸出。列印使用同一次 PDF 產生的向量命令建立同源 `srcdoc`，實測 `beforeprint`／`afterprint`、可復原的控制元件與 Chrome 列印 PDF 的兩個實際紙張尺寸。紙張邊長允許列印後端約一個 CSS pixel 的量化，幾何比例測試沒有套用此放寬。headless 證據不代表實體印表機或 Windows 原生對話框已驗收。
 
-CI 上傳的 `CAD.html` 是該次 commit 的候選檔案。工作流程名稱與 artifact 名稱均不宣稱完整產品驗收通過。
+CI 上傳的 `Datumleaf.html` 是該次 commit 的候選檔案。工作流程名稱與 artifact 名稱均不宣稱完整產品驗收通過。
 
 ## 5. 原始 PRD 覆蓋
 
@@ -144,7 +144,7 @@ T01、T06、T07、T11 的有界情境完整並已當次通過，不能因此將�
 
 ## 6. 報告與結果判讀
 
-每次 runner 在 `reports/formcad/<UTC-run-id>/` 產生逐項 log 及 `report.json`，並保留一份 `latest-<suite>.json` 索引。報告包括 Node／OS／CPU、git commit、tracked changes、source 內容 digest、每個執行入口的 SHA-256、起迄時間、exit code、timeout、結果，以及存在時的 `CAD.html` hash。
+每次 runner 在 `reports/formcad/<UTC-run-id>/` 產生逐項 log 及 `report.json`，並保留一份 `latest-<suite>.json` 索引。報告包括 Node／OS／CPU、git commit、tracked changes、source 內容 digest、每個執行入口的 SHA-256、起迄時間、exit code、timeout、結果，以及存在時的 `Datumleaf.html` hash。
 
 `revision.inputsStable` 為 false，表示測試期間來源有變動。該次個別觀察仍有參考價值，但不能當成同一個固定版本的完整測試結果；`--require-stable` 會以非零結束。CI 使用 fresh checkout，因此此選項也是對測試自身意外改寫來源的檢查。
 

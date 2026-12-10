@@ -8,6 +8,7 @@ import { Script } from 'node:vm';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const staticRoot = resolve(root, 'src/static');
 const out = resolve(root, 'dist');
+const outputFile = 'Datumleaf.html';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const escapeScript = (value) => value.replace(/<\/script/gi, '<\\/script');
 const wasm = await readFile(resolve(staticRoot, 'vendor/replicad_single.wasm'));
@@ -45,6 +46,9 @@ const options = {
 };
 const worker = await build({ ...options, entryPoints: [resolve(staticRoot, 'studio-kernel.worker.js')] });
 let html = await readFile(resolve(root, 'src/page.html'), 'utf8');
+html = html.replace('<title>PartMode: CLI-native agentic browser CAD</title>', '<title>Datumleaf｜離線機械設計</title>');
+html = html.replace(/<meta name="description" content="[^"]*" \/>/, '<meta name="description" content="Datumleaf: open-source single-file offline mechanical CAD. No installation. No cloud." />');
+html = html.replace(/<link rel="canonical"[^>]*>\s*|<meta (?:property="og:|name="twitter:)[^>]*>\s*|<script type="application\/ld\+json">[^<]*<\/script>\s*/g, '');
 const scriptFiles = [...html.matchAll(/<script\b[^>]*\bsrc="(\/static\/[^"?]+)(?:\?[^\"]*)?"[^>]*><\/script>/g)].map((m) => m[1]);
 if (!scriptFiles.includes('/static/studio.js')) throw new Error('App entry script is absent.');
 const main = await build({ ...options, stdin: { contents: ["import '/static/offline-assets.js';", ...scriptFiles.map((path) => `import ${JSON.stringify(path)};`)].join('\n'), resolveDir: root, sourcefile: 'offline-entry.js', loader: 'js' } });
@@ -55,7 +59,7 @@ for (const path of stylesheetFiles) {
   const hrefPattern = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   html = html.replace(new RegExp(`<link\\b[^>]*\\brel="stylesheet"[^>]*\\bhref="${hrefPattern}(?:\\?[^\\"]*)?"[^>]*>`, 'g'), () => `<style data-source="${path}">${css.replace(/<\/style/gi, '<\\/style')}</style>`);
 }
-const icon = await readFile(resolve(staticRoot, 'partmode-mark.svg'));
+const icon = await readFile(resolve(staticRoot, 'datumleaf-mark.svg'));
 html = html.replace(/(<link\b[^>]*rel="icon"[^>]*href=")\/static\/partmode-mark\.svg"/g, `$1data:image/svg+xml;base64,${icon.toString('base64')}"`);
 html = html.replace(/<script\b[^>]*\bsrc="\/static\/[^\"]+"[^>]*><\/script>/g, '');
 const notices = [];
@@ -72,9 +76,9 @@ for (const [index, script] of [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/scr
   if (!script[1].includes('json')) new Script(script[2], { filename: 'CAD-inline-' + index + '.js' });
 }
 await mkdir(out, { recursive: true });
-await writeFile(resolve(out, 'CAD.html'), html);
+await writeFile(resolve(out, outputFile), html);
 const sourcePaths = new Set([...Object.keys(worker.metafile.inputs), ...Object.keys(main.metafile.inputs)].filter((path) => !path.startsWith('<') && path !== 'offline-entry.js'));
 const sources = await Promise.all([...sourcePaths].sort().map(async (path) => {const bytes = await readFile(resolve(root, path));return { path: relative(root, resolve(root, path)), bytes: bytes.length, sha256: sha256(bytes) };}));
-const manifest = { schema: 'formcad.offline-build/v1', output: 'CAD.html', bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy, wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) }, workerBytes: worker.outputFiles[0].contents.length, mainBytes: main.outputFiles[0].contents.length, stylesheets: stylesheetFiles, scriptFiles, transforms, sources };
+const manifest = { schema: 'formcad.offline-build/v1', output: outputFile, bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy, wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) }, workerBytes: worker.outputFiles[0].contents.length, mainBytes: main.outputFiles[0].contents.length, stylesheets: stylesheetFiles, scriptFiles, transforms, sources };
 await writeFile(resolve(out, 'offline-build.json'), JSON.stringify(manifest, null, 2)+'\n');
 console.log(`Built ${manifest.output}: ${manifest.bytes.toLocaleString('en-US')} bytes, ${sources.length} embedded source modules, SHA-256 ${manifest.sha256}`);

@@ -1,6 +1,6 @@
 {
   "schema": "formcad.acceptance/v1",
-  "product": "FORM CAD",
+  "product": "Datumleaf",
   "reviewedOnTaipei": "2026-12-10",
   "upstream": {
     "repository": "https://github.com/BOMWiki/partmode",
@@ -198,7 +198,7 @@
       "supportedScope": [
         "等厚基板、基板邊 90° 翻邊、K-factor／精確查表、直角避讓與導出平板",
         "有限範圍的 exact folded／flat B-rep 與 DXF 輪廓",
-        "FORM CAD 新增展開／避讓對話框、折彎／展開顯示切換與分層 DXF 折彎參照線"
+        "Datumleaf 新增展開／避讓對話框、折彎／展開顯示切換與分層 DXF 折彎參照線"
       ],
       "remainingAcceptance": [
         "非 90°、鍊式翻邊、局部寬度、通用展開／折回及完整展開工程圖未完成",
@@ -632,7 +632,7 @@
   "externalGates": [
     {
       "id": "windows-chrome-offline",
-      "command": "node scripts/offline-browser-smoke.mjs --executable <chrome.exe> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-browser-smoke.mjs --executable <chrome.exe> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T14"
       ],
@@ -640,7 +640,7 @@
     },
     {
       "id": "windows-edge-offline",
-      "command": "node scripts/offline-browser-smoke.mjs --executable <msedge.exe> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-browser-smoke.mjs --executable <msedge.exe> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T14"
       ],
@@ -664,7 +664,7 @@
     },
     {
       "id": "linux-offline-drawing-output",
-      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T12",
         "T14"
@@ -673,7 +673,7 @@
     },
     {
       "id": "chrome-offline-drawing-output",
-      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T12",
         "T14"
@@ -682,7 +682,7 @@
     },
     {
       "id": "edge-offline-drawing-output",
-      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/formcad-offline-output.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T12",
         "T14"
@@ -691,7 +691,7 @@
     },
     {
       "id": "linux-offline-surfaces",
-      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T06",
         "T14"
@@ -700,7 +700,7 @@
     },
     {
       "id": "windows-chrome-offline-surfaces",
-      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T06",
         "T14"
@@ -709,7 +709,7 @@
     },
     {
       "id": "windows-edge-offline-surfaces",
-      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-surfaces-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T06",
         "T14"
@@ -718,7 +718,7 @@
     },
     {
       "id": "linux-offline-surface-ui",
-      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T06",
         "T14"
@@ -727,7 +727,7 @@
     },
     {
       "id": "linux-offline-brep",
-      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T04",
         "T14"
@@ -736,7 +736,7 @@
     },
     {
       "id": "windows-chrome-offline-surface-ui",
-      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T06",
         "T14"
@@ -745,7 +745,7 @@
     },
     {
       "id": "windows-chrome-offline-brep",
-      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T04",
         "T14"
@@ -754,7 +754,7 @@
     },
     {
       "id": "windows-edge-offline-surface-ui",
-      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T06",
         "T14"
@@ -763,7 +763,7 @@
     },
     {
       "id": "windows-edge-offline-brep",
-      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/CAD.html --report <report.json>",
+      "command": "node scripts/offline-brep-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T04",
         "T14"

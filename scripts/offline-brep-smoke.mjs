@@ -12,7 +12,7 @@ import { appendFormcadSurfaceFeature, FORMCAD_SURFACE_SCHEMA } from '../src/stat
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),opts={};
 for(let i=2;i<process.argv.length;i+=2){if(!['--executable','--channel','--html','--report'].includes(process.argv[i])||!process.argv[i+1])throw new Error('Use --executable PATH or --channel chrome|msedge, optionally --html PATH --report PATH.');opts[process.argv[i].slice(2)]=process.argv[i+1];}
 assert(!(opts.executable&&opts.channel));
-const htmlPath=resolve(root,opts.html||'dist/CAD.html'),reportPath=resolve(root,opts.report||'artifacts/offline-brep.json');
+const htmlPath=resolve(root,opts.html||'dist/Datumleaf.html'),reportPath=resolve(root,opts.report||'artifacts/offline-brep.json');
 await mkdir(dirname(reportPath),{recursive:true});
 const html=await readFile(htmlPath);
 const report={schema:'formcad.offline-brep/v1',ok:false,environment:{platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};

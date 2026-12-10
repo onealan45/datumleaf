@@ -1,0 +1,479 @@
+{
+  "schema": "formcad.offline-build/v1",
+  "output": "Datumleaf.html",
+  "bytes": 18806558,
+  "sha256": "f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f",
+  "contentSecurityPolicy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'",
+  "wasm": {
+    "path": "src/static/vendor/replicad_single.wasm",
+    "bytes": 10855736,
+    "sha256": "2e07c45b83267b38d3102ec411fad11e7ce2ed71854084e461c5ab5fee94aaff"
+  },
+  "workerBytes": 15641251,
+  "mainBytes": 2726458,
+  "stylesheets": [
+    "/static/base.css",
+    "/static/edit.css",
+    "/static/model.css",
+    "/static/studio.css",
+    "/static/formcad-ui.css"
+  ],
+  "scriptFiles": [
+    "/static/studio.js",
+    "/static/formcad-ui.js"
+  ],
+  "transforms": [
+    {
+      "file": "studio-kernel.worker.js",
+      "operation": "embedded-wasm-instantiation",
+      "count": 1
+    },
+    {
+      "file": "studio.js",
+      "operation": "inline-worker-construction",
+      "count": 2
+    }
+  ],
+  "sources": [
+    {
+      "path": "src/static/formcad-equipment.js",
+      "bytes": 38912,
+      "sha256": "2828af5be8dbaeb257d7234b369aa9bb91176de3207cb892c5c645c7aecdbd05"
+    },
+    {
+      "path": "src/static/formcad-render-batches.js",
+      "bytes": 1894,
+      "sha256": "f708ef2baa4d63e7ad6cb59ffbc327809835d15e9426a41f2f004100e58ba229"
+    },
+    {
+      "path": "src/static/formcad-sheetmetal-ui.js",
+      "bytes": 7334,
+      "sha256": "659c88b50fa4ffbf3a4c9fc3c4f737e53e7cd64c2190f6b68deb6cc4e3f5ee5b"
+    },
+    {
+      "path": "src/static/formcad-sheetmetal.js",
+      "bytes": 2506,
+      "sha256": "a364d8cf1e32cb52c98ffa76efff81a74c8e0907ed8b45d9a89296f0168c23d6"
+    },
+    {
+      "path": "src/static/formcad-surfaces-ui.js",
+      "bytes": 15868,
+      "sha256": "e8fbeda058cf4e53a6e93d5e7302dd7f9f74daf037493804f7664881c8bf1ad8"
+    },
+    {
+      "path": "src/static/formcad-surfaces.js",
+      "bytes": 14859,
+      "sha256": "4997823fcb98002c5cd8625e5fc0c860b165c0e1e0f5422b80b02c0e5cac19b1"
+    },
+    {
+      "path": "src/static/formcad-ui.js",
+      "bytes": 14625,
+      "sha256": "85c42ac9af077a7e38795c8cb272f014290fb9a194f029eeac9e854b9f22fa36"
+    },
+    {
+      "path": "src/static/offline-assets.js",
+      "bytes": 757,
+      "sha256": "318809c03221fd7c319e132c3fa2930e5147ef7bfd2ef12fc056bcc703bded5b"
+    },
+    {
+      "path": "src/static/studio-addin-api.js",
+      "bytes": 12614,
+      "sha256": "dd3b7cd020475a09ceed8150e8db95dd0bcbf7f51d4e92826f30c9d4a8d87ecc"
+    },
+    {
+      "path": "src/static/studio-advanced-fillet.js",
+      "bytes": 2006,
+      "sha256": "f0c827f6ec1c8e90cc4b9ee886c6c6d909ffb304b865ee87afbef8524a7c7fd7"
+    },
+    {
+      "path": "src/static/studio-advanced-mates.js",
+      "bytes": 11602,
+      "sha256": "eb40eb78a1b79d130df0b0499cb90cebd5b0470ce141be9379ee4985020fb3de"
+    },
+    {
+      "path": "src/static/studio-advanced-patterns.js",
+      "bytes": 8315,
+      "sha256": "1f7a89718d1f076c81ecbc82943d8b328ef0a01696df761034795a6728c0d136"
+    },
+    {
+      "path": "src/static/studio-agent-service.js",
+      "bytes": 227712,
+      "sha256": "4a75e8d856a7059f6e094c446cce926d01b22c79049f36c774ed6ae857ce6060"
+    },
+    {
+      "path": "src/static/studio-analytic-mate-reference.js",
+      "bytes": 6562,
+      "sha256": "233cbf59ae54f5bf6170fe7d06a70773eb8efb6cbf4956533aada10ed418d7c0"
+    },
+    {
+      "path": "src/static/studio-assembly-constraint-core.js",
+      "bytes": 50107,
+      "sha256": "726df3c9ac1cdc83af8ae1d70d8d98328cc6ae588dc1f8d444d9e7883afb621b"
+    },
+    {
+      "path": "src/static/studio-assembly-drag.js",
+      "bytes": 6226,
+      "sha256": "c3ffddf4f9b6311f0c2e26bfa8adb314ae06408c4f4c4d6688bea6158e48ad8e"
+    },
+    {
+      "path": "src/static/studio-assembly-drawing-plan.js",
+      "bytes": 23757,
+      "sha256": "66f166317259003f230958587627d46d60412dc0b9f106b9ff5d7a7be260f84d"
+    },
+    {
+      "path": "src/static/studio-assembly-edit-context.js",
+      "bytes": 2451,
+      "sha256": "92b418080f7cf27f174139900dcdbfd678f835d5d59c3d56271b86f696da7407"
+    },
+    {
+      "path": "src/static/studio-assembly-features.js",
+      "bytes": 23057,
+      "sha256": "a9c6a9e7d4e7b4087d70e76af9593b6fab56eda98ea554cde500765db9136297"
+    },
+    {
+      "path": "src/static/studio-brep-evidence.js",
+      "bytes": 2206,
+      "sha256": "ba644b4f4d1b5d284ac69bf8377538548b3669bb57188b8e0c294738e7c34454"
+    },
+    {
+      "path": "src/static/studio-cloud-agent-bridge.js",
+      "bytes": 13012,
+      "sha256": "c302a41b278a790a9a6accf79495b28c3350c155d03ad4d51070cae761ab06c4"
+    },
+    {
+      "path": "src/static/studio-direct-edit.js",
+      "bytes": 10096,
+      "sha256": "dc0811bde13d347d5dea37dbbcfb1e3686ef9f4ab3c538ae29ca1c317dc6a95c"
+    },
+    {
+      "path": "src/static/studio-document-history.js",
+      "bytes": 8381,
+      "sha256": "9e560308a3bb2befde2f7cbef06a4e38a8709b41c74eb3bbdb7a6e509cb8148a"
+    },
+    {
+      "path": "src/static/studio-drawing-annotations.js",
+      "bytes": 40071,
+      "sha256": "07f58af3dd37177d1b5a5603f9c733c6729b2c2be1ad7fbe4bc286aee23a2791"
+    },
+    {
+      "path": "src/static/studio-drawing-book.js",
+      "bytes": 15074,
+      "sha256": "54cfab98a0face6abb4df8f396af970e2a715baf7c39fc0f40285406b28db049"
+    },
+    {
+      "path": "src/static/studio-drawing-dxf.js",
+      "bytes": 41917,
+      "sha256": "76a2c069543b51c2d8c019b9e29762fdf3adb9dec6a6062d293f1cfe39ddb396"
+    },
+    {
+      "path": "src/static/studio-drawing-pdf.js",
+      "bytes": 129188,
+      "sha256": "ae483a4737a83bf548badd5aa194581b5505b4d263b9b32922c2f21b28788f1c"
+    },
+    {
+      "path": "src/static/studio-drawing-standards.js",
+      "bytes": 14588,
+      "sha256": "ba2c04dad9d46fd7f6a9ddae50b45f4a3ffc035b9a963997693d309a6a60b787"
+    },
+    {
+      "path": "src/static/studio-drawing-svg.js",
+      "bytes": 12025,
+      "sha256": "b3d91aac4068b474d49debdb8bf4b489be1495ae36eae17c54c6a97eed8770ec"
+    },
+    {
+      "path": "src/static/studio-drawing-tables.js",
+      "bytes": 52192,
+      "sha256": "5f5911212f585a89ca3fecd045ef056bbc2c1d735383d2d3d18fbe4349197bf6"
+    },
+    {
+      "path": "src/static/studio-drawing-views.js",
+      "bytes": 22216,
+      "sha256": "c2147dc010a9087a44435358f6e3b00199d23987fac9fd41117f7666b511bbcc"
+    },
+    {
+      "path": "src/static/studio-expression.js",
+      "bytes": 8882,
+      "sha256": "590438ce84b1d4adc574e6ea55c251c3ef011110758ade381c06098de96db583"
+    },
+    {
+      "path": "src/static/studio-feature-diagnostics.js",
+      "bytes": 14902,
+      "sha256": "da6934e1935e5b96c6d9a9d6fd543c1d37c964104a78302d35c4b1c551bb8276"
+    },
+    {
+      "path": "src/static/studio-feature-rebuild-plan.js",
+      "bytes": 4524,
+      "sha256": "4d5895853b640f860d987d3373d30b6a784909e10867c4d3acdbb462743cc5b9"
+    },
+    {
+      "path": "src/static/studio-hole-wizard.js",
+      "bytes": 13460,
+      "sha256": "5ebe4cda47f65b027659534ddf20fb0800dabbae8219f78051079d9c1f3b45a8"
+    },
+    {
+      "path": "src/static/studio-imported-topology-registry.js",
+      "bytes": 51575,
+      "sha256": "9e7b2d78a533a3dfee008d268133214bbdaca978a7c120b268b35499e443b8b9"
+    },
+    {
+      "path": "src/static/studio-inline-profile-semantics.js",
+      "bytes": 10548,
+      "sha256": "bde1705ca843d54b9fa8a989cb367444c5aa110f86b5a998404c8b5506819974"
+    },
+    {
+      "path": "src/static/studio-input-customization.js",
+      "bytes": 4878,
+      "sha256": "e39c810040b9992f977f53a28bffdc8da39b8005c93729e79851c7cc0dd2a924"
+    },
+    {
+      "path": "src/static/studio-jet-engine.js",
+      "bytes": 48686,
+      "sha256": "f4fa6743f3392328d1745a493469b111e6751a9de822484f7914bd2566854615"
+    },
+    {
+      "path": "src/static/studio-kernel-robustness.js",
+      "bytes": 10702,
+      "sha256": "0b1356cd09220d00da13629438679ac51f53b7131c88ac37725a20938dc930d9"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "bytes": 632057,
+      "sha256": "fe46dee1c3ab077d41a37c77bd3a74838c9e866bdeed74239d5d72bbc4ad57f3"
+    },
+    {
+      "path": "src/static/studio-mechanical-mates.js",
+      "bytes": 11570,
+      "sha256": "78a7a51761f68be8a003063766b1b6a946629062d92ade4f01fe6b87fdcacadb"
+    },
+    {
+      "path": "src/static/studio-offset-feature-history.js",
+      "bytes": 29983,
+      "sha256": "68ec6e90e7a9c92fda282490ad31410c029357eca77cde23b56bff84feeb3be9"
+    },
+    {
+      "path": "src/static/studio-part-configurations.js",
+      "bytes": 32490,
+      "sha256": "d6db2ae99bbc5deda34e0a6858cdfa91fd878ba3ab68a91d72add2f3e4bf0507"
+    },
+    {
+      "path": "src/static/studio-part-drawing.js",
+      "bytes": 15818,
+      "sha256": "61bcd3b8a60f970e6c9d765e56fafa27c6d00a02d64a253c282f06c2a4d334a2"
+    },
+    {
+      "path": "src/static/studio-pattern-feature-history.js",
+      "bytes": 27843,
+      "sha256": "2e6af9380efa7779882ed93e5995e245b96600a4fe337b45c4281fa9e95c41b0"
+    },
+    {
+      "path": "src/static/studio-pdm.js",
+      "bytes": 13924,
+      "sha256": "39d522e495ddbd94386ad3501f718cb320ed4dc0e5af23a7e8b7d0fa7c975e3f"
+    },
+    {
+      "path": "src/static/studio-profile-feature-history.js",
+      "bytes": 32314,
+      "sha256": "8d3842a7d510d21b5b293154d03893e43cea985e975b521c295b59a4b680fb40"
+    },
+    {
+      "path": "src/static/studio-project-bundle.js",
+      "bytes": 4942,
+      "sha256": "11f6392199a3a2444a5dcd5b9577fcda78ee0d446a5fa4fbdf2e67948a47bdfb"
+    },
+    {
+      "path": "src/static/studio-project-v5.js",
+      "bytes": 164263,
+      "sha256": "1c6689bdbb65bde5367ead28fcf540bd93d906d4e914dd79aee13e8702a15b00"
+    },
+    {
+      "path": "src/static/studio-scene-settings.js",
+      "bytes": 3147,
+      "sha256": "b0d2ab99f03ba258f6ceca8d5da03ba95cb9bd929b589ad12be8e534d583aa2d"
+    },
+    {
+      "path": "src/static/studio-selection-tools.js",
+      "bytes": 3155,
+      "sha256": "24865f7254522bde0df4ba66e045c7b94d33df36e330606647c744335fee5d65"
+    },
+    {
+      "path": "src/static/studio-sha256.js",
+      "bytes": 4041,
+      "sha256": "dcb8f617251375acdcf277a05cbd2a6b39e1816e7fc4a2a8cc16c795bcb055c2"
+    },
+    {
+      "path": "src/static/studio-sheet-metal.js",
+      "bytes": 48206,
+      "sha256": "3f036964e213bce9737ab597dff184b6c8f9188938b300bd7912e7d21e229c65"
+    },
+    {
+      "path": "src/static/studio-sketch-constraint-edit.js",
+      "bytes": 15835,
+      "sha256": "edfe568c0f69fec191f5319ff4f9bf0ff05cbab0552192f31757a4161ed54055"
+    },
+    {
+      "path": "src/static/studio-sketch-drag.js",
+      "bytes": 29081,
+      "sha256": "dc83d642ea3f16064e7e2fa33a97c23fbd5df87b004e4eac4d15565742d721d1"
+    },
+    {
+      "path": "src/static/studio-sketch-infer.js",
+      "bytes": 42453,
+      "sha256": "332e959811afad26baa3fca311aecd166d1c790b1cf653e8eda520a243fb238e"
+    },
+    {
+      "path": "src/static/studio-sketch-instances.js",
+      "bytes": 50161,
+      "sha256": "47c885347f1e93ede43a7551e88b7c8da1cf731d26675bcd8f0fd9f3b841bbf2"
+    },
+    {
+      "path": "src/static/studio-sketch-pierce.js",
+      "bytes": 5671,
+      "sha256": "50e6da195302f6dc5352fc4d58da5334b67605a5daed725bf64f04d16f8c6e88"
+    },
+    {
+      "path": "src/static/studio-sketch-solver.js",
+      "bytes": 66841,
+      "sha256": "5ee564528ffcc43a81271be71e035582adeb942f7cede91a6d9b033e0d446015"
+    },
+    {
+      "path": "src/static/studio-smart-fasteners.js",
+      "bytes": 40276,
+      "sha256": "ee2eb88ce2d5e6cbbf0c63049961d279eb4e9f57351c48816246126e8d69af7c"
+    },
+    {
+      "path": "src/static/studio-standard-parts.js",
+      "bytes": 18053,
+      "sha256": "0e0a71cb1fefddc94468f759754d9114091221dcb4dfdddc05e848c33955e049"
+    },
+    {
+      "path": "src/static/studio-step-import-healing.js",
+      "bytes": 15491,
+      "sha256": "7adcfc397ced6fc0d7f796e3cfe1dcf5c9d45bf5e85fb95fbf3a8c0fbef0cf3e"
+    },
+    {
+      "path": "src/static/studio-step-normalization.js",
+      "bytes": 2447,
+      "sha256": "cab6296a7849726830f929742b3f67faf3961f16e9afae8cde7cea45c7509be5"
+    },
+    {
+      "path": "src/static/studio-storage.js",
+      "bytes": 5892,
+      "sha256": "cac260ef0bf6f079890a8b2d3fa9669aa71e3ea90fab2af11dee16129f4a6858"
+    },
+    {
+      "path": "src/static/studio-structural-members.js",
+      "bytes": 21913,
+      "sha256": "6f93af923e096983ae339a117bb308ec441921aff76ba6923a3a32a5fb9558cd"
+    },
+    {
+      "path": "src/static/studio-structural-treatments.js",
+      "bytes": 14865,
+      "sha256": "c1a3ffc8252145bf7ffc50d95ada75aa309b17efe7799eb6974720eda20d6c67"
+    },
+    {
+      "path": "src/static/studio-templates.js",
+      "bytes": 17913,
+      "sha256": "9c6c6850f4c4b541b8bfb493f7764a82be6e2bada3794aa06017de86aa3fd0ea"
+    },
+    {
+      "path": "src/static/studio-thread.js",
+      "bytes": 21132,
+      "sha256": "437d4686ebbd8c9c8224639cbb1e37f44a7177646da0cf6281aecb95274d9f3e"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "bytes": 52881,
+      "sha256": "6f4a6c150b084c68bca10cd7af110794cbf125e3c42cb8218182700f6a29a09b"
+    },
+    {
+      "path": "src/static/studio-topology-reference-resolver.js",
+      "bytes": 3214,
+      "sha256": "4a4d12df111a59b38f2a8aa86af1df61c8afb7ed34afd60cd8fb3f90d5cba2fd"
+    },
+    {
+      "path": "src/static/studio-topology-vertices.js",
+      "bytes": 14345,
+      "sha256": "ecfae7e754c33929d7899c49b41b2d056dac50e6f2d3e35e565400251b8f6c38"
+    },
+    {
+      "path": "src/static/studio-v5-assembly.js",
+      "bytes": 30380,
+      "sha256": "c4ed84ebf884940df0f105fa820febcfba67b1077cb2b064b7d910ce3b7968f6"
+    },
+    {
+      "path": "src/static/studio-v5-feature-types.js",
+      "bytes": 26866,
+      "sha256": "3b746124f9a5d65e08fbc9044022eff0b8cee7758acd2e645dea0d9a3bb17dd6"
+    },
+    {
+      "path": "src/static/studio-v5-inspection.js",
+      "bytes": 18901,
+      "sha256": "ff21ce2a202a29f2414f433691569190b981a55abec0473a9aa12d3341c6cfa3"
+    },
+    {
+      "path": "src/static/studio-v5-modeling.js",
+      "bytes": 33949,
+      "sha256": "aa2c3915d7d34d95a59e623f626e781332f6f92e0f243101b972356640cac609"
+    },
+    {
+      "path": "src/static/studio-v5-runtime-document.js",
+      "bytes": 225440,
+      "sha256": "4adbed90cc570947f6e3cee0ece5f39c5eb025bea82776042279616bc834a5e4"
+    },
+    {
+      "path": "src/static/studio-v6-interaction.js",
+      "bytes": 171814,
+      "sha256": "8092ee1df300cb4133cc365b6c9d65b86d535b9e1de4298053d48e6217f65105"
+    },
+    {
+      "path": "src/static/studio-v6-ui-registry.js",
+      "bytes": 124104,
+      "sha256": "b401f186c95c4b52ed31aa0eb9db046dba6bbffa7f24346cef187a7cd1e8534b"
+    },
+    {
+      "path": "src/static/studio-view-states.js",
+      "bytes": 9889,
+      "sha256": "65f8125f46a3649fd2afc1f5f163834d9a49b10b79c9981099fbe2d6d8a041fc"
+    },
+    {
+      "path": "src/static/studio-weld-beads.js",
+      "bytes": 13253,
+      "sha256": "5e18fe8adbae79def69459ec4dc78787e866338f4a3dae37cdfd65e03f3f4b8a"
+    },
+    {
+      "path": "src/static/studio.js",
+      "bytes": 1320825,
+      "sha256": "e3c8faba8a0bec1fc45af6d14b9f412cd01f22fa997e02426befd937be74f5df"
+    },
+    {
+      "path": "src/static/vendor/OrbitControls.js",
+      "bytes": 38719,
+      "sha256": "6c860c6b342200f8aef65493319c12bfb2d652107355b1d25eb2154371128391"
+    },
+    {
+      "path": "src/static/vendor/TransformControls.js",
+      "bytes": 49413,
+      "sha256": "5b01f29d7bf3c82e9d3ab2d81cf66a180aa774d9d2400e65c1bda29808b1070e"
+    },
+    {
+      "path": "src/static/vendor/replicad-oc.module.js",
+      "bytes": 135504,
+      "sha256": "0fefcfb51bb8aefbff826f5d25cd06781117197eef1e60700cf71ff4b754e90a"
+    },
+    {
+      "path": "src/static/vendor/replicad.module.js",
+      "bytes": 598246,
+      "sha256": "2664582e22c1281d30e097bbbc890a60710ceb1757e77690a2d54202c66fd63f"
+    },
+    {
+      "path": "src/static/vendor/three.core.min.js",
+      "bytes": 376914,
+      "sha256": "065c1e27e1e87051cf65e2d41d2f8f102b5dc0e5decf87d3da5fd79da6432110"
+    },
+    {
+      "path": "src/static/vendor/three.module.min.js",
+      "bytes": 337689,
+      "sha256": "c49cf3f5bfd5d7fb588b19d725e70e5bf9d88e2a4e040ffb9a64a7f8f5fb372d"
+    }
+  ]
+}

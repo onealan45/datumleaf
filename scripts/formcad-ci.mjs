@@ -128,9 +128,9 @@ function git(args) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 async function htmlArtifact() {
-  const file = path.join(root, 'dist/CAD.html');
+  const file = path.join(root, 'dist/Datumleaf.html');
   try {
-    return { path: 'dist/CAD.html', sha256: await sha256(file), bytes: (await stat(file)).size };
+    return { path: 'dist/Datumleaf.html', sha256: await sha256(file), bytes: (await stat(file)).size };
   } catch { return null; }
 }
 
@@ -211,7 +211,7 @@ async function run(test) {
   return result;
 }
 
-console.log(`FORM CAD: ${selected.length} regressions; run ${runId}`);
+console.log(`Datumleaf: ${selected.length} regressions; run ${runId}`);
 console.log(`Declared PRD implementation: ${matrix.deliveryStatus}; logs: ${path.relative(root, reportDir)}`);
 await checkpoint();
 for (const [index, test] of selected.entries()) {

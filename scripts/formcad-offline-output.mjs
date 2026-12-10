@@ -20,7 +20,7 @@ for (let index = 2; index < process.argv.length; index += 2) {
   options[key.slice(2)] = process.argv[index + 1];
 }
 assert(!(options.executable && options.channel), 'Choose --executable or --channel.');
-const htmlPath = resolve(root, options.html ?? 'dist/CAD.html');
+const htmlPath = resolve(root, options.html ?? 'dist/Datumleaf.html');
 const reportPath = resolve(root, options.report ?? 'reports/offline-output/report.json');
 const outputDir = dirname(reportPath);
 await mkdir(outputDir, { recursive: true });

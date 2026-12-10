@@ -20,7 +20,7 @@ const gpu = options.gpu || 'software';
 assert(['hardware', 'software'].includes(gpu));
 const caseFilter = options.case || 'all';
 assert(['all', 'boxes', 'diverse', 'equipment', 'boxes-1x10000'].includes(caseFilter));
-const htmlPath = resolve(root, options.html || 'dist/CAD.html');
+const htmlPath = resolve(root, options.html || 'dist/Datumleaf.html');
 const reportPath = resolve(root, options.report || 'reports/formcad-browser-scale/results.json');
 const artifactRoot = dirname(reportPath);
 await mkdir(artifactRoot, { recursive: true });

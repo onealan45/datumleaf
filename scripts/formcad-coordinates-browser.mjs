@@ -28,7 +28,7 @@ occurrences[1].baseTransform=[0,1,0,0,-1,0,0,0,0,0,1,0,100,240,300,1];
 occurrences[2].baseTransform=[1,0,0,0,0,0,1,0,0,-1,0,0,-60,-100,0,1];
 const fixturePath=resolve(output,'asymmetric.mcad');
 await writeFile(fixturePath,JSON.stringify(fixture));
-const htmlPath=resolve(root,options.html||'dist/CAD.html');
+const htmlPath=resolve(root,options.html||'dist/Datumleaf.html');
 const html=await readFile(htmlPath);const report={schema:'formcad.coordinates-browser/v1',ok:false,environment:{platform:process.platform,requestedGpu:gpu,args,protocol:'file:',offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),errors:[],network:[],checks:[]};
 const browser=await chromium.launch({headless:true,args,...(options.channel?{channel:options.channel}:{executablePath:options.executable||process.env.FORMCAD_CHROMIUM||'/tmp/chromium'})});
 report.environment.browser=browser.version();

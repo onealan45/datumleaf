@@ -1,0 +1,286 @@
+{
+  "schema": "formcad.offline-browser/v1",
+  "ok": true,
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "protocol": "file:",
+    "freshContext": true,
+    "browserContextOffline": true,
+    "args": [
+      "--disable-dev-shm-usage",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader"
+    ],
+    "browser": "159.0.8154.58"
+  },
+  "html": {
+    "path": "<repository>/dist/Datumleaf.html",
+    "bytes": 18806558,
+    "sha256": "f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f"
+  },
+  "checks": {
+    "brand": {
+      "name": "Datumleaf",
+      "mark": "DL",
+      "embeddedIcon": true,
+      "aboutDialog": true,
+      "englishAndChinese": true
+    },
+    "startup": {
+      "title": "Datumleaf｜離線機械設計",
+      "mode": "idle",
+      "viewports": [
+        "1920×1080",
+        "1366×768"
+      ]
+    },
+    "template": {
+      "projectId": "9d256dec-60bf-4c9a-9cd0-91f080ff3943",
+      "revision": 2,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 23321.415986824595,
+            "surfaceArea": 9786.194671058456,
+            "centerOfMass": [
+              9.749565616928514e-17,
+              -5.849739370157109e-17,
+              3.000000000000001
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -40,
+                -25,
+                -4.235164736271502e-22
+              ],
+              [
+                40,
+                25,
+                6
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "plate100": {
+      "projectId": "9d256dec-60bf-4c9a-9cd0-91f080ff3943",
+      "revision": 5,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 47095.22131576613,
+            "surfaceArea": 14936.991118430768,
+            "centerOfMass": [
+              1.1780213630629182e-15,
+              5.696988559074769e-16,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -50,
+                -30,
+                -4.235164736271502e-22
+              ],
+              [
+                50,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "plate150": {
+      "projectId": "9d256dec-60bf-4c9a-9cd0-91f080ff3943",
+      "revision": 6,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 71095.22131576613,
+            "surfaceArea": 21736.99111843077,
+            "centerOfMass": [
+              1.9061015361677264e-15,
+              -3.1981569398787354e-17,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -75,
+                -30,
+                -4.235164736271502e-22
+              ],
+              [
+                75,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "projectDownload": {
+      "path": "<repository>/reports/datumleaf-brand/offline-roundtrip.mcad",
+      "suggestedFilename": "Four-hole mounting plate.mcad",
+      "schemaVersion": 5
+    },
+    "stepDownload": {
+      "path": "<repository>/reports/datumleaf-brand/offline-plate.step",
+      "suggestedFilename": "selected-body.step",
+      "bytes": 35086
+    },
+    "repeatedStepOwnership": {
+      "exports": 2,
+      "collectedWorkers": [
+        1,
+        1
+      ],
+      "identicalBytes": true
+    },
+    "projectReopen": {
+      "projectId": "9d256dec-60bf-4c9a-9cd0-91f080ff3943",
+      "revision": 2,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "template-four-hole-plate-body",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 71095.22131576613,
+            "surfaceArea": 21736.99111843077,
+            "centerOfMass": [
+              1.9061015361677264e-15,
+              -3.1981569398787354e-17,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -75,
+                -30,
+                -4.235164736271502e-22
+              ],
+              [
+                75,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "sameProjectIdReopen": {
+      "projectId": "9d256dec-60bf-4c9a-9cd0-91f080ff3943",
+      "commandRevision": 0,
+      "beforeHash": "e838eb7b2d57c997ff48a33b385abf514713c7585b5033f3bd7c4caab6163e60",
+      "afterHash": "ef67f0b227a46c79774bb70852887cc92d4f58f2e20192f84390175ce4aca764",
+      "rendererMatchesCanonical": true,
+      "volume": 47095.22131576613
+    },
+    "stepRoundTrip": {
+      "projectId": "project-step-209b1539-3982-4789-888c-67a5507d8ef9",
+      "revision": 4,
+      "triangles": 700,
+      "errors": [],
+      "bodies": [
+        {
+          "bodyId": "occurrence-step-flat:body-step-1",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 71095.2213157661,
+            "surfaceArea": 21736.9911184308,
+            "centerOfMass": [
+              -1.4166555980886853e-13,
+              6.396313879757473e-18,
+              4
+            ],
+            "shellCount": 1,
+            "faceCount": 10,
+            "edgeCount": 24,
+            "vertexCount": 16,
+            "bounds": [
+              [
+                -75,
+                -30,
+                0
+              ],
+              [
+                75,
+                30,
+                8
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ]
+    },
+    "legacyProject": {
+      "projectId": "formcad-sheet-enclosure",
+      "schemaVersion": 5,
+      "triangles": 428
+    }
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "networkRequests": [],
+  "screenshots": [
+    "<repository>/reports/datumleaf-brand/offline-fresh-1920.png",
+    "<repository>/reports/datumleaf-brand/offline-fresh-1366.png",
+    "<repository>/reports/datumleaf-brand/offline-plate-1366.png",
+    "<repository>/reports/datumleaf-brand/offline-plate-1920.png",
+    "<repository>/reports/datumleaf-brand/offline-step-reimport-1920.png"
+  ]
+}
