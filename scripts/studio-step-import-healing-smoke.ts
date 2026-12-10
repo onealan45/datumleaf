@@ -54,7 +54,7 @@ interface ImportedBodyEvidence {
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDirectory, '..', '..');
-const vendorDirectory = resolve(root, 'src', 'static', 'vendor');
+const vendorDirectory = resolve(process.env.PARTMODE_STATIC_DIR || resolve(root, 'src', 'static'), 'vendor');
 const HEALING_SCHEMA = 'partmode.step-healing/v1';
 const BOX_MIN = [0, 0, 0] as const;
 const BOX_MAX = [20, 10, 8] as const;
@@ -136,6 +136,7 @@ const runtimeModule = await import(
 const importedRegistryModule = await import(
   pathToFileURL(resolve(root, 'src', 'static', 'studio-imported-topology-registry.js')).href
 ) as any;
+const xcafModule = await import(pathToFileURL(resolve(root, 'src', 'static', 'studio-step-xcaf.js')).href) as any;
 
 const oc = await ocFactory.default({
   locateFile: () => resolve(vendorDirectory, 'replicad_single.wasm'),
@@ -191,9 +192,20 @@ function topFaceIndex(faces: any[]): number {
   return matches[0]!.index;
 }
 
+function fixtureStepBlob(shape: any, assembly = false): Blob {
+  const initializer = new oc.STEPControl_Writer_1();
+  initializer.delete();
+  const key = 'write.step.assembly';
+  invariant(oc.Interface_Static.IsPresent(key), 'STEP writer assembly policy is unavailable');
+  const previous = oc.Interface_Static.IVal(key);
+  invariant(oc.Interface_Static.SetIVal(key, assembly ? 1 : 0), 'STEP writer rejected fixture product structure');
+  try { return shape.blobSTEP(); }
+  finally { invariant(oc.Interface_Static.SetIVal(key, previous), 'STEP writer did not restore assembly policy'); }
+}
+
 function detachedFaceStepFixture(
   id: string,
-  options: { shiftTopMm?: number; reverseTop?: boolean; omitTop?: boolean; translateXmm?: number } = {},
+  options: { shiftTopMm?: number; reverseTop?: boolean; omitTop?: boolean; translateXmm?: number; assembly?: boolean } = {},
 ): StepFixture {
   const faces = detachedBoxFaces();
   let compound: any = null;
@@ -224,7 +236,7 @@ function detachedFaceStepFixture(
       }
     }
     compound = rc.compoundShapes(faces.map((face) => face.clone()));
-    return { id, filename: `${id}.step`, blob: compound.blobSTEP() };
+    return { id, filename: `${id}.step`, blob: fixtureStepBlob(compound, options.assembly) };
   } finally {
     safeDelete(compound);
     faces.forEach(safeDelete);
@@ -309,7 +321,7 @@ function separatedSolidStepFixture(): StepFixture {
     return {
       id: 'two-separated-solid-boxes',
       filename: 'two-separated-solid-boxes.step',
-      blob: compound.blobSTEP(),
+      blob: fixtureStepBlob(compound),
     };
   } finally {
     safeDelete(compound);
@@ -320,7 +332,7 @@ function separatedSolidStepFixture(): StepFixture {
 function generateFixtures(): Record<string, StepFixture> {
   const clean = rc.makeBox([...BOX_MIN], [...BOX_MAX]);
   let cleanBlob: Blob;
-  try { cleanBlob = clean.blobSTEP(); }
+  try { cleanBlob = fixtureStepBlob(clean); }
   finally { safeDelete(clean); }
   const generated = {
     clean: { id: 'clean-solid-box', filename: 'clean-solid-box.step', blob: cleanBlob! },
@@ -328,6 +340,7 @@ function generateFixtures(): Record<string, StepFixture> {
   for (const [id, factory] of [
     ['multi', () => separatedSolidStepFixture()],
     ['detached', () => detachedFaceStepFixture('six-disconnected-box-faces')],
+    ['faceAssembly', () => detachedFaceStepFixture('six-separate-face-parts', { assembly: true })],
     ['within', () => detachedFaceStepFixture('top-face-gap-0.02mm', { shiftTopMm: WITHIN_POLICY_GAP_MM })],
     ['flipped', () => detachedFaceStepFixture('one-flipped-box-face', { reverseTop: true })],
     ['beyond', () => detachedFaceStepFixture('top-face-gap-0.20mm', { shiftTopMm: BEYOND_POLICY_GAP_MM })],
@@ -527,7 +540,8 @@ async function rejectedStepImport(
   } catch (error: any) {
     const message = String(error?.message || error);
     invariant(
-      /validating and healing exact STEP geometry:/i.test(message),
+      ['STEP_HEALING_REFUSED', 'STEP_HEALING_HIERARCHY_AMBIGUOUS'].includes(error?.code)
+        && /validating (?:and healing exact STEP geometry|exact STEP definitions and reconstructing their hierarchy):/i.test(message),
       `${fixture.id} failed outside the healing boundary: ${message}`,
     );
     return message;
@@ -853,13 +867,12 @@ function browserErrorListeners(page: Page): {
 
 async function visibleUploadAcceptance(
   within: StepFixture,
-  beyond: StepFixture,
+  rejections: Array<{ fixture: StepFixture; expectedMessage: string }>,
   temporaryDirectory: string,
 ): Promise<JsonRecord> {
   const withinPath = resolve(temporaryDirectory, within.filename);
-  const beyondPath = resolve(temporaryDirectory, beyond.filename);
   writeFileSync(withinPath, new Uint8Array(await within.blob.arrayBuffer()));
-  writeFileSync(beyondPath, new Uint8Array(await beyond.blob.arrayBuffer()));
+  for (const { fixture } of rejections) writeFileSync(resolve(temporaryDirectory, fixture.filename), new Uint8Array(await fixture.blob.arrayBuffer()));
   let server: RunningPartModeServer | undefined;
   let browser: Browser | undefined;
   try {
@@ -907,7 +920,7 @@ async function visibleUploadAcceptance(
         return false;
       }
     }, { polling: 50, timeout: 240_000 });
-    const accepted = await page.evaluate(() => {
+    const readState = () => page.evaluate(() => {
       const studio = (window as any).__bwStudio;
       return {
         document: studio.docJson(),
@@ -925,40 +938,27 @@ async function visibleUploadAcceptance(
         status: document.querySelector('#bw-studio-msg')?.textContent || '',
       };
     });
+    const accepted = await readState();
     invariant(
       /Healing:\s*1 healed within/i.test(accepted.status) && /0 unchanged/i.test(accepted.status),
       `visible success message omits healing summary: ${accepted.status}`,
     );
 
-    const rejectedInput = await page.$('#bw-open-file') as ElementHandle<HTMLInputElement> | null;
-    invariant(rejectedInput, 'visible STEP file input disappeared after successful import');
-    await rejectedInput.uploadFile(beyondPath);
-    await page.waitForFunction(() => {
-      const message = document.querySelector('#bw-studio-msg')?.textContent || '';
-      return /^Could not import STEP:/i.test(message) && /validating and healing exact STEP geometry:/i.test(message);
-    }, { polling: 50, timeout: 240_000 });
-    const afterRejected = await page.evaluate(() => {
-      const studio = (window as any).__bwStudio;
-      return {
-        document: studio.docJson(),
-        hash: studio.canonicalHash(),
-        revision: studio.documentRevision(),
-        appliedRevision: studio.appliedRevision(),
-        undoDepth: studio.undoDepth(),
-        redoDepth: studio.redoDepth(),
-        bodies: JSON.stringify(studio.bodyResults().map((entry: JsonRecord) => ({
-          bodyId: entry.bodyId,
-          sourceBodyId: entry.sourceBodyId,
-          geometry: entry.geometry,
-          topologyCounts: entry.mesh?.topologyCounts,
-        }))),
-        status: document.querySelector('#bw-studio-msg')?.textContent || '',
-      };
-    });
-    for (const key of ['document', 'hash', 'revision', 'appliedRevision', 'undoDepth', 'redoDepth', 'bodies'] as const) {
-      invariant(afterRejected[key] === accepted[key], `rejected visible upload changed ${key}`);
+    const rejectedCases = [];
+    for (const { fixture, expectedMessage } of rejections) {
+      const message = 'Could not import STEP: ' + expectedMessage;
+      invariant((await readState()).status !== message, fixture.id + ' rejection barrier was already satisfied');
+      const rejectedInput = await page.$('#bw-open-file') as ElementHandle<HTMLInputElement> | null;
+      invariant(rejectedInput, 'visible STEP file input disappeared after successful import');
+      await rejectedInput.uploadFile(resolve(temporaryDirectory, fixture.filename));
+      await page.waitForFunction((expected) => document.querySelector('#bw-studio-msg')?.textContent === expected,
+        { polling: 50, timeout: 240_000 }, message);
+      const afterRejected = await readState();
+      for (const key of ['document', 'hash', 'revision', 'appliedRevision', 'undoDepth', 'redoDepth', 'bodies'] as const) {
+        invariant(afterRejected[key] === accepted[key], fixture.id + ' rejected visible upload changed ' + key);
+      }
+      rejectedCases.push({ fixture: fixture.id, message: afterRejected.status, atomic: true });
     }
-    invariant(/^Could not import STEP:/i.test(afterRejected.status), 'visible rejection did not explain STEP failure');
     invariant(browserErrors.pageErrors.length === 0,
       `visible upload page errors ${JSON.stringify(browserErrors.pageErrors)}`);
     invariant(browserErrors.consoleErrors.length === 0,
@@ -967,7 +967,7 @@ async function visibleUploadAcceptance(
       `visible upload network errors ${JSON.stringify(browserErrors.networkErrors)}`);
     return {
       acceptedMessage: accepted.status,
-      rejectedMessage: afterRejected.status,
+      rejectedCases,
       revision: accepted.revision,
       bodyCount: JSON.parse(accepted.bodies).length,
       atomic: true,
@@ -980,10 +980,32 @@ async function visibleUploadAcceptance(
 
 const fixtures = generateFixtures();
 fixtures.nonidentity = await nonidentityPartModeManifestFixture();
+const fixtureHierarchy: Record<string, JsonRecord> = {};
 for (const fixture of Object.values(fixtures)) {
-  const header = (await fixture.blob.text()).slice(0, 32);
+  const text = await fixture.blob.text();
+  const header = text.slice(0, 32);
   invariant(fixture.blob.size > 1000 && header.startsWith('ISO-10303-21'),
     `${fixture.id} is not a real STEP exchange payload`);
+  const products = (text.match(/#\d+\s*=\s*PRODUCT\(/gu) || []).length;
+  const usages = (text.match(/#\d+\s*=\s*NEXT_ASSEMBLY_USAGE_OCCURRENCE\(/gu) || []).length;
+  const native = xcafModule.readStudioStepXcaf(rc, new Uint8Array(await fixture.blob.arrayBuffer()), projectModule.STUDIO_V5_PROJECT_LIMITS);
+  try {
+    const definitions = [...native.definitions.values()] as JsonRecord[];
+    fixtureHierarchy[fixture.id] = {
+      products, usages, freeRoots: native.roots.length,
+      definitions: definitions.map((entry) => ({ name: entry.name, kind: entry.kind,
+        ...(entry.shape ? { solidCount: topologyCount(entry.shape, 'solid'), faceCount: topologyCount(entry.shape, 'face') } : {}),
+        ...(entry.occurrences ? { componentCount: entry.occurrences.length } : {}) })),
+    };
+    if (fixture === fixtures.faceAssembly) {
+      invariant(products === 7 && usages === 6 && definitions.filter((entry) => entry.kind === 'assembly').length === 1
+        && definitions.filter((entry) => entry.kind === 'part').length === 6,
+      'separate-face fixture must contain six actual part definitions under one assembly');
+    } else {
+      invariant(products === 1 && usages === 0 && native.roots.length === 1 && definitions.length === 1 && definitions[0]?.kind === 'part',
+        `${fixture.id} must describe geometry belonging to one actual STEP product`);
+    }
+  } finally { native.dispose(); }
 }
 const rawEntries: Array<[string, RawStepEvidence]> = [];
 // This precondition probe uses the main-thread OCCT instance directly. Keep
@@ -994,6 +1016,8 @@ for (const [id, fixture] of Object.entries(fixtures)) {
 }
 const rawEvidence = Object.fromEntries(rawEntries) as Record<string, RawStepEvidence>;
 assertRawPreconditions(rawEvidence);
+invariant(JSON.stringify(rawEvidence.faceAssembly) === JSON.stringify(rawEvidence.detached),
+  'changing product ownership changed detached-face geometry, topology, orientation, volume or bounds');
 const cleanSourceBrep = await canonicalCleanSourceBrep(fixtures.clean!);
 
 let firstKernel: HeadlessKernel | null = null;
@@ -1010,6 +1034,7 @@ let concurrentWithinImport: JsonRecord;
 let beyondRejection: string;
 let missingRejection: string;
 let nonidentityRejection: string;
+let faceAssemblyRejection: string;
 try {
   firstKernel = await createHeadlessKernel();
   await firstKernel.waitForKernel();
@@ -1021,20 +1046,21 @@ try {
   withinRepeat = await importStep(firstKernel, fixtures.within!, 'step-healing-within-repeat', 6);
   beyondRejection = await rejectedStepImport(firstKernel, fixtures.beyond!, 'step-healing-beyond', 7);
   missingRejection = await rejectedStepImport(firstKernel, fixtures.missing!, 'step-healing-missing', 8);
+  faceAssemblyRejection = await rejectedStepImport(firstKernel, fixtures.faceAssembly!, 'step-healing-face-assembly', 9);
   nonidentityRejection = await rejectedStepImport(
     firstKernel,
     fixtures.nonidentity!,
     'step-healing-nonidentity-manifest',
-    9,
+    10,
   );
   invariant(/refuses transformed PartMode hierarchy geometry/i.test(nonidentityRejection),
     `nonidentity healed hierarchy refusal is not explicit: ${nonidentityRejection}`);
-  const cleanAfterHealing = await importStep(firstKernel, fixtures.clean!, 'step-healing-clean-after', 10);
+  const cleanAfterHealing = await importStep(firstKernel, fixtures.clean!, 'step-healing-clean-after', 11);
   invariant(stableImport(cleanAfterHealing) === stableImport(cleanImport),
     'healed/rejected imports leaked policy or kernel state into a later clean import');
   [concurrentCleanImport, concurrentWithinImport] = await Promise.all([
-    importStep(firstKernel, fixtures.clean!, 'step-healing-concurrent-clean', 11),
-    importStep(firstKernel, fixtures.within!, 'step-healing-concurrent-within', 12),
+    importStep(firstKernel, fixtures.clean!, 'step-healing-concurrent-clean', 12),
+    importStep(firstKernel, fixtures.within!, 'step-healing-concurrent-within', 13),
   ]);
   await firstKernel.dispose();
   firstKernel = null;
@@ -1170,7 +1196,10 @@ try {
 const temporaryDirectory = mkdtempSync(resolve(tmpdir(), 'partmode-step-healing-'));
 let visibleEvidence: JsonRecord;
 try {
-  visibleEvidence = await visibleUploadAcceptance(fixtures.within!, fixtures.beyond!, temporaryDirectory);
+  visibleEvidence = await visibleUploadAcceptance(fixtures.within!, [
+    { fixture: fixtures.beyond!, expectedMessage: beyondRejection! },
+    { fixture: fixtures.faceAssembly!, expectedMessage: faceAssemblyRejection! },
+  ], temporaryDirectory);
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });
 }
@@ -1180,6 +1209,7 @@ console.log(JSON.stringify({
     filename: fixture.filename,
     bytes: fixture.blob.size,
     raw: rawEvidence[id],
+    hierarchy: fixtureHierarchy[fixture.id],
   }])),
   policy: {
     withinGapMm: WITHIN_POLICY_GAP_MM,
@@ -1205,6 +1235,7 @@ console.log(JSON.stringify({
       beyond: beyondRejection!,
       missing: missingRejection!,
       nonidentityPartModeManifest: nonidentityRejection!,
+      separateFaceParts: faceAssemblyRejection!,
     },
   },
   exact: Object.fromEntries(Object.entries(exactByFixture).map(([id, evidence]) => [id, {
