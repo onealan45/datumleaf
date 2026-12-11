@@ -2507,6 +2507,14 @@
       "entry": "scripts/measurement-deadline.test.mjs",
       "timeoutSeconds": 30,
       "evidence": "Host-side deadlines refuse unresponsive measurements without changing successful results; late rejection remains observed."
+    },
+    {
+      "id": "equipment-download-watch",
+      "suite": "document",
+      "source": "scripts/equipment-download-watch.test.mjs",
+      "entry": "scripts/equipment-download-watch.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Only actual matching native progress keeps a drawing download alive; duplicate/unrelated observations, native failures and unbounded serialization cannot bypass fixed deadlines."
     }
   ]
 }
