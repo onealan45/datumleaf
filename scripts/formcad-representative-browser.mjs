@@ -112,15 +112,19 @@ async function processMemory(attempt = 0) {
 
 async function memorySnapshot(page, label) {
   const browserProcesses = await processMemory();
-  let heap;
-  const cdp = await measurementDeadline(page.context().newCDPSession(page), 5000, 'Memory CDP session');
-  try { const result = await timeout(cdp.send('Runtime.getHeapUsage'), 5000); heap = { usedBytes: result.usedSize, totalBytes: result.totalSize, backingStorageBytes: result.backingStorageSize ?? null }; }
-  finally { await measurementDeadline(cdp.detach(), 5000, 'Memory CDP detach').catch(() => {}); }
-  const application = await timeout(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), kernelActive: studio.kernelWorkerActive(), operation: document.getElementById('bw-kernel-operation-status')?.textContent, message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000);
-  const sample = { elapsedMs: performance.now() - activeCase.started, label, node: process.memoryUsage(), pageHeap: heap, browserProcesses, application, freeHostMemoryBytes: freemem() };
+  // Keep process measurements even when the page cannot answer. Checking the
+  // browser budget must not depend on a responsive renderer or CDP attachment.
+  const sample = { elapsedMs: performance.now() - activeCase.started, label, node: process.memoryUsage(),
+    pageHeap: null, browserProcesses, application: null, freeHostMemoryBytes: freemem() };
   activeCase.memory.samples.push(sample);
-  if (activeCase.memory.samples.length % 6 === 0) await save();
   if (browserProcesses.privateBytes > memoryBudgetBytes) { activeCase.memory.budgetExceeded = true; fatal(new Error('Browser private memory exceeded the configured ' + memoryBudgetBytes + '-byte budget.')); }
+  try {
+    const cdp = await measurementDeadline(page.context().newCDPSession(page), 5000, 'Memory CDP session');
+    try { const result = await timeout(cdp.send('Runtime.getHeapUsage'), 5000); sample.pageHeap = { usedBytes: result.usedSize, totalBytes: result.totalSize, backingStorageBytes: result.backingStorageSize ?? null }; }
+    finally { await measurementDeadline(cdp.detach(), 5000, 'Memory CDP detach').catch(() => {}); }
+    sample.application = await timeout(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), kernelActive: studio.kernelWorkerActive(), operation: document.getElementById('bw-kernel-operation-status')?.textContent, message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000);
+  } catch (error) { sample.pageMeasurementError = String(error); throw error; }
+  finally { if (sample.pageMeasurementError || activeCase.memory.samples.length % 6 === 0) await save(); }
   return sample;
 }
 function memoryMonitor(page) {
