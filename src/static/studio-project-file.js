@@ -1,7 +1,7 @@
 // The editable schema-5 document remains authoritative. This optional file
 // envelope carries disposable GPU input; it never restores CAD topology or
 // an exact-kernel settlement receipt.
-import { canonicalStudioV5Project, decorateStudioV5Project, parseStudioV5RuntimeProject, studioV5CanonicalHash } from './studio-v5-runtime-document.js';
+import { canonicalStudioV5Project, prepareStudioV5RuntimeProject, parseStudioV5RuntimeProject, studioV5CanonicalHash } from './studio-v5-runtime-document.js';
 import { STUDIO_V5_PROJECT_LIMITS } from './studio-project-v5.js';
 import { studioSha256BytesHex } from './studio-sha256.js';
 import { solveStudioV5Assembly } from './studio-v5-assembly.js';
@@ -188,12 +188,16 @@ export async function decodeStudioProjectFile(bytes) {
   let candidate;
   try { candidate = JSON.parse(text); } catch { fail('INVALID_JSON', 'Project file is not valid JSON.'); }
   if (candidate?.format !== STUDIO_PROJECT_FILE_FORMAT) return { document: parseStudioV5RuntimeProject(text), preview: null, warnings: [] };
-  const canonical = canonicalStudioV5Project(candidate.document);
+  // Match legacy opening before checking the cache. Runtime reconciliation
+  // can legitimately select an active body or normalize generated records.
+  // A cache for the pre-normalized document must be discarded, not fail after
+  // the host has already replaced its live document.
+  const document = prepareStudioV5RuntimeProject(candidate.document);
   const warnings = [];
   let preview = null;
   if (candidate.preview != null) {
-    try { preview = await decodeStudioDisplayPreview(canonical, candidate.preview); }
+    try { preview = await decodeStudioDisplayPreview(document, candidate.preview); }
     catch (error) { warnings.push({ code: error.code || 'INVALID_DISPLAY_PREVIEW', message: String(error.message || error) }); }
   }
-  return { document: decorateStudioV5Project(canonical), preview, warnings };
+  return { document, preview, warnings };
 }

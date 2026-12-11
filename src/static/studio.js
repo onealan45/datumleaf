@@ -18309,6 +18309,11 @@
   ) {
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'before-pre-open-save');
+    // Finish all document normalization and preview eligibility checks before
+    // changing project identity, history, protection state or visible meshes.
+    const importedDocument = normalizeDoc(imported.document);
+    const preview = imported.preview?.documentHash === v5RuntimeTools.studioV5CanonicalHash(importedDocument) ? imported.preview : null;
+    const previewRejected = Boolean(imported.preview && !preview) || Boolean(imported.warnings?.length);
     if (!rejectedActiveProjectLoad) {
       await (preserveAgent
         ? saveForSettlement('Before opening ' + filename, expectedTarget
@@ -18323,19 +18328,19 @@
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'after-pre-open-save');
     releaseRejectedActiveProjectProtection();
-    projectId = imported.document.projectId || makeProjectId();
-    doc = normalizeDoc(imported.document);
+    projectId = importedDocument.projectId || makeProjectId();
+    doc = importedDocument;
     undoStack.length = 0;
     redoStack.length = 0;
     resetAgentForProjectChange('Opened another project', { preserveConnection: preserveAgent });
     setFlag(SEEDED);
     setFlag(WELCOME);
     hideWelcome();
-    const mutation = afterDocumentChange('Opened ' + filename, { preview: imported.preview || null });
-    if (imported.preview) setView('fit');
-    const message = imported.preview
+    const mutation = afterDocumentChange('Opened ' + filename, { preview });
+    if (preview) setView('fit');
+    const message = preview
       ? (offlineEdition && document.documentElement.lang !== 'en' ? '已開啟輕量預覽；精確幾何會依需求載入。' : 'Opened the lightweight preview; exact geometry loads on request.')
-      : imported.warnings?.length
+      : previewRejected
         ? (offlineEdition && document.documentElement.lang !== 'en' ? '預覽未通過驗證，已忽略；正在從完整專案建立精確模型。' : 'The optional preview was rejected. Rebuilding the editable project with the exact kernel.')
         : importedProjectMessage(imported.manifest);
     say(message);

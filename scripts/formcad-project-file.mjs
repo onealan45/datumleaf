@@ -74,6 +74,16 @@ try {
   report.previewFile = { bytes: encoded.bytes.length, sha256: hash(encoded.bytes) };
 
   const envelope = JSON.parse(new TextDecoder().decode(encoded.bytes));
+  const reconcilable = structuredClone(envelope);
+  reconcilable.document.partDefinitions[0].metadata.activeBodyId = null;
+  reconcilable.preview.documentHash = studioV5CanonicalHash(reconcilable.document);
+  const normalized = await decodeStudioProjectFile(jsonBytes(reconcilable));
+  const normalizedLegacy = await decodeStudioProjectFile(jsonBytes(reconcilable.document));
+  assert.equal(normalized.preview, null);
+  assert.equal(normalized.warnings[0].code, 'STALE_DISPLAY_PREVIEW');
+  assert(normalized.document.partDefinitions[0].metadata.activeBodyId);
+  assert.deepEqual(canonicalStudioV5Project(normalized.document), canonicalStudioV5Project(normalizedLegacy.document));
+  report.checks.push({ name: 'runtime normalization precedes preview validation', activeBodyReconciled: true, staleCacheDiscarded: true, legacyEquivalent: true });
   const negative = async (name, mutate) => {
     const damaged = structuredClone(envelope);
     mutate(damaged.preview);
