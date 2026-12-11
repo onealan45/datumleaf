@@ -2346,6 +2346,22 @@
       "evidence": "Actual HLR native extractor reference-count release and deterministic projected line, circle, ellipse, Bezier and B-spline owner disposal."
     },
     {
+      "id": "formcad-svg-lifecycle",
+      "suite": "kernel",
+      "source": "scripts/formcad-svg-lifecycle.mjs",
+      "entry": "scripts/formcad-svg-lifecycle.mjs",
+      "timeoutSeconds": 60,
+      "evidence": "Repeated line, circle, ellipse and Bezier SVG serialization releases every temporary owner synchronously; reused drawings keep exact paths and dispose without deferred finalizers."
+    },
+    {
+      "id": "formcad-drawing-grouping",
+      "suite": "kernel",
+      "source": "scripts/formcad-drawing-grouping.mjs",
+      "entry": "scripts/formcad-drawing-grouping.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Ten exact assemblies across five view directions preserve all six native HLR curve classes against whole-compound projection; a per-part occlusion negative control is rejected."
+    },
+    {
       "id": "formcad-equipment-workflow-1000",
       "suite": "kernel",
       "source": "scripts/formcad-equipment-workflow.mjs",

@@ -872,7 +872,9 @@ class Curve2D extends WrappingObj {
     return curveType;
   }
   clone() {
-    return new Curve2D(this.innerCurve.Copy());
+    const copy = this.innerCurve.Copy();
+    try { return new Curve2D(copy); }
+    finally { copy.delete(); }
   }
   reverse() {
     this.innerCurve.Reverse();
@@ -975,155 +977,106 @@ class Curve2D extends WrappingObj {
   }
   splitAt(points, precision = 1e-9) {
     const oc = getOC();
-    const r = GCWithScope();
-    let parameters = points.map((point) => {
-      if (isPoint2D(point))
-        return this.parameter(point, precision);
-      return point;
-    });
-    parameters = Array.from(
-      new Map(
-        parameters.map((p) => [precisionRound(p, -Math.log10(precision)), p])
-      ).values()
-    ).sort((a, b) => a - b);
-    const firstParam = this.firstParameter;
-    const lastParam = this.lastParameter;
-    if (firstParam > lastParam) {
-      parameters.reverse();
-    }
-    if (Math.abs(parameters[0] - firstParam) < precision * 100)
-      parameters = parameters.slice(1);
-    if (!parameters.length)
-      return [this];
-    if (Math.abs(parameters[parameters.length - 1] - lastParam) < precision * 100)
-      parameters = parameters.slice(0, -1);
-    if (!parameters.length)
-      return [this];
-    return zip([
-      [firstParam, ...parameters],
-      [...parameters, lastParam]
-    ]).map(([first, last]) => {
-      try {
+    const [r, gc] = localGC();
+    const outputs = [];
+    try {
+      let parameters = points.map(point => isPoint2D(point) ? this.parameter(point, precision) : point);
+      parameters = Array.from(new Map(parameters.map(value => [precisionRound(value, -Math.log10(precision)), value])).values()).sort((a, b) => a - b);
+      const firstParam = this.firstParameter, lastParam = this.lastParameter;
+      if (firstParam > lastParam) parameters.reverse();
+      if (Math.abs(parameters[0] - firstParam) < precision * 100) parameters = parameters.slice(1);
+      if (!parameters.length) return [this];
+      if (Math.abs(parameters[parameters.length - 1] - lastParam) < precision * 100) parameters = parameters.slice(0, -1);
+      if (!parameters.length) return [this];
+      for (const [first, last] of zip([[firstParam, ...parameters], [...parameters, lastParam]])) {
+        let copy;
         if (this.geomType === "BEZIER_CURVE") {
-          const curveCopy = new oc.Geom2d_BezierCurve_1(
-            r(this.adaptor()).Bezier().get().Poles_2()
-          );
-          curveCopy.Segment(first, last);
-          return new Curve2D(new oc.Handle_Geom2d_Curve_2(curveCopy));
+          const adapted = r(r(this.adaptor()).Bezier()).get();
+          copy = new oc.Geom2d_BezierCurve_1(r(adapted.Poles_2()));
+          const handle = r(new oc.Handle_Geom2d_Curve_2(copy));
+          copy.Segment(first, last);
+          outputs.push(new Curve2D(handle));
+        } else if (this.geomType === "BSPLINE_CURVE") {
+          const adapted = r(r(this.adaptor()).BSpline()).get();
+          copy = new oc.Geom2d_BSplineCurve_1(r(adapted.Poles_2()), r(adapted.Knots_2()),
+            r(adapted.Multiplicities_2()), adapted.Degree(), adapted.IsPeriodic());
+          const handle = r(new oc.Handle_Geom2d_Curve_2(copy));
+          copy.Segment(first, last, precision);
+          outputs.push(new Curve2D(handle));
+        } else {
+          copy = new oc.Geom2d_TrimmedCurve(this.wrapped, first, last, true, true);
+          outputs.push(new Curve2D(r(new oc.Handle_Geom2d_Curve_2(copy))));
         }
-        if (this.geomType === "BSPLINE_CURVE") {
-          const adapted = r(this.adaptor()).BSpline().get();
-          const curveCopy = new oc.Geom2d_BSplineCurve_1(
-            adapted.Poles_2(),
-            adapted.Knots_2(),
-            adapted.Multiplicities_2(),
-            adapted.Degree(),
-            adapted.IsPeriodic()
-          );
-          curveCopy.Segment(first, last, precision);
-          return new Curve2D(new oc.Handle_Geom2d_Curve_2(curveCopy));
-        }
-        const trimmed = new oc.Geom2d_TrimmedCurve(
-          this.wrapped,
-          first,
-          last,
-          true,
-          true
-        );
-        return new Curve2D(new oc.Handle_Geom2d_Curve_2(trimmed));
-      } catch (e) {
-        throw new Error("Failed to split the curve");
       }
-    });
+      return outputs;
+    } catch (error) {
+      outputs.forEach(curve => curve.delete());
+      throw new Error("Failed to split the curve", { cause: error });
+    } finally { gc(); }
   }
 }
 const approximateAsBSpline = (adaptor, tolerance = 1e-4, continuity = "C0", maxSegments = 200) => {
   const oc = getOC();
-  const r = GCWithScope();
-  const continuities = {
-    C0: oc.GeomAbs_Shape.GeomAbs_C0,
-    C1: oc.GeomAbs_Shape.GeomAbs_C1,
-    C2: oc.GeomAbs_Shape.GeomAbs_C2,
-    C3: oc.GeomAbs_Shape.GeomAbs_C3
-  };
-  const convert = r(
-    new oc.Geom2dConvert_ApproxCurve_2(
-      adaptor.ShallowCopy(),
-      tolerance,
-      continuities[continuity],
-      maxSegments,
-      3
-    )
-  );
-  return new Curve2D(convert.Curve());
+  const [r, gc] = localGC();
+  const continuities = { C0: oc.GeomAbs_Shape.GeomAbs_C0, C1: oc.GeomAbs_Shape.GeomAbs_C1,
+    C2: oc.GeomAbs_Shape.GeomAbs_C2, C3: oc.GeomAbs_Shape.GeomAbs_C3 };
+  try {
+    const convert = r(new oc.Geom2dConvert_ApproxCurve_2(
+      r(adaptor.ShallowCopy()), tolerance, continuities[continuity], maxSegments, 3));
+    return new Curve2D(r(convert.Curve()));
+  } finally { gc(); }
 };
 const BSplineToBezier = (adaptor) => {
-  if (findCurveType(adaptor.GetType()) !== "BSPLINE_CURVE")
-    throw new Error("You can only convert a Bspline");
-  const handle = adaptor.BSpline();
-  const firstParameter = adaptor.FirstParameter();
-  const lastParameter = adaptor.LastParameter();
+  if (findCurveType(adaptor.GetType()) !== "BSPLINE_CURVE") throw new Error("You can only convert a Bspline");
   const oc = getOC();
-  const convert = new oc.Geom2dConvert_BSplineCurveToBezierCurve_2(
-    handle,
-    firstParameter,
-    lastParameter,
-    1e-9
-  );
-  function* bezierCurves() {
-    const nArcs = convert.NbArcs();
-    if (!nArcs)
-      return;
-    for (let i = 1; i <= nArcs; i++) {
-      const arc = convert.Arc(i);
-      yield new Curve2D(arc);
-    }
-  }
-  const curves = Array.from(bezierCurves());
-  convert.delete();
-  return curves;
+  const [r, gc] = localGC();
+  const curves = [];
+  try {
+    const convert = r(new oc.Geom2dConvert_BSplineCurveToBezierCurve_2(
+      r(adaptor.BSpline()), adaptor.FirstParameter(), adaptor.LastParameter(), 1e-9));
+    for (let index = 1; index <= convert.NbArcs(); index++) curves.push(new Curve2D(r(convert.Arc(index))));
+    return curves;
+  } catch (error) {
+    curves.forEach(curve => curve.delete());
+    throw error;
+  } finally { gc(); }
 };
 function approximateAsSvgCompatibleCurve(curves, options = {
-  tolerance: 1e-4,
-  continuity: "C0",
-  maxSegments: 300
+  tolerance: 1e-4, continuity: "C0", maxSegments: 300
 }) {
-  const r = GCWithScope();
-  return curves.flatMap((curve) => {
-    const adaptor = r(curve.adaptor());
-    const curveType = findCurveType(adaptor.GetType());
-    const midpointParameter = 0.5 * (curve.firstParameter + curve.lastParameter);
-    if (curveType === "ELLIPSE" || curveType === "CIRCLE" && samePoint$2(curve.firstPoint, curve.lastPoint)) {
-      return curve.splitAt([midpointParameter]);
-    }
-    if (["LINE", "ELLIPSE", "CIRCLE"].includes(curveType)) {
-      return curve;
-    }
-    if (curveType === "BEZIER_CURVE") {
-      const b = adaptor.Bezier().get();
-      const deg = b.Degree();
-      if (!b.IsRational() && [1, 2, 3].includes(deg)) {
-        return curve;
+  const [r, gc] = localGC();
+  const inputs = new Set(curves), generated = new Set();
+  let result = [];
+  const own = values => {
+    for (const curve of values) if (!inputs.has(curve)) generated.add(curve);
+    return values;
+  };
+  try {
+    result = curves.flatMap(curve => {
+      const adaptor = r(curve.adaptor());
+      const curveType = findCurveType(adaptor.GetType());
+      const midpointParameter = 0.5 * (curve.firstParameter + curve.lastParameter);
+      if (curveType === "ELLIPSE" || curveType === "CIRCLE" && samePoint$2(curve.firstPoint, curve.lastPoint)) {
+        return own(curve.splitAt([midpointParameter]));
       }
-    }
-    if (curveType === "BSPLINE_CURVE") {
-      const bspline2 = adaptor.BSpline().get();
-      if (!bspline2.IsRational()) {
-        const c = BSplineToBezier(adaptor);
-        return approximateAsSvgCompatibleCurve(c, options);
+      if (["LINE", "ELLIPSE", "CIRCLE"].includes(curveType)) return curve;
+      if (curveType === "BEZIER_CURVE") {
+        const bezier = r(adaptor.Bezier()).get();
+        if (!bezier.IsRational() && [1, 2, 3].includes(bezier.Degree())) return curve;
       }
-    }
-    const bspline = approximateAsBSpline(
-      adaptor,
-      options.tolerance,
-      options.continuity,
-      options.maxSegments
-    );
-    return approximateAsSvgCompatibleCurve(
-      BSplineToBezier(r(bspline.adaptor())),
-      options
-    );
-  });
+      if (curveType === "BSPLINE_CURVE" && !r(adaptor.BSpline()).get().IsRational()) {
+        return own(approximateAsSvgCompatibleCurve(own(BSplineToBezier(adaptor)), options));
+      }
+      const bspline = approximateAsBSpline(adaptor, options.tolerance, options.continuity, options.maxSegments);
+      generated.add(bspline);
+      return own(approximateAsSvgCompatibleCurve(own(BSplineToBezier(r(bspline.adaptor()))), options));
+    });
+    return result;
+  } finally {
+    gc();
+    const retained = new Set(result);
+    for (const curve of generated) if (!retained.has(curve)) curve.delete();
+  }
 }
 function* pointsIteration(intersector) {
   const nPoints = intersector.NbPoints();
@@ -1975,50 +1928,37 @@ function round5(v) {
 const fromPnt = (pnt2) => `${round5(pnt2.X())} ${round5(pnt2.Y())}`;
 const adaptedCurveToPathElem = (adaptor, lastPoint) => {
   const oc = getOC();
-  const curveType = findCurveType(adaptor.GetType());
-  const [endX, endY] = lastPoint;
-  const endpoint = `${round5(endX)} ${round5(endY)}`;
-  if (curveType === "LINE") {
-    return `L ${endpoint}`;
-  }
-  if (curveType === "BEZIER_CURVE") {
-    const curve = adaptor.Bezier().get();
-    const deg = curve.Degree();
-    if (deg === 1) {
-      return `L ${endpoint}`;
+  const [r, gc] = localGC();
+  try {
+    const curveType = findCurveType(adaptor.GetType());
+    const [endX, endY] = lastPoint;
+    const endpoint = `${round5(endX)} ${round5(endY)}`;
+    if (curveType === "LINE") return `L ${endpoint}`;
+    if (curveType === "BEZIER_CURVE") {
+      const curve = r(adaptor.Bezier()).get();
+      const degree = curve.Degree();
+      if (degree === 1) return `L ${endpoint}`;
+      if (degree === 2) return `Q ${fromPnt(r(curve.Pole(2)))} ${endpoint}`;
+      if (degree === 3) return `C ${fromPnt(r(curve.Pole(2)))} ${fromPnt(r(curve.Pole(3)))} ${endpoint}`;
     }
-    if (deg === 2) {
-      return `Q ${fromPnt(curve.Pole(2))} ${endpoint}`;
+    if (curveType === "CIRCLE") {
+      const curve = r(adaptor.Circle());
+      const radius = curve.Radius();
+      const paramAngle = (adaptor.LastParameter() - adaptor.FirstParameter()) * RAD2DEG;
+      const end = paramAngle !== 360 ? endpoint : `${round5(endX)} ${round5(endY + 1e-4)}`;
+      return `A ${radius} ${radius} 0 ${Math.abs(paramAngle) > 180 ? "1" : "0"} ${curve.IsDirect() ? "1" : "0"} ${end}`;
     }
-    if (deg === 3) {
-      const p1 = fromPnt(curve.Pole(2));
-      const p2 = fromPnt(curve.Pole(3));
-      return `C ${p1} ${p2} ${endpoint}`;
+    if (curveType === "ELLIPSE") {
+      const curve = r(adaptor.Ellipse());
+      const rx = curve.MajorRadius(), ry = curve.MinorRadius();
+      const paramAngle = (adaptor.LastParameter() - adaptor.FirstParameter()) * RAD2DEG;
+      const end = paramAngle !== 360 ? endpoint : `${round5(endX)} ${round5(endY + 1e-4)}`;
+      const direction = r(r(curve.XAxis()).Direction());
+      const angle = 180 - direction.Angle(r(new oc.gp_Dir2d_1())) * RAD2DEG;
+      return `A ${round5(rx)} ${round5(ry)} ${round5(angle)} ${Math.abs(paramAngle) > 180 ? "1" : "0"} ${curve.IsDirect() ? "1" : "0"} ${end}`;
     }
-  }
-  if (curveType === "CIRCLE") {
-    const curve = adaptor.Circle();
-    const radius = curve.Radius();
-    const p1 = adaptor.FirstParameter();
-    const p2 = adaptor.LastParameter();
-    const paramAngle = (p2 - p1) * RAD2DEG;
-    const end = paramAngle !== 360 ? endpoint : `${round5(endX)} ${round5(endY + 1e-4)}`;
-    return `A ${radius} ${radius} 0 ${Math.abs(paramAngle) > 180 ? "1" : "0"} ${curve.IsDirect() ? "1" : "0"} ${end}`;
-  }
-  if (curveType === "ELLIPSE") {
-    const curve = adaptor.Ellipse();
-    const rx = curve.MajorRadius();
-    const ry = curve.MinorRadius();
-    const p1 = adaptor.FirstParameter();
-    const p2 = adaptor.LastParameter();
-    const paramAngle = (p2 - p1) * RAD2DEG;
-    const end = paramAngle !== 360 ? endpoint : `${round5(endX)} ${round5(endY + 1e-4)}`;
-    const dir0 = new oc.gp_Dir2d_1();
-    const angle = 180 - curve.XAxis().Direction().Angle(dir0) * RAD2DEG;
-    dir0.delete();
-    return `A ${round5(rx)} ${round5(ry)} ${round5(angle)} ${Math.abs(paramAngle) > 180 ? "1" : "0"} ${curve.IsDirect() ? "1" : "0"} ${end}`;
-  }
-  throw new Error(`Unsupported curve type: ${curveType}`);
+    throw new Error(`Unsupported curve type: ${curveType}`);
+  } finally { gc(); }
 };
 const MANIFOLD = {
   library: null
@@ -5280,12 +5220,21 @@ const curvesAsEdgesOnSurface = (curves, geomSurf) => {
 };
 const transformCurves = (curves, transformation) => {
   const oc = getOC();
-  const modifiedCurves = curves.map((curve) => {
-    if (!transformation)
-      return curve.clone();
-    return new Curve2D(oc.GeomLib.GTransform(curve.wrapped, transformation));
-  });
-  return modifiedCurves;
+  const modified = [];
+  try {
+    for (const curve of curves) {
+      if (!transformation) modified.push(curve.clone());
+      else {
+        const handle = oc.GeomLib.GTransform(curve.wrapped, transformation);
+        try { modified.push(new Curve2D(handle)); }
+        finally { handle.delete(); }
+      }
+    }
+    return modified;
+  } catch (error) {
+    modified.forEach(curve => curve.delete());
+    throw error;
+  }
 };
 class Transformation2D extends WrappingObj {
   transformCurves(curves) {
@@ -5312,7 +5261,7 @@ const translationTransform2d = (translation) => {
 const mirrorTransform2d = (centerOrDirection, origin = [0, 0], mode = "center") => {
   const oc = getOC();
   const [r, gc] = localGC();
-  const rotation = new oc.gp_Trsf2d_1();
+  const rotation = r(new oc.gp_Trsf2d_1());
   if (mode === "center") {
     rotation.SetMirror_1(r(pnt(centerOrDirection)));
   } else {
@@ -5605,12 +5554,9 @@ class Blueprint {
     return new Blueprint(curves);
   }
   mirror(centerOrDirection, origin = [0, 0], mode = "center") {
-    const curves = mirrorTransform2d(
-      centerOrDirection,
-      origin,
-      mode
-    ).transformCurves(this.curves);
-    return new Blueprint(curves);
+    const transformation = mirrorTransform2d(centerOrDirection, origin, mode);
+    try { return new Blueprint(transformation.transformCurves(this.curves)); }
+    finally { transformation.delete(); }
   }
   sketchOnPlane(inputPlane, origin) {
     const plane = inputPlane instanceof Plane ? makePlane(inputPlane) : makePlane(inputPlane, origin);
@@ -5680,14 +5626,22 @@ class Blueprint {
     return cast(maker.Shape());
   }
   toSVGPathD() {
-    const r = GCWithScope();
-    const bp = this.clone().mirror([1, 0], [0, 0], "plane");
-    const compatibleCurves = approximateAsSvgCompatibleCurve(bp.curves);
-    const path = compatibleCurves.flatMap((c) => {
-      return adaptedCurveToPathElem(r(c.adaptor()), c.lastPoint);
-    });
-    const [startX, startY] = bp.curves[0].firstPoint;
-    return `M ${round5(startX)} ${round5(startY)} ${path.join(" ")}${bp.isClosed() ? " Z" : ""}`;
+    const [r, gc] = localGC();
+    const bp = this.mirror([1, 0], [0, 0], "plane");
+    let compatibleCurves = [];
+    try {
+      compatibleCurves = approximateAsSvgCompatibleCurve(bp.curves);
+      const path = compatibleCurves.map(c => adaptedCurveToPathElem(r(c.adaptor()), c.lastPoint));
+      const [startX, startY] = bp.curves[0].firstPoint;
+      return `M ${round5(startX)} ${round5(startY)} ${path.join(" ")}${bp.isClosed() ? " Z" : ""}`;
+    } finally {
+      gc();
+      for (const curve of new Set([...bp.curves, ...compatibleCurves])) {
+        if (curve._boundingBox) curve._boundingBox.delete();
+        curve.delete();
+      }
+      if (bp._boundingBox) bp._boundingBox.delete();
+    }
   }
   toSVGPath() {
     return `<path d="${this.toSVGPathD()}" />`;

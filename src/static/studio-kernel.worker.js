@@ -11041,11 +11041,12 @@ function drawingPayloadFromDrawings(drawings, extraBoxes = []) {
   let viewBox = null;
   for (const key of DRAWING_EDGE_CLASSES) {
     const parts = drawingDrawingParts(drawings[key]);
-    paths[key] = parts.flatMap(drawingPaths);
+    const partPaths = parts.map(drawingPaths);
+    paths[key] = partPaths.flat();
     if (key === 'visible' || key === 'hidden') {
-      for (const part of parts) {
-        if (drawingPaths(part).length) viewBox = drawingUnionBox(viewBox, drawingParseBox(part.toSVGViewBox(0)));
-      }
+      parts.forEach((part, index) => {
+        if (partPaths[index].length) viewBox = drawingUnionBox(viewBox, drawingParseBox(part.toSVGViewBox(0)));
+      });
     }
   }
   for (const box of extraBoxes) viewBox = drawingUnionBox(viewBox, box);
