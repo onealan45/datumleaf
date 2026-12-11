@@ -60,8 +60,6 @@ requireText(studio, "? selectField('Component to fix', 'movingOccurrenceId'",
   'Fixed mate does not use its compact one-component form');
 requireText(studio, "coupleReference('movingOccurrenceId', 'movingReference')",
   'moving component and reference selectors are not coupled');
-requireText(studio, 'function assemblyPlanarFaceLabel(result, face)',
-  'mate faces still expose ordinal-only labels');
 requireText(studio, "v5Dialog.__activeMateReferenceName = 'movingReference'",
   'mate dialog has no focused reference target for viewport picking');
 requireText(studio, "v5Dialog.dataset.command === 'assembly-mate'",

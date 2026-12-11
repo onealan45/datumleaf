@@ -919,6 +919,19 @@ try {
   await seedRuntimeAssembly(page);
   await clickVisible(page, '[data-workspace="assembly"]');
 
+  await clickVisible(page, '[data-assembly-mate="coincident"]');
+  await waitForMateDialog(page, true);
+  const faces = await page.$$eval(
+    '#bw-v5-command-form [name="anchorReference"] option[value*=":face:"]',
+    options => options.map(option => option.textContent),
+  );
+  assert.ok(faces.some(label => label?.includes('Top face · center -5, -5, 10 mm')),
+    `Coincident mate does not identify the top face of the source block: ${faces.join(', ')}`);
+  assert.ok(faces.some(label => label?.includes('Bottom face · center -5, -5, 0 mm')),
+    'Coincident mate does not identify the bottom face of the source block');
+  await clickVisible(page, '#bw-v5-command-cancel');
+  await waitForMateDialog(page, false);
+
   const advertisedButtons = await page.$$eval(
     '#ws-panel-assembly [data-assembly-mate]',
     (buttons) => buttons.map((button) => (button as HTMLElement).dataset.assemblyMate),
