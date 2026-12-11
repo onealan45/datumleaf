@@ -56,7 +56,8 @@
         "formcad-kernel-progress",
         "offline-kernel-lifecycle",
         "formcad-project-file",
-        "offline-lightweight-project"
+        "offline-lightweight-project",
+        "formcad-kernel-restart-target"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -685,7 +686,8 @@
         "studio-kernel-robustness-smoke",
         "studio-feature-diagnostics-smoke",
         "formcad-project-file",
-        "offline-lightweight-project"
+        "offline-lightweight-project",
+        "formcad-kernel-restart-target"
       ],
       "remainingAcceptance": [
         "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
@@ -2515,6 +2517,14 @@
       "entry": "scripts/equipment-download-watch.test.mjs",
       "timeoutSeconds": 30,
       "evidence": "Only actual matching native progress keeps a drawing download alive; duplicate/unrelated observations, native failures and unbounded serialization cannot bypass fixed deadlines."
+    },
+    {
+      "id": "formcad-kernel-restart-target",
+      "suite": "document",
+      "source": "scripts/formcad-kernel-restart-target.mjs",
+      "entry": "scripts/formcad-kernel-restart-target.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Actual production timer callbacks reject cancelled/superseded document targets before and after async startup; this is a control-flow test, separate from actual offline browser acceptance."
     }
   ]
 }

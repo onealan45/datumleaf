@@ -178,11 +178,14 @@ test('lightweight release evidence requires separate exact authority and the act
     htmlSha256: f.browser.html.sha256, environment: f.browser.environment, errors: [], networkRequests: [],
     verifier: { sha256: sha(verifier), dependencies }, checks: {
       actualSavedPreview: { bytes: Buffer.byteLength(saved), sha256: sha(saved), sourceTemplates: 5, runtimeBodies: 10, canonicalHashUnchanged: true, independentExactVolumes: 10 },
+      sameTabExactToPreview: { priorTopologyCount: 100, actualTeardown: { topologyEntries: 0, selectionOverlays: 0, sectionCapObjects: 0, exactBodyMeshes: 0, exactEdgeLines: 0 } },
+      staleRestartRefused: { actualWorkerFailureScheduled: true, staleTimerWindowMs: 5500, noNativeStartup: true, previewPreserved: true },
       freshOfflineLightweightOpen: { noKernelStarted: true, noExactBodiesOrTopology: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true },
       cancelExactUpgrade: { previewPreserved: true, documentPreserved: true, noFalseExactSettlement: true, noAutomaticRestart: true },
       exactUpgrade: { independentVolumeOracles: 10, exactBodies: 10, previewReleased: true },
       existingExactSettlementBarrier: { nativeUpgradeRequired: true, exactGeometry: true },
       invalidInputs: { staleCacheDiscardedAndExactRebuilt: true, invalidCanonicalRejectedBeforeMutation: true },
+      normalizedCacheDiscard: { editableProjectActivated: true, activeBodyReconciled: true, stalePreviewDiscarded: true, exactBodyCount: 10 },
     } };
   f.matrix.externalGates.push({ id: 'windows-chrome-offline-lightweight' });
   f.inventory.reports['windows-chrome-offline-lightweight'] = { path: 'reports/lightweight.json' };
@@ -199,6 +202,17 @@ test('lightweight release evidence requires separate exact authority and the act
     const result = await f.external();
     assert.equal(result.accepted, false, group + '.' + field);
     assert.match(result.results.at(-1).reasons.join(), /separate from verified exact geometry/);
+  }
+  for (const change of [
+    value => { value.checks.sameTabExactToPreview.actualTeardown.topologyEntries = 4; },
+    value => { value.checks.staleRestartRefused.noNativeStartup = false; },
+    value => { value.checks.normalizedCacheDiscard.editableProjectActivated = false; },
+  ]) {
+    const changed = structuredClone(report); change(changed);
+    await f.write('reports/lightweight.json', changed);
+    const result = await f.external();
+    assert.equal(result.accepted, false);
+    assert.match(result.results.at(-1).reasons.join(), /topology teardown, stale restart refusal/);
   }
   await f.write('reports/lightweight.json', report);
   await f.write('reports/saved-preview.mcad', 'substituted file');

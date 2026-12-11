@@ -65,7 +65,8 @@ async function readEvidence(root, file) {
 const kinds = {
   lightweight: { schema: 'datumleaf.offline-lightweight-project/v1', verifier: 'scripts/offline-lightweight-project.mjs',
     dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
-    checks: ['actualSavedPreview', 'freshOfflineLightweightOpen', 'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'invalidInputs'] },
+    checks: ['actualSavedPreview', 'sameTabExactToPreview', 'staleRestartRefused', 'freshOfflineLightweightOpen',
+      'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'normalizedCacheDiscard', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
       'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
@@ -232,6 +233,15 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       || check?.existingExactSettlementBarrier?.nativeUpgradeRequired !== true || check.existingExactSettlementBarrier.exactGeometry !== true
       || check?.invalidInputs?.staleCacheDiscardedAndExactRebuilt !== true || check.invalidInputs.invalidCanonicalRejectedBeforeMutation !== true) {
       errors.push('Lightweight preview must preserve canonical data and remain separate from verified exact geometry.');
+    }
+    if (!(check?.sameTabExactToPreview?.priorTopologyCount > 0)
+      || ['topologyEntries', 'selectionOverlays', 'sectionCapObjects', 'exactBodyMeshes', 'exactEdgeLines']
+        .some(key => check.sameTabExactToPreview?.actualTeardown?.[key] !== 0)
+      || check?.staleRestartRefused?.actualWorkerFailureScheduled !== true || check.staleRestartRefused.noNativeStartup !== true
+      || check.staleRestartRefused.previewPreserved !== true || !(check.staleRestartRefused.staleTimerWindowMs >= 5000)
+      || check?.normalizedCacheDiscard?.editableProjectActivated !== true || check.normalizedCacheDiscard.activeBodyReconciled !== true
+      || check.normalizedCacheDiscard.stalePreviewDiscarded !== true || check.normalizedCacheDiscard.exactBodyCount !== 10) {
+      errors.push('Same-page topology teardown, stale restart refusal and pre-activation normalization must be verified.');
     }
     try {
       const saved = await readFile(evidencePath(root, path.join(directory, 'saved-preview.mcad')));
