@@ -14768,23 +14768,7 @@
   }
 
   function edgeBatch(edges = []) {
-    const positions = [];
-    const entries = [];
-    for (const edge of edges) {
-      const points = edge.points || [];
-      const start = positions.length / 3;
-      for (let offset = 0; offset + 5 < points.length; offset += 3) {
-        positions.push(
-          points[offset], points[offset + 1], points[offset + 2],
-          points[offset + 3], points[offset + 4], points[offset + 5],
-        );
-      }
-      const count = positions.length / 3 - start;
-      if (count) entries.push({ start, count, sig: edge.sig, name: edge.name || null });
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    return { geometry, entries };
+    return sharedSolidBatchTools.createEdgeTemplate(THREE, edges);
   }
 
   const edgeSignatureKey = (signature) => JSON.stringify(signature || null);
@@ -15027,30 +15011,11 @@
       bucket.push(line); edgeBuckets.set(key, bucket);
     }
     for (const lines of edgeBuckets.values()) {
-      const positions = [];
-      const colors = [];
-      const color = new THREE.Color();
-      for (const line of lines) {
-        const source = line.geometry.getAttribute('position');
-        const matrix = line.matrix.elements;
-        const selected = line.userData.pickedSignatures || new Set();
-        for (const entry of line.userData.edgeEntries || []) {
-          color.set(selected.has(edgeSignatureKey(entry.sig)) ? 0xe67e22 : line.userData.baseColor || 0x30475c);
-          for (let index = entry.start; index < entry.start + entry.count; index++) {
-            const x = source.getX(index); const y = source.getY(index); const z = source.getZ(index);
-            positions.push(
-              matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12],
-              matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13],
-              matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14],
-            );
-            colors.push(color.r, color.g, color.b);
-          }
-        }
-      }
+      const { positions, colors } = sharedSolidBatchTools.createMergedEdgeBuffers(THREE, lines, edgeSignatureKey);
       if (!positions.length) continue;
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       const material = new THREE.LineBasicMaterial({
         vertexColors: true,
         clippingPlanes: lines[0].material.clippingPlanes,
@@ -15360,8 +15325,13 @@
 
   function updateV6SelectionVisuals() {
     clearV6SelectionOverlays();
+    const selectedTopology = currentV6Selections().filter((entry) => entry.owner);
+    if (!selectedTopology.length) {
+      requestSceneRender();
+      return;
+    }
     const topology = v6TopologyInventory();
-    for (const ref of currentV6Selections().filter((entry) => entry.owner)) {
+    for (const ref of selectedTopology) {
       const match = topology.find((entry) => v6TopologySelectionMatches(entry, ref));
       if (!match) continue;
       const runtimeBodyId = v6TopologyRuntimeBodyId(match);
