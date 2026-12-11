@@ -1,0 +1,125 @@
+{
+  "bindingLayerSha256": "718ff4f930184ca70a0e8d199eb001dc4a95b43a52724734a280de1e1b1b6a41",
+  "classes": {
+    "BRepFilletAPI_MakeChamfer": {
+      "objectOriginal": "5c164b2a3a89a56021645f03417deac00dc83c7be0b086b2810eab8f31af6920",
+      "path": "/opencascade.js/build/bindings/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx/BRepFilletAPI_MakeChamfer.cpp",
+      "sourceOriginal": "3ec06a3655b328fe6e2fce3016a5732b9b7b9a329afb6479fb58a6af9391d078",
+      "sourcePatched": "0fea576a63d4dd3708106084b8a1fb799c4c1257513da9c358f32077198cdd61"
+    },
+    "BRepFilletAPI_MakeFillet": {
+      "objectOriginal": "a5fae84087eef290b5f5716f818bd0a92cae235cbe199efdd54132b6aac9f50f",
+      "path": "/opencascade.js/build/bindings/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx/BRepFilletAPI_MakeFillet.cpp",
+      "sourceOriginal": "972d6d50e7f72c2870dfe05224af609c550f6ec68c593db22455b67e79a7922b",
+      "sourcePatched": "f55f24b83e6b6c2b1779394cbcd59955b71436ab3a239ccd802462b56b056959"
+    },
+    "HLRBRep_HLRToShape": {
+      "objectOriginal": "881ff1cea5e367092bfac7a60d970343023283108edb31aa601a34de83c50525",
+      "path": "/opencascade.js/build/bindings/HLRBRep/HLRBRep_HLRToShape.hxx/HLRBRep_HLRToShape.cpp",
+      "sourceOriginal": "fcd013fe2495c008b250ba178f18132ddf0e65da70d947bae7341eb2786629bc",
+      "sourcePatched": "69bb327fab6f6e781d0c3fdc9f6fccf896fcc520e8ef68f56d1f3d6bc89f3cf9"
+    },
+    "TopoDS_CompSolid": {
+      "objectOriginal": "04edecfe20b963295da41e164018ce1bac9e4bfa8cb95438893b1c3b922157be",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_CompSolid.hxx/TopoDS_CompSolid.cpp",
+      "sourceOriginal": "87da4304242c7f511cad1447055f9185db3a591fe10e4b21549cd2c5e8058269",
+      "sourcePatched": "81faa35647bb8c32bcfea18b7d8ef8a33adc9902b8b11ec28e161ce4ba8bdd85"
+    },
+    "TopoDS_Compound": {
+      "objectOriginal": "e3f0cd34cc3058e4b61cddecc76fbba19581f4270f2179d12e284773d1644947",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Compound.hxx/TopoDS_Compound.cpp",
+      "sourceOriginal": "21cb6030d018a3e28e609a0eb74f20ffef99d88afd4acb5fd10a44e852ec9ff7",
+      "sourcePatched": "b0cd2e7ec72e615b584da60391d28f107a5e0f633dbd2715ea003ab43c724950"
+    },
+    "TopoDS_Edge": {
+      "objectOriginal": "dbc45209976f724f7e69856b85981d21306e24a6b727a71e41bf2c0745c81022",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Edge.hxx/TopoDS_Edge.cpp",
+      "sourceOriginal": "e294a86ec017cb347ee6cb6a5d08ab6d70f6011daf8de45246a5cce731a37f28",
+      "sourcePatched": "99a02c5b5fab4a31cf1b16a3a68d591d4a851b26533ae43a5ff8a7d70fdf0cb7"
+    },
+    "TopoDS_Face": {
+      "objectOriginal": "7bb818c011162ae2309cc113eea334e0929fcec1b6e127dcbb9f18e7fd71895a",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Face.hxx/TopoDS_Face.cpp",
+      "sourceOriginal": "1e0175989ecc7327c5538ed347bf8fdf6b71e751b592c4f3df7c02847415e351",
+      "sourcePatched": "0cbbf07470a59d1897763b5570a506034be27483aa2e8c299da7aa403547e673"
+    },
+    "TopoDS_Shape": {
+      "objectOriginal": "4c941be55542779b54b7a476c21e1bb7240eb8e2f6e79221af3d1bd5446bea44",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Shape.hxx/TopoDS_Shape.cpp",
+      "sourceOriginal": "11d4e045134a5e504995f09ae97f11d584b3873cd427b65d8814fa13fbe92d13",
+      "sourcePatched": "07e4eeafda603b17d1c659facc6be4d793cbe489c0493b0f110cdd71e018e9da"
+    },
+    "TopoDS_Shell": {
+      "objectOriginal": "c1f1f0869b0c23c3fc777d0168442ca8e97bac32d66ce31aae8f4ecc6360e343",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Shell.hxx/TopoDS_Shell.cpp",
+      "sourceOriginal": "7c4dd67ffa733fe3668c2eab4e7af1bb79f781b27961149a52868bfea9b97c8b",
+      "sourcePatched": "4b468a3350e3cd9a8e1a6c1b4e76cc70d14e32d9454ccdf81ea222466320e01b"
+    },
+    "TopoDS_Solid": {
+      "objectOriginal": "6f1642c4ca973fdae1f583efcd5c527e646cca4f801365ed29b21974d3208769",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Solid.hxx/TopoDS_Solid.cpp",
+      "sourceOriginal": "72427038a7e5699b64e3c82a74f6bfb06456ebc6af5d75fd4d1c8ff5504fdbf1",
+      "sourcePatched": "198563ae8fcccb052428fb6b4b9361144818b4808aade9390659c3b46ca9f0bb"
+    },
+    "TopoDS_Vertex": {
+      "objectOriginal": "61062e7e7947b7594b943504962986b4f1620bfef992ad73999478ddf5e181d4",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Vertex.hxx/TopoDS_Vertex.cpp",
+      "sourceOriginal": "a5224d22c904da86e0579e2a513fb9ea0b3a25e76b00ec23945c9fe7153b9c6f",
+      "sourcePatched": "66913d36b84a8cf20b10ed04ccb49e8f6e70dffa75e9e435498bf0224e371978"
+    },
+    "TopoDS_Wire": {
+      "objectOriginal": "edee042b28816587a8c90f64507d03df23b55ca9cc0b7acfba016ee282d9ee35",
+      "path": "/opencascade.js/build/bindings/TopoDS/TopoDS_Wire.hxx/TopoDS_Wire.cpp",
+      "sourceOriginal": "fa5d10029cf2ce1802819d87830ec0cd28d38f723992d4b03024c5b21b15ff38",
+      "sourcePatched": "c2c9b158428ed2f781b45d6de9dafcbe953525c902e02046375ea04d376b9fd9"
+    },
+    "gp_Ax1": {
+      "objectOriginal": "c4da3cb4ab511e12ebc0b2145b3e5a1cbd71037fcc3caa7b2c6d6b1647f288a0",
+      "path": "/opencascade.js/build/bindings/gp/gp_Ax1.hxx/gp_Ax1.cpp",
+      "sourceOriginal": "c466dd6b7cbcc4361aa95456462fe7cea8a5d48eaec8392ffd9137dad439fed4",
+      "sourcePatched": "ae2b32ec66cab4cadc377b169ee5ea100f267e2fb546700c2239cabebffb2107"
+    },
+    "gp_Ax2": {
+      "objectOriginal": "e35e388d3af083a28e0b9488890ed7dc1c586569dc088093423dc8217664d436",
+      "path": "/opencascade.js/build/bindings/gp/gp_Ax2.hxx/gp_Ax2.cpp",
+      "sourceOriginal": "e72e21d3fa4e388553c777cd304dce74ae294f02b5050787be678e32193e44f5",
+      "sourcePatched": "a2952328e6c90ecf88a9b53e68e8e6733310e240f5df2e51bb5d225eca0022d8"
+    },
+    "gp_Dir": {
+      "objectOriginal": "c2ef2f1a09130d43718a70b7546bd869b3ec449fd5874cae7334026b4a2b98b0",
+      "path": "/opencascade.js/build/bindings/gp/gp_Dir.hxx/gp_Dir.cpp",
+      "sourceOriginal": "78e0b4f9e44dfcb9b3ad16670c92cf7ef4ec8434919f8f1447b675911a641356",
+      "sourcePatched": "312cf15b02cc178535f6a56d8b67957a52ee5f7e09217bd52b7bf89040495dc7"
+    },
+    "gp_Pnt": {
+      "objectOriginal": "ed7cc11c95415645d91a96e97e61a7b55f689fe15b7b0374dbc2ad39882847a4",
+      "path": "/opencascade.js/build/bindings/gp/gp_Pnt.hxx/gp_Pnt.cpp",
+      "sourceOriginal": "e5efe1cac509f70eb38581279d17c75e34c4e34bab59bea55b2a43fac81104b7",
+      "sourcePatched": "6bd5cb643741b3c695efb4b5705caf96473daf41fe9a4f2b44bda9694c7ded12"
+    },
+    "gp_Trsf": {
+      "objectOriginal": "465b76405c53171cb7b3e740d2b5a3acbb8f720b938a1ee97ac38bfe6b5edfae",
+      "path": "/opencascade.js/build/bindings/gp/gp_Trsf.hxx/gp_Trsf.cpp",
+      "sourceOriginal": "225d6a283b1539471a026fa45147c67fba12bdd188bde90a73d550fa6baf6339",
+      "sourcePatched": "b5bafe0a213a0083b089609587d5187354f4ba1a4cc76d566eb2a954001cc098"
+    },
+    "gp_Vec": {
+      "objectOriginal": "c9ca6a95c8864bdaed7324512be1c765eefad4e25d372c6ab81166beb6d498e4",
+      "path": "/opencascade.js/build/bindings/gp/gp_Vec.hxx/gp_Vec.cpp",
+      "sourceOriginal": "3f085aa2d1c7f286ab99a08abcb766dfa53f4cb58b634baece37ded5b26fca44",
+      "sourcePatched": "43880c43668f72351ac8cf601e81bf43b3cd4cea8b4eafc6c4e0f24fe8908fbd"
+    },
+    "gp_XYZ": {
+      "objectOriginal": "5dea918363a1cec84c09c2392a29a736997c55c43c5f56b7bffb7bdab171d27a",
+      "path": "/opencascade.js/build/bindings/gp/gp_XYZ.hxx/gp_XYZ.cpp",
+      "sourceOriginal": "886245f69f4ffc1ef7aabf35d666d92a676d970eec3484c17870d111f4d8a551",
+      "sourcePatched": "fef47c9bbbf1c87ac1979a63de88c194155c815011710fa2eb3605269faa23e2"
+    }
+  },
+  "compilerDriverSha256": "82578f9896c88c7aaf3a81acc6095831dc5dd665a3799210c3f33e720a838160",
+  "generatorAfter": "    if nonPublicDestructor or (placementDelete and theClass.spelling not in (\n        \"BRepCheck_Analyzer\",\n        \"BRepFilletAPI_MakeChamfer\",\n        \"BRepFilletAPI_MakeFillet\",\n        \"HLRBRep_HLRToShape\",\n        \"TopoDS_CompSolid\",\n        \"TopoDS_Compound\",\n        \"TopoDS_Edge\",\n        \"TopoDS_Face\",\n        \"TopoDS_Shape\",\n        \"TopoDS_Shell\",\n        \"TopoDS_Solid\",\n        \"TopoDS_Vertex\",\n        \"TopoDS_Wire\",\n        \"gp_Ax1\",\n        \"gp_Ax2\",\n        \"gp_Dir\",\n        \"gp_Pnt\",\n        \"gp_Trsf\",\n        \"gp_Vec\",\n        \"gp_XYZ\",\n    )):\n",
+  "generatorOriginalSha256": "1411dba87d8502858ab2255d8b1fb055986b62e103d0df4db9b216fbbcaeb13b",
+  "generatorPatchedSha256": "5dab70bbed4ef4d1f572f1134cda3eb7a1949f854c05214dc4236353b92ae7a5",
+  "image": "donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d",
+  "schema": "datumleaf.owned-shape-binding-inputs/v1"
+}

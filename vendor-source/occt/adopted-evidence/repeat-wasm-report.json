@@ -1,7 +1,7 @@
 {
   "schema": "datumleaf.occt-candidate-wasm/v1",
   "ok": true,
-  "startedAt": "2026-12-10T17:28:58.479Z",
+  "startedAt": "2026-12-10T19:04:09.757Z",
   "environment": {
     "node": "v22.13.1",
     "platform": "linux",
@@ -14,7 +14,7 @@
       "source": {
         "name": "solid-mm.igs",
         "bytes": 41715,
-        "sha256": "28f0e44f1ad884e9cd7b0ab73dcfd8c33777325d53b077cacde5a354f6015bf4"
+        "sha256": "21611df80d131fe969a795e8e20a142d5e4cc5aaa3f17de715de22cf383fff1a"
       },
       "geometry": {
         "valid": true,
@@ -125,7 +125,7 @@
       "source": {
         "name": "solid-inch.igs",
         "bytes": 44712,
-        "sha256": "b589fca8531e7fd67c74e84db15f04ebe0e7d4eeec13907686d73bd8f618235b"
+        "sha256": "e39e61e4def92bbbe76e22d2a973d41a57d3bf0cc2c2aaf0002277776deb0e68"
       },
       "geometry": {
         "valid": true,
@@ -182,7 +182,7 @@
       "source": {
         "name": "open-face-mm.igs",
         "bytes": 3402,
-        "sha256": "4faac6338180869977ca8f62822ee79c5da179b5b848473407b3c531fa75781b"
+        "sha256": "ef671b2871e967e66155121069caaf4828bf13bd33b0f53d6b9641280c42fa8d"
       },
       "geometry": {
         "valid": true,
@@ -216,7 +216,7 @@
       "source": {
         "name": "native-named-plate.step",
         "bytes": 48471,
-        "sha256": "b484bbd0176d0520c1c38890bb8156a1d0cb86f177d367bd3f9f4eb9c8e2e33a"
+        "sha256": "0ec9f3fee535da80e2819252017c283f7e099261eae11b5c7ae3d60b90c81be7"
       },
       "name": "Native plate 原生板",
       "rgbLinear": [
@@ -285,7 +285,7 @@
       "file": {
         "name": "solid-mm-candidate.igs",
         "bytes": 41715,
-        "sha256": "7ac527f82f17e4b9202015ee23fba1b70d08ecd3e73b89badf85d1330ed0d12a"
+        "sha256": "2731240da3f4bccfbeb0b999b1cffc8b671e636fcb2ce37bb1c779ca74575a15"
       },
       "expected": {
         "solidCount": 1,
@@ -339,7 +339,7 @@
       "file": {
         "name": "direct-radius-candidate.igs",
         "bytes": 41472,
-        "sha256": "a84c6f461b543c49a58928f8f293e6a79ce8b79ec282c56fff85d0a9a4735a48"
+        "sha256": "9d64971f1ef3b575745bb4e0eb54a7da530668a79c4acf43bf4f037cab9f9d39"
       },
       "expected": {
         "solidCount": 1,
@@ -393,7 +393,7 @@
       "file": {
         "name": "solid-inch-candidate.igs",
         "bytes": 44793,
-        "sha256": "131e4fac7922644b75436c1107e9debcee736abf8f1c6cb3b0c6fed24518eb74"
+        "sha256": "7e8fc800b04ab70116338a5624c45e9c313573cf873490e8291deef6b43524cf"
       },
       "expected": {
         "solidCount": 1,
@@ -447,7 +447,7 @@
       "file": {
         "name": "open-face-mm-candidate.igs",
         "bytes": 3402,
-        "sha256": "b7462670feee31200231cff80501d6911f2b80464d40e1c6ced41516db0ae49d"
+        "sha256": "51dbf3cec0c8cfae1543c5f6e357c4ba73d6611ce5f53697b0a4115fcc3975d1"
       },
       "expected": {
         "solidCount": 0,
@@ -480,8 +480,8 @@
   },
   "wasm": {
     "name": "replicad_iges_candidate.wasm",
-    "bytes": 11811731,
-    "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+    "bytes": 11811748,
+    "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
   },
   "verifier": {
     "name": "verify-wasm.mjs",
