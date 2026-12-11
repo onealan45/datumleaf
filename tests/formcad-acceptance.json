@@ -372,7 +372,8 @@
         "formcad-drawing-t12-core",
         "formcad-drawing-svg-core",
         "formcad-drawing-dxf-core",
-        "drawing-scale-fit"
+        "drawing-scale-fit",
+        "drawing-output-limits"
       ],
       "sourceEvidence": [
         "docs/dxf-export.md",
@@ -639,7 +640,8 @@
         "formcad-drawing-t12-core",
         "formcad-drawing-svg-core",
         "formcad-drawing-dxf-core",
-        "drawing-scale-fit"
+        "drawing-scale-fit",
+        "drawing-output-limits"
       ],
       "remainingAcceptance": [
         "同一GUI情境已有尺寸／BOM關聯更新、失效參照拒絕及1:2比例的PDF／SVG／DXF下載與獨立讀回；當次最終HTML必須重跑，不能沿用舊產物報告。",
@@ -718,7 +720,8 @@
         "formcad-equipment-workflow-1000",
         "formcad-equipment-workflow-10000",
         "formcad-inspection-equivalence",
-        "formcad-drawing-composition"
+        "formcad-drawing-composition",
+        "drawing-output-limits"
       ],
       "remainingAcceptance": [
         "Final integrated HTML must pass the cumulative equipment workflow in actual offline Windows Chrome and Edge."
@@ -2488,6 +2491,14 @@
       "entry": "scripts/offline-lightweight-project.mjs",
       "timeoutSeconds": 240,
       "evidence": "Fresh offline saved-preview open without exact settlement; cancelled and explicit native upgrade, canonical preservation, old file compatibility and rejected cache/document cases."
+    },
+    {
+      "id": "drawing-output-limits",
+      "suite": "document",
+      "source": "scripts/drawing-output-limits.test.mjs",
+      "entry": "scripts/drawing-output-limits.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Measured large-equipment path support remains bounded by aggregate path count, actual UTF-8 bytes, per-path size and serialized vector output; oversize input is explicitly refused."
     }
   ]
 }
