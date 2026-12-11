@@ -22,6 +22,11 @@ let currentRevision = -1;
 // At most one selected part variant is retained by lightweight mode. Its
 // authority is local to that scope and never advances currentRevision.
 let currentPartHydration = null;
+const preparedDefinitionMeshes = new WeakMap();
+const activeDefinitionPools = new Set();
+const activeDefinitionWorkers = new Set();
+let definitionPoolSequence = 0;
+let kernelStateRequestSequence = 0;
 
 import {
   resolveStudioV5Datums,
@@ -2615,6 +2620,7 @@ function batchInterferenceVolumes(left, candidates, tolerance = 0) {
 }
 
 function safeDelete(shape) {
+  preparedDefinitionMeshes.delete(shape);
   try { shape?.delete(); } catch {}
 }
 
@@ -6846,6 +6852,7 @@ function disposeUncachedV5Build(built) {
 
 async function buildV5Document(document, options = {}) {
   await loadKernel();
+  options.assertCurrent?.();
   const part = resolveStudioExternalSketchPart(document, options.partId || document.rootDocument?.partId);
   if (!part) throw new Error('The requested schema-5 part definition is missing.');
   for (const feature of part.features || []) assertStudioV5FeatureStructure(feature);
@@ -8304,7 +8311,7 @@ function createStructuredAssemblyStep(document, built, selected) {
     return {
       blob,
       manifest: {
-        format: 'partmode-v8-step-assembly-1', schemaVersion: 5, units: 'mm', sourceUnits: document.units,
+        format: 'partmode-v8-step-assembly-1', schemaVersion: 5, units: 'mm', sourceUnits: 'mm', displayUnits: document.units,
         projectName: document.name, rootAssemblyId: built.solution.assembly.id,
         parts: manifestParts, assemblies: manifestAssemblies, bodyInstances, materials: structuredClone(document.materials || []),
         limitations: ['exact-brep-and-solved-hierarchy-only', 'no-parametric-feature-history', 'no-mate-recovery'],
@@ -8763,8 +8770,231 @@ function applyStudioAssemblyFeatures(document, solution, runtimeBodies, effectiv
   }
 }
 
+function independentDefinition(part) {
+  return part.bodies.length > 0
+    && part.bodies.every((body) => body.kind === 'solid')
+    && !(part.bodyPatterns || []).length
+    && !part.sketches.some((sketch) => sketch.extensions?.externalProjection)
+    && !part.features.some((feature) => ['imported-step', 'imported-iges'].includes(feature.type));
+}
+
+function definitionWorkerCount() {
+  const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
+  return Math.min(4, Math.max(1, Math.floor(capacity / 2)));
+}
+
+function createDefinitionWorker() {
+  if (typeof globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ === 'function') {
+    return globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__();
+  }
+  // The offline bootstrap supplies a parent-owned Blob factory above. The
+  // unbundled HTTP worker can load this same module URL directly.
+  return new Worker(self.location.href, { type: 'module' });
+}
+
+function cancelDefinitionPools() {
+  const pools = [...activeDefinitionPools];
+  for (const controller of pools) controller.abort();
+  return Promise.all(pools.map((controller) => controller.finished));
+}
+
+function definitionSnapshotRequest(worker, request, signal) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      signal.removeEventListener('abort', onAbort);
+      callback(value);
+    };
+    const onAbort = () => finish(reject, codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was cancelled.'));
+    const onError = (event) => finish(reject, event.error || new Error(event.message || 'An independent definition worker stopped.'));
+    const onMessage = (event) => {
+      const reply = event.data;
+      if (reply?.kind === 'kernel-status') {
+        if (reply.status === 'failed') finish(reject, new Error(reply.message || 'An independent definition kernel failed to load.'));
+        return;
+      }
+      if (reply?.requestId !== request.requestId || reply.kind === 'kernel-progress') return;
+      if (reply.kind === 'kernel-error') {
+        const error = new Error(reply.message || 'An independent definition failed.');
+        for (const key of ['code', 'stage', 'bodyId', 'sourceBodyId', 'sourceKey', 'partId', 'featureId', 'diagnostics']) {
+          if (reply[key] !== undefined) error[key] = reply[key];
+        }
+        finish(reject, error);
+        return;
+      }
+      const identity = reply.snapshot?.identity;
+      if (reply.kind !== 'definition-snapshot-result' || reply.projectId !== request.projectId
+          || reply.revision !== request.revision || identity?.parentRequestId !== request.parentRequestId
+          || identity?.parentDocumentHash !== request.parentDocumentHash
+          || identity?.definitionHash !== request.definitionHash) {
+        finish(reject, new Error('An independent definition reply does not belong to the current exact rebuild.'));
+        return;
+      }
+      finish(resolve, reply.snapshot);
+    };
+    const timer = setTimeout(() => finish(reject, new Error('An independent definition exceeded the exact rebuild deadline.')), 300000);
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) { onAbort(); return; }
+    try { worker.postMessage(request); } catch (error) { finish(reject, error); }
+  });
+}
+
+async function buildDefinitionSnapshots(document, tasks, options, effectiveDocumentHash, totalWork) {
+  const snapshots = new Map();
+  if (!tasks.length) return snapshots;
+  const controller = new AbortController();
+  let finishPool;
+  controller.finished = new Promise((resolve) => { finishPool = resolve; });
+  const workers = [];
+  const poolId = ++definitionPoolSequence;
+  let nextTask = 0;
+  let completed = 0;
+  activeDefinitionPools.add(controller);
+  try {
+    for (let index = 0; index < Math.min(tasks.length, definitionWorkerCount()); index++) {
+      const worker = createDefinitionWorker();
+      workers.push(worker);
+      activeDefinitionWorkers.add(worker);
+    }
+    await Promise.all(workers.map(async (worker) => {
+      for (;;) {
+        if (controller.signal.aborted) throw codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was cancelled.');
+        const index = nextTask++;
+        const task = tasks[index];
+        if (!task) return;
+        // This document is an exact-definition input, not a project clone.
+        // Whole-project display references (for example imported meshes) own
+        // resources intentionally absent from this independent geometry task.
+        // Carrying those references without their resources makes a valid
+        // assembly fail schema validation inside its child worker.
+        const definitionDocument = {
+          schemaVersion: document.schemaVersion, projectId: document.projectId,
+          name: document.name, units: document.units,
+          parameters: document.parameters, materials: document.materials,
+          partDefinitions: [task.part], assemblyDefinitions: [], partConfigurationSets: [],
+          resources: [], metadata: {}, rootDocument: { kind: 'part', partId: task.partId },
+        };
+        const snapshot = await definitionSnapshotRequest(worker, {
+          kind: 'definition-snapshot-v5', requestId: 'definition-' + poolId + '-' + index,
+          projectId: document.projectId, revision: options.revision,
+          parentRequestId: options.requestId, parentDocumentHash: effectiveDocumentHash,
+          definitionHash: studioV5CanonicalHash(definitionDocument),
+          document: definitionDocument, partId: task.partId,
+        }, controller.signal);
+        options.assertCurrent?.();
+        snapshots.set(task.variantKey, snapshot);
+        options.onProgress?.('definitions', ++completed, totalWork);
+      }
+    }));
+    return snapshots;
+  } finally {
+    controller.abort();
+    await Promise.allSettled(workers.map(async (worker) => {
+      try { await worker.terminate(); } catch {}
+      activeDefinitionWorkers.delete(worker);
+    }));
+    activeDefinitionPools.delete(controller);
+    finishPool();
+    // All child messages may already have arrived when a newer request aborts
+    // this pool during asynchronous thread termination. A successful snapshot
+    // must not survive that cleanup window and repopulate the parent's cache.
+    // Resolve the cleanup barrier first so the newer request can proceed even
+    // when this guard rejects the obsolete work.
+    options.assertCurrent?.();
+  }
+}
+
+async function snapshotIndependentDefinition(request) {
+  await loadKernel();
+  const document = prepareStudioV5Project(request.document);
+  const part = document.partDefinitions.find((entry) => entry.id === request.partId);
+  if (document.rootDocument.kind !== 'part' || document.rootDocument.partId !== part?.id
+      || document.partDefinitions.length !== 1 || !independentDefinition(part)
+      || studioV5CanonicalHash(document) !== request.definitionHash) {
+    throw new Error('An independent definition snapshot requires one current self-contained solid definition.');
+  }
+  let built = null;
+  const transfer = [];
+  try {
+    built = await buildV5Document(document, { partId: part.id, cache: new Map(), previousCache: new Map() });
+    const results = [...built.results].map(([id, entry]) => {
+      let serialized = null;
+      let serializationError = null;
+      if (entry.shape && !entry.error) {
+        try {
+          serialized = serializeShape(entry.shape, entry.names, { requirePersistentTopology: true });
+          transfer.push(...serialized.transfer);
+        } catch (error) {
+          serializationError = { message: String(error?.message || error),
+            ...(typeof error?.code === 'string' ? { code: error.code } : {}),
+            ...(Array.isArray(error?.diagnostics) ? { diagnostics: structuredClone(error.diagnostics) } : {}) };
+        }
+      }
+      return [id, {
+        signature: entry.signature, geometry: entry.geometry, body: entry.body, error: entry.error,
+        reused: entry.reused, lastValid: entry.lastValid, featureCheckpoints: entry.featureCheckpoints,
+        kernelRobustnessEvidence: entry.kernelRobustnessEvidence, threadEvidence: entry.threadEvidence,
+        serialized, serializationError,
+      }];
+    });
+    self.postMessage({
+      kind: 'definition-snapshot-result', requestId: request.requestId,
+      projectId: request.projectId, revision: request.revision,
+      snapshot: {
+        identity: { parentRequestId: request.parentRequestId, parentDocumentHash: request.parentDocumentHash,
+          definitionHash: studioV5CanonicalHash(document) },
+        partId: part.id, results, errors: built.errors, warnings: built.warnings, trace: built.trace,
+      },
+    }, transfer);
+  } finally { if (built) disposeUncachedV5Build(built); }
+}
+
+function restoreDefinitionSnapshot(task, snapshot) {
+  const results = new Map();
+  const built = { part: task.part, results, patternResults: new Map(),
+    errors: snapshot.errors, warnings: snapshot.warnings, trace: snapshot.trace };
+  try {
+    if (snapshot.partId !== task.partId || snapshot.results.length !== task.part.bodies.length) {
+      throw new Error('An independent definition snapshot has inconsistent body ownership.');
+    }
+    const bodyIds = new Set(task.part.bodies.map((body) => body.id));
+    for (const [id, entry] of snapshot.results) {
+      if (!bodyIds.delete(id) || entry.body?.id !== id) throw new Error('An independent definition snapshot repeats or replaces a body.');
+      const { serialized, serializationError, ...metadata } = entry;
+      if (entry.error || !entry.geometry) {
+        results.set(id, { ...metadata, shape: null, names: [] });
+        continue;
+      }
+      const canonical = restoreFeatureCheckpoint(entry.featureCheckpoints?.at(-1));
+      let retained = false;
+      try {
+        // A new heap owns a new exact graph. Recompute physical properties on
+        // that graph; evidence from the child shape is never reused as-is.
+        const geometry = bodyGeometry(canonical.shape, entry.body.kind);
+        if (!geometry.valid || stableSource(geometry) !== stableSource(entry.geometry)) {
+          throw new Error('An independent definition changed exact physical properties across its checkpoint.');
+        }
+        const result = { ...metadata, shape: canonical.shape, names: canonical.names, geometry,
+          kernelRobustnessEvidence: canonical.kernelRobustnessEvidence, threadEvidence: canonical.threadEvidence };
+        results.set(id, result);
+        preparedDefinitionMeshes.set(canonical.shape, { names: canonical.names, serialized, error: serializationError });
+        retained = true;
+      } finally { if (!retained) { safeDelete(canonical.shape); disposeNameTable(canonical.names); } }
+    }
+    return built;
+  } catch (error) { disposeUncachedV5Build(built); throw error; }
+}
+
 async function buildV5Assembly(document, options = {}) {
   await loadKernel();
+  options.assertCurrent?.();
   if (document.rootDocument?.kind !== 'assembly') throw new Error('This worker request requires a schema-5 assembly document.');
   // Reject malformed Smart Fastener ownership before either the enumeration
   // pass or the authoritative exact solve. In particular, two generated
@@ -8781,10 +9011,10 @@ async function buildV5Assembly(document, options = {}) {
     { enumerateOnly: true, previousByAssembly: new Map() },
   ));
   const partBuilds = new Map();
+  const variantTasks = new Map();
   const publicVariantSources = new Map();
   const variantCount = new Set(provisionalSolution.leafOccurrences.map((occurrence) =>
     exactPartVariantKey(occurrence.definition.partId, occurrence.parameterOverrides || {}))).size;
-  options.onProgress?.('definitions', 0, Math.max(1, variantCount));
   const cacheView = (cache, variantKey) => {
     const view = new Map();
     const prefix = variantKey + ':';
@@ -8803,7 +9033,7 @@ async function buildV5Assembly(document, options = {}) {
     publicVariantSources.set(variantId, variantKey);
     occurrence.variantKey = variantKey;
     occurrence.variantId = variantId;
-    if (partBuilds.has(variantKey)) continue;
+    if (variantTasks.has(variantKey)) continue;
     // The canonical assembly has many reusable definitions but only a small
     // number of actual parameter variants. Cloning the complete project once
     // per ordinary (non-overridden) definition added avoidable latency to
@@ -8815,19 +9045,37 @@ async function buildV5Assembly(document, options = {}) {
     const variantDocument = variantPart === authoredPart ? document : {
       ...document, partDefinitions: document.partDefinitions.map((entry) => entry.id === partId ? variantPart : entry),
     };
-    const built = await buildV5Document(variantDocument, {
-      ...options,
-      partId,
-      cache: cacheView(options.cache, variantKey),
-      previousCache: cacheView(options.previousCache, variantKey),
-    });
-    built.variantKey = variantKey;
-    built.variantId = variantId;
-    built.sourcePartId = partId;
-    built.parameterOverrides = structuredClone(parameterOverrides);
-    partBuilds.set(variantKey, built);
-    options.onProgress?.('definitions', partBuilds.size, Math.max(1, variantCount));
+    variantTasks.set(variantKey, { partId, part: variantPart, variantKey, variantId, parameterOverrides, document: variantDocument });
   }
+  const canCreateWorker = typeof globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ === 'function'
+    || typeof Worker === 'function';
+  let parallelTasks = options.parallelDefinitions === true && canCreateWorker && definitionWorkerCount() > 1
+      && !(options.cache?.size || options.previousCache?.size) && !document.metadata?.editContext
+    ? [...variantTasks.values()].filter((task) => independentDefinition(task.part)) : [];
+  // Small edits and reused checkpoints keep their existing single-kernel path.
+  // The pool is bounded by both this useful-work threshold and a four-worker
+  // ceiling; it never scales one worker per definition or per occurrence.
+  if (parallelTasks.length < 32) parallelTasks = [];
+  const totalDefinitionWork = Math.max(1, variantCount + parallelTasks.length);
+  options.onProgress?.('definitions', 0, totalDefinitionWork);
+  const snapshots = await buildDefinitionSnapshots(document, parallelTasks, options, effectiveDocumentHash, totalDefinitionWork);
+  const parallelBuilds = [];
+  try {
+    for (const task of variantTasks.values()) {
+      const snapshot = snapshots.get(task.variantKey);
+      const built = snapshot ? restoreDefinitionSnapshot(task, snapshot) : await buildV5Document(task.document, {
+        ...options, partId: task.partId,
+        cache: cacheView(options.cache, task.variantKey),
+        previousCache: cacheView(options.previousCache, task.variantKey),
+      });
+      if (snapshot) { parallelBuilds.push(built); snapshots.delete(task.variantKey); }
+      built.variantKey = task.variantKey;
+      built.variantId = task.variantId;
+      built.sourcePartId = task.partId;
+      built.parameterOverrides = structuredClone(task.parameterOverrides);
+      partBuilds.set(task.variantKey, built);
+      options.onProgress?.('definitions', parallelTasks.length + partBuilds.size, totalDefinitionWork);
+    }
   // This is the only authoritative assembly solve. Every persistent named
   // body reference is re-resolved one-to-one against the just-built variant's
   // current OCCT name table and its analytic frame is recomputed from that
@@ -9012,6 +9260,10 @@ async function buildV5Assembly(document, options = {}) {
     errors,
     trace,
   };
+  } catch (error) {
+    for (const built of parallelBuilds) disposeUncachedV5Build(built);
+    throw error;
+  }
 }
 
 const smartFastenerVectorSubtract = (left, right) => left.map((value, index) => value - right[index]);
@@ -9800,6 +10052,17 @@ function createTopologyDisplayLookup(topologies, topologyKind, options) {
 
 function serializeShape(shape, nameTable = null, options = {}) {
   if (!shape) return { mesh: null, transfer: [], exactBrep: null };
+  const prepared = preparedDefinitionMeshes.get(shape);
+  if (prepared?.names === nameTable && !options.testOnlyDisplayHashCollision) {
+    preparedDefinitionMeshes.delete(shape);
+    if (prepared.error) {
+      throw Object.assign(new Error(prepared.error.message), prepared.error);
+    }
+    if (prepared.serialized) {
+      return { ...prepared.serialized,
+        exactBrep: options.includeExactBrep === true ? canonicalStudioBrepEvidence(rc, shape) : null };
+    }
+  }
   // Raw OCCT BREP is intentionally opt-in. The mutation acceptance gate uses
   // it to prove that checkpointed and cold rebuilds are byte deterministic;
   // normal interactive rebuilds do not pay the serialization or message cost.
@@ -10168,7 +10431,7 @@ async function hydratePartV5(request) {
   let retained = false;
   try {
     request.onProgress?.('definitions', 0, 1);
-    built = await buildV5Document(plan.document, { partId: plan.partId, cache: new Map(), previousCache: new Map(), onProgress: request.onProgress });
+    built = await buildV5Document(plan.document, { partId: plan.partId, cache: new Map(), previousCache: new Map(), onProgress: request.onProgress, assertCurrent: request.assertCurrent });
     if (built.errors.length) throw codedFeatureError('PART_HYDRATION_FAILED', built.errors[0].message, { diagnostics: built.errors });
     const localResults = [
       ...built.part.bodies.map(body => ({ body, result: built.results.get(body.id) })),
@@ -10232,7 +10495,7 @@ async function rebuildV5(request) {
     });
   }
   const previousCache = currentBodyCache;
-  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, previousCache, onProgress: request.onProgress });
+  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, previousCache, onProgress: request.onProgress, assertCurrent: request.assertCurrent });
   const nextCache = new Map();
   const rejectedBuildResults = [];
   const serializationFailuresByBodyId = new Map();
@@ -10361,6 +10624,7 @@ async function rebuildV5(request) {
   currentBodyCache = nextCache;
   currentRevision = request.revision;
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
+  request.assertCurrent?.();
   self.postMessage({
     kind: 'rebuild-result',
     requestId: request.requestId,
@@ -10380,6 +10644,8 @@ async function rebuildV5Assembly(request) {
   const previousCache = currentBodyCache;
   const solutionKey = assemblySolutionCacheKey(request.document);
   const built = await buildV5Assembly(request.document, {
+    parallelDefinitions: true, requestId: request.requestId, revision: request.revision,
+    assertCurrent: request.assertCurrent,
     onProgress: request.onProgress,
     cache: previousCache,
     previousCache,
@@ -10479,6 +10745,7 @@ async function rebuildV5Assembly(request) {
   }
   currentRevision = request.revision;
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
+  request.assertCurrent?.();
   self.postMessage({
     kind: 'rebuild-result',
     requestId: request.requestId,
@@ -13171,21 +13438,24 @@ async function drawingDocument(request) {
           }
           const instanceShapes = [];
           for (const runtime of runtimes) {
-            const shape = applyRigidMatrix(runtime.exactShape, runtime.exactPlacement || assemblyIdentityMatrix());
-            placed.push({ runtime, shape });
+            const matrix = projectionInstance.transform;
+            const shape = applyRigidMatrix(runtime.exactShape, matrix);
+            // This local drawing record shares the exact source, but never
+            // changes the physical solved runtime used by mates or inspection.
+            placed.push({ runtime: { ...runtime, exactPlacement: matrix }, shape });
             instanceShapes.push(shape);
             if (topologyBodyIds.has(runtime.bodyId)) {
               const transformation = new rc.Transformation();
               let transformed;
               try {
-                const matrix = runtime.exactPlacement || assemblyIdentityMatrix();
                 transformation.wrapped.SetValues(matrix[0], matrix[4], matrix[8], matrix[12],
                   matrix[1], matrix[5], matrix[9], matrix[13], matrix[2], matrix[6], matrix[10], matrix[14]);
                 transformed = topo.transformWithNames(runtime.exactShape, transformation, runtime.exactNames);
                 exactBodyEvidence.push({ bodyId: runtime.bodyId, sourceBodyId: runtime.sourceBodyId,
                   occurrenceId: runtime.occurrenceInstance.occurrenceId,
                   occurrencePath: structuredClone(runtime.occurrenceInstance.occurrencePath),
-                  exactPlacement: [...matrix], name: runtime.bodyName, geometry: structuredClone(runtime.geometry),
+                  exactPlacement: [...matrix], name: runtime.bodyName,
+                  geometry: plan.drawingPose.kind === 'exploded' ? bodyGeometry(transformed.shape, runtime.kind) : structuredClone(runtime.geometry),
                   topology: drawingTopologyEvidence(transformed.shape, transformed.names), coordinateSpace: 'assembly-world', visible: true });
               } finally {
                 disposeNameTable(transformed?.names);
@@ -13485,6 +13755,7 @@ async function drawingDocument(request) {
           balloons: finalized.annotations.balloons,
           annotations: finalized.annotations,
           drawingPlan: finalized,
+          drawingPose: finalized.drawingPose,
           exactProjectionEvidence: finalized.exactProjectionEvidence,
           hlrPerformance: {
             ...assemblyDrawing.hlrPerformance,
@@ -14589,7 +14860,9 @@ function queueBrepImport(request) {
   return queued;
 }
 
-function releaseShape(request) {
+async function releaseShape(request) {
+  await cancelDefinitionPools();
+  request.assertCurrent?.();
   disposePartHydration();
   for (const entry of currentBodyCache.values()) { safeDelete(entry.shape); disposeCachedNameData(entry); }
   currentBodyCache = new Map();
@@ -14616,6 +14889,7 @@ async function reportMemoryStats(request) {
       retainedAssemblySolutions: currentAssemblySolutions.size,
       retainedHydratedVariants: currentPartHydration ? 1 : 0,
       retainedHydratedBodies: currentPartHydration ? currentPartHydration.scope.localBodies.length : 0,
+      activeDefinitionWorkers: activeDefinitionWorkers.size,
     },
   });
 }
@@ -14644,10 +14918,22 @@ function createKernelProgress(request) {
 
 self.addEventListener('message', (event) => {
   if (!event.data || typeof event.data !== 'object') return;
-  const request = { ...event.data, onProgress: createKernelProgress(event.data) };
+  const changesState = ['rebuild', 'release', 'hydrate-part-v5'].includes(event.data.kind);
+  const stateSequence = changesState ? ++kernelStateRequestSequence : null;
+  const cancellation = changesState ? cancelDefinitionPools() : Promise.resolve();
+  const assertCurrent = () => {
+    if (changesState && stateSequence !== kernelStateRequestSequence) {
+      throw codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was superseded by a newer document request.');
+    }
+  };
+  const request = { ...event.data, assertCurrent, onProgress: createKernelProgress(event.data) };
   request.onProgress?.('preparing', 0, 1);
-  const run = request.kind === 'rebuild'
+  const run = cancellation.then(() => {
+    assertCurrent();
+    return request.kind === 'rebuild'
     ? rebuild(request)
+    : request.kind === 'definition-snapshot-v5'
+      ? snapshotIndependentDefinition(request)
     : request.kind === 'validate-v5'
       ? validateV5(request)
     : request.kind === 'hydrate-part-v5'
@@ -14673,6 +14959,7 @@ self.addEventListener('message', (event) => {
       : request.kind === 'memory-stats'
         ? reportMemoryStats(request)
         : Promise.resolve();
+  });
   run.catch((error) => {
     self.postMessage({
       kind: 'kernel-error',

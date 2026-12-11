@@ -224,6 +224,21 @@ export function createStudioImportedTopologyRegistry(rc) {
     compound: oc.TopAbs_ShapeEnum.TopAbs_COMPOUND,
   });
 
+  // A hash narrows the native identity comparisons; it never selects a name
+  // or an exact subshape. Colliding entries remain distinct until IsSame says
+  // otherwise, including when every native hash has the same value.
+  function exactIndex(values) {
+    const buckets = new Map();
+    for (const value of values) {
+      const key = value.wrapped.HashCode(2147483647);
+      const bucket = buckets.get(key) || [];
+      bucket.push(value);
+      buckets.set(key, bucket);
+    }
+    return (wrapped) => (buckets.get(wrapped.HashCode(2147483647)) || [])
+      .filter((candidate) => candidate.wrapped.IsSame(wrapped));
+  }
+
   function exactSubshapes(shape, kind) {
     const target = shapeEnum[kind];
     if (target == null || !shape?.wrapped) {
@@ -239,17 +254,20 @@ export function createStudioImportedTopologyRegistry(rc) {
       oc.TopAbs_ShapeEnum.TopAbs_SHAPE,
     );
     const wrappers = [];
-    const exactShapes = [];
+    const exactShapes = new Map();
     try {
       while (explorer.More()) {
         let current = null;
         let wrapper = null;
         try {
           current = explorer.Current();
-          if (!exactShapes.some((candidate) => candidate.IsSame(current))) {
+          const key = current.HashCode(2147483647);
+          const bucket = exactShapes.get(key) || [];
+          if (!bucket.some((candidate) => candidate.IsSame(current))) {
             wrapper = rc.cast(current);
             wrappers.push(wrapper);
-            exactShapes.push(wrapper.wrapped);
+            bucket.push(wrapper.wrapped);
+            exactShapes.set(key, bucket);
             wrapper = null;
           }
         } finally {
@@ -793,6 +811,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     let rawCarrier = null;
     const inputTables = { faces: [], edges: [], vertices: [] };
     const sourceTables = { faces: [], edges: [], vertices: [] };
+    const sourceIndices = {};
     const mappedNames = { faces: [], edges: [], vertices: [] };
     try {
       for (const kind of Object.keys(descriptor)) {
@@ -805,20 +824,20 @@ export function createStudioImportedTopologyRegistry(rc) {
           );
         }
         inputTables[info.tableKey] = exactSubshapes(shape, kind);
+        const resolveInput = exactIndex(inputTables[info.tableKey]);
         const supplied = names[info.tableKey];
         const suppliedNames = new Set();
-        const claimedInputs = [];
+        const claimedInputs = new Set();
         for (const entry of supplied) {
           const wrapper = entry?.[info.wrapperKey];
           const persistentName = entry?.name;
-          const matches = inputTables[info.tableKey].filter((candidate) =>
-            wrapper?.wrapped && candidate.wrapped.IsSame(wrapper.wrapped));
+          const matches = wrapper?.wrapped ? resolveInput(wrapper.wrapped) : [];
           if (
             typeof persistentName !== 'string'
             || !persistentName
             || suppliedNames.has(persistentName)
             || matches.length !== 1
-            || claimedInputs.some((candidate) => candidate.wrapped.IsSame(matches[0].wrapped))
+            || claimedInputs.has(matches[0])
           ) {
             fail(
               matches.length > 1 || suppliedNames.has(persistentName)
@@ -834,7 +853,7 @@ export function createStudioImportedTopologyRegistry(rc) {
             );
           }
           suppliedNames.add(persistentName);
-          claimedInputs.push(matches[0]);
+          claimedInputs.add(matches[0]);
         }
         if (supplied.length !== inputTables[info.tableKey].length) {
           fail(
@@ -885,14 +904,15 @@ export function createStudioImportedTopologyRegistry(rc) {
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
         sourceTables[info.tableKey] = exactSubshapes(source, kind);
+        const resolveSource = exactIndex(sourceTables[info.tableKey]);
+        sourceIndices[info.tableKey] = resolveSource;
+        const claimedSources = new Set();
         for (const entry of names[info.tableKey]) {
           let raw = null;
           try {
             raw = copier.ModifiedShape(entry[info.wrapperKey].wrapped);
-            const matches = sourceTables[info.tableKey].filter((candidate) =>
-              candidate.wrapped.IsSame(raw));
-            if (matches.length !== 1 || mappedNames[info.tableKey].some((mapped) =>
-              mapped[info.wrapperKey].wrapped.IsSame(matches[0].wrapped))) {
+            const matches = resolveSource(raw);
+            if (matches.length !== 1 || claimedSources.has(matches[0])) {
               fail(
                 IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.ambiguousProvenance,
                 'OCCT checkpoint-copy history did not transfer one persistent name one-to-one.',
@@ -906,8 +926,11 @@ export function createStudioImportedTopologyRegistry(rc) {
             }
             mappedNames[info.tableKey].push({
               name: entry.name,
-              [info.wrapperKey]: matches[0].clone(),
+              // Borrow the uniquely resolved source wrapper. sourceTables
+              // owns it until the carrier has finished serializing.
+              [info.wrapperKey]: matches[0],
             });
+            claimedSources.add(matches[0]);
           } finally {
             safeDelete(raw);
           }
@@ -933,8 +956,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         const info = descriptor[kind];
         const sorted = [...mappedNames[info.tableKey]].sort((left, right) => compareCodeUnits(left.name, right.name));
         for (const entry of sorted) {
-          const matches = sourceTables[info.tableKey].filter((subshape) =>
-            entry[info.wrapperKey].wrapped.IsSame(subshape.wrapped));
+          const matches = sourceIndices[info.tableKey](entry[info.wrapperKey].wrapped);
           if (matches.length !== 1 || allNames.has(entry.name)) {
             fail(
               IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.ambiguousProvenance,
@@ -1001,7 +1023,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     } finally {
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
-        disposeWrappers(mappedNames[info.tableKey].map((entry) => entry[info.wrapperKey]));
         disposeWrappers(sourceTables[info.tableKey]);
         disposeWrappers(inputTables[info.tableKey]);
       }
@@ -1115,6 +1136,8 @@ export function createStudioImportedTopologyRegistry(rc) {
     let body = null;
     let markers = [];
     const bodyTables = { faces: [], edges: [], vertices: [] };
+    const bodyIndices = {};
+    const ownershipCounts = new Map();
     const names = { faces: [], edges: [], vertices: [] };
     try {
       carrier = rc.deserializeShape(registry.carrierBrep);
@@ -1142,6 +1165,7 @@ export function createStudioImportedTopologyRegistry(rc) {
       bodyTables.vertices = exactSubshapes(body, 'vertex');
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
+        bodyIndices[info.tableKey] = exactIndex(bodyTables[info.tableKey]);
         if (bodyTables[info.tableKey].length !== registry.topologyCounts[info.tableKey]) {
           fail(
             IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.incompleteCoverage,
@@ -1202,8 +1226,8 @@ export function createStudioImportedTopologyRegistry(rc) {
           if (record.kind === 'vertex') {
             const markerEdges = exactSubshapes(marker, 'edge');
             try {
-              const sourceEdgeCount = bodyTables.edges.filter((candidate) =>
-                markerEdges.some((marked) => marked.wrapped.IsSame(candidate.wrapped))).length;
+              const sourceEdgeCount = new Set(markerEdges.flatMap((marked) =>
+                bodyIndices.edges(marked.wrapped))).size;
               if (sourceEdgeCount !== 0) {
                 fail(
                   IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.ambiguousProvenance,
@@ -1215,8 +1239,8 @@ export function createStudioImportedTopologyRegistry(rc) {
               disposeWrappers(markerEdges);
             }
           }
-          const matches = bodyTables[info.tableKey].filter((candidate) =>
-            markerSubshapes.some((marked) => marked.wrapped.IsSame(candidate.wrapped)));
+          const matches = [...new Set(markerSubshapes.flatMap((marked) =>
+            bodyIndices[info.tableKey](marked.wrapped)))];
           if (matches.length !== 1) {
             fail(
               matches.length
@@ -1232,6 +1256,7 @@ export function createStudioImportedTopologyRegistry(rc) {
             );
           }
           names[info.tableKey].push({ name: record.name, [info.wrapperKey]: matches[0].clone() });
+          ownershipCounts.set(matches[0], (ownershipCounts.get(matches[0]) || 0) + 1);
           mappedSlots.add(slot);
         } finally {
           disposeWrappers(markerSubshapes);
@@ -1249,10 +1274,9 @@ export function createStudioImportedTopologyRegistry(rc) {
         const info = descriptor[kind];
         const candidates = bodyTables[info.tableKey];
         const table = names[info.tableKey];
-        const ownershipCounts = candidates.map((candidate) => table.filter((entry) =>
-          entry[info.wrapperKey].wrapped.IsSame(candidate.wrapped)).length);
-        const missingCount = ownershipCounts.filter((count) => count === 0).length;
-        const ambiguousCount = ownershipCounts.filter((count) => count > 1).length;
+        const counts = candidates.map((candidate) => ownershipCounts.get(candidate) || 0);
+        const missingCount = counts.filter((count) => count === 0).length;
+        const ambiguousCount = counts.filter((count) => count > 1).length;
         if (missingCount || ambiguousCount || table.length !== candidates.length) {
           fail(
             ambiguousCount

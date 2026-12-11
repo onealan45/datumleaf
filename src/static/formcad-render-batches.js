@@ -55,6 +55,70 @@ export function createMergedEdgeBuffers(THREE, lines, signatureKey) {
   return { positions, colors, vertexCount };
 }
 
+export function createSharedEdgeBatches(THREE, lines) {
+  const groups = new Map();
+  const uniqueLines = [];
+  const objects = [];
+  for (const line of lines) {
+    const entries = line.userData.edgeEntries || [];
+    let end = 0;
+    const complete = entries.every(entry => {
+      if (entry.start !== end) return false;
+      end += entry.count;
+      return true;
+    }) && end === line.geometry.getAttribute('position').count;
+    if (!complete || !end || line.userData.pickedSignatures?.size) {
+      uniqueLines.push(line);
+      continue;
+    }
+    const group = groups.get(line.geometry) || [];
+    group.push(line);
+    groups.set(line.geometry, group);
+  }
+  for (const [sourceGeometry, group] of groups) {
+    if (group.length < 2) {
+      uniqueLines.push(...group);
+      continue;
+    }
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', sourceGeometry.getAttribute('position').clone());
+    const matrices = new Float32Array(group.length * 16);
+    const colors = new Float32Array(group.length * 3);
+    const color = new THREE.Color();
+    for (let index = 0; index < group.length; index++) {
+      matrices.set(group[index].matrix.elements, index * 16);
+      color.set(group[index].userData.baseColor || 0x30475c).toArray(colors, index * 3);
+    }
+    const transforms = new THREE.InstancedInterleavedBuffer(matrices, 16, 1);
+    for (let column = 0; column < 4; column++) {
+      geometry.setAttribute('occurrenceMatrix' + column, new THREE.InterleavedBufferAttribute(transforms, 4, column * 4));
+    }
+    geometry.setAttribute('color', new THREE.InstancedBufferAttribute(colors, 3));
+    geometry.instanceCount = group.length;
+    const material = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      clippingPlanes: group[0].material.clippingPlanes,
+      clipIntersection: group[0].material.clipIntersection,
+    });
+    // Apply occurrence placement before Three.js computes view-space clipping.
+    // Picking continues to use the original per-body LineSegments objects.
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = 'attribute vec4 occurrenceMatrix0;\nattribute vec4 occurrenceMatrix1;\n'
+        + 'attribute vec4 occurrenceMatrix2;\nattribute vec4 occurrenceMatrix3;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
+        'vec3 transformed = (mat4(occurrenceMatrix0, occurrenceMatrix1, occurrenceMatrix2, occurrenceMatrix3) * vec4(position, 1.0)).xyz;');
+    };
+    material.customProgramCacheKey = () => 'datumleaf-occurrence-edges-v1';
+    const batch = new THREE.LineSegments(geometry, material);
+    batch.frustumCulled = false;
+    batch.visible = false;
+    batch.userData.sceneEdgeBatch = true;
+    batch.userData.formcadInstanceCount = group.length;
+    objects.push(batch);
+  }
+  return { objects, uniqueLines };
+}
+
 export function createSharedSolidBatches(THREE, meshes, { castShadow = false } = {}) {
   const groups = new Map();
   const uniqueMeshes = [];

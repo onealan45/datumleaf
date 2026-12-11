@@ -37,7 +37,7 @@
         <div class="ws-document" aria-label="Current document">
           <span class="ws-document-kind">PartMode</span>
           <span class="ws-document-separator" aria-hidden="true">—</span>
-          <span class="ws-project-name" id="bw-project-name">Untitled part</span>
+          <button type="button" class="ws-project-name" id="bw-project-name" title="Rename project" aria-label="Rename project">Untitled part</button>
           <span class="ws-document-suffix" id="bw-document-suffix">— Part Design</span>
           <span class="ws-local" id="bw-storage-state" data-state="saving" role="status"><i aria-hidden="true"></i><span>Saving…</span></span>
         </div>
@@ -201,6 +201,15 @@
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-drawing"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="drawing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="1"/><rect x="6.5" y="7" width="4.5" height="4.5"/><rect x="6.5" y="14" width="4.5" height="3"/><path d="M14 8h4M14 10h4M14 15h4"/></svg></span><span class="wsr-label">Drawing</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-dxf"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="dxf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M6.5 16.5v-9l5 4.5 5-4.5v9"/></svg></span><span class="wsr-label">DXF</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-pdf-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h8l4 4V20H6zM14 3.5V8h4"/><path d="M8.5 16v-4h1.2a1.2 1.2 0 0 1 0 2.4H8.5m4.2 1.6v-4h1a2 2 0 0 1 0 4zm4.2 0v-4h2.6m-2.6 1.7h2"/></svg></span><span class="wsr-label">PDF / Print</span></button>
+            </div>
+          </div>
+          <div class="ws-group">
+            <span class="wsg-title">Inspect</span>
+            <div class="wsg-tools wsg-stack">
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="measure"><span class="wsr-label">Save measure</span></button>
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="measurements"><span class="wsr-label">Measurements</span></button>
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="properties"><span class="wsr-label">Mass &amp; health</span></button>
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="material"><span class="wsr-label">Material</span></button>
             </div>
           </div>
         </div>
@@ -391,7 +400,9 @@
         <a class="ws-doc-start" href="/">Start</a>
         <div class="ws-doc-tab is-active" aria-current="page"><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
         <button type="button" class="ws-doc-new" data-command-target="bw-templates-open" aria-label="Open Template library">＋</button>
+        <button type="button" class="ws-doc-tab" id="bw-drawing-workspace-open" aria-label="Open Drawing workspace">Drawing</button>
         <span class="ws-doc-spacer"></span>
+        <button type="button" class="ws-command-search-open" id="bw-command-search-open" title="Search commands (Ctrl+K)">Search commands <kbd>Ctrl K</kbd></button>
         <label class="ws-projection-control"><span>Projection</span>
           <select id="bw-camera-projection" aria-label="Viewport projection">
             <option value="perspective">Perspective</option>
@@ -402,6 +413,11 @@
       <div class="ws-main">
         <aside class="ws-tree" id="bw-tree" aria-label="Model tree">
           <div class="ws-panel-cap"><span>MODEL</span><small id="bw-tree-summary">2 features</small></div>
+          <div class="ws-tree-search" id="bw-tree-search-wrap">
+            <input id="bw-tree-search" type="search" placeholder="Search model tree" aria-label="Search model tree" autocomplete="off" spellcheck="false" />
+            <button id="bw-tree-search-clear" type="button" aria-label="Clear model tree search" hidden>×</button>
+            <small id="bw-tree-search-status" role="status" aria-live="polite"></small>
+          </div>
           <div class="ws-tree-document">
             <span class="ws-tree-icon" aria-hidden="true"><svg class="ws-icon" data-icon="iso" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/><circle cx="12" cy="12.5" r="1" fill="currentColor" stroke="none"/></svg></span>
             <span><b id="bw-tree-project-name">Untitled part</b><small id="bw-tree-document-kind">Parametric body</small></span>
@@ -457,6 +473,10 @@
           <div id="bw-edit-context-banner" class="ws-edit-context-banner" role="status" hidden>
             <span><b>Editing in assembly context</b><small id="bw-edit-context-name"></small></span>
             <button type="button" data-assembly-command="exit-context">Return to assembly</button>
+          </div>
+          <div id="bw-shared-definition-banner" class="ws-edit-context-banner" role="status" hidden>
+            <span><b>Editing shared part definition</b><small id="bw-shared-definition-name"></small></span>
+            <button type="button" id="bw-shared-definition-return">Return to assembly</button>
           </div>
           <div class="ws-viewcube" aria-label="View cube">
             <div class="ws-viewcube-shape">
@@ -704,9 +724,14 @@
       </div>
       <div class="ws-status">
         <span class="ws-status-mode" id="bw-status-mode">PART DESIGN</span>
-        <span>mm</span>
+        <label class="ws-project-units">Readouts <select id="bw-project-units" aria-label="Project inspection units／專案讀值單位" title="量測讀值單位；幾何與圖面維持毫米。Inspection units; geometry and drawings remain mm."><option value="mm">mm</option><option value="in">in</option></select></label>
+        <span id="bw-project-input-units" title="未標示的長度輸入使用 mm，角度使用度。公式可輸入 1 in = 25.4 mm。Unlabelled lengths use mm; angles use degrees. Expressions accept unit literals.">Inputs: mm · °</span>
         <span>Grid 1 mm · Angle 15°</span>
         <span id="bw-status-feat">0 features</span>
+        <span id="bw-status-selection" data-count="0">0 selected</span>
+        <span id="bw-status-constraints" data-state="none">Constraints: —</span>
+        <span id="bw-status-kernel" data-state="idle">Ready</span>
+        <span id="bw-status-file" data-state="unsaved" data-dirty="true">Save a project file</span>
         <span class="ws-status-right"><span class="ws-kernel-state"><i aria-hidden="true"></i> Local kernel</span><button type="button" id="bw-help-status">Help</button><a href="/">PartMode</a></span>
       </div>
       <dialog id="bw-help" class="ws-help" aria-labelledby="bw-help-title">
@@ -845,6 +870,21 @@
             <button type="button" id="bw-clear-confirm" class="ws-danger">Clear part</button>
           </footer>
         </section>
+      </dialog>
+      <dialog id="bw-command-search" class="ws-v5-command ws-command-search" aria-labelledby="bw-command-search-title">
+        <header><span>Commands</span><h2 id="bw-command-search-title">Search commands</h2></header>
+        <label class="ws-command-search-field"><span class="ws-visually-hidden">Command name</span><input type="search" id="bw-command-search-input" placeholder="Command name / 指令名稱" autocomplete="off" aria-controls="bw-command-search-results" /></label>
+        <p id="bw-command-search-count" role="status"></p>
+        <ul id="bw-command-search-results" aria-label="Matching commands"></ul>
+        <footer><button type="button" id="bw-command-search-close">Close</button></footer>
+      </dialog>
+      <dialog id="bw-project-rename" class="ws-v5-command" aria-labelledby="bw-project-rename-title">
+        <form id="bw-project-rename-form">
+          <header><span>Project</span><h2 id="bw-project-rename-title">Rename project</h2></header>
+          <div class="ws-v5-command-fields"><label class="is-wide">Project name<input id="bw-project-rename-name" name="name" required maxlength="200" autocomplete="off" /></label></div>
+          <p id="bw-project-rename-error" class="ws-v5-command-error" role="alert"></p>
+          <footer><button type="button" id="bw-project-rename-cancel">Cancel</button><button type="submit" class="ws-primary" id="bw-project-rename-apply">Rename</button></footer>
+        </form>
       </dialog>
       <dialog id="bw-v5-command" class="ws-v5-command" aria-labelledby="bw-v5-command-title">
         <form method="dialog" id="bw-v5-command-form">
@@ -1264,15 +1304,24 @@
           </div>
         </div>
       </dialog>
-      <dialog id="bw-drawing-pdf" class="ws-help ws-recover" aria-labelledby="bw-drawing-pdf-title">
+      <dialog id="bw-drawing-pdf" class="ws-help ws-recover ws-drawing-workspace" aria-labelledby="bw-drawing-pdf-title">
         <div class="ws-help-shell">
           <header class="ws-help-head">
             <div><span>Drawing output</span><h2 id="bw-drawing-pdf-title">Drawing sheets and print</h2></div>
-            <button type="button" id="bw-drawing-pdf-close" aria-label="Close drawing output">×</button>
+            <nav class="ws-drawing-workspace-tabs" role="tablist" aria-label="Document workspace">
+              <button type="button" id="bw-drawing-pdf-close" role="tab" aria-selected="false" aria-label="Return to Model workspace">Model</button>
+              <span role="tab" aria-selected="true" tabindex="0">Drawing</span>
+            </nav>
           </header>
-          <div class="ws-recover-body">
-            <p>Create a drawing set with reusable ISO, ANSI, or DIN profiles, controlled layers and line fonts, multiple ordered sheets, custom sizes, per-sheet scales, and exact hidden-line views. A project without a drawing set exports one A4 sheet.</p>
+          <div class="ws-drawing-workspace-body">
+          <div class="ws-recover-body ws-drawing-workspace-controls">
+            <p>Create sheets and annotations here, then preview the exact active sheet. A project without a drawing set exports one A4 sheet.</p>
             <p id="bw-drawing-book-status" class="sk-note"></p>
+            <fieldset id="bw-drawing-pose-fieldset"><legend>Assembly drawing pose</legend>
+              <label>Pose <select id="bw-drawing-pose"><option value="">Assembled</option></select></label>
+              <p class="sk-note">Applies to every sheet in this drawing set. Choose a saved exploded view from Assembly → Explode. Model positions, mates and engineering measurements keep the assembled geometry.</p>
+              <p id="bw-drawing-pose-error" class="sk-note" role="alert" hidden></p>
+            </fieldset>
             <fieldset><legend>Named projection views</legend>
               <label>Saved view <select id="bw-drawing-view-select"><option value="">New named view</option></select></label>
               <label>Name <input id="bw-drawing-view-name" value="Manufacturing view" maxlength="120" autocomplete="off"></label>
@@ -1490,6 +1539,11 @@
             <p id="bw-drawing-pdf-output-status" class="sk-note" role="status" hidden></p>
             <p id="bw-drawing-pdf-output-error" class="ws-v5-command-error" role="alert" hidden></p>
             <div class="ws-tour-actions ws-drawing-output-actions"><button type="button" class="ws-primary" id="bw-drawing-pdf-download">Download PDF</button><button type="button" id="bw-drawing-pdf-print">Print</button><button type="button" id="bw-drawing-svg-download" disabled>Download active sheet SVG</button><button type="button" id="bw-drawing-dxf-download" disabled>Download active sheet DXF</button></div>
+          </div>
+          <section class="ws-drawing-workspace-preview" aria-label="Active drawing sheet preview">
+            <div class="ws-drawing-preview-toolbar"><button type="button" id="bw-drawing-preview-refresh">Refresh exact preview</button><span id="bw-drawing-preview-status" role="status">Generate a preview to inspect the current sheet.</span></div>
+            <div class="ws-drawing-preview-paper"><img id="bw-drawing-preview-image" alt="Exact active drawing sheet" hidden /></div>
+          </section>
           </div>
         </div>
       </dialog>

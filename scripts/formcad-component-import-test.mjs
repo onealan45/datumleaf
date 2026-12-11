@@ -25,11 +25,15 @@ assert.equal(imported.rootDocument.kind, 'assembly');
 const capability = cadCapabilityManifest().operations.find((entry) => entry.kind === 'component.import');
 assert.equal(capability.state, 'available'); assert.equal(capability.supportsAtomicBatch, true);
 const rejected = [];
+const inchDisplaySource = { ...source, units: 'in' };
+const crossDisplayImport = apply(target, [{ kind: 'component.import', input: { ...input, sourceProject: inchDisplaySource } }]);
+assert.deepEqual(crossDisplayImport.partDefinitions, imported.partDefinitions, 'Display preference cannot alter imported canonical geometry');
+assert.deepEqual(crossDisplayImport.assemblyDefinitions, imported.assemblyDefinitions, 'Display preference cannot alter placements');
 for (const [label, destination, patch, message] of [
   ['duplicate part ID', imported, {}, /already|unique|duplicate/i],
   ['occurrence failure after part copy', target, { partId: 'new-part-before-occurrence-failure', occurrenceId: 'import-empty' }, /already|unique|duplicate/i],
   ['source assembly', target, { sourceProject: target }, /active document is a part/],
-  ['unit mismatch', target, { sourceProject: { ...source, units: 'in' } }, /units must match/],
+  ['unknown source units', target, { sourceProject: { ...source, units: 'furlong' } }, /units must be mm or in/],
   ['missing source geometry document', target, { sourceProject: { ...source, partDefinitions: [] } }, /part|definition/i],
   ['destination is not an assembly', blank, {}, /assembly/i],
 ]) {

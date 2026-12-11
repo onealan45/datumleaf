@@ -220,7 +220,19 @@ function stageGroups(assembly) {
   return assembly.metadata.axialStageGroups;
 }
 
-const MEASUREMENT_KINDS = new Set(['coordinate', 'point-distance', 'edge-length', 'radius', 'diameter', 'face-angle', 'wall-thickness', 'bounding-box', 'minimum-clearance']);
+export const STUDIO_V5_MEASUREMENT_TYPES = Object.freeze([
+  { id: 'bounding-box', name: 'Bounding box', references: 0, bodies: 1 },
+  { id: 'minimum-clearance', name: 'Minimum clearance', references: 0, bodies: 2 },
+  { id: 'coordinate', name: 'Point coordinates', references: 1, kinds: ['vertex'] },
+  { id: 'point-distance', name: 'Point distance', references: 2, kinds: ['vertex'] },
+  { id: 'edge-length', name: 'Edge length', references: 1, kinds: ['edge'] },
+  { id: 'radius', name: 'Radius', references: 1, kinds: ['edge', 'face'], geometries: ['circle', 'cylinder', 'sphere'] },
+  { id: 'diameter', name: 'Diameter', references: 1, kinds: ['edge', 'face'], geometries: ['circle', 'cylinder', 'sphere'] },
+  { id: 'face-angle', name: 'Angle between planes', references: 2, kinds: ['face'], geometries: ['plane'] },
+  { id: 'wall-thickness', name: 'Wall thickness', references: 2, kinds: ['face'], geometries: ['plane'] },
+].map(type => Object.freeze(type)));
+
+const MEASUREMENT_KINDS = new Set(STUDIO_V5_MEASUREMENT_TYPES.map(type => type.id));
 
 function measurementOwner(project) {
   return project.rootDocument?.kind === 'assembly' ? studioV5RootAssembly(project) : studioV5RootPart(project);

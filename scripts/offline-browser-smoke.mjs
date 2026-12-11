@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, copyFile, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir, hostname, release } from 'node:os';
+import { tmpdir, release } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
+import { getHostIdentity } from './host-identity.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -26,12 +27,13 @@ const args = ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftsha
 if (process.platform === 'linux') args.push('--no-sandbox');
 const browserExecutable = options.channel || options.executable || puppeteer.executablePath();
 const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
-const verifier = { path: 'scripts/offline-browser-smoke.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') };
+const verifier = { path: 'scripts/offline-browser-smoke.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex'),
+  dependencies: [{ path: 'scripts/host-identity.mjs', sha256: createHash('sha256').update(await readFile(resolve(root, 'scripts/host-identity.mjs'))).digest('hex') }] };
 const report = {
   verifier,
   schema: 'formcad.offline-browser/v1', ok: false,
   environment: { browserExecutable, browserChannel, headless: true, platform: process.platform, architecture: process.arch,
-    osRelease: release(), hostId: createHash('sha256').update(hostname()).digest('hex'), hostIdMethod: 'sha256-hostname-v1',
+    osRelease: release(),
     githubRunId: process.env.GITHUB_RUN_ID || null, protocol: 'file:', freshContext: true, browserContextOffline: true, args },
   html: { path: htmlPath, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex') },
   checks: {}, pageErrors: [], consoleErrors: [], networkRequests: [], screenshots: [],
@@ -54,6 +56,18 @@ const createPage = async (viewport = { width: 1920, height: 1080 }, programPath 
     if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url());
   });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    // Observe the actual SVG Blob used by the preview. Reading it directly
+    // preserves the offline app's connect-src 'none' policy; fetch(blob:) is
+    // intentionally blocked by that policy and is not a product requirement.
+    const svgBlobs = new Map(), createObjectURL = URL.createObjectURL;
+    window.__datumleafTestSvgBlobs = svgBlobs;
+    URL.createObjectURL = function (blob) {
+      const url = Reflect.apply(createObjectURL, this, [blob]);
+      if (blob?.type === 'image/svg+xml') svgBlobs.set(url, blob);
+      return url;
+    };
+  });
   page.on('pageerror', (error) => report.pageErrors.push(String(error)));
   page.on('console', (message) => { if (message.type() === 'error') report.consoleErrors.push(message.text()); });
   page.on('dialog', async (dialog) => {
@@ -139,6 +153,7 @@ const collectWorkerGarbage = async () => {
 };
 
 try {
+  Object.assign(report.environment, await getHostIdentity());
   browser = await chromium.launch({
     headless: true, args,
     ...(options.channel ? { channel: options.channel } : { executablePath: options.executable || puppeteer.executablePath() }),
@@ -169,10 +184,60 @@ try {
   await snapshot(activePage, 'offline-fresh-1366.png');
   report.checks.startup = { title: await activePage.title(), mode: 'idle', viewports: ['1920×1080', '1366×768'] };
 
+  const beforeCommandSearch = await activePage.evaluate(() => window.__bwStudio.docJson());
+  await activePage.keyboard.press('Control+k');
+  assert.equal(await activePage.locator('#bw-command-search').evaluate(element => element.open), true);
+  await activePage.locator('#bw-command-search-input').fill('no-such-command-9e54');
+  assert.equal(await activePage.locator('#bw-command-search-results button').count(), 0);
+  await activePage.locator('#bw-command-search-input').fill('data-v5-command:plane');
+  assert.equal(await activePage.locator('#bw-command-search-results button').count(), 1);
+  await activePage.locator('#bw-command-search-input').press('Enter');
+  assert.equal(await activePage.locator('#bw-command-search').evaluate(element => element.open), false);
+  await activePage.waitForFunction(() => document.getElementById('bw-v5-command').open);
+  assert.equal(await activePage.locator('#bw-v5-command').getAttribute('data-command'), 'plane');
+  await activePage.locator('#bw-v5-command-cancel').click();
+  assert.equal(await activePage.evaluate(() => window.__bwStudio.docJson()), beforeCommandSearch);
+  await activePage.locator('#bw-command-search-open').click();
+  await activePage.locator('#bw-command-search-input').press('Escape');
+  assert.equal(await activePage.locator('#bw-command-search').evaluate(element => element.open), false);
+  report.checks.commandSearch = { shortcutOpens: true, emptySearchHonest: true, keyboardInvokesOriginalControl: true,
+    cancelledCommandPreservedDocument: true, pointerOpens: true, escapeCloses: true };
+
   await activePage.locator('[data-welcome-template="four-hole-plate"]').click();
   let state = await settled(activePage);
   assertSolid(state, 80 * 50 * 6 - 4 * Math.PI * 3 ** 2 * 6);
   report.checks.template = state;
+  const beforeDrawingPreview = await activePage.evaluate(() => window.__bwStudio.docJson());
+  await activePage.locator('#bw-drawing-workspace-open').click();
+  const drawingLayout = await activePage.evaluate(() => {
+    const box = id => { const rect = document.getElementById(id).getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; };
+    return { viewport: { width: innerWidth, height: innerHeight }, workspace: box('bw-drawing-pdf'),
+      preview: box('bw-drawing-preview-image'), controlsWidth: document.querySelector('.ws-drawing-workspace-controls').getBoundingClientRect().width };
+  });
+  assert(drawingLayout.workspace.width >= drawingLayout.viewport.width * .98 && drawingLayout.workspace.height >= drawingLayout.viewport.height * .98,
+    'Drawing must be a full workspace, not the old narrow recovery dialog.');
+  assert(drawingLayout.controlsWidth < drawingLayout.workspace.width / 2);
+  await activePage.locator('#bw-drawing-preview-refresh').click();
+  await activePage.waitForFunction(() => { const image = document.getElementById('bw-drawing-preview-image');
+    return !image.hidden && image.complete && image.naturalWidth > 0 && image.dataset.sourceRevision === String(window.__bwStudio.documentRevision());
+  }, null, { timeout: 90000 });
+  const preview = await activePage.evaluate(async () => {
+    const image = document.getElementById('bw-drawing-preview-image');
+    const blob = window.__datumleafTestSvgBlobs.get(image.src);
+    if (!blob) throw new Error('The visible preview did not use an observed SVG Blob.');
+    const svg = await blob.text();
+    return { svg, imageWidth: image.naturalWidth, imageHeight: image.naturalHeight,
+      visibleWidth: image.getBoundingClientRect().width, visibleHeight: image.getBoundingClientRect().height };
+  });
+  assert.match(preview.svg, /<svg/); assert.match(preview.svg, /<path/);
+  assert(preview.visibleWidth > 100 && preview.visibleHeight > 100);
+  assert.equal(await activePage.evaluate(() => window.__bwStudio.docJson()), beforeDrawingPreview, 'Preview must not mutate the project.');
+  await snapshot(activePage, 'offline-drawing-workspace.png');
+  await activePage.locator('#bw-drawing-pdf-close').click();
+  assert.equal(await activePage.locator('#bw-drawing-pdf').evaluate(element => element.open), false);
+  assert.equal(await activePage.locator('#bw-drawing-preview-image').getAttribute('src'), null, 'Closing the workspace releases its preview URL.');
+  report.checks.drawingWorkspace = { layout: drawingLayout, exactSvgSha256: createHash('sha256').update(preview.svg).digest('hex'),
+    imageWidth: preview.imageWidth, imageHeight: preview.imageHeight, documentUnchanged: true, returnToModel: true, previewReleased: true };
   state = await setParameter(activePage, 'width', 100, state);
   state = await setParameter(activePage, 'depth', 60, state);
   state = await setParameter(activePage, 'height', 8, state);
@@ -185,9 +250,42 @@ try {
   await activePage.setViewportSize({ width: 1920, height: 1080 });
   await snapshot(activePage, 'offline-plate-1920.png');
 
+  const beforeRename = JSON.parse(await activePage.evaluate(() => window.__bwStudio.docJson()));
+  const projectName = '設備 A：底板 / R2';
+  await activePage.locator('#bw-project-name').click();
+  await activePage.locator('#bw-project-rename-name').fill('Cancelled rename');
+  await activePage.locator('#bw-project-rename-cancel').click();
+  assert.deepEqual(JSON.parse(await activePage.evaluate(() => window.__bwStudio.docJson())), beforeRename);
+  await activePage.locator('#bw-project-name').click();
+  await activePage.locator('#bw-project-rename-name').fill('   ');
+  await activePage.locator('#bw-project-rename-apply').click();
+  assert.match(await activePage.locator('#bw-project-rename-error').textContent(), /Enter a project name/);
+  assert.deepEqual(JSON.parse(await activePage.evaluate(() => window.__bwStudio.docJson())), beforeRename);
+  await activePage.locator('#bw-project-rename-name').fill(projectName);
+  await activePage.locator('#bw-project-rename-apply').click();
+  await activePage.waitForFunction(() => !document.querySelector('#bw-project-rename').open);
+  state = await settled(activePage, state);
+  const renamedDocument = JSON.parse(await activePage.evaluate(() => window.__bwStudio.docJson()));
+  assert.equal(renamedDocument.name, projectName);
+  assert.equal(renamedDocument.partDefinitions.find(part => part.id === renamedDocument.rootDocument.partId).name, projectName);
+  for (const id of ['bw-project-name', 'bw-tab-project-name', 'bw-tree-project-name']) {
+    assert.equal(await activePage.locator('#' + id).textContent(), projectName);
+  }
+  assertSolid(state, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  await activePage.locator('#bw-undo').click();
+  state = await settled(activePage, state);
+  assert.deepEqual(JSON.parse(await activePage.evaluate(() => window.__bwStudio.docJson())), beforeRename);
+  await activePage.locator('#bw-redo').click();
+  state = await settled(activePage, state);
+  assert.deepEqual(JSON.parse(await activePage.evaluate(() => window.__bwStudio.docJson())), renamedDocument);
+  report.checks.projectRename = { name: projectName, cancelledPreserved: true, blankRejected: true,
+    rootDefinitionRenamed: true, labelsUpdated: 3, undoRedo: true, exactGeometryPreserved: true };
+
   const documentBeforeSave = await activePage.evaluate(() => window.__bwStudio.docJson());
   const projectDownload = await download(activePage, '#bw-save-file', 'offline-roundtrip.mcad');
   assert.match(projectDownload.suggestedFilename, /\.mcad$/);
+  assert.equal(projectDownload.suggestedFilename, '設備 A：底板 _ R2.mcad');
+  report.checks.projectRename.savedFilename = projectDownload.suggestedFilename;
   const saved = JSON.parse(await readFile(projectDownload.path, 'utf8'));
   assert.deepEqual(saved, JSON.parse(documentBeforeSave), 'The downloaded project differs from the live canonical document.');
   report.checks.projectDownload = { ...projectDownload, schemaVersion: saved.schemaVersion };
@@ -210,6 +308,8 @@ try {
   const reopenedState = await settled(reopened);
   assertSolid(reopenedState, 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
   assert.deepEqual(JSON.parse(await reopened.evaluate(() => window.__bwStudio.docJson())), saved, 'Fresh-context reopen changed the saved project.');
+  assert.equal(await reopened.locator('#bw-project-name').textContent(), projectName);
+  report.checks.projectRename.freshContextReopen = true;
   report.checks.projectReopen = reopenedState;
   const firstSettlement = await reopened.evaluate(() => window.__bwStudio.latestDocumentSettlementForTest());
   const sameIdDocument = structuredClone(saved);

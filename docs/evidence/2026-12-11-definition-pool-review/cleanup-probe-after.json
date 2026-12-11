@@ -1,0 +1,25 @@
+{
+  "scope": "Actual production parent and children. Only waits 200ms after real child termination to deterministically expose the existing asynchronous cleanup gap.",
+  "messages": [
+    {
+      "kind": "release-result",
+      "requestId": "release-at-cleanup",
+      "revision": 2
+    },
+    {
+      "kind": "kernel-error",
+      "requestId": "obsolete-at-cleanup",
+      "revision": 1,
+      "code": "KERNEL_REQUEST_CANCELLED"
+    }
+  ],
+  "memory": {
+    "wasmHeapBytes": 16777216,
+    "retainedShapeEntries": 0,
+    "retainedAssemblySolutions": 0,
+    "retainedHydratedVariants": 0,
+    "retainedHydratedBodies": 0,
+    "activeDefinitionWorkers": 0
+  },
+  "obsoleteResultPublished": false
+}

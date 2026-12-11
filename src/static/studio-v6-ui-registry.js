@@ -5,6 +5,8 @@
 // production control cannot disappear merely because an agent adapter has not
 // been written yet.
 
+import { STUDIO_V5_MEASUREMENT_TYPES } from './studio-v5-inspection.js';
+
 const clone = (value) => structuredClone(value);
 
 const attributeBinding = (attribute, value) => Object.freeze({ kind: 'attribute', attribute, value });
@@ -579,8 +581,9 @@ const COMMAND_FIELD_CONTRACTS = Object.freeze({
   ]),
   'inspection.measure': Object.freeze([
     textField('name', 'Measurement name', { required: true }),
-    enumField('measurementKind', 'Measurement type', ['bounding-box', 'minimum-clearance'], { required: true }),
+    enumField('measurementKind', 'Measurement type', STUDIO_V5_MEASUREMENT_TYPES.map(type => type.id), { required: true }),
     selectionField('bodies', 'Bodies', ['body'], { required: true, minItems: 1, maxItems: 2 }),
+    selectionField('references', 'Measurement references', ['vertex', 'edge', 'face'], { minItems: 0, maxItems: 2 }),
   ]),
 });
 
@@ -589,7 +592,17 @@ const projectControls = [
   control('history.redo', 'Redo', 'project', [idBinding('bw-redo'), attributeBinding('data-command-target', 'bw-redo')], { semanticAction: 'history.redo', adapter: 'available', permission: 'project.edit' }),
   control('diagnostics.design-check', 'Design check and feature diagnosis', 'project', [idBinding('bw-design-check')], { semanticAction: 'diagnostics.show', adapter: 'available', permission: 'ui.navigate', adapterTool: 'cad_ui' }),
   control('project.templates', 'Template library', 'project', [idBinding('bw-templates-open'), attributeBinding('data-command-target', 'bw-templates-open')], { adapter: 'available' }),
+  control('project.rename', 'Rename project', 'project', [idBinding('bw-project-name'), idBinding('bw-project-rename-name'), idBinding('bw-project-rename-apply')], {
+    semanticAction: 'document.previewCommit', adapter: 'available', permission: 'project.edit',
+    adapterTool: 'cad_preview', completionTool: 'cad_commit', operationKinds: ['project.rename'],
+    fields: [textField('name', 'Project name', { required: true, maxLength: 200 })],
+  }),
   control('project.save', 'Save project file', 'project', [idBinding('bw-save-file'), attributeBinding('data-command-target', 'bw-save-file')], { semanticAction: 'artifact.export-project', adapter: 'available', permission: 'artifact.export-project' }),
+  control('project.units', 'Project inspection units', 'project', [idBinding('bw-project-units')], {
+    semanticAction: 'document.previewCommit', adapter: 'available', permission: 'project.edit',
+    adapterTool: 'cad_preview', completionTool: 'cad_commit', operationKinds: ['project.setUnits'],
+    fields: [enumField('units', 'Readout units', ['mm', 'in'], { required: true })],
+  }),
   control('project.open', 'Open project, STEP, or DXF profile', 'project', [idBinding('bw-open-btn'), idBinding('bw-open-file'), attributeBinding('data-command-target', 'bw-open-btn')], {
     semanticAction: 'artifact.import',
     adapter: 'available',
@@ -604,8 +617,11 @@ const projectControls = [
   control('export.3mf', 'Export 3MF', 'project', [idBinding('bw-export-3mf'), attributeBinding('data-command-target', 'bw-export-3mf')], { semanticAction: 'artifact.export-3mf', adapter: 'available', permission: 'artifact.export-3mf' }),
   control('export.drawing', 'Export 2D drawing', 'project', [idBinding('bw-export-drawing'), attributeBinding('data-command-target', 'bw-export-drawing')], { semanticAction: 'artifact.export-drawing', adapter: 'available', permission: 'artifact.export-drawing' }),
   control('export.drawing-dxf', 'Export DXF drawing', 'project', [idBinding('bw-export-dxf'), attributeBinding('data-command-target', 'bw-export-dxf')], { semanticAction: 'artifact.export-drawing-dxf', adapter: 'available', permission: 'artifact.export-drawing' }),
-  control('export.drawing-pdf', 'Print or export drawing PDF', 'project', [idBinding('bw-export-pdf-open'), attributeBinding('data-command-target', 'bw-export-pdf-open')], { semanticAction: 'artifact.configure-drawing-pdf', adapter: 'available', permission: 'artifact.export-drawing' }),
+  control('export.drawing-pdf', 'Print or export drawing PDF', 'project', [idBinding('bw-export-pdf-open'), idBinding('bw-drawing-workspace-open'), attributeBinding('data-command-target', 'bw-export-pdf-open')], { semanticAction: 'artifact.configure-drawing-pdf', adapter: 'available', permission: 'artifact.export-drawing' }),
   control('app.help', 'Help', 'application', [idBinding('bw-help-open'), idBinding('bw-help-status'), attributeBinding('data-command-target', 'bw-help-open')], { adapter: 'available' }),
+  control('app.command-search', 'Search commands', 'application', [idBinding('bw-command-search-open')], { adapter: 'available' }),
+  control('document.return-assembly', 'Return from shared part definition to assembly', 'project', [idBinding('bw-shared-definition-return')], { adapter: 'available' }),
+  control('command.search', 'Command search text', 'application', [idBinding('bw-command-search-input')], { semanticAction: 'control.setValue', adapter: 'available' }),
   control('app.fullscreen', 'Full screen', 'application', [idBinding('bw-fullscreen'), attributeBinding('data-command-target', 'bw-fullscreen')], {
     semanticAction: 'application.fullscreen',
     adapter: 'contextual',
@@ -1197,6 +1213,8 @@ const dialogControls = [
   ['dialog.weld-bead.cancel', 'Cancel weld-bead command', 'bw-weld-bead-cancel', 'command.cancel', 'available', weldBeadOperationKinds],
   ['dialog.clear.confirm', 'Confirm clear', 'bw-clear-confirm', 'document.previewCommit', 'available'],
   ['dialog.clear.cancel', 'Cancel clear', 'bw-clear-cancel', 'control.invoke', 'available'],
+  ['dialog.project-rename.cancel', 'Cancel project rename', 'bw-project-rename-cancel', 'control.invoke', 'available'],
+  ['dialog.command-search.close', 'Close command search', 'bw-command-search-close', 'control.invoke', 'available'],
   ['dialog.draft.keep', 'Keep editing draft', 'bw-draft-keep', 'control.invoke', 'available'],
   ['dialog.draft.discard', 'Discard draft', 'bw-draft-discard', 'control.invoke', 'available'],
   ['dialog.draft.apply', 'Apply draft and continue', 'bw-draft-apply', 'command.commit', 'available'],
@@ -1208,6 +1226,7 @@ const dialogControls = [
   ['dialog.addins.close', 'Close add-in manager', 'bw-addins-close', 'control.invoke', 'available'],
   ['dialog.addins.load', 'Load local add-in module', 'bw-addins-load', 'control.invoke', 'available'],
   ['dialog.drawing-pdf.close', 'Close drawing PDF output', 'bw-drawing-pdf-close', 'control.invoke', 'available'],
+  ['dialog.drawing-pose.select', 'Select assembled or exploded drawing pose', 'bw-drawing-pose', 'control.set', 'available', ['drawing.pose.set']],
   ['dialog.drawing-view.select', 'Select named drawing view', 'bw-drawing-view-select', 'control.set', 'available'],
   ['dialog.drawing-view.name', 'Set named drawing view name', 'bw-drawing-view-name', 'control.set', 'available'],
   ['dialog.drawing-view.direction', 'Set named drawing view direction', 'bw-drawing-view-direction', 'control.set', 'available'],
@@ -1787,6 +1806,8 @@ const auxiliaryControls = [
   control('sketch.point.merge', 'Merge two sketch points', 'sketch-field', [controlIdBinding('sketch.point.merge')], { permission: 'ui.command-draft' }),
   control('dialog.command.field', 'Normal command dialog fields', 'dialog-field', [controlIdBinding('dialog.command.field')], { kind: 'field', semanticAction: 'command.setInput', adapter: 'available', permission: 'ui.command-draft' }),
   control('dialog.template.category', 'Template category', 'template', [controlIdBinding('dialog.template.category')], { semanticAction: 'template.filter', adapter: 'available' }),
+  control('tree.search', 'Search model tree', 'model-tree', [idBinding('bw-tree-search')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
+  control('tree.search.clear', 'Clear model tree search', 'model-tree', [idBinding('bw-tree-search-clear')], { semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
   ...[
     ['origin', 'Origin'],
     ['datums', 'Datums'],

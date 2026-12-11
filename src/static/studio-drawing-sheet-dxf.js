@@ -252,7 +252,7 @@ export function createStudioDrawingBookDxf(response, partName, book, standards =
   const index = result.manifest.pages.findIndex(page => page.sheetId === sheetId);
   if (index < 0) fail('The requested DXF sheet is not present in the drawing set.');
   const manifest = { schema:STUDIO_DRAWING_SHEET_DXF_SCHEMA,version:'AC1027',encoding:'UTF-8',coordinateUnits:'paper-mm',
-    sheet:result.manifest.pages[index],bookPageCount:result.pages.length,exactProjectionEvidence:result.manifest.exactProjectionEvidence };
+    sheet:result.manifest.pages[index],bookPageCount:result.pages.length,exactProjectionEvidence:result.manifest.exactProjectionEvidence,drawingPose:result.manifest.drawingPose };
   const output = serialize(result.pages[index],studioDrawingPageVectors(result.pages[index],index),manifest);
   return { dxf:output.dxf,mediaType:'image/vnd.dxf',manifest:{...manifest,counts:output.counts} };
 }

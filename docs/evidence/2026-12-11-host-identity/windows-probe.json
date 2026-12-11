@@ -1,0 +1,15 @@
+{
+  "schema": "datumleaf.host-identity-windows-probe/v1",
+  "ok": true,
+  "platform": "win32",
+  "node": "v24.19.0",
+  "helperSha256": "88c898d65c9fee4474b0d63a8610058a134fe12720183cad4b5a36a7e58e291f",
+  "identity": {
+    "hostId": "e109d87d780bc2dccbd857b322323950280337abbfc63015eab8cb239c007592",
+    "hostIdMethod": "sha256-smbios-uuid-v1"
+  },
+  "repeatedReads": 2,
+  "stableAcrossReads": true,
+  "rawUuidRecorded": false,
+  "browserStarted": false
+}

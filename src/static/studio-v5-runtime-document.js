@@ -3687,7 +3687,8 @@ export function importStudioV5PartDefinition(project, sourceProject, input) {
   const candidate = canonicalStudioV5Project(project);
   const source = canonicalStudioV5Project(sourceProject);
   if (source.rootDocument?.kind !== 'part') throw new Error('Choose a saved project whose active document is a part.');
-  if (source.units !== candidate.units) throw new Error('Imported part units must match the active project.');
+  // Both projects store canonical millimetres. Their preferred inspection
+  // units may differ without changing imported dimensions or placements.
 
   const partId = String(input?.partId || '');
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(partId)) {

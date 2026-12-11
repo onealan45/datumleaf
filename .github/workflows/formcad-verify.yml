@@ -145,6 +145,10 @@ jobs:
       - name: Read browser STEP in independent native CadQuery
         run: |
           "$FORMCAD_PDF_PYTHON" scripts/formcad-independent-cad.py --step reports/offline-browser/offline-plate.step --report reports/independent-cad/report.json
+      - name: Verify display-unit changes and independently read physical STEP dimensions
+        run: |
+          node scripts/offline-project-units-smoke.mjs --report reports/project-units-ui/report.json
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-project-units-native.py --source-report reports/project-units-ui/report.json --report reports/project-units-ui/native-readback.json
       - name: Verify bounded external STEP modification and native readback
         run: node scripts/formcad-external-direct-edit.mjs --python "$FORMCAD_PDF_PYTHON" --report reports/formcad-external-direct-edit/native-readback.json
       - name: Verify native readback of curved solids, hollow tubes and browser IGES
@@ -229,6 +233,59 @@ jobs:
         run: |
           node scripts/offline-import-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/import-lifecycle-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify persistent topology and explicit ambiguity repair offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-topology-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/topology-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify exact measurements and editable part parameters offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-measurement-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/measurement-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify virtualized design tree search and actual selection offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-model-tree-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/model-tree-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify exact exploded engineering drawings offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-exploded-drawing-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/exploded-drawing-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify embedded definition pool cancellation and replacement offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-definition-pool.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/definition-pool-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify project units preserve exact physical geometry offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-project-units-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/project-units-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify real selection, computation, constraint and project file status offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-status-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/status-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Verify lightweight project readiness and exact upgrade offline
         shell: pwsh
         env:

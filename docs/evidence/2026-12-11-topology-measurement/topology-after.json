@@ -1,0 +1,554 @@
+{
+  "schema": "datumleaf.offline-topology/v1",
+  "ok": true,
+  "verifier": {
+    "path": "scripts/offline-topology-smoke.mjs",
+    "sha256": "0b945d02f8fd64f18c6507d442f9ed7b5d48cc866966fbe5290302fef8f0915e",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/topology-lifecycle.mjs",
+        "sha256": "5e69c2daec289aca88c27ce2e5e81c96825c4336ac621bc8415c57ba0571cf02"
+      }
+    ]
+  },
+  "htmlSha256": "169623ca70a4c3c5c8dd8a6b3eb6d83f3fe6340d274d62b499ea55789fe3865f",
+  "environment": {
+    "platform": "win32",
+    "node": "v24.19.0",
+    "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "browserChannel": "chrome",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "checks": {
+    "radiusOnlyEdit": {
+      "originalDisplayEdgeAbsent": true,
+      "newRadiusMm": 2.5,
+      "unchangedPersistentReference": true,
+      "exactGeometryAndUndoVerified": true
+    },
+    "holeLifecycle": {
+      "deletedHoleIds": [
+        "topology-hole-left",
+        "topology-hole-right"
+      ],
+      "addedThroughUndo": [
+        "topology-hole-left",
+        "topology-hole-right"
+      ],
+      "unchangedReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "exactVolumeAndFilletAxisCheckedAtEveryStep": true
+    },
+    "freshContextReopen": {
+      "canonicalHash": "1be6e1becefc14e4e7fc15e79ce3273428e92d44fe8eff1ea7a0994eede8a163",
+      "projectSha256": "a8d4eb7a7feefbb13246bf7f2512fcd175f454757c1b5ff07bb3e929700fb970",
+      "newBrowserContext": true,
+      "exactVolumeMm3": 47766.938070170254
+    },
+    "ambiguityDiagnostic": {
+      "code": "TOPOLOGY_REFERENCE_AMBIGUOUS",
+      "featureId": "ambiguous-fillet",
+      "noPublishedSolid": true,
+      "visibleDiagnosis": "A referenced entity can no longer be resolvedERRORAmbiguous legacy edge reference · feature · TOPOLOGY_REFERENCE_AMBIGUOUS2 edge candidates matched the stored signature. Try a smaller radiusAuthored inputsRadius: 0.002Target body: body ambiguous-plate-bodytarget: body ambiguous-plate-bodySelected edges: 1Repair pathEdit the feature and reselect the missing face, edge, sketch, datum, or body.Repair the earliest failed upstream feature before this one.Avoid accepting a replacement unless its persistent identity is unambiguous.SelectEdit / repairUndo last edit"
+    },
+    "ambiguousPicker": {
+      "actualCandidateCount": 2,
+      "candidateStableIds": [
+        "n:E(Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:bottom|Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:left)",
+        "n:E(Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:bottom|Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:right)"
+      ],
+      "preselectedCount": "0 picked",
+      "applyWithoutReselect": {
+        "rejected": true,
+        "message": "The stored edge reference is ambiguous. Reselect the intended edge before applying.",
+        "documentUnchanged": true
+      }
+    },
+    "explicitReselect": {
+      "genuineCanvasClicks": 3,
+      "selectionCounts": [
+        1,
+        2,
+        1
+      ],
+      "explicitMultipleEdgesAllowed": true,
+      "persistedReference": {
+        "name": "E(Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:bottom|Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -0.01,
+            -5,
+            6
+          ],
+          "l": 12,
+          "curveType": "LINE"
+        }
+      },
+      "exactVolumeMm3": 2.3999896991118432,
+      "validSingleSolid": true
+    }
+  },
+  "states": [
+    {
+      "label": "original-two-holes",
+      "holes": [
+        "left",
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1cc31d5ccffd81b3bdabcd2f1b53d0e96c7d404dea9f3574062fa8aac1a22457",
+      "volumeMm3": 47540.74339911179,
+      "radius": 2,
+      "expectedVolumeMm3": 47540.743399111794,
+      "faceCount": 9,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "radius-only-edit",
+      "holes": [
+        "left",
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "70acd98dd639fd5a453ca9760b6d94f4d6b505f4b5cab2a2cf3a60236c8682ce",
+      "volumeMm3": 47536.88056605293,
+      "radius": 2.5,
+      "expectedVolumeMm3": 47536.88056605295,
+      "faceCount": 9,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.09,
+          -29.09,
+          4
+        ],
+        "n": [
+          -1.77,
+          -1.77,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -47.5,
+          -27.5,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2.5
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "undo-radius-edit",
+      "holes": [
+        "left",
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1cc31d5ccffd81b3bdabcd2f1b53d0e96c7d404dea9f3574062fa8aac1a22457",
+      "volumeMm3": 47540.74339911179,
+      "radius": 2,
+      "expectedVolumeMm3": 47540.743399111794,
+      "faceCount": 9,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "delete-left-hole",
+      "holes": [
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1be6e1becefc14e4e7fc15e79ce3273428e92d44fe8eff1ea7a0994eede8a163",
+      "volumeMm3": 47766.938070170254,
+      "radius": 2,
+      "expectedVolumeMm3": 47766.938070170254,
+      "faceCount": 8,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "undo-adds-left-hole",
+      "holes": [
+        "left",
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1cc31d5ccffd81b3bdabcd2f1b53d0e96c7d404dea9f3574062fa8aac1a22457",
+      "volumeMm3": 47540.74339911179,
+      "radius": 2,
+      "expectedVolumeMm3": 47540.743399111794,
+      "faceCount": 9,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "redo-deletes-left-hole",
+      "holes": [
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1be6e1becefc14e4e7fc15e79ce3273428e92d44fe8eff1ea7a0994eede8a163",
+      "volumeMm3": 47766.938070170254,
+      "radius": 2,
+      "expectedVolumeMm3": 47766.938070170254,
+      "faceCount": 8,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "delete-last-hole",
+      "holes": [],
+      "width": 100,
+      "canonicalHash": "56034ec2b1dd163a08c6a590f29fc3385f65ecec2302dd30f9ed43d6a4d0c280",
+      "volumeMm3": 47993.13274122872,
+      "radius": 2,
+      "expectedVolumeMm3": 47993.13274122872,
+      "faceCount": 7,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "undo-adds-right-hole",
+      "holes": [
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1be6e1becefc14e4e7fc15e79ce3273428e92d44fe8eff1ea7a0994eede8a163",
+      "volumeMm3": 47766.938070170254,
+      "radius": 2,
+      "expectedVolumeMm3": 47766.938070170254,
+      "faceCount": 8,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    },
+    {
+      "label": "fresh-context-save-reopen",
+      "holes": [
+        "right"
+      ],
+      "width": 100,
+      "canonicalHash": "1be6e1becefc14e4e7fc15e79ce3273428e92d44fe8eff1ea7a0994eede8a163",
+      "volumeMm3": 47766.938070170254,
+      "radius": 2,
+      "expectedVolumeMm3": 47766.938070170254,
+      "faceCount": 8,
+      "filletAxis": {
+        "kind": "face",
+        "p": [
+          -49.27,
+          -29.27,
+          4
+        ],
+        "n": [
+          -1.41,
+          -1.41,
+          0
+        ],
+        "topologyKind": "cylindrical-face",
+        "a": [
+          -48,
+          -28,
+          0
+        ],
+        "d": [
+          0,
+          0,
+          1
+        ],
+        "r": 2
+      },
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "networkRequests": []
+}
+

@@ -59,7 +59,10 @@
         "offline-lightweight-project",
         "formcad-kernel-restart-target",
         "formcad-part-hydration",
-        "offline-import-lifecycle"
+        "offline-import-lifecycle",
+        "formcad-definition-pool",
+        "formcad-project-units",
+        "host-identity"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -73,7 +76,8 @@
       "implementationStatus": "partial",
       "validationStatus": "requires-current-run",
       "supportedScope": [
-        "標準視圖、選取、隱藏、剖切與場景狀態控制"
+        "標準視圖、選取、隱藏、剖切與場景狀態控制",
+        "可收合及搜尋的設計樹；大型組合件採實際視窗列渲染，保留實例身分、鍵盤瀏覽、選取與輸出狀態"
       ],
       "remainingAcceptance": [
         "1,000～10,000 實例的互動 p95、記憶體與長時間穩定性未由小型測試證明",
@@ -92,10 +96,15 @@
         "formcad-project-file",
         "offline-lightweight-project",
         "formcad-part-hydration",
-        "render-edge-buffers"
+        "render-edge-buffers",
+        "formcad-camera-projection",
+        "shared-edge-batches",
+        "formcad-definition-pool",
+        "model-tree-window-tests"
       ],
       "sourceEvidence": [
-        "src/static/studio.js"
+        "src/static/studio.js",
+        "src/static/studio-model-tree.js"
       ]
     },
     {
@@ -152,7 +161,8 @@
         "studio-kernel-robustness-smoke",
         "studio-feature-diagnostics-smoke",
         "topology-reference-resolver-smoke",
-        "formcad-display-identity"
+        "formcad-display-identity",
+        "formcad-topology-lifecycle"
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
@@ -294,7 +304,8 @@
         "formcad-display-identity",
         "formcad-project-file",
         "offline-lightweight-project",
-        "formcad-part-hydration"
+        "formcad-part-hydration",
+        "formcad-definition-pool"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
@@ -344,7 +355,12 @@
         "studio-assembly-runtime-smoke",
         "studio-smart-fasteners-smoke",
         "formcad-inspection-equivalence",
-        "formcad-inspection-instancing"
+        "formcad-inspection-instancing",
+        "formcad-measurement-exact",
+        "measurement-command",
+        "measurement-entity-scope",
+        "formcad-spherical-measurement",
+        "formcad-project-units"
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
@@ -379,7 +395,8 @@
         "formcad-drawing-svg-core",
         "formcad-drawing-dxf-core",
         "drawing-scale-fit",
-        "drawing-output-limits"
+        "drawing-output-limits",
+        "formcad-exploded-drawing"
       ],
       "sourceEvidence": [
         "docs/dxf-export.md",
@@ -438,7 +455,8 @@
       "supportingTests": [
         "studio-standard-parts-smoke",
         "studio-smart-fasteners-smoke",
-        "formcad-equipment-test"
+        "formcad-equipment-test",
+        "formcad-equipment-datums"
       ],
       "sourceEvidence": [
         "src/static/studio-standard-parts.js",
@@ -473,7 +491,8 @@
         "formcad-mesh-exchange-test",
         "formcad-iges-metadata",
         "formcad-step-xcaf",
-        "offline-import-lifecycle"
+        "offline-import-lifecycle",
+        "formcad-project-units"
       ],
       "sourceEvidence": [
         "src/static/studio.js",
@@ -518,7 +537,8 @@
         "topology-reference-resolver-smoke",
         "topology-modifier-history-smoke",
         "topology-persistence-smoke",
-        "studio-feature-rebuild-plan-smoke"
+        "studio-feature-rebuild-plan-smoke",
+        "formcad-topology-lifecycle"
       ],
       "remainingAcceptance": [
         "指定增刪孔後的下游圓角案例和含歧義參照的最終 UI。"
@@ -648,7 +668,8 @@
         "formcad-drawing-svg-core",
         "formcad-drawing-dxf-core",
         "drawing-scale-fit",
-        "drawing-output-limits"
+        "drawing-output-limits",
+        "formcad-exploded-drawing"
       ],
       "remainingAcceptance": [
         "同一GUI情境已有尺寸／BOM關聯更新、失效參照拒絕及1:2比例的PDF／SVG／DXF下載與獨立讀回；當次最終HTML必須重跑，不能沿用舊產物報告。",
@@ -694,7 +715,8 @@
         "formcad-project-file",
         "offline-lightweight-project",
         "formcad-kernel-restart-target",
-        "offline-import-lifecycle"
+        "offline-import-lifecycle",
+        "formcad-definition-pool"
       ],
       "remainingAcceptance": [
         "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
@@ -705,7 +727,9 @@
       "coverageStatus": "partial",
       "supportingTests": [
         "formcad-render-batches",
-        "formcad-assembly-scale"
+        "formcad-assembly-scale",
+        "formcad-definition-pool",
+        "model-tree-window-tests"
       ],
       "remainingAcceptance": [
         "已有簡單固定塊 1,000 定義／10,000 實例 exact worker 數據與 10,000 instances CPU render-batch 測試；沒有 Windows 真實設備、GPU p95與30分鐘長時間驗收。"
@@ -738,6 +762,28 @@
     }
   ],
   "externalGates": [
+    {
+      "id": "windows-chrome-offline-model-tree",
+      "command": "node scripts/offline-model-tree-smoke.mjs --executable <chrome.exe> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "F02",
+        "F09",
+        "T16"
+      ],
+      "status": "requires-run",
+      "scope": "Actual search, collapse, keyboard, BOM and viewport reveal, export selection and mobile Part search in a fresh offline browser; 10 exact definitions / 1,000 occurrences. Does not replace the full representative T16 hardware performance gate."
+    },
+    {
+      "id": "windows-edge-offline-model-tree",
+      "command": "node scripts/offline-model-tree-smoke.mjs --executable <msedge.exe> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "F02",
+        "F09",
+        "T16"
+      ],
+      "status": "requires-run",
+      "scope": "Actual search, collapse, keyboard, BOM and viewport reveal, export selection and mobile Part search in a fresh offline browser; 10 exact definitions / 1,000 occurrences. Does not replace the full representative T16 hardware performance gate."
+    },
     {
       "id": "windows-chrome-offline",
       "command": "node scripts/offline-browser-smoke.mjs --executable <chrome.exe> --html dist/Datumleaf.html --report <report.json>",
@@ -1298,9 +1344,148 @@
         "T15"
       ],
       "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-topology",
+      "command": "node scripts/offline-topology-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F04",
+        "T03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-topology",
+      "command": "node scripts/offline-topology-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F04",
+        "T03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-measurement",
+      "command": "node scripts/offline-measurement-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F11",
+        "T11",
+        "F02",
+        "F09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-measurement",
+      "command": "node scripts/offline-measurement-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F11",
+        "T11",
+        "F02",
+        "F09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-definition-pool",
+      "command": "node scripts/offline-definition-pool.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F02",
+        "F09",
+        "T15",
+        "T16"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-definition-pool",
+      "command": "node scripts/offline-definition-pool.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F02",
+        "F09",
+        "T15",
+        "T16"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-exploded-drawing",
+      "command": "node scripts/offline-exploded-drawing-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F12",
+        "T12"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-exploded-drawing",
+      "command": "node scripts/offline-exploded-drawing-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F12",
+        "T12"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-project-units",
+      "command": "node scripts/offline-project-units-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F11",
+        "F15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-project-units",
+      "command": "node scripts/offline-project-units-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F11",
+        "F15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "independent-project-units-cad",
+      "command": "python scripts/formcad-project-units-native.py --source-report <browser-report.json> --report <native-report.json>",
+      "requiredFor": [
+        "F01",
+        "F15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-status",
+      "command": "node scripts/offline-status-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F02",
+        "F09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-status",
+      "command": "node scripts/offline-status-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F02",
+        "F09"
+      ],
+      "status": "requires-run"
     }
   ],
   "testRegistry": [
+    {
+      "id": "model-tree-window-tests",
+      "suite": "document",
+      "source": "scripts/model-tree.test.mjs",
+      "entry": "scripts/model-tree.test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Ten thousand logical occurrence rows preserve stable body identities while mounted windows stay bounded; search retains matching ancestors without changing saved expansion, and clearing restores the original rows."
+    },
     {
       "id": "formcad-prd-geometry",
       "suite": "kernel",
@@ -2576,6 +2761,110 @@
       "entry": "scripts/offline-import-lifecycle.mjs",
       "timeoutSeconds": 180,
       "evidence": "Actual STEP and IGES native terminal receipts held on the host; ordinary Cancel and newer file selection preserve canonical document, undo/redo and exact geometry, reject late promotion, and allow explicit exact retry."
+    },
+    {
+      "id": "formcad-topology-lifecycle",
+      "suite": "kernel",
+      "source": "scripts/formcad-topology-lifecycle.mjs",
+      "entry": "scripts/formcad-topology-lifecycle.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "T03 real upstream hole insertion/deletion preserves the downstream R2 corner identity and exact BREP axis/volume; stale-signature width edit, fresh-worker save/reopen, missing-name and genuine geometric ambiguity refusal."
+    },
+    {
+      "id": "formcad-measurement-exact",
+      "suite": "kernel",
+      "source": "scripts/formcad-measurement-exact.mjs",
+      "entry": "scripts/formcad-measurement-exact.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Persistent exact edge, vertex, plane, radius and diameter measurements follow upstream edits and occurrence placement; fabricated saved signatures do not become geometry; missing or invalid references refuse values; fresh workers reopen actual project bytes."
+    },
+    {
+      "id": "formcad-camera-projection",
+      "suite": "kernel",
+      "source": "scripts/formcad-camera-projection.mjs",
+      "entry": "scripts/formcad-camera-projection.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Actual native box placements project under perspective and orthographic lenses with independent ratios, stable framing, resizing, saved views and lightweight rendering parity."
+    },
+    {
+      "id": "shared-edge-batches",
+      "suite": "document",
+      "source": "scripts/shared-edge-batches.test.mjs",
+      "entry": "scripts/shared-edge-batches.test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Instanced edge transforms and colors match original coordinates, including rotation/reflection; selected and partial ranges retain ordinary geometry; ten thousand occurrences share their actual source buffers."
+    },
+    {
+      "id": "measurement-command",
+      "suite": "document",
+      "source": "scripts/measurement-command.test.mjs",
+      "entry": "scripts/measurement-command.test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Visible exact measurement transactions keep persistent topology ownership and refuse missing names or the wrong geometric kind; part parameter edits preserve explicit scope and do not modify project-level shadows."
+    },
+    {
+      "id": "formcad-definition-pool",
+      "suite": "kernel",
+      "source": "scripts/formcad-definition-pool.mjs",
+      "entry": "scripts/formcad-definition-pool.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Bounded native worker definitions preserve exact BREP, persistent topology, mesh buffers and checkpoints; incremental updates, mixed external dependencies, cancellation, supersede and actual nested thread termination."
+    },
+    {
+      "id": "measurement-entity-scope",
+      "suite": "document",
+      "source": "scripts/measurement-entity-scope.test.mjs",
+      "entry": "scripts/measurement-entity-scope.test.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Part and assembly saved measurements retain typed query identity and owner scope; scoped parameter previews expose before/after values without changing project shadows."
+    },
+    {
+      "id": "formcad-spherical-measurement",
+      "suite": "kernel",
+      "source": "scripts/formcad-spherical-measurement.mjs",
+      "entry": "scripts/formcad-spherical-measurement.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Actual native spherical BREP radius and diameter, fabricated signature refusal, fresh-worker reopening and rigid assembly placement."
+    },
+    {
+      "id": "formcad-exploded-drawing",
+      "suite": "kernel",
+      "source": "scripts/formcad-exploded-drawing.mjs",
+      "entry": "scripts/formcad-exploded-drawing.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Explicit saved drawing pose transforms exact HLR, balloons and persistent dimension anchors together; physical BREP, clearance and BOM remain unchanged; upstream dimension edits, fresh-worker reopen, rigid rotation and lost/invalid references have independent oracles."
+    },
+    {
+      "id": "formcad-project-units",
+      "suite": "kernel",
+      "source": "scripts/formcad-project-units.mjs",
+      "entry": "scripts/formcad-project-units.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Project display mm/in conversion preserves exact BREP, canonical mm expressions, density, mass, placements and BOM; native STEP exports declare physical millimetres and independently reopen without scale changes."
+    },
+    {
+      "id": "formcad-equipment-datums",
+      "suite": "kernel",
+      "source": "scripts/formcad-equipment-datums.mjs",
+      "entry": "scripts/formcad-equipment-datums.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Eight equipment families retain datum identity and correct coordinates through parameter edits and canonical reopen; real rail-height edit drives a mated carriage by exactly 5 mm while original mates and authored placements remain unchanged."
+    },
+    {
+      "id": "host-identity",
+      "suite": "document",
+      "source": "scripts/host-identity.test.mjs",
+      "entry": "scripts/host-identity.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Cross-machine identity uses normalized Windows SMBIOS UUID; rejects missing or placeholder identifiers, cannot count a renamed host as another machine, and has no random or job-based fallback."
+    },
+    {
+      "id": "offline-kernel-bootstrap",
+      "suite": "document",
+      "source": "scripts/offline-kernel-bootstrap.test.mjs",
+      "entry": "scripts/offline-kernel-bootstrap.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "The offline kernel owns a single classic child-worker Blob URL per active pool; constructor errors, worker errors, repeated termination and pool reuse release it without duplicating the bundled kernel. Actual file:// execution remains a separate Windows browser gate."
     }
   ]
 }

@@ -16,7 +16,7 @@ STEP XCAF 與跨零件關聯孔位已整合；正式放行仍需核對最終同�
 
 ## 開始使用
 
-1. 到 [發布頁面](https://github.com/onealan45/datumleaf/releases) 選擇實際已發布版本，下載附件中的 `Datumleaf.html`，再從本機用 Chrome 或 Edge 開啟。使用與該版本相符的指南、範例和驗證檔。
+1. 到 [發布頁面](https://github.com/onealan45/datumleaf/releases) 選擇實際已發布版本，取得該版完整 `Datumleaf.html`，再從本機用 Chrome 或 Edge 開啟。若環境僅允許複製 GitHub 程式文字，使用該版本完整 HTML 原始碼頁的 **Copy raw file**，貼到純文字編輯器，以 UTF-8 儲存為 `Datumleaf.html`；不要只複製頁面顯示的片段。可下載的環境也可直接取得發布附件。使用與該版本相符的指南、範例和驗證檔。
 2. 從「零件庫與範例」選擇範例，或建立空白零件。設備分類提供通用設備元件與設備組合件。
 3. 編輯草圖、尺寸與特徵；以組合件管理多個零件定義和實例，設定配合、自由度和行程。
 4. 選「儲存專案」下載 `.mcad` 檔。**確認下載檔案存在後再關閉。** 瀏覽器的復原副本不能替代專案檔。

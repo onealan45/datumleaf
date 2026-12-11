@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { representativeScaleEvidenceErrors } from './representative-scale-report.mjs';
 import { automationEvidenceErrors, equipmentEvidenceErrors } from './g7-workflow-report.mjs';
 import { EQUIPMENT_OUTPUT_DEPENDENCIES } from './equipment-output-projection.mjs';
+import { studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalized = value => value.split(path.sep).join('/');
@@ -63,6 +64,31 @@ async function readEvidence(root, file) {
 }
 
 const kinds = {
+  status: { schema: 'datumleaf.offline-status/v1', verifier: 'scripts/offline-status-smoke.mjs',
+    dependencies: ['tests/assembly-runtime/two-part-constrained.partmode.json'],
+    checks: ['selectionCount', 'projectFileDirty', 'bilingual', 'freshContextReopen', 'constraintsAndFailures', 'actualKernelProgress'] },
+  modelTree: { schema: 'datumleaf.offline-model-tree/v1', verifier: 'scripts/offline-model-tree-smoke.mjs',
+    dependencies: ['tests/fixtures/representative-scale.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json', 'src/static/studio-model-tree.js', 'src/static/studio-view-states.js'],
+    checks: ['firstOpenFraming', 'initialWindow', 'searchCollapsedAndExport', 'keyboardAcrossWindows', 'bomReveal', 'viewportReveal',
+      'selectionRetainsRows', 'assemblyDocumentUnchanged', 'partFeatureBodySketchDatumSearch', 'mobilePartSearch', 'manualViewPreserved', 'savedViewPreserved'] },
+  projectUnits: { schema: 'datumleaf.offline-project-units/v1', verifier: 'scripts/offline-project-units-smoke.mjs',
+    dependencies: ['tests/fixtures/project-units.mjs', 'tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json',
+      'src/static/studio-bom.js', 'src/static/studio-v5-runtime-document.js', 'src/static/studio-v5-inspection.js'],
+    checks: ['part', 'assembly', 'unknownUnitsRejected'] },
+  explodedDrawing: { schema: 'datumleaf.offline-exploded-drawing/v1', verifier: 'scripts/offline-exploded-drawing-smoke.mjs',
+    dependencies: ['tests/fixtures/exploded-drawing.mjs', 'tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json'],
+    checks: ['visibleSavedExplodedView', 'exactExplodedOutput', 'undoRedo', 'upstreamAssociation', 'freshContextReopen', 'deletedReferenceRefused', 'explicitAssembledRepair'] },
+  definitionPool: { schema: 'datumleaf.offline-definition-pool/v1', verifier: 'scripts/offline-definition-pool.mjs',
+    dependencies: ['tests/fixtures/representative-scale.mjs'], checks: ['parentCancellation', 'retry', 'projectReplacement'] },
+  measurement: { schema: 'datumleaf.offline-measurement/v1', verifier: 'scripts/offline-measurement-smoke.mjs',
+    dependencies: ['tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json', 'src/static/formcad-equipment.js',
+      'src/static/studio-v5-runtime-document.js', 'src/static/studio-v5-inspection.js'],
+    checks: ['invalidFormRefused', 'assemblyMeasurements', 'materialProperties', 'upstreamEdit', 'upstreamProperties',
+      'freshAssemblyReopen', 'assemblyDoubleClick', 'invalidReferenceRefused', 'partMeasurements', 'partMaterialProperties',
+      'partSavedRows', 'partParameterEdit', 'partParameterProperties', 'freshPartReopen'] },
+  topology: { schema: 'datumleaf.offline-topology/v1', verifier: 'scripts/offline-topology-smoke.mjs',
+    dependencies: ['tests/fixtures/topology-lifecycle.mjs'],
+    checks: ['holeLifecycle', 'radiusOnlyEdit', 'freshContextReopen', 'ambiguityDiagnostic', 'ambiguousPicker', 'explicitReselect'] },
   importLifecycle: { schema: 'datumleaf.offline-import-lifecycle/v1', verifier: 'scripts/offline-import-lifecycle.mjs',
     dependencies: ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs'],
     checks: ['stepCancel', 'stepReplacement', 'igesCancel', 'igesReplacement'] },
@@ -73,10 +99,12 @@ const kinds = {
       'scopedInFlightCancel', 'scopedDelayedReopen', 'cancelControlsReachable',
       'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'normalizedCacheDiscard', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
-    checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
+    dependencies: ['scripts/host-identity.mjs'],
+    checks: ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'stepDownload',
       'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
       'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'] },
   transfer: { schema: 'datumleaf.offline-transfer/v1', verifier: 'scripts/offline-transfer-smoke.mjs',
+    dependencies: ['scripts/host-identity.mjs'],
     checks: ['freshOfflineStartup', 'transferredExactGeometry', 'targetSave'] },
   output: { schema: 'formcad.offline-output/v1', verifier: 'scripts/formcad-offline-output.mjs',
     dependencies: ['scripts/formcad-inspect-print.py'],
@@ -142,6 +170,16 @@ for (const count of [1000, 10000]) {
       'clearanceAndInterference', 'drawingAndBom', 'reopen'] };
 }
 const contracts = {
+  'windows-chrome-offline-status': ['status', 'win32', 'chrome'],
+  'windows-edge-offline-status': ['status', 'win32', 'msedge'],
+  'windows-chrome-offline-model-tree': ['modelTree', 'win32', 'chrome'],
+  'windows-edge-offline-model-tree': ['modelTree', 'win32', 'msedge'],
+  'windows-chrome-offline-project-units': ['projectUnits', 'win32', 'chrome'],
+  'windows-edge-offline-project-units': ['projectUnits', 'win32', 'msedge'],
+  'windows-chrome-offline-exploded-drawing': ['explodedDrawing', 'win32', 'chrome'],
+  'windows-edge-offline-exploded-drawing': ['explodedDrawing', 'win32', 'msedge'],
+  'windows-chrome-offline-definition-pool': ['definitionPool', 'win32', 'chrome'],
+  'windows-edge-offline-definition-pool': ['definitionPool', 'win32', 'msedge'],
   'windows-chrome-offline-import-lifecycle': ['importLifecycle', 'win32', 'chrome'],
   'windows-edge-offline-import-lifecycle': ['importLifecycle', 'win32', 'msedge'],
   'windows-chrome-offline-lightweight': ['lightweight', 'win32', 'chrome'],
@@ -170,7 +208,7 @@ const contracts = {
   'windows-chrome-offline-brep': ['brep', 'win32', 'chrome'],
   'windows-edge-offline-brep': ['brep', 'win32', 'msedge'],
 };
-for (const [suffix, kind] of [['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'],
+for (const [suffix, kind] of [['measurement', 'measurement'], ['topology', 'topology'], ['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'],
   ['g7-automation', 'g7Automation'], ['equipment-1000', 'equipment1000'], ['equipment-10000', 'equipment10000'],
   ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
   ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
@@ -227,6 +265,273 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
+  if (kind === 'status') {
+    const checks = report.checks ?? {}, selection = checks.selectionCount, file = checks.projectFileDirty;
+    const isFile = (value, state, dirty) => value?.state === state && value?.dirty === String(dirty) && typeof value?.text === 'string' && value.text.length > 0;
+    if (selection?.actualTreeClick !== true || selection?.actualCanvasClear !== true || selection?.documentUnchanged !== true
+      || selection?.selected?.count !== '1' || selection?.cleared?.count !== '0') {
+      errors.push('Status selection count must follow actual tree selection and canvas clearing without changing the document.');
+    }
+    if (!isFile(file?.opened, 'opened', false) || !isFile(file?.changed, 'unsaved', true)
+      || !isFile(file?.undone, 'opened', false) || !isFile(file?.redone, 'unsaved', true)
+      || !isFile(file?.downloaded, 'downloaded', false) || !isFile(file?.subsequentEdit, 'unsaved', true)
+      || file?.recoveryCannotMarkFileSaved !== true || !/^[a-f0-9]{64}$/.test(file?.openedCanonicalHash || '')
+      || !/^[a-f0-9]{64}$/.test(file?.savedCanonicalHash || '') || file.openedCanonicalHash === file.savedCanonicalHash
+      || !/^[a-f0-9]{64}$/.test(file?.savedSha256 || '')
+      || checks.freshContextReopen?.newContext !== true || checks.freshContextReopen?.canonicalHash !== file?.savedCanonicalHash
+      || checks.freshContextReopen?.savedSha256 !== file?.savedSha256 || !isFile(checks.freshContextReopen?.file, 'opened', false)) {
+      errors.push('Status must distinguish an opened file, browser recovery, dirty edits, an actual project download, Undo/Redo and fresh reopen.');
+    }
+    const constraints = checks.constraintsAndFailures;
+    for (const [key, state, dof] of [['fixed', 'fully-constrained', '0'], ['floating', 'under-constrained', '6'], ['coupled', 'under-constrained', '6']]) {
+      if (constraints?.[key]?.state !== state || constraints?.[key]?.dof !== dof || constraints?.[key]?.conflicts !== '0') {
+        errors.push('Status must display independent system degrees of freedom: ' + key);
+      }
+    }
+    if (constraints?.coupled?.occurrenceMobilitySum !== 12 || constraints?.conflict?.state !== 'conflict'
+      || constraints?.conflict?.conflicts !== '1' || constraints?.kernelFailure?.state !== 'failed'
+      || JSON.stringify([...(constraints?.conflictSet || [])].sort()) !== JSON.stringify(['mate-corner-x', 'status-conflicting-distance'])
+      || constraints?.part?.state !== 'none' || constraints?.part?.dof !== undefined || constraints?.part?.conflicts !== undefined
+      || constraints?.finalKernel?.state !== 'idle') {
+      errors.push('Status must show the real mate conflict and kernel failure, clear stale constraints for a Part, and recover to idle.');
+    }
+    const english = checks.bilingual?.english, chinese = checks.bilingual?.traditionalChinese;
+    if (!/selected/.test(english?.selection || '') || !/Unsaved/.test(english?.file || '') || !/DOF/.test(english?.constraints || '')
+      || !/已選取/.test(chinese?.selection || '') || !/未儲存/.test(chinese?.file || '') || !/自由度/.test(chinese?.constraints || '')) {
+      errors.push('Status must update in English and Traditional Chinese.');
+    }
+    const progress = (report.progress || []).filter(entry => entry.state === 'working' && entry.projectId?.startsWith('status-'));
+    const completed = progress.filter(entry => Number(entry.completed) > 0);
+    if (!Array.isArray(report.progress) || !progress.length || checks.actualKernelProgress?.observedStates !== progress.length
+      || !completed.length || checks.actualKernelProgress?.finalIdle !== true
+      || JSON.stringify(checks.actualKernelProgress?.actualCompletedProgress) !== JSON.stringify(completed)
+      || progress.some(entry => !entry.phase || !entry.text || entry.text !== entry.sourceText
+        || !Number.isFinite(Number(entry.completed)) || !Number.isFinite(Number(entry.total))
+        || Number(entry.completed) < 0 || Number(entry.total) < Number(entry.completed))) {
+      errors.push('Status requires actual kernel phase and completed/total progress observations, not an asserted pass flag.');
+    }
+    if (!Array.isArray(report.downloads) || report.downloads.length !== 1) errors.push('Status requires one actual saved project download.');
+    for (const artifact of report.downloads || []) {
+      try {
+        if (artifact.path !== 'saved-status-project.mcad' || artifact.sha256 !== file?.savedSha256) throw new Error('Invalid saved project artifact');
+        const bytes = await readFile(evidencePath(root, path.join(directory, artifact.path)));
+        if (bytes.length !== artifact.bytes || digest(bytes) !== artifact.sha256) throw new Error('Actual artifact bytes differ');
+        const saved = JSON.parse(bytes.toString('utf8'));
+        if (saved.units !== 'in' || studioV5CanonicalHash(saved) !== file?.savedCanonicalHash) throw new Error('Saved project differs from the status receipt');
+      } catch (error) { errors.push('Status saved project unavailable: ' + error.message); }
+    }
+  }
+  if (kind === 'projectUnits') {
+    const checks = report.checks ?? {};
+    const near = (actual, expected, tolerance = 1e-6) => Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance;
+    for (const [scope, volume, area, bodyVolumes] of [['part', 1600, 880, [1600]], ['assembly', 2944, 1632, [1600, 1344]]]) {
+      const check = checks[scope], properties = check?.exactProperties;
+      const exports = (report.exports || []).filter(item => item.scope === scope);
+      if (check?.canonicalOnlyUnitsChanged !== true || check?.physicalGeometryUnchanged !== true
+        || check?.densityMassAndBomUnchanged !== true || check?.undoRedo !== true || check?.freshContextReopen !== true
+        || !near(properties?.volumeMm3, volume) || !near(properties?.surfaceAreaMm2, area)
+        || !near(properties?.massKg, volume * 7850e-9, 1e-10)
+        || check?.originalReadouts?.length !== 'Unit length: 8.000 mm' || check?.inchReadouts?.length !== 'Unit length: 0.314961 in'
+        || !Array.isArray(check?.physicalBodies) || check.physicalBodies.length !== bodyVolumes.length
+        || check.physicalBodies.some((body, index) => body.error || body.lastValid || body.geometry?.valid !== true
+          || body.geometry?.brepValid !== true || !near(body.geometry?.volume, bodyVolumes[index]))
+        || !/^[a-f0-9]{64}$/.test(check?.savedSha256 || '') || !/^[a-f0-9]{64}$/.test(check?.stepSha256 || '')
+        || exports.length !== 1 || exports[0]?.sha256 !== check?.stepSha256
+        || !(report.downloads || []).some(item => item.path === scope + '-inches.mcad' && item.sha256 === check?.savedSha256)
+        || !(report.downloads || []).some(item => item.path === scope + '-inches.step' && item.sha256 === check?.stepSha256)) {
+        errors.push('Unit readouts must preserve canonical geometry, density, mass and BOM through Undo/Redo and fresh reopen: ' + scope);
+      }
+    }
+    if (checks.unknownUnitsRejected?.documentUnchanged !== true || !/units must be mm or in/i.test(checks.unknownUnitsRejected?.diagnostic || '')) {
+      errors.push('Unknown project units must be explicitly rejected without changing the current project.');
+    }
+    for (const artifact of report.downloads || []) {
+      try {
+        if (!/^[a-zA-Z0-9_.-]+$/.test(artifact.path || '')) throw new Error('Invalid local artifact name');
+        const bytes = await readFile(evidencePath(root, path.join(directory, artifact.path)));
+        if (bytes.length !== artifact.bytes || digest(bytes) !== artifact.sha256) throw new Error('Actual artifact bytes differ');
+        if (artifact.path.endsWith('.step') && !/SI_UNIT\(\.MILLI\.,\.METRE\.\)/.test(bytes.toString('utf8'))) throw new Error('Physical STEP units are not millimetres');
+        if (artifact.path.endsWith('.mcad') && JSON.parse(bytes.toString('utf8')).units !== 'in') throw new Error('Saved preferred units differ');
+      } catch (error) { errors.push('Project unit artifact unavailable: ' + error.message); }
+    }
+  }
+  if (kind === 'modelTree') {
+    const checks = report.checks ?? {};
+    const framed = checks.firstOpenFraming, camera = framed?.camera;
+    const finiteArray = (value, count) => Array.isArray(value) && value.length === count && value.every(Number.isFinite);
+    if (camera?.viewId !== 'fit' || !Array.isArray(camera?.bounds) || camera.bounds.length !== 2
+      || !camera.bounds.every(point => finiteArray(point, 3))
+      || !finiteArray(camera?.viewMatrix, 16) || !finiteArray(camera?.projectionMatrix, 16)
+      || !Array.isArray(framed?.projectedCorners) || framed.projectedCorners.length !== 8
+      || !framed.projectedCorners.every(point => finiteArray(point, 3) && point.every(value => Math.abs(value) < 1))) {
+      errors.push('Ordinary exact file open must frame all eight real assembly bounds corners without a Fit click.');
+    } else {
+      const multiply = (matrix, point) => [0, 1, 2, 3].map(row => point.reduce((sum, value, column) => sum + matrix[column * 4 + row] * value, 0));
+      let index = 0;
+      for (const x of [camera.bounds[0][0], camera.bounds[1][0]]) for (const y of [camera.bounds[0][1], camera.bounds[1][1]]) {
+        for (const z of [camera.bounds[0][2], camera.bounds[1][2]]) {
+          const clip = multiply(camera.projectionMatrix, multiply(camera.viewMatrix, [x, z, -y, 1]));
+          if (!(clip[3] > 0) || clip.slice(0, 3).some((value, axis) => Math.abs(value / clip[3] - framed.projectedCorners[index][axis]) > 1e-9)) {
+            errors.push('First-open camera corners do not match the recorded raw bounds and camera matrices.');
+          }
+          index++;
+        }
+      }
+    }
+    const validPose = pose => pose && finiteArray(pose.position, 3) && finiteArray(pose.target, 3) && finiteArray(pose.up, 3)
+      && ['perspective', 'orthographic'].includes(pose.projection) && Number.isFinite(pose.zoom) && pose.zoom > 0
+      && (pose.projection !== 'orthographic' || Number.isFinite(pose.orthographicHeight) && pose.orthographicHeight > 0);
+    const samePose = (left, right) => validPose(left) && validPose(right) && left.projection === right.projection
+      && ['position', 'target', 'up', 'zoom', ...(left.projection === 'orthographic' ? ['orthographicHeight'] : [])]
+        .every(key => [left[key]].flat().every((value, index) => Math.abs(value - [right[key]].flat()[index]) < 1e-8));
+    const manual = checks.manualViewPreserved, saved = checks.savedViewPreserved;
+    if (manual?.modeAtInput !== 'rebuilding' || manual.visibilityRoundTrip !== true || manual.canonicalDocumentUnchanged !== true
+      || !samePose(manual?.beforeSettlement, manual?.afterSettlement) || !samePose(manual?.beforeSettlement, manual?.afterEdits)
+      || saved?.freshContext !== true || saved.viewId !== 'saved:saved-camera-control' || !samePose(saved?.expected, saved?.actual)) {
+      errors.push('Exact-open framing must preserve saved orientation, manual navigation during rebuild and later edit framing.');
+    }
+    const validWindow = sample => sample?.windowed === 'true'
+      && Number.isInteger(sample.logicalRows) && sample.logicalRows >= 1090 && sample.logicalRows <= 1100
+      && Number.isFinite(sample.viewportHeight) && sample.viewportHeight > 0
+      && [28, 44].includes(sample.minimumRowHeight)
+      && sample.capacity === Math.ceil(sample.viewportHeight / sample.minimumRowHeight) + 13
+      && Number.isInteger(sample.mountedRows) && sample.mountedRows > 0
+      && sample.mountedRows <= sample.capacity && sample.mountedRows < sample.logicalRows
+      && Number.isFinite(sample.scrollTop) && sample.scrollTop >= 0 && sample.scrollHeight > sample.viewportHeight;
+    if (!validWindow(checks.initialWindow) || checks.initialWindow.logicalRows !== 1100
+      || checks.initialWindow.analyticVolumeChecks !== 1000 || checks.initialWindow.allAnalyticVolumes !== true
+      || checks.initialWindow.absentOffscreenRow !== true) {
+      errors.push('Model tree requires 1,000 exact analytic volumes and a bounded real DOM window with absent offscreen rows.');
+    }
+    const searched = checks.searchCollapsedAndExport;
+    if (typeof searched?.bodyId !== 'string' || !searched.bodyId
+      || typeof searched?.runtimeOccurrenceId !== 'string' || !searched.runtimeOccurrenceId
+      || searched.selectedBodyId !== searched.bodyId || searched.selectedOccurrenceId !== searched.runtimeOccurrenceId
+      || searched.collapsedRows !== 1090 || searched.originalExpansionRestored !== true
+      || searched.exportChoiceRetainedAcrossUnmount !== true) {
+      errors.push('Model tree search must select the exact body and restore collapse and export state across unmount.');
+    }
+    const keyboard = checks.keyboardAcrossWindows;
+    if (!validWindow(keyboard?.atEnd) || !(keyboard.atEnd.scrollTop > keyboard.atEnd.viewportHeight)
+      || keyboard.homeAndExpansion !== true || typeof keyboard.lastBodyId !== 'string' || !keyboard.lastBodyId
+      || typeof keyboard.previousBodyId !== 'string' || !keyboard.previousBodyId || keyboard.previousBodyId === keyboard.lastBodyId) {
+      errors.push('Model tree keyboard navigation across unmounted rows and expansion must be verified.');
+    }
+    for (const name of ['bomReveal', 'viewportReveal']) {
+      if (!validWindow(checks[name]) || typeof checks[name]?.bodyId !== 'string' || !checks[name].bodyId) {
+        errors.push('Model tree must reveal the selected offscreen body through actual ' + name + ' interaction.');
+      }
+    }
+    if (typeof checks.bomReveal?.runtimeOccurrenceId !== 'string' || !checks.bomReveal.runtimeOccurrenceId
+      || checks.viewportReveal?.bodyId === checks.bomReveal?.bodyId
+      || checks.selectionRetainsRows?.sameRow !== true || checks.selectionRetainsRows?.mutations !== 0) {
+      errors.push('Model tree selection must preserve exact occurrence identity and already mounted row elements.');
+    }
+    const unchanged = checks.assemblyDocumentUnchanged;
+    if (!/^[a-f0-9]{64}$/.test(unchanged?.beforeHash || '') || unchanged.beforeHash !== unchanged.afterHash) {
+      errors.push('Model tree navigation must preserve the canonical assembly document.');
+    }
+    const partSearch = checks.partFeatureBodySketchDatumSearch;
+    if (JSON.stringify(partSearch?.queries) !== JSON.stringify(['Base block extrude', 'Base block solid',
+      'Searchable maintenance profile', 'datum-base-x']) || partSearch.emptyAndClear !== true
+      || checks.mobilePartSearch?.width !== 390 || checks.mobilePartSearch?.height !== 844
+      || checks.mobilePartSearch?.documentUnchanged !== true
+      || !(checks.mobilePartSearch?.label?.panelWidth > 300)
+      || !(checks.mobilePartSearch?.label?.width >= checks.mobilePartSearch?.label?.panelWidth * 0.6)
+      || !(checks.mobilePartSearch?.label?.height > 0 && checks.mobilePartSearch.label.height <= 24)) {
+      errors.push('Model tree Part feature, body, sketch, datum and mobile search evidence is incomplete.');
+    }
+  }
+  if (kind === 'explodedDrawing') {
+    const checks = report.checks ?? {};
+    if (Math.abs(checks.exactExplodedOutput?.widthMm - 144) > 5e-6
+      || !Number.isFinite(checks.exactExplodedOutput?.widthMm)
+      || checks.exactExplodedOutput?.physicalGeometryUnchanged !== true || checks.exactExplodedOutput?.bomUnchanged !== true
+      || Math.abs(checks.upstreamAssociation?.exactDimensionMm - 20.123456789) > 1e-6
+      || !Number.isFinite(checks.upstreamAssociation?.exactDimensionMm)
+      || checks.deletedReferenceRefused?.noProjection !== true || checks.deletedReferenceRefused?.noDownload !== true
+      || checks.deletedReferenceRefused?.documentUnchanged !== true
+      || !/^[a-f0-9]{64}$/.test(checks.freshContextReopen?.canonicalFileSha256 || '')
+      || Math.abs(checks.explicitAssembledRepair?.widthMm - 44) > 5e-6
+      || !Number.isFinite(checks.explicitAssembledRepair?.widthMm)) {
+      errors.push('Exploded drawings must move exact projection and associations while preserving physical assembly and rejecting lost poses.');
+    }
+    if (!Array.isArray(report.downloads) || !report.downloads.some(item => item.name.endsWith('.svg'))
+      || !report.downloads.some(item => item.name.endsWith('.pdf')) || !report.downloads.some(item => item.name.endsWith('.mcad'))) {
+      errors.push('Actual exploded SVG, PDF and saved-project artifacts are required.');
+    }
+    for (const artifact of report.downloads || []) {
+      try {
+        if (!/^[a-zA-Z0-9_.-]+$/.test(artifact.name || '')) throw new Error('Invalid local artifact name');
+        const bytes = await readFile(evidencePath(root, path.join(directory, artifact.name)));
+        if (bytes.length !== artifact.bytes || digest(bytes) !== artifact.sha256) throw new Error('Actual artifact bytes differ');
+      } catch (error) { errors.push('Exploded drawing artifact unavailable: ' + error.message); }
+    }
+  }
+  if (kind === 'definitionPool') {
+    const { parentCancellation: cancelled, retry, projectReplacement: replacement } = report.checks ?? {};
+    const expectedChildren = Math.min(4, Math.max(1, Math.floor(env.hardwareConcurrency / 2)));
+    const observed = cancelled?.observedParentAndChildren;
+    if (!(expectedChildren >= 2) || cancelled?.nestedChildren !== expectedChildren
+      || !Array.isArray(observed) || observed.length !== expectedChildren + 1
+      || new Set(observed?.map(target => target.targetId)).size !== expectedChildren + 1
+      || observed?.some(target => !target.targetId || !target.url?.startsWith('blob:'))
+      || cancelled?.remainingWorkerTargets !== 0 || !(cancelled?.noLateSettlementMs >= 1500)
+      || retry?.exactBodies !== 50 || retry?.allAnalyticVolumes !== true || retry?.remainingWorkerTargets !== 1
+      || !retry?.parentTargetId || !/^[a-f0-9]{64}$/.test(retry?.canonicalHash || '')
+      || replacement?.oldParentRemoved !== true || replacement?.newExactBodies !== 5
+      || replacement?.remainingWorkerTargets !== 1 || replacement?.allAnalyticVolumes !== true) {
+      errors.push('Actual embedded parent/child targets must terminate on cancellation and replacement, with exact retry geometry.');
+    }
+  }
+  if (kind === 'measurement') {
+    const checks = report.checks ?? {};
+    const expected = ['bounding-box', 'minimum-clearance', 'coordinate', 'point-distance', 'edge-length', 'radius', 'diameter', 'face-angle', 'wall-thickness'].sort();
+    const authored = [...new Set((report.authored || []).map(entry => entry.kind))].sort();
+    if (JSON.stringify(authored) !== JSON.stringify(expected)
+      || checks.invalidFormRefused?.canonicalDocumentPreserved !== true
+      || checks.upstreamEdit?.authoredReferencesUnchanged !== true
+      || checks.invalidReferenceRefused?.namedReferenceDidNotFallBackToValidSignature !== true
+      || checks.invalidReferenceRefused?.result?.valid !== false
+      || checks.invalidReferenceRefused?.result?.code !== 'TOPOLOGY_REFERENCE_MISSING'
+      || checks.partParameterEdit?.nativePartScopePreserved !== true
+      || checks.partSavedRows?.evaluatedThroughVisibleRow !== true
+      || checks.partSavedRows?.deletedThroughVisibleRow !== true
+      || checks.partSavedRows?.undoRestored !== true
+      || checks.assemblyDoubleClick?.enteredOwningPart !== true
+      || checks.assemblyDoubleClick?.returnedCanonicalDocumentUnchanged !== true
+      || checks.assemblyDoubleClick?.nestedSharedDefinition?.enteredOwningPart !== true
+      || checks.assemblyDoubleClick?.nestedSharedDefinition?.sharedDefinitionBannerVisible !== true
+      || checks.assemblyDoubleClick?.nestedSharedDefinition?.returnedCanonicalDocumentUnchanged !== true
+      || checks.assemblyDoubleClick?.nestedSharedDefinition?.occurrencePath?.length !== 2
+      || checks.freshAssemblyReopen?.newBrowserContext !== true
+      || checks.freshPartReopen?.newBrowserContext !== true
+      || [checks.freshAssemblyReopen, checks.freshPartReopen].some(check => !/^[a-f0-9]{64}$/.test(check?.projectSha256 || ''))) {
+      errors.push('Measurement evidence must include all nine visible types, precise upstream updates, reference refusal and fresh part/assembly reopen');
+    }
+  }
+  if (kind === 'topology') {
+    const checks = report.checks ?? {};
+    if (checks.holeLifecycle?.exactVolumeAndFilletAxisCheckedAtEveryStep !== true
+      || checks.freshContextReopen?.newBrowserContext !== true
+      || !/^[a-f0-9]{64}$/.test(checks.freshContextReopen?.projectSha256 || '')
+      || checks.ambiguityDiagnostic?.code !== 'TOPOLOGY_REFERENCE_AMBIGUOUS'
+      || checks.ambiguityDiagnostic?.noPublishedSolid !== true
+      || checks.ambiguousPicker?.actualCandidateCount !== 2
+      || new Set(checks.ambiguousPicker?.candidateStableIds ?? []).size !== 2
+      || checks.ambiguousPicker?.preselectedCount !== '0 picked'
+      || checks.ambiguousPicker?.applyWithoutReselect?.rejected !== true
+      || checks.ambiguousPicker?.applyWithoutReselect?.documentUnchanged !== true
+      || checks.explicitReselect?.genuineCanvasClicks !== 3
+      || JSON.stringify(checks.explicitReselect?.selectionCounts) !== '[1,2,1]'
+      || checks.explicitReselect?.explicitMultipleEdgesAllowed !== true
+      || checks.explicitReselect?.validSingleSolid !== true
+      || typeof checks.explicitReselect?.persistedReference?.name !== 'string'
+      || !checks.explicitReselect.persistedReference.name
+      || !(checks.explicitReselect?.exactVolumeMm3 > 0)) {
+      errors.push('Topology lifecycle requires unchanged exact fillets, explicit ambiguity refusal and genuine edge reselection');
+    }
+  }
   if (kind === 'importLifecycle') {
     for (const [format, file] of [['step', 'tests/fixtures/step-xcaf/ap214-mm.step'], ['iges', 'tests/fixtures/iges/solid-mm.igs']]) {
       const cancel = report.checks?.[format + 'Cancel'], replaced = report.checks?.[format + 'Replacement'];
@@ -485,16 +790,38 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
         const original = source.report.checks?.portableProject;
         if (report.sourceReport?.sha256 !== source.sha256 || report.transferredProject?.sha256 !== original?.projectSha256
             || !/^[a-f0-9]{64}$/.test(original?.projectSha256 || '')) result.reasons.push('Transfer is not bound to the actual project saved by the source Windows browser');
-        const from = source.report.environment, to = report.environment;
-        if (from.hostIdMethod !== 'sha256-hostname-v1' || to.hostIdMethod !== from.hostIdMethod
+        const from = source.report.environment ?? {}, to = report.environment ?? {}, recordedSource = report.sourceEnvironment ?? {};
+        if (from.hostIdMethod !== 'sha256-smbios-uuid-v1' || to.hostIdMethod !== from.hostIdMethod
+            || recordedSource.hostIdMethod !== from.hostIdMethod || recordedSource.platform !== 'win32'
             || !/^[a-f0-9]{64}$/.test(from.hostId || '') || !/^[a-f0-9]{64}$/.test(to.hostId || '')
-            || from.hostId === to.hostId || report.sourceEnvironment?.hostId !== from.hostId) result.reasons.push('Distinct source and target Windows host identities are required');
+            || from.hostId === to.hostId || recordedSource.hostId !== from.hostId) result.reasons.push('Distinct source and target Windows SMBIOS hardware identities are required');
         const check = report.checks?.transferredExactGeometry;
         if (check?.documentSha256 !== original?.documentSha256 || !/^[a-f0-9]{64}$/.test(original?.documentSha256 || '')
             || check?.exactResourcesUnchanged !== true || !(check?.embeddedResourceCount > 0)
             || check.geometry?.valid !== true || check.geometry?.brepValid !== true || check.geometry?.solidCount !== 1
             || !Number.isFinite(check.geometry.volume) || Math.abs(check.geometry.volume - (150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8)) > 1e-6
             || report.checks?.targetSave?.documentUnchanged !== true || !/^[a-f0-9]{64}$/.test(report.checks?.targetSave?.sha256 || '')) result.reasons.push('Cross-machine exact geometry, embedded resources and resave are incomplete');
+      } else if (gate.id === 'independent-project-units-cad') {
+        result.reasons.push(...await verifierErrors(root, report, 'scripts/formcad-project-units-native.py'));
+        if (report.schema !== 'datumleaf.project-units-native/v1' || report.ok !== true || report.error || report.failure
+          || !report.environment?.cadquery || !report.environment?.ocp) result.reasons.push('Independent native unit readback did not pass.');
+        const source = await readEvidence(root, entry.sourceReport);
+        result.sourceReportSha256 = source.sha256;
+        result.reasons.push(...await offlineErrors(root, source.report, 'projectUnits', htmlSha256, undefined, undefined, path.dirname(source.path)));
+        if (report.sourceReport?.sha256 !== source.sha256 || report.htmlSha256 !== htmlSha256) result.reasons.push('Native units evidence is not bound to the actual browser export and HTML.');
+        const expected = { part: [[1600, [-10, -5, 0, 10, 5, 8]]],
+          assembly: [[1600, [-10, -5, 0, 10, 5, 8]], [1344, [22, -4, 0, 34, 4, 14]]] };
+        const near = (actual, value) => Number.isFinite(actual) && Math.abs(actual - value) <= 1e-6;
+        for (const [scope, bodies] of Object.entries(expected)) {
+          const check = report.checks?.[scope], exported = source.report.exports?.filter(item => item.scope === scope);
+          if (exported?.length !== 1 || check?.stepSha256 !== exported[0]?.sha256 || check?.declaredUnits !== 'mm'
+            || !Array.isArray(check?.bodies) || check.bodies.length !== bodies.length
+            || bodies.some(([volume, bounds], index) => !near(check.bodies?.[index]?.volumeMm3, volume)
+              || !Array.isArray(check.bodies?.[index]?.boundsMm) || check.bodies[index].boundsMm.length !== 6
+              || bounds.some((value, coordinate) => !near(check.bodies[index].boundsMm[coordinate], value)))) {
+            result.reasons.push('Independent STEP physical dimensions or units differ: ' + scope);
+          }
+        }
       } else if (gate.id === 'independent-step-xcaf-cad') {
         result.reasons.push(...await verifierErrors(root, report, 'scripts/formcad-step-xcaf-native.py'));
         if (report.schema !== 'datumleaf.step-xcaf-native/v1' || report.stage !== 'readback' || report.ok !== true || report.error || report.failure) result.reasons.push('Native XCAF STEP readback did not pass');

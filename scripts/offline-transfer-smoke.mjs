@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { hostname, release, tmpdir } from 'node:os';
+import { release, tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
+import { getHostIdentity } from './host-identity.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -32,26 +33,30 @@ const args = ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftsha
 if (process.platform === 'linux') args.push('--no-sandbox');
 const report = {
   schema: 'datumleaf.offline-transfer/v1', ok: false, startedAt: new Date().toISOString(),
-  verifier: { path: 'scripts/offline-transfer-smoke.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/offline-transfer-smoke.mjs', sha256: hash(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: [{ path: 'scripts/host-identity.mjs', sha256: hash(await readFile(resolve(root, 'scripts/host-identity.mjs'))) }] },
   html: { bytes: html.length, sha256: hash(html) }, sourceReport: { sha256: hash(sourceBytes) },
   transferredProject: { bytes: projectBytes.length, sha256: hash(projectBytes) },
   environment: { platform: process.platform, architecture: process.arch, osRelease: release(), node: process.version,
-    hostId: hash(hostname()), hostIdMethod: 'sha256-hostname-v1', githubRunId: process.env.GITHUB_RUN_ID || null,
+    githubRunId: process.env.GITHUB_RUN_ID || null,
     browserExecutable, browserChannel, headless: true, protocol: 'file:', offline: true, freshContext: true, args },
   sourceEnvironment: source.environment, checks: {}, errors: [], networkRequests: [],
   scope: 'The transferred HTML and saved project reopen on a distinct Windows host. A hosted CI target is an independent virtual Windows machine; this is not a second physical GPU benchmark.',
 };
 let browser, temporary;
 try {
+  Object.assign(report.environment, await getHostIdentity({ requireWindowsHardware: true }));
   assert.equal(source.schema, 'formcad.offline-browser/v1'); assert.equal(source.ok, true);
   assert.equal(source.environment.platform, 'win32'); assert.equal(process.platform, 'win32');
-  assert.equal(source.environment.hostIdMethod, 'sha256-hostname-v1');
+  assert.equal(source.environment.hostIdMethod, 'sha256-smbios-uuid-v1');
   assert.match(source.environment.hostId, /^[a-f0-9]{64}$/);
   assert.notEqual(source.environment.hostId, report.environment.hostId, 'A second directory or browser on the source host cannot satisfy cross-machine transfer.');
   assert.equal(source.html.sha256, report.html.sha256);
   assert.equal(source.checks.portableProject.projectSha256, report.transferredProject.sha256);
   assert.equal(source.checks.portableProject.documentSha256, hash(JSON.stringify(project)));
   assert.equal(source.verifier.sha256, hash(await readFile(resolve(root, 'scripts/offline-browser-smoke.mjs'))));
+  assert.deepEqual(source.verifier.dependencies?.filter(entry => entry.path === 'scripts/host-identity.mjs'), report.verifier.dependencies,
+    'The source browser must use the same current hardware identity verifier.');
   assert.equal(project.resources.length, source.checks.portableProject.embeddedResourceCount);
   assert(project.resources.length > 0 && project.resources.every(resource => typeof resource.data === 'string' && resource.data.length > 0));
   temporary = await mkdtemp(resolve(tmpdir(), 'datumleaf-transferred-'));

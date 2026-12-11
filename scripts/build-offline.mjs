@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { Script } from 'node:vm';
 import { fingerprintInputs } from './formcad-release-evidence.mjs';
+import { wrapOfflineKernelSource } from './offline-kernel-bootstrap.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const staticRoot = resolve(root, 'src/static');
@@ -46,6 +47,8 @@ const options = {
   metafile: true, plugins: [offlinePlugin], logLevel: 'warning',
 };
 const worker = await build({ ...options, entryPoints: [resolve(staticRoot, 'studio-kernel.worker.js')] });
+const workerSource = wrapOfflineKernelSource(worker.outputFiles[0].text);
+transforms.push({ file: 'scripts/offline-kernel-bootstrap.mjs', operation: 'parent-owned-nested-worker-source', count: 1 });
 let html = await readFile(resolve(root, 'src/page.html'), 'utf8');
 html = html.replace('<title>PartMode: CLI-native agentic browser CAD</title>', '<title>Datumleaf｜離線機械設計</title>');
 html = html.replace(/<meta name="description" content="[^"]*" \/>/, '<meta name="description" content="Datumleaf: open-source single-file offline mechanical CAD. No installation. No cloud." />');
@@ -69,7 +72,7 @@ const applicationLicense = await readFile(resolve(root, 'LICENSE'), 'utf8');
 notices.unshift({ name: 'Application AGPL-3.0', text: applicationLicense });
 html = html.replace('</head>', '<script>window.__FORMCAD_OFFLINE__=true;</script>\n</head>');
 html = html.replace('<head>', () => '<head>\n<meta http-equiv="Content-Security-Policy" content="' + contentSecurityPolicy + '">');
-html = html.replace('</body>', () => `<script id="formcad-kernel-source" type="text/plain">${escapeScript(worker.outputFiles[0].text)}</script>\n<script id="formcad-license-notices" type="application/json">${escapeScript(JSON.stringify(notices))}</script>\n<script>${escapeScript(main.outputFiles[0].text)}</script>\n</body>`);
+html = html.replace('</body>', () => `<script id="formcad-kernel-source" type="text/plain">${escapeScript(workerSource)}</script>\n<script id="formcad-license-notices" type="application/json">${escapeScript(JSON.stringify(notices))}</script>\n<script>${escapeScript(main.outputFiles[0].text)}</script>\n</body>`);
 if (/<(?:script|link)\b[^>]*(?:src|href)="\/static\//i.test(html)) throw new Error('Unembedded executable/static resource remains.');
 // Validate the final embedded text as well as the bundler output. Insertion
 // must preserve replacement tokens ($&, $1) and closing-script literals.
@@ -79,8 +82,9 @@ for (const [index, script] of [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/scr
 await mkdir(out, { recursive: true });
 await writeFile(resolve(out, outputFile), html);
 const sourcePaths = new Set([...Object.keys(worker.metafile.inputs), ...Object.keys(main.metafile.inputs)].filter((path) => !path.startsWith('<') && path !== 'offline-entry.js'));
+sourcePaths.add('scripts/offline-kernel-bootstrap.mjs');
 const sources = await Promise.all([...sourcePaths].sort().map(async (path) => {const bytes = await readFile(resolve(root, path));return { path: relative(root, resolve(root, path)).split('\\').join('/'), bytes: bytes.length, sha256: sha256(bytes) };}));
 const { files: inputs, ...inputFingerprint } = await fingerprintInputs(root, true);
-const manifest = { inputFingerprint, inputs, schema: 'formcad.offline-build/v1', output: outputFile, bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy, wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) }, workerBytes: worker.outputFiles[0].contents.length, mainBytes: main.outputFiles[0].contents.length, stylesheets: stylesheetFiles, scriptFiles, transforms, sources };
+const manifest = { inputFingerprint, inputs, schema: 'formcad.offline-build/v1', output: outputFile, bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy, wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) }, workerBytes: Buffer.byteLength(workerSource), mainBytes: main.outputFiles[0].contents.length, stylesheets: stylesheetFiles, scriptFiles, transforms, sources };
 await writeFile(resolve(out, 'offline-build.json'), JSON.stringify(manifest, null, 2)+'\n');
 console.log(`Built ${manifest.output}: ${manifest.bytes.toLocaleString('en-US')} bytes, ${sources.length} embedded source modules, SHA-256 ${manifest.sha256}`);

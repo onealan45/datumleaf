@@ -158,6 +158,7 @@ import {
   reorderStudioDrawingSheets,
   updateStudioDrawingSheet,
 } from './studio-drawing-book.js';
+import { setStudioDrawingPose } from './studio-drawing-pose.js';
 import {
   createStudioDerivedDrawingView,
   createStudioNamedDrawingView,
@@ -849,9 +850,9 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'project.rename': objectSchema(['name'], { name: { type: 'string', minLength: 1, maxLength: 200 } }),
   'project.setUnits': objectSchema(['units'], { units: { enum: ['mm', 'in'] } }),
   'project.clear': objectSchema([], {}),
-  'parameter.create': objectSchema(['name', 'value'], { id: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
-  'parameter.update': objectSchema([], { parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
-  'parameter.delete': objectSchema([], { parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' } }),
+  'parameter.create': objectSchema(['name', 'value'], { id: ID_SCHEMA, partId: ENTITY_OR_ALIAS_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
+  'parameter.update': objectSchema([], { partId: ENTITY_OR_ALIAS_SCHEMA, parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
+  'parameter.delete': objectSchema([], { partId: ENTITY_OR_ALIAS_SCHEMA, parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' } }),
   'configuration.activate': objectSchema(['configurationId'], { partId: ENTITY_OR_ALIAS_SCHEMA, configurationId: ID_SCHEMA }),
   'feature.extrude': classicProfileOperationSchema({ height: DIMENSION_SCHEMA, h: DIMENSION_SCHEMA }),
   'feature.cut': classicProfileOperationSchema({ height: DIMENSION_SCHEMA, h: DIMENSION_SCHEMA, through: { type: 'boolean' } }),
@@ -1262,6 +1263,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'drawing.derivedView.create': DRAWING_DERIVED_CREATE_SCHEMA,
   'drawing.derivedView.update': objectSchema(['viewId', 'patch'], { viewId: DRAWING_DERIVED_VIEW_ID_SCHEMA, patch: DRAWING_DERIVED_UPDATE_PATCH_SCHEMA }),
   'drawing.derivedView.delete': objectSchema(['viewId'], { viewId: DRAWING_DERIVED_VIEW_ID_SCHEMA }),
+  'drawing.pose.set': objectSchema([], { explodedViewId: { oneOf: [ID_SCHEMA, { type: 'null' }] } }),
   'drawing.book.initialize': objectSchema([], { title: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA } }),
   'drawing.sheet.create': objectSchema(['name'], { name: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, widthMm: { type: 'number' }, heightMm: { type: 'number' }, formatName: { type: 'string' }, standard: { type: 'string' }, size: { type: 'string' }, projection: { enum: ['first-angle', 'third-angle'] }, titleBlock: { type: 'string' }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA }, description: { type: 'string', maxLength: 500 }, activate: { type: 'boolean' } }),
   'drawing.sheet.update': objectSchema(['sheetId', 'patch'], { sheetId: ID_SCHEMA, patch: { type: 'object' } }),
@@ -1343,6 +1345,7 @@ const AVAILABLE_OPERATION_KINDS = Object.freeze([
   'pdm.review.submit', 'pdm.approval.record', 'pdm.review.return', 'pdm.version.release', 'pdm.version.obsolete',
   'drawing.view.create', 'drawing.view.update', 'drawing.view.delete',
   'drawing.derivedView.create', 'drawing.derivedView.update', 'drawing.derivedView.delete',
+  'drawing.pose.set',
   'drawing.book.initialize', 'drawing.sheet.create', 'drawing.sheet.update',
   'drawing.sheet.delete', 'drawing.sheet.activate', 'drawing.sheet.reorder',
   'drawing.standard.apply', 'drawing.lineFont.create', 'drawing.lineFont.update', 'drawing.lineFont.delete', 'drawing.layer.update',
@@ -1651,6 +1654,7 @@ function canonicalEntityMap(project) {
     for (const feature of part.features || []) entries.push(['feature', feature.id, feature]);
     for (const body of part.bodies || []) entries.push(['body', body.id, body]);
     for (const pattern of part.bodyPatterns || []) entries.push(['body-pattern', pattern.id, pattern]);
+    for (const measurement of part.metadata?.measurements || []) entries.push(['measurement', measurement.id, measurement]);
   }
   for (const assembly of project.assemblyDefinitions || []) {
     entries.push(['assembly', assembly.id, assembly]);
@@ -1687,11 +1691,18 @@ function semanticChangeSet(before, after, aliases = {}, effects = {}) {
     else if (JSON.stringify(previous.get(key).value) !== JSON.stringify(entry.value)) updated.push(changedEntity(entry));
   }
   for (const [key, entry] of previous) if (!next.has(key)) deleted.push(changedEntity(entry));
-  const previousParameters = new Map((before.parameters || []).map((entry) => [entry.id, entry]));
-  const parameterDiffs = (after.parameters || []).flatMap((entry) => {
-    const old = previousParameters.get(entry.id);
+  const parameterRows = (project) => [
+    ...(project.parameters || []).map(parameter => ({ parameter, partId: null })),
+    ...(project.partDefinitions || []).flatMap(part =>
+      (part.parameters || []).map(parameter => ({ parameter, partId: part.id }))),
+  ];
+  const parameterKey = ({ parameter, partId }) => JSON.stringify([partId, parameter.id]);
+  const previousParameters = new Map(parameterRows(before).map(row => [parameterKey(row), row.parameter]));
+  const parameterDiffs = parameterRows(after).flatMap((row) => {
+    const { parameter: entry, partId } = row;
+    const old = previousParameters.get(parameterKey(row));
     return !old || old.name !== entry.name || old.value !== entry.value
-      ? [{ parameter: { kind: 'parameter', id: entry.id }, before: old?.value, after: entry.value, nameBefore: old?.name, nameAfter: entry.name }]
+      ? [{ parameter: { kind: 'parameter', id: entry.id }, ...(partId ? { partId } : {}), before: old?.value, after: entry.value, nameBefore: old?.name, nameAfter: entry.name }]
       : [];
   });
   const beforeBodies = (before.partDefinitions || []).flatMap((part) => part.bodies || []);
@@ -1782,8 +1793,15 @@ function findBody(project, bodyId) {
   return body;
 }
 
-function findParameter(project, parameterId) {
-  const parameter = project.parameters.find((entry) => entry.id === parameterId);
+function parameterOwner(project, partId) {
+  if (!partId) return project;
+  const part = project.partDefinitions.find(entry => entry.id === partId);
+  if (!part) fail('MISSING_REFERENCE', 'The parameter source part does not exist.');
+  return part;
+}
+
+function findParameter(project, parameterId, partId) {
+  const parameter = parameterOwner(project, partId).parameters.find((entry) => entry.id === parameterId);
   if (!parameter) fail('MISSING_REFERENCE', 'Parameter "' + parameterId + '" does not exist.', { entity: { kind: 'parameter', id: parameterId } });
   return parameter;
 }
@@ -2210,6 +2228,8 @@ function applyOperation(project, operation, aliases, effects) {
     resultRef = { kind: 'drawing-derived-view', id: view.id, name: view.name };
   } else if (kind === 'drawing.derivedView.delete') {
     candidate = deleteStudioDerivedDrawingView(candidate, input.viewId);
+  } else if (kind === 'drawing.pose.set') {
+    candidate = setStudioDrawingPose(candidate, input.explodedViewId ?? null);
   } else if (kind === 'drawing.book.initialize') {
     candidate = initializeStudioDrawingBook(candidate, clone(input));
     const book = inspectStudioDrawingBook(candidate);
@@ -2272,6 +2292,7 @@ function applyOperation(project, operation, aliases, effects) {
     else studioV5RootAssembly(candidate).name = name;
   } else if (kind === 'project.setUnits') {
     if (input.units !== 'mm' && input.units !== 'in') fail('INVALID_UNITS', 'Project units must be "mm" or "in".');
+    // Inspection/readout preference only; canonical lengths remain mm.
     candidate.units = input.units;
   } else if (kind === 'project.clear') {
     const cleared = createEmptyStudioV5PartProject({
@@ -2284,31 +2305,36 @@ function applyOperation(project, operation, aliases, effects) {
     if (candidate.extensions) cleared.extensions = clone(candidate.extensions);
     candidate = cleared;
   } else if (kind === 'parameter.create') {
+    const owner = parameterOwner(candidate, input.partId && resolveReference(input.partId, aliases, 'operation.input.partId'));
     const parameter = {
       id: input.id ? assertId(input.id, 'operation.input.id') : nextStableId(candidate, 'parameter'),
       name: assertText(input.name, 'operation.input.name'),
       value: assertFiniteOrExpression(input.value, 'operation.input.value'),
       ...(input.description ? { description: String(input.description).slice(0, 2000) } : {}),
     };
-    candidate.parameters.push(parameter);
+    owner.parameters.push(parameter);
     resultRef = { kind: 'parameter', id: parameter.id, name: parameter.name };
   } else if (kind === 'parameter.update') {
+    const partId = input.partId && resolveReference(input.partId, aliases, 'operation.input.partId');
+    const owner = parameterOwner(candidate, partId);
     const parameterId = input.parameterId
       ? resolveReference(input.parameterId, aliases, 'operation.input.parameterId')
-      : candidate.parameters.find((entry) => entry.name === input.parameterName)?.id;
+      : owner.parameters.find((entry) => entry.name === input.parameterName)?.id;
     if (!parameterId) fail('MISSING_REFERENCE', 'The requested parameter does not exist.');
-    const parameter = findParameter(candidate, parameterId);
+    const parameter = findParameter(candidate, parameterId, partId);
     if (input.name != null) parameter.name = assertText(input.name, 'operation.input.name');
     if (input.value != null) parameter.value = assertFiniteOrExpression(input.value, 'operation.input.value');
     if (input.description != null) parameter.description = String(input.description).slice(0, 2000);
     resultRef = { kind: 'parameter', id: parameter.id, name: parameter.name };
   } else if (kind === 'parameter.delete') {
+    const partId = input.partId && resolveReference(input.partId, aliases, 'operation.input.partId');
+    const owner = parameterOwner(candidate, partId);
     const parameterId = input.parameterId
       ? resolveReference(input.parameterId, aliases, 'operation.input.parameterId')
-      : candidate.parameters.find((entry) => entry.name === input.parameterName)?.id;
+      : owner.parameters.find((entry) => entry.name === input.parameterName)?.id;
     if (!parameterId) fail('MISSING_REFERENCE', 'The requested parameter does not exist.');
-    findParameter(candidate, parameterId);
-    candidate.parameters = candidate.parameters.filter((entry) => entry.id !== parameterId);
+    findParameter(candidate, parameterId, partId);
+    owner.parameters = owner.parameters.filter((entry) => entry.id !== parameterId);
   } else if (kind === 'configuration.activate') {
     const partId = input.partId
       ? resolveReference(input.partId, aliases, 'operation.input.partId')
@@ -3598,6 +3624,7 @@ export class CadCommandService {
         ...project.parameters.map((entry) => ({ kind: 'parameter', id: entry.id, name: entry.name, parent: { kind: 'project', id: project.projectId } })),
         ...project.partDefinitions.flatMap((part) => [
           { kind: 'part', id: part.id, name: part.name, parent: { kind: 'project', id: project.projectId } },
+          ...part.parameters.map((entry) => ({ kind: 'parameter', id: entry.id, name: entry.name, parent: { kind: 'part', id: part.id } })),
           ...part.referenceGeometry.map((entry) => ({ kind: 'datum', id: entry.id, name: entry.name, datumKind: entry.kind, parent: { kind: 'part', id: part.id } })),
           ...part.sketches.map((entry) => ({ kind: 'sketch', id: entry.id, name: entry.name, role: entry.extensions?.studioRole, parent: { kind: 'part', id: part.id } })),
           ...(part.sketchBlockDefinitions || []).map((entry) => ({ kind: 'sketch-block-definition', id: entry.id, name: entry.name, parent: { kind: 'part', id: part.id } })),
@@ -3612,6 +3639,7 @@ export class CadCommandService {
           ...part.bodies.map((entry) => ({ kind: 'body', id: entry.id, name: entry.name, visible: entry.visible, suppressed: entry.suppressed, parent: { kind: 'part', id: part.id } })),
           ...part.features.map((entry) => ({ kind: 'feature', id: entry.id, name: entry.name, featureType: entry.type, suppressed: entry.suppressed, parent: { kind: 'part', id: part.id } })),
           ...(part.bodyPatterns || []).map((entry) => ({ kind: 'body-pattern', id: entry.id, name: entry.name, patternKind: entry.kind, parent: { kind: 'part', id: part.id } })),
+          ...(part.metadata?.measurements || []).map((entry) => ({ kind: 'measurement', id: entry.id, name: entry.name, measurementKind: entry.kind, parent: { kind: 'part', id: part.id } })),
         ]),
         ...project.assemblyDefinitions.flatMap((assembly) => [
           { kind: 'assembly', id: assembly.id, name: assembly.name, parent: { kind: 'project', id: project.projectId } },

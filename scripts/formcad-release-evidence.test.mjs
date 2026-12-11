@@ -8,9 +8,287 @@ import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease
 import { createEmptyStudioV5RuntimePartProject, studioV5CanonicalHash, canonicalStudioV5Project } from '../src/static/studio-v5-runtime-document.js';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const browserChecks = ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
+const browserChecks = ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'stepDownload',
   'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
   'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'];
+
+test('status evidence binds file receipts, independent system DOF, actual progress and a real saved artifact', async t => {
+  const f = await fixture(t);
+  const verifier = 'Synthetic status evidence contract; not an executed browser test';
+  const dependency = 'tests/assembly-runtime/two-part-constrained.partmode.json';
+  await f.write('scripts/offline-status-smoke.mjs', verifier);
+  await mkdir(path.dirname(path.join(f.root, dependency)), { recursive: true }); await f.write(dependency, 'synthetic status fixture');
+  const project = canonicalStudioV5Project(createEmptyStudioV5RuntimePartProject({ projectId: 'status-fixed', name: 'Status fixture', units: 'in' }));
+  const saved = JSON.stringify(project) + '\n', savedHash = studioV5CanonicalHash(project);
+  const opened = structuredClone(project); opened.units = 'mm';
+  await f.write('reports/saved-status-project.mcad', saved);
+  const receipt = (state, dirty) => ({ state, dirty: String(dirty), text: 'Actual visible receipt' });
+  const progress = [{ projectId: 'status-fixed', state: 'working', phase: 'definitions', completed: '1', total: '2', text: 'Rebuilding 1 / 2', sourceText: 'Rebuilding 1 / 2' }];
+  const report = { schema: 'datumleaf.offline-status/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, errors: [], networkRequests: [], progress,
+    verifier: { sha256: sha(verifier), dependencies: [{ path: dependency, sha256: sha('synthetic status fixture') }] },
+    downloads: [{ path: 'saved-status-project.mcad', sha256: sha(saved), bytes: Buffer.byteLength(saved) }],
+    checks: {
+      selectionCount: { actualTreeClick: true, actualCanvasClear: true, documentUnchanged: true, selected: { count: '1' }, cleared: { count: '0' } },
+      projectFileDirty: { opened: receipt('opened', false), changed: receipt('unsaved', true), undone: receipt('opened', false),
+        redone: receipt('unsaved', true), downloaded: receipt('downloaded', false), subsequentEdit: receipt('unsaved', true),
+        recoveryCannotMarkFileSaved: true, savedSha256: sha(saved), openedCanonicalHash: studioV5CanonicalHash(opened), savedCanonicalHash: savedHash },
+      freshContextReopen: { newContext: true, canonicalHash: savedHash, savedSha256: sha(saved), file: receipt('opened', false) },
+      bilingual: { english: { selection: '0 selected', file: 'Unsaved project file changes', constraints: '0 DOF' },
+        traditionalChinese: { selection: '已選取 0 項', file: '專案檔有未儲存變更', constraints: '0 自由度' } },
+      constraintsAndFailures: { fixed: { state: 'fully-constrained', dof: '0', conflicts: '0' },
+        floating: { state: 'under-constrained', dof: '6', conflicts: '0' }, coupled: { state: 'under-constrained', dof: '6', conflicts: '0', occurrenceMobilitySum: 12 },
+        conflict: { state: 'conflict', conflicts: '1' }, conflictSet: ['mate-corner-x', 'status-conflicting-distance'],
+        kernelFailure: { state: 'failed' }, part: { state: 'none' }, finalKernel: { state: 'idle' } },
+      actualKernelProgress: { observedStates: 1, actualCompletedProgress: progress, finalIdle: true },
+    } };
+  for (const [suffix, channel] of [['chrome', 'chrome'], ['edge', 'msedge']]) {
+    const id = 'windows-' + suffix + '-offline-status';
+    f.matrix.externalGates = [{ id }]; f.inventory.reports = { [id]: { path: 'reports/status.json' } };
+    report.environment.browserChannel = channel;
+    await f.write('reports/evidence.json', f.inventory); await f.write('reports/status.json', report);
+    const result = await f.external(); assert.equal(result.accepted, true, JSON.stringify(result));
+  }
+  for (const change of [
+    r => { r.checks.selectionCount.selected.count = '0'; },
+    r => { r.checks.selectionCount.documentUnchanged = false; },
+    r => { r.checks.projectFileDirty.changed.dirty = 'false'; },
+    r => { r.checks.projectFileDirty.recoveryCannotMarkFileSaved = false; },
+    r => { r.checks.projectFileDirty.downloaded.state = 'persisted'; },
+    r => { r.checks.projectFileDirty.subsequentEdit.dirty = 'false'; },
+    r => { r.checks.freshContextReopen.newContext = false; },
+    r => { r.checks.freshContextReopen.canonicalHash = sha('different document'); },
+    r => { r.checks.constraintsAndFailures.coupled.dof = '12'; },
+    r => { r.checks.constraintsAndFailures.conflictSet = ['unrelated-mate']; },
+    r => { r.checks.constraintsAndFailures.kernelFailure.state = 'idle'; },
+    r => { r.checks.constraintsAndFailures.part.dof = '6'; },
+    r => { r.checks.bilingual.traditionalChinese.selection = '0 selected'; },
+    r => { r.progress = []; },
+    r => { r.progress[0].sourceText = 'Different actual progress'; },
+    r => { r.progress[0].total = '0'; },
+    r => { r.checks.actualKernelProgress.actualCompletedProgress = []; },
+    r => { r.downloads[0].path = '../outside.mcad'; },
+    r => { r.verifier.dependencies[0].sha256 = sha('different input'); },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/status.json', changed);
+    assert.equal((await f.external()).accepted, false, String(change));
+  }
+  await f.write('reports/status.json', report);
+  await f.write('reports/saved-status-project.mcad', 'substituted project'); assert.equal((await f.external()).accepted, false);
+});
+
+test('unit evidence binds converted readouts, unchanged physical properties and independently read STEP artifacts', async t => {
+  const f = await fixture(t);
+  const verifier = 'Synthetic unit report contract fixture; not an executed browser test';
+  const dependencies = ['tests/fixtures/project-units.mjs', 'tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json',
+    'src/static/studio-bom.js', 'src/static/studio-v5-runtime-document.js', 'src/static/studio-v5-inspection.js'];
+  for (const dependency of dependencies) {
+    await mkdir(path.dirname(path.join(f.root, dependency)), { recursive: true }); await f.write(dependency, 'synthetic unit oracle');
+  }
+  await f.write('scripts/offline-project-units-smoke.mjs', verifier);
+  await f.write('scripts/formcad-project-units-native.py', 'synthetic independent unit verifier');
+  const report = { schema: 'datumleaf.offline-project-units/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, errors: [], networkRequests: [],
+    verifier: { sha256: sha(verifier), dependencies: dependencies.map(path => ({ path, sha256: sha('synthetic unit oracle') })) },
+    checks: { unknownUnitsRejected: { diagnostic: 'units must be mm or in', documentUnchanged: true } }, downloads: [], exports: [] };
+  for (const [scope, volume, area, bodyVolumes] of [['part', 1600, 880, [1600]], ['assembly', 2944, 1632, [1600, 1344]]]) {
+    const project = JSON.stringify({ units: 'in', scope });
+    const step = 'Synthetic artifact bytes for validator unit test: SI_UNIT(.MILLI.,.METRE.) ' + scope;
+    for (const [extension, contents] of [['mcad', project], ['step', step]]) {
+      await f.write('reports/' + scope + '-inches.' + extension, contents);
+      report.downloads.push({ path: scope + '-inches.' + extension, bytes: Buffer.byteLength(contents), sha256: sha(contents) });
+    }
+    report.exports.push({ scope, path: scope + '-inches.step', sha256: sha(step) });
+    report.checks[scope] = { canonicalOnlyUnitsChanged: true, physicalGeometryUnchanged: true, densityMassAndBomUnchanged: true,
+      undoRedo: true, freshContextReopen: true, exactProperties: { volumeMm3: volume, surfaceAreaMm2: area, massKg: volume * 7850e-9 },
+      originalReadouts: { length: 'Unit length: 8.000 mm' }, inchReadouts: { length: 'Unit length: 0.314961 in' },
+      physicalBodies: bodyVolumes.map(volume => ({ geometry: { volume, valid: true, brepValid: true } })),
+      savedSha256: sha(project), stepSha256: sha(step) };
+  }
+  f.matrix.externalGates = [{ id: 'windows-chrome-offline-project-units' }, { id: 'independent-project-units-cad' }];
+  f.inventory.reports = { 'windows-chrome-offline-project-units': { path: 'reports/units.json' },
+    'independent-project-units-cad': { path: 'reports/units-native.json', sourceReport: 'reports/units.json' } };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/units.json', report);
+  const native = { schema: 'datumleaf.project-units-native/v1', ok: true, htmlSha256: report.htmlSha256,
+    verifier: { sha256: sha('synthetic independent unit verifier') }, environment: { cadquery: 'fixture', ocp: 'fixture' },
+    sourceReport: { sha256: sha(await readFile(path.join(f.root, 'reports/units.json'))) }, checks: {} };
+  for (const [scope, bodies] of [['part', [{ volumeMm3: 1600, boundsMm: [-10, -5, 0, 10, 5, 8] }]],
+    ['assembly', [{ volumeMm3: 1600, boundsMm: [-10, -5, 0, 10, 5, 8] }, { volumeMm3: 1344, boundsMm: [22, -4, 0, 34, 4, 14] }]]]) {
+    native.checks[scope] = { declaredUnits: 'mm', stepSha256: report.checks[scope].stepSha256, bodies };
+  }
+  await f.write('reports/units-native.json', native); assert.equal((await f.external()).accepted, true);
+  for (const change of [
+    r => { r.checks.part.physicalBodies[0].geometry.volume *= 25.4 ** 3; },
+    r => { r.checks.assembly.densityMassAndBomUnchanged = false; },
+    r => { r.checks.part.inchReadouts.length = 'Unit length: 8.000000 in'; },
+    r => { r.checks.part.freshContextReopen = false; },
+    r => { r.checks.unknownUnitsRejected.documentUnchanged = false; },
+    r => { r.downloads[0].path = '../outside.mcad'; },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/units.json', changed);
+    assert.equal((await f.external()).accepted, false);
+  }
+  await f.write('reports/units.json', report);
+  native.checks.assembly.bodies[1].boundsMm[0] *= 25.4;
+  await f.write('reports/units-native.json', native); assert.equal((await f.external()).accepted, false);
+  native.checks.assembly.bodies[1].boundsMm[0] = 22; await f.write('reports/units-native.json', native);
+  await f.write('reports/part-inches.step', 'substituted export'); assert.equal((await f.external()).accepted, false);
+});
+
+test('model tree evidence requires bounded windows, exact identity, real navigation and Part search', async t => {
+  const f = await fixture(t);
+  const verifier = 'Synthetic model tree evidence contract; not an executed browser test';
+  await f.write('scripts/offline-model-tree-smoke.mjs', verifier);
+  const dependencies = [];
+  for (const file of ['tests/fixtures/representative-scale.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json', 'src/static/studio-model-tree.js', 'src/static/studio-view-states.js']) {
+    await mkdir(path.dirname(path.join(f.root, file)), { recursive: true });
+    const content = 'synthetic source: ' + file;
+    await f.write(file, content); dependencies.push({ path: file, sha256: sha(content) });
+  }
+  const window = { windowed: 'true', logicalRows: 1100, mountedRows: 24, minimumRowHeight: 28,
+    viewportHeight: 560, capacity: 33, scrollHeight: 32000, scrollTop: 0 };
+  const pose = { position: [37, 28, 91], target: [4, 3, -7], up: [0, 1, 0], projection: 'orthographic', orthographicHeight: 123.456, zoom: 1.25 };
+  const framedCamera = { viewId: 'fit', bounds: [[-50000, -50000, 0], [50000, 50000, 1000]],
+    viewMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1000000, 1],
+    projectionMatrix: [0.000005, 0, 0, 0, 0, 0.000005, 0, 0, 0, 0, -2 / 1999999, 0, 0, 0, -2000001 / 1999999, 1] };
+  const framedCorners = [];
+  for (const x of [-50000, 50000]) for (const y of [-50000, 50000]) for (const z of [0, 1000]) {
+    framedCorners.push([x * 0.000005, z * 0.000005, (2 * y - 1) / 1999999]);
+  }
+  const report = { schema: 'datumleaf.offline-model-tree/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: { ...f.browser.environment }, errors: [], networkRequests: [],
+    verifier: { sha256: sha(verifier), dependencies }, checks: {
+      firstOpenFraming: { camera: framedCamera, projectedCorners: framedCorners },
+      initialWindow: { ...window, analyticVolumeChecks: 1000, allAnalyticVolumes: true, absentOffscreenRow: true },
+      searchCollapsedAndExport: { bodyId: 'body-in-collapsed-root', runtimeOccurrenceId: 'nested-occurrence',
+        selectedBodyId: 'body-in-collapsed-root', selectedOccurrenceId: 'nested-occurrence', collapsedRows: 1090,
+        originalExpansionRestored: true, exportChoiceRetainedAcrossUnmount: true },
+      keyboardAcrossWindows: { lastBodyId: 'body-last', previousBodyId: 'body-before-last',
+        atEnd: { ...window, logicalRows: 1090, scrollTop: 30000 }, homeAndExpansion: true },
+      bomReveal: { ...window, bodyId: 'body-first', runtimeOccurrenceId: 'occurrence-first' },
+      viewportReveal: { ...window, bodyId: 'body-last-chamber', scrollTop: 29000 },
+      selectionRetainsRows: { sameRow: true, mutations: 0 },
+      assemblyDocumentUnchanged: { beforeHash: sha('canonical fixture'), afterHash: sha('canonical fixture') },
+      partFeatureBodySketchDatumSearch: { queries: ['Base block extrude', 'Base block solid', 'Searchable maintenance profile', 'datum-base-x'], emptyAndClear: true },
+      mobilePartSearch: { width: 390, height: 844, documentUnchanged: true,
+        label: { text: 'Base corner X plane', width: 290, height: 14, panelWidth: 390 } },
+      manualViewPreserved: { modeAtInput: 'rebuilding', beforeSettlement: pose, afterSettlement: pose, afterEdits: pose,
+        visibilityRoundTrip: true, canonicalDocumentUnchanged: true },
+      savedViewPreserved: { expected: pose, actual: pose, viewId: 'saved:saved-camera-control', freshContext: true },
+    } };
+  for (const [suffix, channel] of [['edge', 'msedge'], ['chrome', 'chrome']]) {
+    const id = 'windows-' + suffix + '-offline-model-tree';
+    f.matrix.externalGates = [{ id }]; f.inventory.reports = { [id]: { path: 'reports/model-tree.json' } };
+    report.environment.browserChannel = channel;
+    await f.write('reports/evidence.json', f.inventory); await f.write('reports/model-tree.json', report);
+    assert.equal((await f.external()).accepted, true);
+  }
+  for (const change of [
+    r => { r.checks.firstOpenFraming.projectedCorners[0][0] = 1.1; },
+    r => { r.checks.firstOpenFraming.camera.bounds[1][0] += 1000; },
+    r => { r.checks.manualViewPreserved.modeAtInput = 'idle'; },
+    r => { r.checks.manualViewPreserved.afterSettlement = { ...r.checks.manualViewPreserved.afterSettlement, position: [0, 0, 500] }; },
+    r => { r.checks.manualViewPreserved.afterEdits = { ...r.checks.manualViewPreserved.afterEdits, zoom: 2 }; },
+    r => { r.checks.savedViewPreserved.actual = { ...r.checks.savedViewPreserved.actual, orthographicHeight: 100 }; },
+    r => { r.checks.initialWindow.mountedRows = 1100; },
+    r => { r.checks.initialWindow.capacity = 1100; },
+    r => { r.checks.initialWindow.absentOffscreenRow = false; },
+    r => { r.checks.initialWindow.analyticVolumeChecks = 999; },
+    r => { r.checks.initialWindow.allAnalyticVolumes = false; },
+    r => { r.checks.searchCollapsedAndExport.selectedBodyId = 'another-body'; },
+    r => { r.checks.searchCollapsedAndExport.originalExpansionRestored = false; },
+    r => { r.checks.searchCollapsedAndExport.exportChoiceRetainedAcrossUnmount = false; },
+    r => { r.checks.keyboardAcrossWindows.atEnd.scrollTop = 0; },
+    r => { r.checks.keyboardAcrossWindows.homeAndExpansion = false; },
+    r => { delete r.checks.bomReveal.runtimeOccurrenceId; },
+    r => { r.checks.viewportReveal.bodyId = r.checks.bomReveal.bodyId; },
+    r => { r.checks.selectionRetainsRows.mutations = 1; },
+    r => { r.checks.assemblyDocumentUnchanged.afterHash = sha('changed document'); },
+    r => { r.checks.partFeatureBodySketchDatumSearch.queries.pop(); },
+    r => { r.checks.mobilePartSearch.width = 1920; },
+    r => { r.checks.mobilePartSearch.label.width = 22; },
+    r => { r.environment.browserChannel = 'msedge'; },
+    r => { delete r.checks.viewportReveal; },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/model-tree.json', changed);
+    assert.equal((await f.external()).accepted, false);
+  }
+  await f.write('reports/model-tree.json', report);
+  await f.write('src/static/studio-model-tree.js', 'changed model tree helper');
+  assert.equal((await f.external()).accepted, false);
+});
+
+test('definition pool evidence requires actual nested targets, complete cancellation and exact retry', async t => {
+  const f = await fixture(t);
+  const verifier = 'Synthetic contract fixture; not an executed browser test';
+  const dependency = 'tests/fixtures/representative-scale.mjs';
+  await mkdir(path.join(f.root, 'tests/fixtures'), { recursive: true });
+  await f.write('scripts/offline-definition-pool.mjs', verifier); await f.write(dependency, 'synthetic rich fixture');
+  const report = { schema: 'datumleaf.offline-definition-pool/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: { ...f.browser.environment, hardwareConcurrency: 8 }, errors: [], networkRequests: [],
+    verifier: { sha256: sha(verifier), dependencies: [{ path: dependency, sha256: sha('synthetic rich fixture') }] },
+    checks: {
+      parentCancellation: { observedParentAndChildren: Array.from({ length: 5 }, (_, index) => ({ targetId: 'target-' + index, url: 'blob:embedded-kernel' })),
+        nestedChildren: 4, remainingWorkerTargets: 0, noLateSettlementMs: 1500 },
+      retry: { exactBodies: 50, allAnalyticVolumes: true, remainingWorkerTargets: 1, parentTargetId: 'retry-parent', canonicalHash: sha('actual fixture') },
+      projectReplacement: { oldParentRemoved: true, newExactBodies: 5, remainingWorkerTargets: 1, allAnalyticVolumes: true },
+    } };
+  f.matrix.externalGates = [{ id: 'windows-chrome-offline-definition-pool' }];
+  f.inventory.reports = { 'windows-chrome-offline-definition-pool': { path: 'reports/pool.json' } };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/pool.json', report);
+  assert.equal((await f.external()).accepted, true);
+  for (const change of [
+    r => { r.checks.parentCancellation.remainingWorkerTargets = 1; },
+    r => { delete r.checks.parentCancellation.noLateSettlementMs; },
+    r => { r.checks.parentCancellation.observedParentAndChildren[1].targetId = 'target-0'; },
+    r => { r.checks.parentCancellation.observedParentAndChildren[1].url = 'https://external/worker.js'; },
+    r => { r.checks.retry.allAnalyticVolumes = false; },
+    r => { r.checks.projectReplacement.oldParentRemoved = false; },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/pool.json', changed);
+    assert.equal((await f.external()).accepted, false);
+  }
+});
+
+test('topology evidence refuses automatic ambiguity expansion, missing repair and stale fixture bytes', async t => {
+  const f = await fixture(t);
+  const verifier = 'Synthetic topology evidence contract; not an executed browser test';
+  const dependency = 'tests/fixtures/topology-lifecycle.mjs';
+  await mkdir(path.join(f.root, 'tests/fixtures'), { recursive: true });
+  await f.write('scripts/offline-topology-smoke.mjs', verifier);
+  await f.write(dependency, 'synthetic topology fixture');
+  const report = { schema: 'datumleaf.offline-topology/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, errors: [], networkRequests: [],
+    verifier: { sha256: sha(verifier), dependencies: [{ path: dependency, sha256: sha('synthetic topology fixture') }] },
+    checks: {
+      holeLifecycle: { exactVolumeAndFilletAxisCheckedAtEveryStep: true },
+      radiusOnlyEdit: {},
+      freshContextReopen: { newBrowserContext: true, projectSha256: sha('saved fixture') },
+      ambiguityDiagnostic: { code: 'TOPOLOGY_REFERENCE_AMBIGUOUS', noPublishedSolid: true },
+      ambiguousPicker: { actualCandidateCount: 2, candidateStableIds: ['first', 'second'], preselectedCount: '0 picked',
+        applyWithoutReselect: { rejected: true, documentUnchanged: true } },
+      explicitReselect: { genuineCanvasClicks: 3, selectionCounts: [1, 2, 1], explicitMultipleEdgesAllowed: true,
+        validSingleSolid: true, persistedReference: { name: 'chosen edge' }, exactVolumeMm3: 2.4 },
+    } };
+  f.matrix.externalGates = [{ id: 'windows-chrome-offline-topology' }];
+  f.inventory.reports = { 'windows-chrome-offline-topology': { path: 'reports/topology.json' } };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/topology.json', report);
+  assert.equal((await f.external()).accepted, true);
+  for (const change of [
+    r => { r.checks.holeLifecycle.exactVolumeAndFilletAxisCheckedAtEveryStep = false; },
+    r => { r.checks.ambiguousPicker.preselectedCount = '2 picked'; },
+    r => { r.checks.ambiguousPicker.candidateStableIds = ['same', 'same']; },
+    r => { r.checks.ambiguousPicker.applyWithoutReselect.documentUnchanged = false; },
+    r => { r.checks.explicitReselect.genuineCanvasClicks = 0; },
+    r => { delete r.checks.explicitReselect; },
+    r => { r.environment.browserChannel = 'msedge'; },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/topology.json', changed);
+    assert.equal((await f.external()).accepted, false);
+  }
+  await f.write('reports/topology.json', report); await f.write(dependency, 'changed topology fixture');
+  assert.equal((await f.external()).accepted, false);
+});
 
 test('native import cancellation evidence binds actual source, preserved download, history and delayed replies', async t => {
   const f = await fixture(t);
@@ -132,6 +410,7 @@ async function fixture(t) {
   await write('src/static/icon.svg', '<svg/>');
   await write('src/static/kernel.wasm', 'fixture wasm');
   await write('scripts/offline-browser-smoke.mjs', 'fixture verifier');
+  await write('scripts/host-identity.mjs', 'fixture hardware identity verifier');
   await write('scripts/formcad-independent-cad.py', '# fixture native verifier');
   await write('scripts/build-offline.mjs', '// fixture builder');
   await write('package.json', { name: 'fixture' });
@@ -146,7 +425,8 @@ async function fixture(t) {
     testRegistry: [{ id: 'fixture-regression' }],
     externalGates: [{ id: 'windows-chrome-offline', status: 'verified' }] };
   const browser = { schema: 'formcad.offline-browser/v1', ok: true,
-    verifier: { sha256: sha('fixture verifier') },
+    verifier: { sha256: sha('fixture verifier'),
+      dependencies: [{ path: 'scripts/host-identity.mjs', sha256: sha('fixture hardware identity verifier') }] },
     environment: { platform: 'win32', browserChannel: 'chrome', browser: '159',
       browserExecutable: 'C:/Chrome/chrome.exe', userAgent: 'fixture Chrome',
       protocol: 'file:', freshContext: true, browserContextOffline: true },
@@ -512,18 +792,21 @@ test('XCAF native readback binds metadata oracles, actual browser exports and un
   await f.write('reports/xcaf-native.json', native); assert.equal((await f.external()).accepted, false);
 });
 
-test('cross-machine transfer rejects same-host reopen and substituted source files', async t => {
+test('cross-machine transfer binds distinct Windows hardware identities and unchanged source artifacts', async t => {
   const f = await fixture(t);
   await f.write('scripts/offline-transfer-smoke.mjs', 'fixture transfer verifier');
-  f.browser.environment.hostId = sha('source machine'); f.browser.environment.hostIdMethod = 'sha256-hostname-v1';
+  f.browser.environment.hostId = sha('a1b2c3d4-5678-9abc-def0-123456789abc');
+  f.browser.environment.hostIdMethod = 'sha256-smbios-uuid-v1';
+  f.browser.environment.hostname = 'reused-runner-name';
+  f.browser.environment.githubRunId = 'same-workflow-run';
   f.browser.checks.portableProject = { projectSha256: sha('actual saved project'), documentSha256: sha('canonical project') };
   await f.write('reports/browser.json', f.browser);
   const report = { schema: 'datumleaf.offline-transfer/v1', ok: true, html: f.browser.html,
-    verifier: { sha256: sha('fixture transfer verifier') },
+    verifier: { sha256: sha('fixture transfer verifier'), dependencies: structuredClone(f.browser.verifier.dependencies) },
     sourceReport: { sha256: sha(await readFile(path.join(f.root, 'reports/browser.json'))) },
     transferredProject: { sha256: f.browser.checks.portableProject.projectSha256 },
-    sourceEnvironment: f.browser.environment,
-    environment: { ...f.browser.environment, hostId: sha('target machine') },
+    sourceEnvironment: structuredClone(f.browser.environment),
+    environment: { ...f.browser.environment, hostId: sha('b1b2c3d4-5678-9abc-def0-123456789abc') },
     checks: { freshOfflineStartup: {}, transferredExactGeometry: {
       documentSha256: f.browser.checks.portableProject.documentSha256, exactResourcesUnchanged: true, embeddedResourceCount: 1,
       geometry: { valid: true, brepValid: true, solidCount: 1, volume: 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8 } },
@@ -532,13 +815,40 @@ test('cross-machine transfer rejects same-host reopen and substituted source fil
   f.inventory.reports['windows-cross-machine-portability'] = { path: 'reports/transfer.json', sourceReport: 'reports/browser.json' };
   await f.write('reports/evidence.json', f.inventory); await f.write('reports/transfer.json', report);
   assert.equal((await f.external()).accepted, true);
-  report.environment.hostId = f.browser.environment.hostId;
-  await f.write('reports/transfer.json', report); assert.equal((await f.external()).accepted, false);
-  report.environment.hostId = sha('target machine'); report.transferredProject.sha256 = sha('different project');
-  await f.write('reports/transfer.json', report); assert.equal((await f.external()).accepted, false);
-  report.transferredProject.sha256 = f.browser.checks.portableProject.projectSha256;
-  report.checks.transferredExactGeometry.geometry.volume += 1;
-  await f.write('reports/transfer.json', report); assert.equal((await f.external()).accepted, false);
+  const cases = [
+    ['the same hardware after hostname/job changes', (candidate, source) => {
+      candidate.environment.hostId = source.environment.hostId;
+      candidate.environment.hostname = 'renamed-machine'; candidate.environment.githubRunId = 'another-job';
+    }, /SMBIOS hardware identities/],
+    ['legacy hostname hashes even when both differ', (candidate, source) => {
+      source.environment.hostIdMethod = candidate.environment.hostIdMethod = candidate.sourceEnvironment.hostIdMethod = 'sha256-hostname-v1';
+    }, /SMBIOS hardware identities/],
+    ['a missing target hardware identity', candidate => { delete candidate.environment.hostId; }, /SMBIOS hardware identities/],
+    ['a mismatched echoed source identity method', candidate => { candidate.sourceEnvironment.hostIdMethod = 'sha256-hostname-v1'; }, /SMBIOS hardware identities/],
+    ['a mismatched echoed source host', candidate => { candidate.sourceEnvironment.hostId = sha('substituted host'); }, /SMBIOS hardware identities/],
+    ['a non-Windows source', (candidate, source) => { source.environment.platform = 'linux'; candidate.sourceEnvironment.platform = 'linux'; }, /Wrong operating system/],
+    ['a non-Windows target', candidate => { candidate.environment.platform = 'linux'; }, /Wrong operating system/],
+    ['a missing target identity-helper hash', candidate => { candidate.verifier.dependencies = []; }, /verifier dependency/],
+    ['a stale target identity-helper hash', candidate => { candidate.verifier.dependencies[0].sha256 = sha('old helper'); }, /verifier dependency/],
+    ['a duplicate target identity-helper hash', candidate => { candidate.verifier.dependencies.push(candidate.verifier.dependencies[0]); }, /verifier dependency/],
+    ['a missing source identity-helper hash', (candidate, source) => { source.verifier.dependencies = []; }, /verifier dependency/],
+    ['a stale source identity-helper hash', (candidate, source) => { source.verifier.dependencies[0].sha256 = sha('old helper'); }, /verifier dependency/],
+    ['a substituted project', candidate => { candidate.transferredProject.sha256 = sha('different project'); }, /actual project saved/],
+    ['changed exact geometry', candidate => { candidate.checks.transferredExactGeometry.geometry.volume += 1; }, /Cross-machine exact geometry/],
+  ];
+  for (const [name, change, expectedReason] of cases) {
+    await t.test('rejects ' + name, async () => {
+      const candidate = structuredClone(report), source = structuredClone(f.browser);
+      change(candidate, source);
+      await f.write('reports/browser.json', source);
+      candidate.sourceReport.sha256 = sha(await readFile(path.join(f.root, 'reports/browser.json')));
+      await f.write('reports/transfer.json', candidate);
+      const result = await f.external();
+      assert.equal(result.accepted, false);
+      const crossMachine = result.results.find(entry => entry.gateId === 'windows-cross-machine-portability');
+      assert.match(crossMachine.reasons.join('\n'), expectedReason);
+    });
+  }
 });
 
 test('representative-scale acceptance cannot be approved with a status or unrelated report', async t => {

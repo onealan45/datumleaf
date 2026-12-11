@@ -36,6 +36,10 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Cancel operation':'取消計算', 'Retry rebuild':'重新計算',
     'Done':'完成', 'Delete':'刪除', 'Remove':'移除', 'Edit':'編輯', 'Rename':'重新命名',
     'Add':'新增', 'Update':'更新', 'Reset':'重設', 'Clear':'清除', 'Search':'搜尋',
+    'Search commands':'搜尋指令', 'Rename project':'重新命名專案', 'Project name':'專案名稱',
+    'Model':'模型', 'Refresh exact preview':'更新精確圖紙預覽',
+    'Editing shared part definition':'編輯共用零件定義', 'Return to assembly':'返回組合件',
+    'Readouts':'讀值單位', 'Inputs: mm · °':'輸入：mm · °',
     'Templates':'零件庫', 'Template library':'零件庫與範例', 'Open Template library':'開啟零件庫',
     'Project file':'設備專案', 'Save project':'儲存專案', 'Open project':'開啟專案',
     'Recovery':'復原記錄', 'Recover':'復原記錄', 'New part':'新建零件', 'New assembly':'新建組合件',
@@ -88,7 +92,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }));
   const originalTexts = new WeakMap();
   let language = 'zh-Hant';
-  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button';
+  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button, #bw-command-search-open, #bw-command-search-title, #bw-project-rename-title, .ws-project-units, #bw-project-input-units, #bw-drawing-workspace-open, .ws-drawing-workspace-tabs, #bw-drawing-preview-refresh, #bw-shared-definition-banner > span > b, #bw-shared-definition-return';
   const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
   function translateControl(element) {
     if (element.closest(documentSelector)) return;

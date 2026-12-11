@@ -31,7 +31,13 @@
     if (!sticky) say.t = setTimeout(() => (el.hidden = true), 6000);
   };
   const appEl = document.querySelector('.cadstudio-app');
+  const projectFileStatus = { projectId: null, currentHash: null, savedHash: null, receipt: null };
+  let statusConstraintTrace = null, statusConstraintSummary = null;
   const helpDialog = $('bw-help');
+  const { createStudioCommandSearch } = await import('/static/studio-command-search.js');
+  const { studioDisplayUnits, formatStudioQuantity } = await import('/static/studio-units.js');
+  let commandSearchUi = null;
+  let sharedDefinitionReturn = null;
   const SEEDED = 'bw-studio-v2-seeded';
   const WELCOME = 'bw-studio-welcome-v1';
   const TOUR_SEEN = 'bw-studio-tour-v1';
@@ -61,6 +67,8 @@
     });
   const v5RuntimeTools = await import('/static/studio-v5-runtime-document.js');
   const { watchKernelRequest, KERNEL_IDLE_TIMEOUT_MS } = await import('/static/studio-kernel-request.js');
+  const { resolveTopologyReference } = await import('/static/studio-topology-reference-resolver.js');
+  const modelTreeTools = await import('/static/studio-model-tree.js');
   const agentTools = await import('/static/studio-agent-service.js');
   const addinTools = await import('/static/studio-addin-api.js');
   const pdmTools = await import('/static/studio-pdm.js');
@@ -72,6 +80,7 @@
   const drawingDxfTools = await import('/static/studio-drawing-dxf.js');
   const drawingSheetDxfTools = await import('/static/studio-drawing-sheet-dxf.js');
   const drawingBookTools = await import('/static/studio-drawing-book.js');
+  const drawingPoseTools = await import('/static/studio-drawing-pose.js');
   const drawingPdfTools = await import('/static/studio-drawing-pdf.js');
   const drawingViewTools = await import('/static/studio-drawing-views.js');
   const drawingStandardTools = await import('/static/studio-drawing-standards.js');
@@ -1087,15 +1096,14 @@
     if (scope) {
       const surfaces = scope.localBodies.filter(body => body.geometry.kind === 'surface');
       const solids = scope.localBodies.filter(body => body.geometry.kind !== 'surface');
-      const format = value => value.toLocaleString(chinese ? 'zh-TW' : 'en-US', { maximumFractionDigits: 6 });
       const summaries = [];
       if (solids.length) {
         const volume = solids.reduce((sum, body) => sum + body.geometry.volume, 0);
-        summaries.push(chinese ? solids.length + ' 個實體，體積 ' + format(volume) + ' mm³' : solids.length + ' solid bodies, volume ' + format(volume) + ' mm³');
+        summaries.push((chinese ? solids.length + ' 個實體，體積 ' : solids.length + ' solid bodies, volume ') + formatStudioQuantity(volume, 'mm³', doc));
       }
       if (surfaces.length) {
         const area = surfaces.reduce((sum, body) => sum + body.geometry.surfaceArea, 0);
-        summaries.push(chinese ? surfaces.length + ' 個曲面，面積 ' + format(area) + ' mm²' : surfaces.length + ' surface bodies, area ' + format(area) + ' mm²');
+        summaries.push((chinese ? surfaces.length + ' 個曲面，面積 ' : surfaces.length + ' surface bodies, area ') + formatStudioQuantity(area, 'mm²', doc));
       }
       details.textContent = (chinese ? '精確零件定義：' : 'Exact part definition: ') + summaries.join(chinese ? '；' : '; ') + (chinese ? '。' : '.');
     }
@@ -1246,6 +1254,7 @@
     if (!operation) {
       $('bw-kernel-operation-status').textContent = chinese
         ? '精確模型尚未完成；專案內容已保留。' : 'Exact model incomplete; your document is preserved.';
+      renderFooterKernelStatus();
       return;
     }
     const progress = operation.progress;
@@ -1254,6 +1263,7 @@
       : { preparing: 'Preparing exact model', features: 'Building features', definitions: 'Building parts', placements: 'Solving assembly', meshes: 'Preparing display model', views: 'Generating drawing', 'projection-groups': 'Projecting drawing edges', inspection: 'Computing solid properties', interference: 'Checking interference and clearance', export: 'Exporting model' };
     $('bw-kernel-operation-status').textContent = (labels[progress?.phase] || labels.preparing)
       + (progress && progress.phase !== 'preparing' ? ` · ${progress.completed} / ${progress.total}` : '…');
+    renderFooterKernelStatus(operation);
   }
 
   function trackKernelOperation(request, cancel, liveTarget = null) {
@@ -1750,6 +1760,89 @@
   const LOCAL_AGENT_BRIDGE_ORIGIN = 'http://127.0.0.1:' + LOCAL_AGENT_BRIDGE_PORT;
   let lastInspection = null;
 
+  function setFooterText(id, text) {
+    const element = $(id);
+    if (element && element.textContent !== text) element.textContent = text;
+    return element;
+  }
+
+  function renderFooterKernelStatus(operation = null) {
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    const element = $('bw-status-kernel');
+    if (!element) return;
+    operation ||= [...kernelOperations.values()].filter(entry => entry.request.projectId === projectId).at(-1);
+    if (operation) {
+      element.dataset.state = 'working';
+      element.dataset.phase = operation.progress?.phase || 'preparing';
+      element.dataset.completed = String(operation.progress?.completed ?? 0);
+      element.dataset.total = String(operation.progress?.total ?? 0);
+      setFooterText('bw-status-kernel', $('bw-kernel-operation-status').textContent || (chinese ? '計算中…' : 'Computing…'));
+    } else {
+      const failed = kernelRetryAvailable || lastKernelErrors.length > 0;
+      element.dataset.state = failed ? 'failed' : 'idle';
+      delete element.dataset.phase; delete element.dataset.completed; delete element.dataset.total;
+      setFooterText('bw-status-kernel', failed ? (chinese ? '重建未完成／有錯誤' : 'Rebuild incomplete / errors') : (chinese ? '就緒' : 'Ready'));
+    }
+  }
+
+  function renderProjectFileStatus() {
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    const matches = Boolean(projectFileStatus.savedHash && projectFileStatus.savedHash === projectFileStatus.currentHash);
+    const state = matches ? projectFileStatus.receipt : 'unsaved';
+    const labels = chinese
+      ? { opened: '與開啟的專案檔一致', downloaded: '已建立目前專案下載', persisted: '專案檔已驗證儲存', unsaved: projectFileStatus.savedHash ? '專案檔有未儲存變更' : '請儲存專案檔' }
+      : { opened: 'Matches opened project file', downloaded: 'Current project download created', persisted: 'Project file save verified', unsaved: projectFileStatus.savedHash ? 'Unsaved project file changes' : 'Save a project file' };
+    const element = setFooterText('bw-status-file', labels[state]);
+    if (element) {
+      element.dataset.state = state; element.dataset.dirty = String(!matches);
+      element.title = chinese ? '瀏覽器復原副本不等於專案檔。下載後請確認檔案已存入你的資料夾。'
+        : 'Browser recovery is separate from a project file. After download, confirm that the file was saved to your folder.';
+    }
+  }
+
+  function recordProjectFileReceipt(documentHash, receipt) {
+    projectFileStatus.savedHash = documentHash; projectFileStatus.receipt = receipt;
+    renderProjectFileStatus();
+  }
+
+  function renderFooterSelectionAndConstraints() {
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    // Selection refresh stays O(1); neither hashing the document nor walking
+    // the assembly is allowed on this frequently used pointer path.
+    const count = v6SemanticSelection.length || Number(Boolean(primaryV6EntitySelection()));
+    const selection = setFooterText('bw-status-selection', chinese ? '已選取 ' + count + ' 項' : count + ' selected');
+    if (selection) selection.dataset.count = String(count);
+    const pill = $('bw-sk-dof'), element = $('bw-status-constraints');
+    if (!element) return;
+    if ((mode.kind === 'sketching' || mode.kind === 'press-pull') && pill && !pill.hidden) {
+      delete element.dataset.dof; delete element.dataset.conflicts;
+      element.dataset.state = pill.classList.contains('is-conflict') ? 'conflict' : pill.classList.contains('is-defined') ? 'fully-constrained' : 'under-constrained';
+      setFooterText('bw-status-constraints', (chinese ? '草圖：' : 'Sketch: ') + pill.textContent);
+      return;
+    }
+    if (doc.rootDocument?.kind !== 'assembly') {
+      delete element.dataset.dof; delete element.dataset.conflicts;
+      element.dataset.state = 'none'; setFooterText('bw-status-constraints', chinese ? '約束：—' : 'Constraints: —'); return;
+    }
+    if (statusConstraintTrace !== lastEvaluationTrace || !statusConstraintSummary) {
+      statusConstraintTrace = lastEvaluationTrace;
+      const conflicts = lastEvaluationTrace?.conflicts || [];
+      // Component mobility counts independent system motion. Summing each
+      // occurrence's mobility would count a floating rigid group repeatedly.
+      const components = lastEvaluationTrace?.solverComponents || [];
+      const dofs = (components.length ? components.map(component => component.degreesOfFreedom)
+        : Object.values(lastEvaluationTrace?.degreesOfFreedom || {})).filter(Number.isFinite);
+      statusConstraintSummary = { conflicts: conflicts.length, dof: dofs.length ? dofs.reduce((sum, value) => sum + value, 0) : null,
+        state: lastEvaluationTrace?.solverState || 'pending' };
+    }
+    const summary = statusConstraintSummary;
+    element.dataset.state = summary.conflicts ? 'conflict' : summary.state;
+    element.dataset.dof = summary.dof == null ? '' : String(summary.dof);
+    element.dataset.conflicts = String(summary.conflicts);
+    setFooterText('bw-status-constraints', summary.conflicts ? (chinese ? '配合衝突：' : 'Mate conflicts: ') + summary.conflicts
+      : summary.dof != null ? summary.dof + (chinese ? ' 自由度' : ' DOF') : (chinese ? '約束解算中…' : 'Solving constraints…'));
+  }
+
   const deepCopy = (o) => JSON.parse(JSON.stringify(o));
   function setAgentCommitSettlementLock(locked) {
     if (locked) agentDocumentSettlementDepth++;
@@ -2095,6 +2188,7 @@
   }
 
   function resetAgentForProjectChange(reason, options = {}) {
+    sharedDefinitionReturn = null;
     if (options.keepRevision !== true) commandRevision = 0;
     liveAgentService = null;
     latestPersistenceState = { status: 'idle', receipt: null };
@@ -3386,6 +3480,7 @@
       return deepCopy(generatedRecord.persisted);
     }
     generatedRecord.persisted = deepCopy(completion);
+    if (completion.format === 'project') recordProjectFileReceipt(completion.documentHash, 'persisted');
     latestArtifactState = {
       status: 'persisted',
       generated: deepCopy(generated),
@@ -3739,6 +3834,13 @@
   let v6TopologyCache = null;
   let v6CameraTransitionGeneration = 0;
   const v6TreeExpansion = new Map();
+  let assemblyTreeModel = null;
+  let modelTreeSearch = '';
+  let modelTreeDocumentKey = '';
+  let modelTreeSearchSections = null;
+  let modelTreeSearchScroll = 0;
+  let modelTreeFrame = 0;
+  const assemblySearchCollapsed = new Set();
   const v6PanelOpen = new Map([
     ['model-tree', true],
     ['inspector', true],
@@ -3856,14 +3958,15 @@
     return entry?._runtimeBodyId || entry?.owner?.id;
   }
 
-  function v6TopologyInventory() {
-    if (v6TopologyCache) return v6TopologyCache;
+  function v6TopologyInventory(bodyScope = null) {
+    if (v6TopologyCache) return bodyScope ? v6TopologyCache.filter(entry => bodyScope.has(entry.owner.id)) : v6TopologyCache;
     const items = [];
     for (const [bodyId, mesh] of bodyMeshes) {
       if (mesh.userData.editContextRole === 'surrounding') continue;
       const publicBodyId = mesh.userData.editContextRole === 'active'
         ? lastBodyResults.find((entry) => entry.bodyId === bodyId)?.sourceBodyId || bodyId
         : bodyId;
+      if (bodyScope && !bodyScope.has(publicBodyId)) continue;
       for (const face of mesh.userData.topologyFaces || []) {
         const signature = { kind: 'face', ...deepCopy(face.sig) };
         items.push({
@@ -3887,6 +3990,7 @@
       const publicBodyId = line.userData.editContextRole === 'active'
         ? lastBodyResults.find((entry) => entry.bodyId === runtimeBodyId)?.sourceBodyId || runtimeBodyId
         : runtimeBodyId;
+      if (bodyScope && !bodyScope.has(publicBodyId)) continue;
       for (const entry of line.userData.edgeEntries || []) {
         const signature = { kind: 'edge', ...deepCopy(entry.sig) };
         items.push({
@@ -3906,6 +4010,7 @@
       const publicBodyId = mesh.userData.editContextRole === 'active'
         ? lastBodyResults.find((entry) => entry.bodyId === bodyId)?.sourceBodyId || bodyId
         : bodyId;
+      if (bodyScope && !bodyScope.has(publicBodyId)) continue;
       for (const vertex of mesh.userData.topologyVertices || []) {
         const point = deepCopy(vertex.sig?.p);
         if (!Array.isArray(point) || point.length !== 3) continue;
@@ -3921,12 +4026,12 @@
         });
       }
     }
-    v6TopologyCache = items;
-    return v6TopologyCache;
+    if (!bodyScope) v6TopologyCache = items;
+    return items;
   }
 
-  function v6PublicTopologyInventory() {
-    return v6TopologyInventory()
+  function v6PublicTopologyInventory(bodyScope = null) {
+    return v6TopologyInventory(bodyScope)
       .filter((entry) => Boolean(entry._topologyName))
       .map(({ _topologyName, _runtimeBodyId, _faceId, _line, _entry, _point, ...entry }) => deepCopy(entry));
   }
@@ -3943,13 +4048,14 @@
   }
 
   function v6SubshapeExists(ref) {
-    return v6TopologyInventory().some((candidate) => v6TopologySelectionMatches(candidate, ref));
+    if (!ref?.owner?.id) return false;
+    return v6TopologyInventory(new Set([ref.owner.id])).some((candidate) => v6TopologySelectionMatches(candidate, ref));
   }
 
   function v6EntityExists(entity) {
     if (entity?.owner) return v6SubshapeExists(entity);
     if (entity.kind === 'feature') return partFeatures().some((entry) => entry.id === entity.id);
-    if (entity.kind === 'parameter') return (doc.parameters || []).some((entry) => entry.id === entity.id);
+    if (entity.kind === 'parameter') return editableParameterRows().some(({ parameter }) => parameter.id === entity.id);
     if (entity.kind === 'body') {
       if (lastBodyResults.some((entry) => entry.bodyId === entity.id)) return true;
       return v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'part'
@@ -3961,6 +4067,7 @@
         && v5RuntimeTools.studioV5RootAssembly(doc).occurrences.some((entry) => entry.id === entity.id);
     }
     if (!v5RuntimeTools.isStudioV5Project(doc)) return false;
+    if (entity.kind === 'measurement') return v5InspectionTools.studioV5Measurements(doc).some((entry) => entry.id === entity.id);
     if (doc.rootDocument?.kind === 'part') {
       const part = v5RuntimeTools.studioV5RootPart(doc);
       if (entity.kind === 'datum') return part.referenceGeometry.some((entry) => entry.id === entity.id);
@@ -3979,7 +4086,6 @@
       if (entity.kind === 'occurrence-pattern') return assembly.occurrencePatterns.some((entry) => entry.id === entity.id);
       if (entity.kind === 'section') return assembly.sectionViews.some((entry) => entry.id === entity.id);
       if (entity.kind === 'exploded-view') return assembly.explodedViews.some((entry) => entry.id === entity.id);
-      if (entity.kind === 'measurement') return v5InspectionTools.studioV5Measurements(doc).some((entry) => entry.id === entity.id);
       if (entity.kind === 'stage-group') return v5InspectionTools.studioV5AxialStageGroups(doc).some((entry) => entry.id === entity.id);
     }
     return false;
@@ -4025,10 +4131,10 @@
     syncV6TreeSelectionClasses();
   }
 
-  function selectV6Entity(entity) {
+  function selectV6Entity(entity, { deferRefresh = false } = {}) {
     const target = entity?.owner || entity;
-    if (target.kind === 'body') selectBody(target.id);
-    else if (target.kind === 'occurrence') selectOccurrence(target.id);
+    if (target.kind === 'body') selectBody(target.id, { deferRefresh });
+    else if (target.kind === 'occurrence') selectOccurrence(target.id, { deferRefresh });
     else if (target.kind === 'feature') selectFeature(target.id);
     else if (target.kind === 'mate') selectMate(target.id);
     else if (target.kind === 'assembly-feature') selectAssemblyFeature(target.id);
@@ -4069,11 +4175,20 @@
       }
     }
     if (!unique.length) return clearV6Selection();
-    selectV6Entity(unique[0]);
+    const owner = unique[0].owner || unique[0];
+    const deferRefresh = doc.rootDocument?.kind === 'assembly'
+      && (owner.kind === 'body' || owner.kind === 'occurrence');
+    // The final semantic set owns highlighting. Refresh once after both the
+    // primary body/occurrence and the complete multi-selection are installed.
+    selectV6Entity(unique[0], { deferRefresh });
     v6SemanticSelection = unique;
+    if (deferRefresh) {
+      if (owner.kind === 'body') revealAssemblyTreeRow(owner);
+      syncAssemblySelectionRows();
+    }
     renderContext();
     syncBodyMeshState();
-    syncV6TreeSelectionClasses();
+    if (deferRefresh) noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
   function showV6Narration(cue) {
@@ -4191,7 +4306,7 @@
       const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
       for (const occurrence of assembly.occurrences) {
         const entity = { kind: 'occurrence', id: occurrence.id };
-        if (v6TreeExpansion.get(v6SelectionRefKey(entity)) !== false) expanded.push(entity);
+        if (assemblyOccurrenceExpanded(occurrence)) expanded.push(entity);
       }
     }
     for (const [key, value] of v6TreeExpansion) {
@@ -4251,6 +4366,9 @@
   function v6SurfaceState() {
     return {
       help: { open: Boolean(helpDialog?.open) },
+      projectRename: { open: Boolean($('bw-project-rename')?.open), name: String($('bw-project-rename-name')?.value || '') },
+      commandSearch: { open: Boolean($('bw-command-search')?.open), query: String($('bw-command-search-input')?.value || '') },
+      modelTree: { query: modelTreeSearch },
       templates: {
         open: Boolean(templateDialog?.open),
         selectedTemplateId: selectedTemplate?.id || null,
@@ -4538,7 +4656,12 @@
         'project.clear',
         'body.create',
         'app.help',
+        'app.command-search',
+        'document.return-assembly',
+        'tree.search.clear',
         'dialog.clear.cancel',
+        'dialog.project-rename.cancel',
+        'dialog.command-search.close',
         'dialog.draft.keep',
         'dialog.draft.discard',
         'dialog.template.close',
@@ -4556,7 +4679,7 @@
         throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'The requested normal Studio control is not released through control.invoke.');
       }
     }
-    if (action.kind === 'control.setValue' && !['template.search', 'viewport.projection'].includes(action.controlId)) {
+    if (action.kind === 'control.setValue' && !['template.search', 'viewport.projection', 'command.search', 'tree.search'].includes(action.controlId)) {
       throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'The requested normal Studio field is not released through control.setValue.');
     }
     if (action.kind === 'control.setValue' && action.controlId === 'viewport.projection' && !['perspective', 'orthographic'].includes(action.value)) {
@@ -4707,6 +4830,18 @@
   }
 
   async function revealV6TreeEntity(entity) {
+    if (doc.rootDocument?.kind === 'assembly' && ['body', 'occurrence', 'assembly-feature', 'smart-fastener'].includes(entity.kind)) {
+      showWorkspace('assembly', false);
+      if (!assemblyTreeModel) renderAssemblyTree();
+      const row = revealAssemblyTreeRow(entity);
+      if (row) {
+        document.querySelectorAll('.is-agent-revealed').forEach(candidate => candidate.classList.remove('is-agent-revealed'));
+        row.classList.add('is-agent-revealed');
+        await waitForV6PresentationFrame();
+        return row.getAttribute('aria-label') || row.textContent?.trim() || entity.id;
+      }
+    }
+    if (modelTreeSearch) setModelTreeSearch('');
     if (entity.kind === 'occurrence' || entity.kind === 'assembly-feature') {
       showWorkspace('assembly', false);
       renderAssemblyTree();
@@ -4744,8 +4879,11 @@
   }
 
   function setV6TreeExpanded(entity, expanded) {
+    if (modelTreeSearch) setModelTreeSearch('');
     v6TreeExpansion.set(v6SelectionRefKey(entity), expanded);
-    renderAssemblyTree();
+    const logical = assemblyTreeModel?.rowsByKey.get('occurrence:' + entity.id);
+    if (logical) { logical.expanded = expanded; refreshAssemblyTreeFilter(); }
+    else renderAssemblyTree();
     const row = [...document.querySelectorAll('[data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history [data-sel]')]
       .find((candidate) =>
         (candidate.dataset.occurrenceId || candidate.dataset.runtimeOccurrenceId || candidate.dataset.bodyId || candidate.dataset.sel) === entity.id);
@@ -5911,6 +6049,7 @@
         measurementKind: v6FormText('measurementKind'),
       };
       base.boundSelections.bodies = bodyIds.map((id) => ({ kind: 'body', id }));
+      base.boundSelections.references = measurementReferencesFromForm({ allowIncomplete: true });
       base.generatedIds.measurementId ||= 'measurement-' + newId();
     } else if (route.command === 'material') {
       const partId = v5Dialog.dataset.partId || '';
@@ -6488,7 +6627,16 @@
     };
     if (modelSelectionControls[fieldId]) return v6SetFormControl(modelSelectionControls[fieldId], entity?.id || '');
     if (fieldId === 'scopeOccurrence') return v6SetFormControl('scopeOccurrenceId', entity?.id || '');
-    if (fieldId === 'bodies') return v6SetFormControl('bodyIds', entities.map((entry) => entry.id).join('\n'));
+    if (fieldId === 'bodies') {
+      const applied = v6SetFormControl('bodyIds', entities.map((entry) => entry.id).join('\n'));
+      if (applied && v6AgentCommandDraft?.commandId === 'inspection.measure') renderMeasurementReferences();
+      return applied;
+    }
+    if (fieldId === 'references' && v6AgentCommandDraft?.commandId === 'inspection.measure') {
+      const indices = entities.map(entity => (v5Dialog.__measurementChoices || []).findIndex(reference => v6TopologySelectionMatches(reference, entity)));
+      if (indices.some(index => index < 0)) return false;
+      return indices.every((index, position) => v6SetFormControl('reference' + position, String(index)));
+    }
     if (fieldId === 'definition') {
       return v6SetFormControl('definition', entity.kind + ':' + entity.id);
     }
@@ -7203,6 +7351,7 @@
     const toolBodyName = toolBody?.name || input.toolBodyId || 'tool body';
     const parameterName = parameter?.name || input.parameterName || input.name || 'parameter';
     if (operation.kind === 'parameter.create') return `Create parameter ${input.name} = ${input.value}`;
+    if (operation.kind === 'project.rename') return `Rename project to ${input.name}`;
     if (operation.kind === 'project.clear') return 'Clear all editable project structure';
     if (operation.kind === 'parameter.update' && input.name != null && input.value != null) {
       return `Rename ${parameterName} to ${input.name} and set it to ${input.value}`;
@@ -8092,6 +8241,19 @@
           case 'welcome.help':
             openHelp();
             break;
+          case 'app.command-search':
+            if (!commandSearchUi?.open()) throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'Finish or cancel the active edit before searching commands.');
+            break;
+          case 'document.return-assembly':
+            if ($('bw-shared-definition-banner')?.hidden) throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'No shared part definition is being edited from an assembly.');
+            $('bw-shared-definition-return').click();
+            break;
+          case 'dialog.command-search.close':
+            commandSearchUi?.close();
+            break;
+          case 'tree.search.clear':
+            setModelTreeSearch('');
+            break;
           case 'dialog.template.close':
             closeTemplateLibrary();
             break;
@@ -8100,6 +8262,9 @@
             break;
           case 'dialog.clear.cancel':
             closeClearDecision();
+            break;
+          case 'dialog.project-rename.cancel':
+            projectRenameDialog?.close();
             break;
           case 'dialog.draft.keep':
             if (!draftDecision?.open) {
@@ -8138,6 +8303,15 @@
         return { controlId: action.controlId, surfaces: v6SurfaceState() };
       }
       if (action.kind === 'control.setValue') {
+        if (action.controlId === 'tree.search') {
+          setModelTreeSearch(action.value);
+          return { controlId: action.controlId, value: modelTreeSearch, surfaces: v6SurfaceState() };
+        }
+        if (action.controlId === 'command.search') {
+          if (!$('bw-command-search')?.open) throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'Open command search before entering a query.');
+          commandSearchUi.setQuery(action.value);
+          return { controlId: action.controlId, value: String(action.value), surfaces: v6SurfaceState() };
+        }
         if (action.controlId === 'viewport.projection') {
           setCameraProjection(action.value);
           return { controlId: action.controlId, value: cameraTools.studioCameraProjection(camera), camera: cameraTools.studioCameraState(camera, orbit.target) };
@@ -8373,6 +8547,7 @@
       }
       if (restore.has('surfaces') && snapshot.surfaces) {
         const surfaces = snapshot.surfaces;
+        if (surfaces.modelTree) setModelTreeSearch(surfaces.modelTree.query || '');
         if (surfaces.help?.open) openHelp();
         else closeHelp();
         if (surfaces.templates?.open) {
@@ -9457,6 +9632,29 @@
     return new agentTools.CadCommandService({ project, revision: commandRevision }).inspect(query || {});
   }
 
+  $('bw-project-units')?.addEventListener('change', async (event) => {
+    const units = event.target.value;
+    if (units === studioDisplayUnits(doc)) return;
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    if (mode.kind !== 'idle') {
+      event.target.value = studioDisplayUnits(doc);
+      say(chinese ? '請先完成或取消目前指令，再變更讀值單位。' : 'Finish or cancel the current command before changing readout units.');
+      return;
+    }
+    const inspectionMode = lastInspection?.mode;
+    try {
+      commitHumanOperations('Set project readout units', [{ kind: 'project.setUnits', input: { units } }]);
+      event.target.value = studioDisplayUnits(doc);
+      if (studioDisplayUnits(doc) !== units) return;
+      say(chinese ? '讀值使用 ' + units + '；幾何不變，長度輸入與工程圖仍使用 mm。'
+        : 'Readouts use ' + units + '. Geometry is unchanged; length inputs and drawings remain in mm.');
+      if (inspectionMode) await runV5Inspection(inspectionMode);
+    } catch (error) {
+      event.target.value = studioDisplayUnits(doc);
+      say(String(error?.message || error));
+    }
+  });
+
   function commitAddinOperations(request, addinId) {
     if (agentCommitInProgress) {
       throw new addinTools.StudioAddinError('DOCUMENT_SETTLEMENT_IN_PROGRESS', 'Wait for the approved agent commit to finish before running an add-in transaction.');
@@ -9831,6 +10029,11 @@
       commandRevision,
       documentHash: currentDocumentHash(),
     };
+    if (projectFileStatus.projectId !== target.projectId) {
+      projectFileStatus.savedHash = null; projectFileStatus.receipt = null;
+    }
+    projectFileStatus.projectId = target.projectId; projectFileStatus.currentHash = target.documentHash;
+    renderProjectFileStatus();
     const persistencePromise = saveForSettlement(recoveryLabel, target);
     renderParams();
     renderHistory();
@@ -10115,7 +10318,7 @@
     };
     return expressionTools.evaluateStudioExpression(input, resolveParameter, { allowedNames: new Set(Object.keys(params)) });
   }
-  const paramMap = () => Object.fromEntries((doc.parameters || []).map((p) => [p.name, p.value]));
+  const paramMap = () => Object.fromEntries(editableParameterRows().map(({ parameter }) => [parameter.name, parameter.value]));
   /** Strict: throws with a clear message (used at rebuild). */
   const N = (v) => evalExpr(v, paramMap());
   /** Safe: for canvas drawing — falls back so a bad expression can't blank
@@ -13406,11 +13609,72 @@
     return [];
   }
 
+  function renderMeasurementReferences() {
+    const kind = v5Fields.querySelector('[name="measurementKind"]').value;
+    const type = v5InspectionTools.STUDIO_V5_MEASUREMENT_TYPES.find(entry => entry.id === kind);
+    const container = v5Fields.querySelector('[data-measurement-references]');
+    const bodyIds = new Set(v5Fields.querySelector('[name="bodyIds"]').value.split(/\s+/).filter(Boolean));
+    const choices = type.references ? v6PublicTopologyInventory(bodyIds).filter(reference => type.kinds.includes(reference.topologySignature.kind)
+      && (!type.geometries || type.geometries.includes(reference.expectedGeometry))) : [];
+    v5Dialog.__measurementChoices = choices;
+    container.replaceChildren();
+    for (let index = 0; index < type.references; index++) {
+      const label = document.createElement('label');
+      label.textContent = type.references === 1 ? 'Reference' : index === 0 ? 'First reference' : 'Second reference';
+      const select = document.createElement('select');
+      select.name = 'reference' + index;
+      const blank = document.createElement('option'); blank.value = ''; blank.textContent = 'Choose a reference'; select.appendChild(blank);
+      choices.forEach((reference, choiceIndex) => {
+        const option = document.createElement('option'); option.value = String(choiceIndex);
+        const body = lastBodyResults.find(body => body.bodyId === reference.owner.id);
+        const signature = reference.topologySignature;
+        option.textContent = (body?.bodyName || body?.name || 'Body') + ' · ' + (reference.expectedGeometry === 'other' ? signature.kind : reference.expectedGeometry)
+          + ' at (' + signature.p.map(value => Number(value).toFixed(3)).join(', ') + ') mm'
+          + (Number.isFinite(signature.r) ? ' · R ' + Number(signature.r).toFixed(3) + ' mm' : '')
+          + (Number.isFinite(signature.l) ? ' · length ' + Number(signature.l).toFixed(3) + ' mm' : '')
+          + (signature.n ? ' · normal (' + signature.n.map(value => Number(value).toFixed(3)).join(', ') + ')' : '');
+        select.appendChild(option);
+      });
+      const selected = currentV6Selections().filter(reference => reference.owner)[index];
+      const matched = selected && choices.findIndex(reference => v6TopologySelectionMatches(reference, selected));
+      if (Number.isInteger(matched) && matched >= 0) select.value = String(matched);
+      select.addEventListener('change', () => {
+        const references = [...container.querySelectorAll('select')].filter(control => control.value !== '')
+          .map(control => choices[Number(control.value)]).filter(Boolean);
+        setV6SemanticSelection(references);
+      });
+      label.appendChild(select); container.appendChild(label);
+    }
+    const hint = document.createElement('p');
+    hint.textContent = type.references
+      ? 'Select the named geometry to measure. Saved values follow later model edits.'
+      : type.bodies === 2 ? 'Select exactly two bodies before opening this tool.' : 'This measurement uses one exact body.';
+    container.appendChild(hint);
+  }
+
+  function measurementReferencesFromForm({ allowIncomplete = false } = {}) {
+    const kind = v6FormText('measurementKind');
+    const type = v5InspectionTools.STUDIO_V5_MEASUREMENT_TYPES.find(entry => entry.id === kind);
+    if (!type) throw new Error('Choose a measurement type.');
+    if (v5Dialog.__measurementRevision !== documentRevision) throw new Error('The model changed. Reopen the measurement tool and select current references.');
+    const references = [];
+    for (let index = 0; index < type.references; index++) {
+      const value = v6FormText('reference' + index);
+      const reference = value !== '' && v5Dialog.__measurementChoices?.[Number(value)];
+      if (!reference && allowIncomplete) continue;
+      if (!reference || !v6SubshapeExists(reference)) throw new Error('Choose a current reference for this measurement.');
+      references.push(deepCopy(reference));
+    }
+    if (references.length === 2 && v6SelectionRefKey(references[0]) === v6SelectionRefKey(references[1])) throw new Error('Choose two distinct measurement references.');
+    return references;
+  }
+
   function openInspectionCommand(command) {
-    if (!v5Dialog || !v5Fields || !v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') return say('Inspection authoring requires an assembly document.');
+    if (!v5Dialog || !v5Fields || !v5RuntimeTools.isStudioV5Project(doc)) return say('Open a project before using inspection tools.');
+    if (doc.rootDocument?.kind !== 'assembly' && !['measure', 'material'].includes(command)) return say('This inspection view requires an assembly document.');
     let candidate = v5RuntimeTools.decorateStudioV5Project(v5RuntimeTools.canonicalStudioV5Project(doc));
-    const assembly = v5RuntimeTools.studioV5RootAssembly(candidate);
-    const selectedOccurrence = assembly.occurrences.find((entry) => entry.id === selectedOccurrenceId);
+    const assembly = candidate.rootDocument.kind === 'assembly' ? v5RuntimeTools.studioV5RootAssembly(candidate) : null;
+    const selectedOccurrence = assembly?.occurrences.find((entry) => entry.id === selectedOccurrenceId);
     v5Dialog.dataset.command = 'inspection-' + command;
     v5Dialog.dataset.occurrenceId = selectedOccurrence?.id || '';
     v5Dialog.dataset.mateKind = '';
@@ -13451,15 +13715,23 @@
         '<label class="is-wide"><input type="checkbox" name="visible" checked /> Show every stage in this group</label>';
     } else if (command === 'measure') {
       const selected = inspectionResultsForSelection();
+      if (!selected.length && candidate.rootDocument.kind === 'part' && lastBodyResults.length === 1) selected.push(lastBodyResults[0]);
       if (!selected.length) return say('Select a body or component before saving a measurement.');
+      if (selected.length > 2) return say('Select one or two bodies for a measurement.');
       const bodyIds = selected.map((entry) => entry.bodyId);
       const defaultKind = bodyIds.length === 2 ? 'minimum-clearance' : 'bounding-box';
       v5Fields.innerHTML = field('Measurement name', 'name', defaultKind === 'minimum-clearance' ? 'Component clearance' : 'Body envelope', { wide: true }) +
-        '<label>Type<select name="measurementKind"><option value="bounding-box"' + (defaultKind === 'bounding-box' ? ' selected' : '') + '>Bounding box</option><option value="minimum-clearance"' + (defaultKind === 'minimum-clearance' ? ' selected' : '') + '>Minimum clearance</option></select></label>' +
-        textareaField('Exact runtime body IDs', 'bodyIds', bodyIds.join('\n'));
+        selectField('Measurement type', 'measurementKind', v5InspectionTools.STUDIO_V5_MEASUREMENT_TYPES, defaultKind, true) +
+        '<p class="is-wide">' + selected.map(body => escapeHtml(body.bodyName || body.name || 'Body')).join(' · ') + '</p>' +
+        '<input type="hidden" name="bodyIds" />' +
+        '<div class="is-wide" data-measurement-references></div>';
+      v5Fields.querySelector('[name="bodyIds"]').value = bodyIds.join('\n');
+      v5Dialog.__measurementRevision = documentRevision;
+      v5Fields.querySelector('[name="measurementKind"]').addEventListener('change', renderMeasurementReferences);
+      renderMeasurementReferences();
     } else if (command === 'material') {
       candidate = v5InspectionTools.ensureStudioV5GenericMaterials(candidate);
-      const result = inspectionResultsForSelection()[0];
+      const result = inspectionResultsForSelection()[0] || (lastBodyResults.length === 1 ? lastBodyResults[0] : null);
       const partId = result?.occurrenceInstance?.definition?.partId || (candidate.rootDocument?.kind === 'part' ? candidate.rootDocument.partId : null);
       const sourceBodyId = result?.sourceBodyId || result?.bodyId;
       if (!partId || !sourceBodyId) return say('Select a component body before assigning a material.');
@@ -13503,9 +13775,12 @@
     }
     if (command === 'measure') {
       const bodyIds = form.elements.namedItem('bodyIds').value.split(/[\s,]+/).map((value) => value.trim()).filter(Boolean);
+      const references = measurementReferencesFromForm().map(reference => ({ bodyId: reference.owner.id,
+        topologyKind: reference.topologySignature.kind, name: v6StoredTopologyReference(reference).name,
+        signature: v6StoredTopologyReference(reference).sig }));
       return v5InspectionTools.createStudioV5Measurement(candidate, {
         id: 'measurement-' + newId(), name: form.elements.namedItem('name').value.trim(),
-        kind: form.elements.namedItem('measurementKind').value, definition: { bodyIds },
+        kind: form.elements.namedItem('measurementKind').value, definition: { bodyIds, ...(references.length ? { references } : {}) },
       });
     }
     if (command === 'material') {
@@ -13539,6 +13814,8 @@
     preparedSmartFastenerCommand = null;
     savedPartDefinitionLoad++;
     if (v5Dialog) {
+      delete v5Dialog.__measurementChoices;
+      delete v5Dialog.__measurementRevision;
       v5Dialog.__savedPartProjects = null;
       v5Dialog.__modelessCandidateCommandRevision = null;
       v5Dialog.__modelessCandidateDocumentHash = null;
@@ -13694,6 +13971,7 @@
   v5Dialog?.addEventListener('cancel', (event) => { event.preventDefault(); closeV5Command(); });
   $('bw-v5-command-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    v5Error.textContent = '';
     const form = event.currentTarget;
     if (v6AgentCommandDraft) {
       await commitV6VisiblePreviewFromHuman();
@@ -15131,7 +15409,12 @@
       bucket.push(line); edgeBuckets.set(key, bucket);
     }
     for (const lines of edgeBuckets.values()) {
-      const { positions, colors } = sharedSolidBatchTools.createMergedEdgeBuffers(THREE, lines, edgeSignatureKey);
+      const shared = sharedSolidBatchTools.createSharedEdgeBatches(THREE, lines);
+      for (const batch of shared.objects) {
+        partGroup.add(batch);
+        sceneBatchObjects.push(batch);
+      }
+      const { positions, colors } = sharedSolidBatchTools.createMergedEdgeBuffers(THREE, shared.uniqueLines, edgeSignatureKey);
       if (!positions.length) continue;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -15826,6 +16109,7 @@
       row.append(select, edit);
       tree.appendChild(row);
     }
+    if (modelTreeSearch) filterStaticModelTreeRows();
   }
 
   const SKETCH_REUSE_ROLE = 'constrained-2d';
@@ -16288,6 +16572,7 @@
       edit.dataset.v6ControlId = 'tree.entity.sketch.edit';
       row.append(select, edit); tree.appendChild(row);
     }
+    if (modelTreeSearch) filterStaticModelTreeRows();
   }
 
   function renderBodyPatterns() {
@@ -16343,9 +16628,228 @@
         child.append(button, exportLabel, skip, independent); tree.appendChild(child);
       }
     }
+    if (modelTreeSearch) filterStaticModelTreeRows();
+  }
+
+  function assemblyOccurrenceExpanded(occurrence) {
+    const stored = v6TreeExpansion.get(v6SelectionRefKey({ kind: 'occurrence', id: occurrence.id }));
+    return stored === undefined ? occurrence.extensions?.initiallyExpanded !== false : stored !== false;
+  }
+
+  function createAssemblyTreeRowElement(model) {
+    const row = document.createElement('div');
+    row.dataset.treeKey = model.key;
+    row.tabIndex = -1;
+    const revealed = v6RevealedEntity?.id === model.id;
+    if (model.kind === 'occurrence') {
+      const occurrence = model.record;
+      const expanded = modelTreeSearch ? !assemblySearchCollapsed.has(model.key) : model.expanded;
+      row.className = 'assembly-row' + (occurrence.id === selectedOccurrenceId ? ' is-selected' : '') +
+        (occurrence.suppressed ? ' is-suppressed' : '') + (revealed ? ' is-agent-revealed' : '');
+      row.dataset.occurrenceId = occurrence.id;
+      if (occurrence.extensions?.itemNumber) row.dataset.itemNumber = String(occurrence.extensions.itemNumber);
+      setTreeItemSemantics(row, { selected: occurrence.id === selectedOccurrenceId, expanded, hidden: occurrence.visible === false,
+        suppressed: occurrence.suppressed, failed: !model.definitionName, count: Math.max(1, model.childCount), label: occurrence.name });
+      const expand = document.createElement('button');
+      expand.type = 'button'; expand.dataset.occurrenceAction = 'expand'; expand.textContent = expanded ? '▾' : '▸';
+      expand.title = (expanded ? 'Collapse ' : 'Expand ') + occurrence.name; expand.setAttribute('aria-label', expand.title);
+      const select = document.createElement('button');
+      select.type = 'button'; select.dataset.occurrenceAction = 'select';
+      const dof = lastEvaluationTrace?.degreesOfFreedom?.[occurrence.id];
+      select.innerHTML = '<span>' + escapeHtml(occurrence.name) + '</span><small>' + escapeHtml(model.definitionName || 'Missing definition') +
+        ' · ' + (occurrence.fixed || dof === 0 ? 'fully constrained' : (dof ?? 6) + ' DOF') + '</small>';
+      const visibility = document.createElement('button');
+      visibility.type = 'button'; visibility.dataset.occurrenceAction = 'visibility'; visibility.textContent = occurrence.visible ? '●' : '○';
+      visibility.title = occurrence.visible ? 'Hide component' : 'Show component'; visibility.setAttribute('aria-label', visibility.title + ' ' + occurrence.name);
+      const suppress = document.createElement('button');
+      suppress.type = 'button'; suppress.dataset.occurrenceAction = 'suppress'; suppress.textContent = occurrence.suppressed ? 'R' : 'S';
+      suppress.title = occurrence.suppressed ? 'Restore component' : 'Suppress component'; suppress.setAttribute('aria-label', suppress.title + ' ' + occurrence.name);
+      const ownership = occurrence.extensions?.smartFastenerOwnership;
+      if (ownership) {
+        select.querySelector('small').textContent += ' · Smart Fastener ' + ownership.role;
+        visibility.disabled = suppress.disabled = true;
+        visibility.title = suppress.title = 'Managed by Smart Fastener ' + ownership.groupId;
+      }
+      row.append(expand, select, visibility, suppress);
+    } else if (model.kind === 'runtime') {
+      const results = model.results;
+      row.className = 'assembly-leaf-row' + (model.id === selectedOccurrenceId ? ' is-selected' : '') + (revealed ? ' is-agent-revealed' : '');
+      row.dataset.runtimeOccurrenceId = model.id;
+      const parent = assemblyTreeModel.rowsByKey.get(model.parentKey);
+      if (parent?.kind === 'occurrence') row.dataset.v6TreeParent = v6SelectionRefKey({ kind: 'occurrence', id: parent.id });
+      setTreeItemSemantics(row, { level: 2, selected: model.id === selectedOccurrenceId,
+        hidden: results.every(entry => entry.visible === false), label: results[0].bodyName });
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.runtimeOccurrenceAction = 'select';
+      button.textContent = results[0].bodyName.split(' / ').slice(0, -1).join(' / ') || results[0].bodyName;
+      const label = document.createElement('label'); label.title = 'Select component solids for export';
+      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.dataset.occurrenceExport = model.id;
+      checkbox.checked = results.every(entry => exportBodyIds.has(entry.bodyId));
+      checkbox.setAttribute('aria-label', 'Select ' + (results[0].bodyName || model.id) + ' solids for export');
+      label.appendChild(checkbox); row.append(button, label);
+    } else if (model.kind === 'pattern') {
+      row.className = 'assembly-pattern-row'; row.dataset.occurrencePatternId = model.id;
+      setTreeItemSemantics(row, { expanded: true, count: model.record.generatedCount, label: model.record.name });
+      row.innerHTML = '<span>' + escapeHtml(model.record.name) + '</span><small>' + model.record.kind + ' · ' + model.record.generatedCount + ' generated</small>';
+    } else if (model.kind === 'smart-fastener') {
+      const group = model.record;
+      row.className = 'assembly-pattern-row smart-fastener-row' + (revealed ? ' is-agent-revealed' : ''); row.dataset.smartFastenerId = model.id;
+      setTreeItemSemantics(row, { expanded: true, count: 3, label: group.name });
+      const edit = document.createElement('button'); edit.type = 'button'; edit.dataset.smartFastenerAction = 'edit';
+      edit.innerHTML = '<span>' + escapeHtml(group.name) + '</span><small>' + escapeHtml(group.target.designation) + ' · screw + washer + nut · 6 mates</small>';
+      const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.smartFastenerAction = 'delete'; remove.textContent = '×';
+      remove.title = 'Delete the Smart Fastener group and its owned occurrences and mates'; remove.setAttribute('aria-label', 'Delete Smart Fastener ' + group.name);
+      row.append(edit, remove);
+    } else {
+      const feature = model.record, selected = feature.id === selectedAssemblyFeatureId;
+      row.className = 'assembly-pattern-row assembly-feature-row' + (selected ? ' is-selected' : '') +
+        (feature.suppressed ? ' is-suppressed' : '') + (revealed ? ' is-agent-revealed' : ''); row.dataset.assemblyFeatureId = feature.id;
+      setTreeItemSemantics(row, { selected, suppressed: feature.suppressed, count: feature.targets.length, label: feature.name });
+      const select = document.createElement('button'); select.type = 'button'; select.dataset.assemblyFeatureAction = 'select';
+      select.dataset.v6ControlId = 'tree.assembly.assembly-feature.select';
+      const dimension = feature.kind === 'cut' ? feature.definition.width + ' × ' + feature.definition.height + ' mm' : '⌀ ' + feature.definition.diameter + ' mm';
+      select.innerHTML = '<span>' + escapeHtml(feature.name) + '</span><small>' +
+        escapeHtml(feature.kind === 'cut' ? 'through-all rectangular cut' : 'through-all circular hole') + ' · ' + escapeHtml(dimension) +
+        ' · ' + feature.targets.length + ' target' + (feature.targets.length === 1 ? '' : 's') + (feature.suppressed ? ' · suppressed' : '') + '</small>';
+      const edit = document.createElement('button'); edit.type = 'button'; edit.dataset.assemblyFeatureAction = 'edit'; edit.textContent = '✎';
+      edit.dataset.v6ControlId = 'tree.assembly.assembly-feature.edit'; edit.title = 'Edit ' + feature.name + ' through an exact detached preview'; edit.setAttribute('aria-label', edit.title);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.assemblyFeatureAction = 'delete'; remove.textContent = '×';
+      remove.dataset.v6ControlId = 'tree.assembly.assembly-feature.delete'; remove.title = 'Delete assembly feature ' + feature.name; remove.setAttribute('aria-label', remove.title);
+      row.append(select, edit, remove);
+    }
+    row.setAttribute('aria-posinset', String(model.position));
+    row.setAttribute('aria-setsize', String(model.setSize));
+    row.title = row.getAttribute('aria-label') || model.record?.name || model.results?.[0]?.bodyName || model.id;
+    return row;
+  }
+
+  function renderAssemblyTreeWindow() {
+    const model = assemblyTreeModel, tree = $('bw-assembly-tree'), panel = $('bw-tree');
+    if (!model || !tree || !panel) return;
+    const { layout } = model;
+    const panelRect = panel.getBoundingClientRect(), treeRect = tree.getBoundingClientRect();
+    const window = model.windowed ? modelTreeTools.modelTreeWindow(layout, panelRect.top - treeRect.top, panel.clientHeight)
+      : { start: 0, end: layout.rows.length };
+    const wanted = new Set(layout.rows.slice(window.start, window.end).map(row => row.key));
+    const activeKey = document.activeElement?.closest('[data-tree-key]')?.dataset.treeKey;
+    if (activeKey && layout.indexByKey.has(activeKey)) wanted.add(activeKey);
+    for (const [key, element] of model.mounted) if (!wanted.has(key)) { element.remove(); model.mounted.delete(key); }
+    let cursor = tree.firstElementChild;
+    for (const key of [...wanted].sort((left, right) => layout.indexByKey.get(left) - layout.indexByKey.get(right))) {
+      const index = layout.indexByKey.get(key), logical = layout.rows[index];
+      let element = model.mounted.get(key);
+      if (!element) { element = createAssemblyTreeRowElement(logical); model.mounted.set(key, element); }
+      if (model.windowed) {
+        element.style.top = layout.offsets[index] + 'px';
+        element.style.height = (layout.offsets[index + 1] - layout.offsets[index]) + 'px';
+      }
+      element.tabIndex = activeKey ? (activeKey === key ? 0 : -1) : (index === window.start ? 0 : -1);
+      if (element !== cursor) tree.insertBefore(element, cursor);
+      cursor = element.nextElementSibling;
+    }
+    syncAssemblySelectionRows();
+    syncV6TreeSelectionClasses();
+  }
+
+  function refreshAssemblyTreeFilter() {
+    if (!assemblyTreeModel) return;
+    const tree = $('bw-assembly-tree'), model = assemblyTreeModel;
+    const filtered = modelTreeTools.filterModelTreeRows(model.rows, modelTreeSearch, assemblySearchCollapsed);
+    const touch = matchMedia('(pointer: coarse), (max-width: 860px)').matches;
+    model.layout = modelTreeTools.layoutModelTreeRows(filtered.rows, { regularHeight: touch ? 48 : 40, leafHeight: touch ? 44 : 28 });
+    model.matchedCount = filtered.matchedCount;
+    model.mounted.clear(); tree.replaceChildren();
+    tree.dataset.windowed = String(model.windowed); tree.dataset.rowCount = String(filtered.rows.length);
+    tree.style.height = model.windowed ? model.layout.totalHeight + 'px' : '';
+    renderAssemblyTreeWindow();
+    scheduleModelTreeWindow();
+  }
+
+  function resetAssemblyTreeModel(assembly) {
+    const rows = modelTreeTools.createAssemblyTreeRows({ assembly, bodyResults: lastBodyResults,
+      partDefinitions: doc.partDefinitions, assemblyDefinitions: doc.assemblyDefinitions, isExpanded: assemblyOccurrenceExpanded });
+    assemblyTreeModel = { rows, rowsByKey: new Map(rows.map(row => [row.key, row])), mounted: new Map(),
+      windowed: rows.length > 200, layout: null, matchedCount: 0 };
+    refreshAssemblyTreeFilter();
+  }
+
+  function scheduleModelTreeWindow() {
+    if (modelTreeFrame) return;
+    modelTreeFrame = requestAnimationFrame(() => { modelTreeFrame = 0; renderAssemblyTreeWindow(); });
+  }
+
+  function filterStaticModelTreeRows() {
+    const terms = modelTreeTools.modelTreeSearchTerms(modelTreeSearch);
+    const part = doc.rootDocument?.kind === 'part' ? v5RuntimeTools.studioV5RootPart(doc) : null;
+    const names = new Map(part ? [...part.features, ...part.bodies, ...part.sketches, ...part.referenceGeometry].map(entry => [entry.id, entry.name || '']) : []);
+    const rows = document.querySelectorAll('#bw-history > li, #bw-bodies > li, #bw-datum-tree > [role="treeitem"], #bw-sketch-tree > [role="treeitem"], #bw-pattern-tree > [role="treeitem"], #bw-mate-tree > [role="treeitem"], #bw-inspection-tree > [role="treeitem"]');
+    let matches = 0;
+    for (const row of rows) {
+      const ids = ['sel', 'bodyId', 'datumId', 'sketchId', 'patternId', 'mateId', 'inspectionId'].map(key => row.dataset[key] || '');
+      const match = modelTreeTools.modelTreeTextMatches(row.textContent + ' ' + ids.join(' ') + ' ' + ids.map(id => names.get(id) || '').join(' '), terms);
+      if (match) { delete row.dataset.treeSearchHidden; matches++; }
+      else row.dataset.treeSearchHidden = 'true';
+    }
+    const summary = $('bw-tree-search-status');
+    if (summary) summary.textContent = terms.length ? (matches + (assemblyTreeModel?.matchedCount || 0)) + ' matches' : '';
+    if ($('bw-tree-search-clear')) $('bw-tree-search-clear').hidden = !terms.length;
+  }
+
+  function setModelTreeSearch(value) {
+    const next = String(value || '').trim();
+    const wasSearching = Boolean(modelTreeSearch), searching = Boolean(next), panel = $('bw-tree');
+    if (!wasSearching && searching) {
+      modelTreeSearchScroll = panel.scrollTop;
+      modelTreeSearchSections = new Map([...panel.querySelectorAll('details[data-tree-section]')].map(element => [element.dataset.treeSection, element.open]));
+      for (const [sectionId] of modelTreeSearchSections) if (!$(V6_TREE_SECTION_ELEMENT_IDS[sectionId])?.hidden) setV6TreeSectionOpen(sectionId, true);
+    }
+    modelTreeSearch = next; assemblySearchCollapsed.clear();
+    if ($('bw-tree-search').value !== value) $('bw-tree-search').value = value;
+    refreshAssemblyTreeFilter(); filterStaticModelTreeRows();
+    if (!searching && modelTreeSearchSections) {
+      for (const [sectionId, expanded] of modelTreeSearchSections) setV6TreeSectionOpen(sectionId, expanded);
+      modelTreeSearchSections = null; panel.scrollTop = modelTreeSearchScroll;
+    } else if (searching) panel.scrollTop = 0;
+    scheduleModelTreeWindow();
+  }
+
+  function revealAssemblyTreeRow(entity, { focus = false, key: requestedKey = null, keepSearch = false } = {}) {
+    if (!assemblyTreeModel) return null;
+    const logical = requestedKey ? assemblyTreeModel.rowsByKey.get(requestedKey) : assemblyTreeModel.rows.find(row => entity.kind === 'body' ? row.bodyIds?.includes(entity.id)
+      : entity.kind === 'occurrence' ? ['occurrence', 'runtime'].includes(row.kind) && row.id === entity.id
+      : row.kind === entity.kind && row.id === entity.id);
+    if (!logical) return null;
+    const key = logical.key;
+    if (modelTreeSearch && !keepSearch && !assemblyTreeModel.layout.indexByKey.has(key)) setModelTreeSearch('');
+    setV6TreeSectionOpen('components', true);
+    const parent = assemblyTreeModel.rowsByKey.get(logical.parentKey);
+    if (!modelTreeSearch && parent?.kind === 'occurrence' && !parent.expanded) {
+      v6TreeExpansion.set(v6SelectionRefKey({ kind: 'occurrence', id: parent.id }), true);
+      parent.expanded = true; refreshAssemblyTreeFilter();
+    }
+    const { layout } = assemblyTreeModel, index = layout.indexByKey.get(key);
+    if (index === undefined) return null;
+    const tree = $('bw-assembly-tree'), panel = $('bw-tree');
+    if (assemblyTreeModel.windowed) {
+      const contentTop = tree.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+      const searchHeight = $('bw-tree-search-wrap')?.offsetHeight || 0;
+      const top = contentTop + layout.offsets[index], bottom = contentTop + layout.offsets[index + 1];
+      if (top < panel.scrollTop + searchHeight) panel.scrollTop = Math.max(0, top - searchHeight);
+      else if (bottom > panel.scrollTop + panel.clientHeight) panel.scrollTop = bottom - panel.clientHeight;
+      renderAssemblyTreeWindow();
+    }
+    const row = assemblyTreeModel.mounted.get(key);
+    row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (focus && row) { row.tabIndex = 0; row.focus({ preventScroll: true }); }
+    return row;
   }
 
   function renderAssemblyTree() {
+    const documentKey = doc.projectId + ':' + JSON.stringify(doc.rootDocument);
+    if (modelTreeDocumentKey !== documentKey) {
+      modelTreeDocumentKey = documentKey; modelTreeSearch = ''; modelTreeSearchSections = null; assemblySearchCollapsed.clear();
+      if ($('bw-tree-search')) $('bw-tree-search').value = '';
+    }
     const isAssembly = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
     const editContext = v5RuntimeTools.isStudioV5Project(doc) && !isAssembly
       ? assemblyEditContextTools.studioAssemblyEditContext(doc)
@@ -16363,10 +16867,16 @@
     document.querySelector('.wsp-history')?.toggleAttribute('hidden', isAssembly);
     if ($('bw-assembly-components')) $('bw-assembly-components').hidden = !isAssembly;
     if ($('bw-assembly-mates')) $('bw-assembly-mates').hidden = !isAssembly;
-    if ($('bw-assembly-inspection')) $('bw-assembly-inspection').hidden = !isAssembly;
+    if ($('bw-assembly-inspection')) $('bw-assembly-inspection').hidden = !isAssembly && !v5InspectionTools.studioV5Measurements(doc).length;
     if ($('bw-document-suffix')) $('bw-document-suffix').textContent = isAssembly ? '— Assembly Design' : editContext ? '— In-context Part Design' : '— Part Design';
     if ($('bw-tree-document-kind')) $('bw-tree-document-kind').textContent = isAssembly ? 'Solved component structure' : editContext ? 'Parametric body · assembly context' : 'Parametric body';
     const editContextBanner = $('bw-edit-context-banner');
+    const sharedDefinition = sharedDefinitionReturn?.projectId === doc.projectId
+      && doc.rootDocument?.kind === 'part' && doc.rootDocument.partId === sharedDefinitionReturn.partId
+      && doc.assemblyDefinitions?.some(assembly => assembly.id === sharedDefinitionReturn.assemblyId);
+    if ($('bw-shared-definition-banner')) $('bw-shared-definition-banner').hidden = !sharedDefinition;
+    if ($('bw-shared-definition-name')) $('bw-shared-definition-name').textContent = sharedDefinition
+      ? (doc.partDefinitions.find(part => part.id === sharedDefinitionReturn.partId)?.name || sharedDefinitionReturn.partId) : '';
     if (editContextBanner) editContextBanner.hidden = !editContext;
     if ($('bw-edit-context-name')) $('bw-edit-context-name').textContent = editContext
       ? editContext.occurrence.name + ' in ' + editContext.assembly.name
@@ -16383,171 +16893,20 @@
     if (!tree || !mateTree || !inspectionTree) return;
     tree.replaceChildren(); mateTree.replaceChildren(); inspectionTree.replaceChildren();
     if (!isAssembly) {
+      assemblyTreeModel = null; tree.style.height = ''; delete tree.dataset.windowed; delete tree.dataset.rowCount;
       if ($('bw-assembly-summary')) $('bw-assembly-summary').textContent = '0 occurrences';
       if ($('bw-mate-summary')) $('bw-mate-summary').textContent = '0 mates';
-      if ($('bw-inspection-summary')) $('bw-inspection-summary').textContent = '0 saved';
+      const savedMeasurements = v5InspectionTools.studioV5Measurements(doc);
+      if ($('bw-inspection-summary')) $('bw-inspection-summary').textContent = savedMeasurements.length + ' saved';
+      renderSavedMeasurementRows(inspectionTree, savedMeasurements);
+      filterStaticModelTreeRows();
       return;
     }
     const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
     const assemblyFeatures = assembly.extensions?.assemblyFeatures?.features || [];
     if ($('bw-assembly-summary')) $('bw-assembly-summary').textContent = assembly.occurrences.length + ' occurrences · ' + assemblyFeatures.length + ' assembly features';
     if ($('bw-mate-summary')) $('bw-mate-summary').textContent = assembly.mates.length + ' mates · ' + (lastEvaluationTrace?.solverState || 'solving');
-    const partNames = new Map(doc.partDefinitions.map(entry => [entry.id, entry.name]));
-    const assemblyNames = new Map(doc.assemblyDefinitions.map(entry => [entry.id, entry.name]));
-    const resultsByRootOccurrence = new Map();
-    for (const result of lastBodyResults) {
-      const rootId = result.occurrenceInstance?.occurrencePath?.[0];
-      if (!rootId) continue;
-      if (!resultsByRootOccurrence.has(rootId)) resultsByRootOccurrence.set(rootId, []);
-      resultsByRootOccurrence.get(rootId).push(result);
-    }
-    const definitionName = (reference) => reference.kind === 'part'
-      ? partNames.get(reference.partId)
-      : assemblyNames.get(reference.assemblyId);
-    for (const occurrence of assembly.occurrences) {
-      const occurrenceEntity = { kind: 'occurrence', id: occurrence.id };
-      const storedExpansion = v6TreeExpansion.get(v6SelectionRefKey(occurrenceEntity));
-      const occurrenceExpanded = storedExpansion === undefined
-        ? occurrence.extensions?.initiallyExpanded !== false
-        : storedExpansion !== false;
-      const row = document.createElement('div');
-      row.className = 'assembly-row' + (occurrence.id === selectedOccurrenceId ? ' is-selected' : '') +
-        (occurrence.suppressed ? ' is-suppressed' : '') +
-        (v6RevealedEntity?.kind === 'occurrence' && v6RevealedEntity.id === occurrence.id ? ' is-agent-revealed' : '');
-      row.dataset.occurrenceId = occurrence.id;
-      if (occurrence.extensions?.itemNumber) row.dataset.itemNumber = String(occurrence.extensions.itemNumber);
-      const occurrenceResults = resultsByRootOccurrence.get(occurrence.id) || [];
-      const occurrenceLeafCount = new Set(occurrenceResults.map((entry) => entry.occurrenceInstance?.occurrenceId).filter(Boolean)).size;
-      setTreeItemSemantics(row, {
-        selected: occurrence.id === selectedOccurrenceId, expanded: occurrenceExpanded, hidden: occurrence.visible === false,
-        suppressed: occurrence.suppressed, failed: !definitionName(occurrence.definition), count: Math.max(1, occurrenceLeafCount), label: occurrence.name,
-      });
-      const expand = document.createElement('button');
-      expand.type = 'button'; expand.dataset.occurrenceAction = 'expand';
-      expand.textContent = occurrenceExpanded ? '▾' : '▸';
-      expand.title = (occurrenceExpanded ? 'Collapse ' : 'Expand ') + occurrence.name;
-      expand.setAttribute('aria-label', expand.title);
-      const select = document.createElement('button');
-      select.type = 'button'; select.dataset.occurrenceAction = 'select';
-      const dof = lastEvaluationTrace?.degreesOfFreedom?.[occurrence.id];
-      select.innerHTML = '<span>' + escapeHtml(occurrence.name) + '</span><small>' + escapeHtml(definitionName(occurrence.definition) || 'Missing definition') +
-        ' · ' + (occurrence.fixed || dof === 0 ? 'fully constrained' : (dof ?? 6) + ' DOF') + '</small>';
-      const visibility = document.createElement('button');
-      visibility.type = 'button'; visibility.dataset.occurrenceAction = 'visibility'; visibility.textContent = occurrence.visible ? '●' : '○'; visibility.title = occurrence.visible ? 'Hide component' : 'Show component';
-      visibility.setAttribute('aria-label', visibility.title + ' ' + occurrence.name);
-      const suppress = document.createElement('button');
-      suppress.type = 'button'; suppress.dataset.occurrenceAction = 'suppress'; suppress.textContent = occurrence.suppressed ? 'R' : 'S'; suppress.title = occurrence.suppressed ? 'Restore component' : 'Suppress component';
-      suppress.setAttribute('aria-label', suppress.title + ' ' + occurrence.name);
-      const smartOwnership = occurrence.extensions?.smartFastenerOwnership;
-      if (smartOwnership) {
-        select.querySelector('small').textContent += ' · Smart Fastener ' + smartOwnership.role;
-        visibility.disabled = true;
-        suppress.disabled = true;
-        visibility.title = suppress.title = 'Managed by Smart Fastener ' + smartOwnership.groupId;
-      }
-      row.append(expand, select, visibility, suppress); tree.appendChild(row);
-      const leaves = new Map();
-      for (const result of occurrenceResults) {
-        const runtimeOccurrenceId = result.occurrenceInstance.occurrenceId;
-        if (!leaves.has(runtimeOccurrenceId)) leaves.set(runtimeOccurrenceId, []);
-        leaves.get(runtimeOccurrenceId).push(result);
-      }
-      for (const [runtimeOccurrenceId, results] of leaves) {
-        const child = document.createElement('div');
-        child.className = 'assembly-leaf-row' + (runtimeOccurrenceId === selectedOccurrenceId ? ' is-selected' : '') +
-          (v6RevealedEntity?.kind === 'occurrence' && v6RevealedEntity.id === runtimeOccurrenceId ? ' is-agent-revealed' : '');
-        child.dataset.runtimeOccurrenceId = runtimeOccurrenceId;
-        child.dataset.v6TreeParent = v6SelectionRefKey(occurrenceEntity);
-        child.hidden = !occurrenceExpanded;
-        setTreeItemSemantics(child, { level: 2, selected: runtimeOccurrenceId === selectedOccurrenceId, hidden: results.every((entry) => entry.visible === false), label: results[0].bodyName });
-        const button = document.createElement('button');
-        button.type = 'button'; button.dataset.runtimeOccurrenceAction = 'select'; button.textContent = results[0].bodyName.split(' / ').slice(0, -1).join(' / ') || results[0].bodyName;
-        const exportLabel = document.createElement('label'); exportLabel.title = 'Select component solids for export';
-        const exportBox = document.createElement('input'); exportBox.type = 'checkbox'; exportBox.dataset.occurrenceExport = runtimeOccurrenceId;
-        exportBox.checked = results.every((entry) => exportBodyIds.has(entry.bodyId)); exportBox.setAttribute('aria-label', 'Select ' + (results[0].bodyName || runtimeOccurrenceId) + ' solids for export'); exportLabel.appendChild(exportBox);
-        child.append(button, exportLabel); tree.appendChild(child);
-      }
-    }
-    for (const pattern of assembly.occurrencePatterns) {
-      const row = document.createElement('div'); row.className = 'assembly-pattern-row'; row.dataset.occurrencePatternId = pattern.id;
-      setTreeItemSemantics(row, { expanded: true, count: pattern.generatedCount, label: pattern.name });
-      row.innerHTML = '<span>' + escapeHtml(pattern.name) + '</span><small>' + pattern.kind + ' · ' + pattern.generatedCount + ' generated</small>';
-      tree.appendChild(row);
-      const generated = new Map();
-      for (const result of lastBodyResults.filter((entry) => entry.occurrenceInstance?.patternInstance?.patternId === pattern.id)) {
-        const occurrenceId = result.occurrenceInstance.occurrenceId;
-        if (!generated.has(occurrenceId)) generated.set(occurrenceId, []);
-        generated.get(occurrenceId).push(result);
-      }
-      for (const [occurrenceId, results] of generated) {
-        const child = document.createElement('div');
-        child.className = 'assembly-leaf-row' + (occurrenceId === selectedOccurrenceId ? ' is-selected' : '') +
-          (v6RevealedEntity?.kind === 'occurrence' && v6RevealedEntity.id === occurrenceId ? ' is-agent-revealed' : '');
-        child.dataset.runtimeOccurrenceId = occurrenceId;
-        setTreeItemSemantics(child, { level: 2, selected: occurrenceId === selectedOccurrenceId, hidden: results.every((entry) => entry.visible === false), label: results[0].bodyName });
-        const button = document.createElement('button'); button.type = 'button'; button.dataset.runtimeOccurrenceAction = 'select';
-        button.textContent = results[0].bodyName.split(' / ').slice(0, -1).join(' / ') || results[0].bodyName;
-        const exportLabel = document.createElement('label'); exportLabel.title = 'Select generated component solids for export';
-        const exportBox = document.createElement('input'); exportBox.type = 'checkbox'; exportBox.dataset.occurrenceExport = occurrenceId;
-        exportBox.checked = results.every((entry) => exportBodyIds.has(entry.bodyId)); exportBox.setAttribute('aria-label', 'Select ' + (results[0].bodyName || occurrenceId) + ' solids for export'); exportLabel.appendChild(exportBox);
-        child.append(button, exportLabel); tree.appendChild(child);
-      }
-    }
-    for (const group of assembly.extensions?.smartFasteners?.groups || []) {
-      const row = document.createElement('div');
-      row.className = 'assembly-pattern-row smart-fastener-row' +
-        (v6RevealedEntity?.kind === 'smart-fastener' && v6RevealedEntity.id === group.id ? ' is-agent-revealed' : '');
-      row.dataset.smartFastenerId = group.id;
-      setTreeItemSemantics(row, { expanded: true, count: 3, label: group.name });
-      const edit = document.createElement('button');
-      edit.type = 'button'; edit.dataset.smartFastenerAction = 'edit';
-      edit.innerHTML = '<span>' + escapeHtml(group.name) + '</span><small>' +
-        escapeHtml(group.target.designation) + ' · screw + washer + nut · 6 mates</small>';
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.dataset.smartFastenerAction = 'delete'; remove.textContent = '×';
-      remove.title = 'Delete the Smart Fastener group and its owned occurrences and mates';
-      remove.setAttribute('aria-label', 'Delete Smart Fastener ' + group.name);
-      row.append(edit, remove);
-      tree.appendChild(row);
-    }
-    for (const feature of assemblyFeatures) {
-      const selected = feature.id === selectedAssemblyFeatureId;
-      const row = document.createElement('div');
-      row.className = 'assembly-pattern-row assembly-feature-row' +
-        (selected ? ' is-selected' : '') +
-        (feature.suppressed ? ' is-suppressed' : '') +
-        (v6RevealedEntity?.kind === 'assembly-feature' && v6RevealedEntity.id === feature.id ? ' is-agent-revealed' : '');
-      row.dataset.assemblyFeatureId = feature.id;
-      setTreeItemSemantics(row, {
-        selected,
-        suppressed: feature.suppressed,
-        count: feature.targets.length,
-        label: feature.name,
-      });
-      const select = document.createElement('button');
-      select.type = 'button';
-      select.dataset.assemblyFeatureAction = 'select';
-      select.dataset.v6ControlId = 'tree.assembly.assembly-feature.select';
-      const dimension = feature.kind === 'cut'
-        ? feature.definition.width + ' × ' + feature.definition.height + ' mm'
-        : '⌀ ' + feature.definition.diameter + ' mm';
-      select.innerHTML = '<span>' + escapeHtml(feature.name) + '</span><small>' +
-        escapeHtml(feature.kind === 'cut' ? 'through-all rectangular cut' : 'through-all circular hole') +
-        ' · ' + escapeHtml(dimension) + ' · ' + feature.targets.length + ' target' + (feature.targets.length === 1 ? '' : 's') +
-        (feature.suppressed ? ' · suppressed' : '') + '</small>';
-      const edit = document.createElement('button');
-      edit.type = 'button'; edit.dataset.assemblyFeatureAction = 'edit'; edit.textContent = '✎';
-      edit.dataset.v6ControlId = 'tree.assembly.assembly-feature.edit';
-      edit.title = 'Edit ' + feature.name + ' through an exact detached preview';
-      edit.setAttribute('aria-label', edit.title);
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.dataset.assemblyFeatureAction = 'delete'; remove.textContent = '×';
-      remove.dataset.v6ControlId = 'tree.assembly.assembly-feature.delete';
-      remove.title = 'Delete assembly feature ' + feature.name;
-      remove.setAttribute('aria-label', remove.title);
-      row.append(select, edit, remove);
-      tree.appendChild(row);
-    }
+    resetAssemblyTreeModel(assembly);
     for (const mate of assembly.mates) {
       const row = document.createElement('div');
       row.className = 'mate-row' + (mate.id === selectedMateId ? ' is-selected' : '') + (mate.suppressed ? ' is-suppressed' : '') +
@@ -16601,6 +16960,11 @@
         inspectionTree.appendChild(child);
       });
     }
+    renderSavedMeasurementRows(inspectionTree, savedMeasurements);
+    filterStaticModelTreeRows();
+  }
+
+  function renderSavedMeasurementRows(inspectionTree, savedMeasurements) {
     for (const measurement of savedMeasurements) {
       const result = lastInspection?.measurementResults?.find((entry) => entry.id === measurement.id);
       const row = document.createElement('div'); row.className = 'inspection-row measurement-row' + (result?.valid === false ? ' is-failed' : '');
@@ -16613,6 +16977,7 @@
       row.append(evaluate, remove); inspectionTree.appendChild(row);
     }
   }
+
 
   function renderBodies() {
     const list = $('bw-bodies');
@@ -16665,8 +17030,8 @@
           ? 'FAILED · last valid shown'
           : result?.geometry
             ? result.geometry.kind === 'surface'
-              ? '曲面 · ' + Number(result.geometry.surfaceArea).toFixed(2) + ' mm²'
-              : result.geometry.solidCount + ' exact solid · ' + Math.round(result.geometry.volume * 100) / 100 + ' mm³'
+              ? '曲面 · ' + formatStudioQuantity(result.geometry.surfaceArea, 'mm²', doc)
+              : result.geometry.solidCount + ' exact solid · ' + formatStudioQuantity(result.geometry.volume, 'mm³', doc)
             : body.kind;
       select.appendChild(detail);
 
@@ -16700,9 +17065,22 @@
       list.appendChild(item);
     }
     syncBodyMeshState();
+    if (modelTreeSearch) filterStaticModelTreeRows();
   }
 
-  function selectBody(bodyId) {
+  function syncAssemblySelectionRows() {
+    for (const row of document.querySelectorAll('[data-occurrence-id], [data-runtime-occurrence-id], [data-mate-id], [data-assembly-feature-id]')) {
+      const selected = row.dataset.mateId
+        ? row.dataset.mateId === selectedMateId
+        : row.dataset.assemblyFeatureId
+          ? row.dataset.assemblyFeatureId === selectedAssemblyFeatureId
+          : (row.dataset.occurrenceId || row.dataset.runtimeOccurrenceId) === selectedOccurrenceId;
+      row.classList.toggle('is-selected', selected);
+      row.setAttribute('aria-selected', String(selected));
+    }
+  }
+
+  function selectBody(bodyId, { deferRefresh = false } = {}) {
     if (!v6ApplyingSemanticAction) v6SemanticSelection = [];
     pulseInteractiveResolution();
     const result = lastBodyResults.find((entry) => entry.bodyId === bodyId);
@@ -16718,17 +17096,28 @@
       sideEl?.classList.remove('m-open-params', 'm-open-history', 'm-open-project');
       syncMtabs?.();
     }
-    renderBodies();
-    renderHistory();
-    renderContext();
+    if (!deferRefresh) {
+      if (doc.rootDocument?.kind === 'assembly') {
+        // Selecting an existing occurrence changes no tree structure or
+        // feature history. Keep the current rows and update their state.
+        revealAssemblyTreeRow({ kind: 'body', id: bodyId });
+        syncAssemblySelectionRows();
+        renderContext();
+        syncBodyMeshState();
+      } else {
+        renderBodies();
+        renderHistory();
+        renderContext();
+      }
+    }
     if (result) {
       const occurrencePath = result.occurrenceInstance?.occurrencePath?.join(' / ');
       say('Selected ' + (contextBodyId ? 'edited body' : result.occurrenceInstance ? 'component body' : 'body') + ': ' + result.bodyName + (occurrencePath ? ' · occurrence path ' + occurrencePath : '') + '.');
     }
-    noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
+    if (!deferRefresh) noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
-  function selectOccurrence(occurrenceId) {
+  function selectOccurrence(occurrenceId, { deferRefresh = false } = {}) {
     if (!v6ApplyingSemanticAction) v6SemanticSelection = [];
     pulseInteractiveResolution();
     selectedOccurrenceId = occurrenceId;
@@ -16736,20 +17125,13 @@
     selectedAssemblyFeatureId = null;
     const result = lastBodyResults.find((entry) => entry.occurrenceInstance?.occurrenceId === occurrenceId);
     selectedBodyId = result?.bodyId || null;
-    for (const row of document.querySelectorAll('[data-occurrence-id], [data-runtime-occurrence-id]')) {
-      const rowOccurrenceId = row.dataset.occurrenceId || row.dataset.runtimeOccurrenceId;
-      const selected = rowOccurrenceId === selectedOccurrenceId;
-      row.classList.toggle('is-selected', selected);
-      row.setAttribute('aria-selected', String(selected));
+    if (!deferRefresh) {
+      syncAssemblySelectionRows();
+      renderContext();
+      syncBodyMeshState();
     }
-    for (const row of document.querySelectorAll('[data-mate-id]')) {
-      row.classList.remove('is-selected');
-      row.setAttribute('aria-selected', 'false');
-    }
-    renderContext();
-    syncBodyMeshState();
     if (result) say('Selected component occurrence: ' + (result.occurrenceInstance?.occurrencePath?.join(' / ') || occurrenceId) + ' · exact body.');
-    noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
+    if (!deferRefresh) noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
   function selectMate(mateId) {
@@ -17175,6 +17557,62 @@
     if (action === 'delete') commit('Delete ' + pattern.name, () => v5RuntimeTools.deleteStudioV5BodyPattern(doc, pattern.id));
   });
 
+  function toggleAssemblyTreeExpansion(row) {
+    if (modelTreeSearch) {
+      if (assemblySearchCollapsed.has(row.key)) assemblySearchCollapsed.delete(row.key);
+      else assemblySearchCollapsed.add(row.key);
+    } else {
+      row.expanded = !row.expanded;
+      v6TreeExpansion.set(v6SelectionRefKey({ kind: 'occurrence', id: row.id }), row.expanded);
+    }
+    refreshAssemblyTreeFilter();
+    noteV6HostUiChange('ui.changed', { scopes: ['tree'] });
+  }
+
+  $('bw-tree-search')?.addEventListener('input', event => {
+    setModelTreeSearch(event.target.value);
+    noteV6HostUiChange('ui.changed', { scopes: ['tree', 'surfaces'] });
+  });
+  $('bw-tree-search')?.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && modelTreeSearch) { event.preventDefault(); event.stopPropagation(); setModelTreeSearch(''); }
+    if (event.key === 'ArrowDown' && assemblyTreeModel?.layout.rows.length) {
+      event.preventDefault(); const first = assemblyTreeModel.layout.rows[0];
+      revealAssemblyTreeRow({ kind: first.kind, id: first.id }, { key: first.key, focus: true, keepSearch: true });
+    }
+  });
+  $('bw-tree-search-clear')?.addEventListener('click', () => {
+    setModelTreeSearch(''); $('bw-tree-search').focus();
+    noteV6HostUiChange('ui.changed', { scopes: ['tree', 'surfaces'] });
+  });
+  $('bw-tree')?.addEventListener('scroll', scheduleModelTreeWindow, { passive: true });
+  $('bw-assembly-components')?.addEventListener('toggle', scheduleModelTreeWindow);
+  if ($('bw-tree') && typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleModelTreeWindow).observe($('bw-tree'));
+  window.addEventListener('resize', () => { if (assemblyTreeModel) refreshAssemblyTreeFilter(); });
+  $('bw-assembly-tree')?.addEventListener('keydown', event => {
+    const element = event.target.closest('[data-tree-key]'), model = assemblyTreeModel;
+    if (!element || !model) return;
+    const index = model.layout.indexByKey.get(element.dataset.treeKey), row = model.layout.rows[index];
+    if (!row) return;
+    let next = index;
+    if (event.key === 'ArrowDown') next++;
+    else if (event.key === 'ArrowUp') next--;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = model.layout.rows.length - 1;
+    else if (event.key === 'ArrowRight') {
+      if (row.kind === 'occurrence' && (modelTreeSearch ? assemblySearchCollapsed.has(row.key) : !row.expanded)) toggleAssemblyTreeExpansion(row);
+      else if (model.layout.rows[index + 1]?.parentKey === row.key) next++;
+    } else if (event.key === 'ArrowLeft') {
+      if (row.kind === 'occurrence' && (modelTreeSearch ? !assemblySearchCollapsed.has(row.key) : row.expanded)) toggleAssemblyTreeExpansion(row);
+      else if (row.parentKey) next = model.layout.indexByKey.get(row.parentKey);
+    } else if (['Enter', ' '].includes(event.key) && event.target === element) {
+      event.preventDefault(); element.querySelector('[data-occurrence-action="select"], [data-runtime-occurrence-action="select"], [data-assembly-feature-action="select"], [data-smart-fastener-action="edit"]')?.click();
+      return;
+    } else return;
+    event.preventDefault(); event.stopPropagation();
+    const target = model.layout.rows[Math.max(0, Math.min(model.layout.rows.length - 1, next))];
+    if (target) revealAssemblyTreeRow({ kind: target.kind, id: target.id }, { key: target.key, focus: true, keepSearch: true });
+  });
+
   $('bw-assembly-tree')?.addEventListener('change', (event) => {
     const checkbox = event.target.closest('[data-occurrence-export]');
     if (!checkbox) return;
@@ -17243,11 +17681,11 @@
     const occurrence = assembly.occurrences.find((entry) => entry.id === row.dataset.occurrenceId);
     if (!occurrence) return;
     if (action === 'expand') {
-      const entity = { kind: 'occurrence', id: occurrence.id };
-      const key = v6SelectionRefKey(entity);
-      v6TreeExpansion.set(key, v6TreeExpansion.get(key) === false);
-      renderAssemblyTree();
-      noteV6HostUiChange('ui.changed', { scopes: ['tree'] });
+      const logical = assemblyTreeModel?.rowsByKey.get('occurrence:' + occurrence.id);
+      if (logical) {
+        toggleAssemblyTreeExpansion(logical);
+        revealAssemblyTreeRow({ kind: 'occurrence', id: occurrence.id }, { key: logical.key, focus: true, keepSearch: true });
+      }
       return;
     }
     if (action === 'select') return selectOccurrence(occurrence.id);
@@ -17268,12 +17706,17 @@
   });
 
   $('bw-inspection-tree')?.addEventListener('click', (event) => {
-    if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') return;
+    if (!v5RuntimeTools.isStudioV5Project(doc)) return;
     const row = event.target.closest('[data-inspection-kind]');
     const action = event.target.closest('[data-inspection-action]')?.dataset.inspectionAction;
     if (!row || !action) return;
-    const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
     const id = row.dataset.inspectionId;
+    if (row.dataset.inspectionKind === 'measurement') {
+      if (action === 'evaluate') return runV5Inspection('measurements');
+      if (action === 'delete') return commitHumanOperations('Delete measurement', [{ kind: 'measurement.delete', input: { measurementId: id } }]);
+      return;
+    }
+    if (doc.rootDocument?.kind !== 'assembly') return;
     if (row.dataset.inspectionKind === 'section') {
       const active = activeV6SectionId() === id;
       v6ActiveSectionOverride = undefined;
@@ -17291,10 +17734,6 @@
       if (!group) return;
       if (action === 'visibility') return commit((group.visible ? 'Hide ' : 'Show ') + group.name, () => v5InspectionTools.updateStudioV5AxialStageGroup(doc, id, { visible: !group.visible }));
       if (action === 'spacing-less' || action === 'spacing-more') return commit('Edit ' + group.name + ' spacing', () => v5InspectionTools.updateStudioV5AxialStageGroup(doc, id, { spacing: group.spacing + (action === 'spacing-more' ? 5 : -5) }));
-    }
-    if (row.dataset.inspectionKind === 'measurement') {
-      if (action === 'evaluate') return runV5Inspection('measurements');
-      if (action === 'delete') return commit('Delete measurement', () => v5InspectionTools.deleteStudioV5Measurement(doc, id));
     }
   });
 
@@ -17327,6 +17766,8 @@
   }
 
   function renderHistory() {
+    if ($('bw-drawing-preview-image')?.hasAttribute('src')) invalidateDrawingPreview();
+    if ($('bw-project-units')) $('bw-project-units').value = studioDisplayUnits(doc);
     referenceMeshUi?.refresh();
     const list = $('bw-history');
     list.innerHTML = '';
@@ -17470,6 +17911,7 @@
     if (openTour && !openTour.hidden) queueMicrotask(() => {
       if (!openTour.hidden) refreshTourTarget();
     });
+    filterStaticModelTreeRows();
   }
 
   $('bw-history').addEventListener('click', (e) => {
@@ -17573,13 +18015,28 @@
   });
 
   // --- parameters panel ----------------------------------------------------
+  function editableParameterRows() {
+    const rows = (doc.parameters || []).map(parameter => ({ parameter, partId: null }));
+    if (doc.rootDocument?.kind === 'part') {
+      const part = v5RuntimeTools.studioV5RootPart(doc);
+      rows.push(...part.parameters.map(parameter => ({ parameter, partId: part.id })));
+    }
+    return rows;
+  }
+
+  function parameterRowInput(row) {
+    return { ...(row.parameter.id ? { parameterId: row.parameter.id } : { parameterName: row.parameter.name }),
+      ...(row.partId ? { partId: row.partId } : {}) };
+  }
+
   function renderParams() {
     const wrap = $('bw-params');
     const escAttr = (v) => String(v).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-    wrap.innerHTML = (doc.parameters || [])
+    const rows = editableParameterRows();
+    wrap.innerHTML = rows
       .map(
-        (p, i) =>
-          '<div class="param-row" data-parameter-id="' + escAttr(p.id || p.name) + '">' +
+        ({ parameter: p, partId }, i) =>
+          '<div class="param-row" data-parameter-id="' + escAttr(p.id || p.name) + '" data-part-id="' + escAttr(partId || '') + '" title="' + (partId ? 'Part parameter' : 'Project parameter') + '">' +
           '<input type="text" data-pname="' + i + '" value="' + escAttr(p.name) + '" spellcheck="false" />' +
           '<span>=</span>' +
           '<input type="text" inputmode="decimal" data-pval="' + i + '" value="' + escAttr(p.value) + '" />' +
@@ -17620,9 +18077,7 @@
         wrap.appendChild(row);
         continue;
       }
-      const parameter = typeof input.parameterId === 'string'
-        ? (doc.parameters || []).find((entry) => entry.id === input.parameterId)
-        : (doc.parameters || []).find((entry) => entry.name === input.parameterName);
+      const parameter = rows.find(row => row.partId === (input.partId || null) && (input.parameterId ? row.parameter.id === input.parameterId : row.parameter.name === input.parameterName))?.parameter;
       if (!parameter) continue;
       const row = wrap.querySelector(`[data-parameter-id="${CSS.escape(parameter.id || parameter.name)}"]`);
       if (!row) continue;
@@ -17647,17 +18102,17 @@
         const i = Number(inp.dataset.pname);
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
           say('Parameter names are letters, digits and _, starting with a letter.');
-          inp.value = doc.parameters[i].name;
+          inp.value = rows[i].parameter.name;
           return;
         }
-        if (doc.parameters.some((p, j) => j !== i && p.name === name)) {
+        if (rows.some((row, j) => j !== i && row.partId === rows[i].partId && row.parameter.name === name)) {
           say('There is already a parameter called "' + name + '".');
-          inp.value = doc.parameters[i].name;
+          inp.value = rows[i].parameter.name;
           return;
         }
         commitHumanOperations('Rename parameter', [{
           kind: 'parameter.update',
-          input: { ...(doc.parameters[i].id ? { parameterId: doc.parameters[i].id } : { parameterName: doc.parameters[i].name }), name },
+          input: { ...parameterRowInput(rows[i]), name },
         }]);
       }),
     );
@@ -17667,21 +18122,21 @@
         const v = Number(inp.value);
         if (!Number.isFinite(v)) {
           say('Parameter values are plain numbers (expressions live in the dimension fields).');
-          inp.value = doc.parameters[i].value;
+          inp.value = rows[i].parameter.value;
           return;
         }
-        commitHumanOperations('Set ' + doc.parameters[i].name + ' = ' + v, [{
+        commitHumanOperations('Set ' + rows[i].parameter.name + ' = ' + v, [{
           kind: 'parameter.update',
-          input: { ...(doc.parameters[i].id ? { parameterId: doc.parameters[i].id } : { parameterName: doc.parameters[i].name }), value: v },
+          input: { ...parameterRowInput(rows[i]), value: v },
         }]);
       }),
     );
     wrap.querySelectorAll('[data-pdel]').forEach((btn) =>
       btn.addEventListener('click', () => {
-        const parameter = doc.parameters[Number(btn.dataset.pdel)];
+        const row = rows[Number(btn.dataset.pdel)];
         commitHumanOperations('Delete parameter', [{
           kind: 'parameter.delete',
-          input: parameter.id ? { parameterId: parameter.id } : { parameterName: parameter.name },
+          input: parameterRowInput(row),
         }]);
       }),
     );
@@ -18393,6 +18848,37 @@
     projectId = doc.projectId;
     saveBestEffort();
   }
+  const projectRenameDialog = $('bw-project-rename');
+  let projectRenameBase = null;
+  $('bw-project-name')?.addEventListener('click', () => {
+    if (v6AgentCommandDraft || isWorking(mode.kind) || v5Dialog?.open) {
+      return say('Finish or cancel the active edit before renaming the project.');
+    }
+    projectRenameBase = { projectId, revision: commandRevision };
+    $('bw-project-rename-name').value = doc.name;
+    $('bw-project-rename-error').textContent = '';
+    projectRenameDialog.showModal();
+    $('bw-project-rename-name').select();
+  });
+  $('bw-project-rename-cancel')?.addEventListener('click', () => projectRenameDialog.close());
+  projectRenameDialog?.addEventListener('close', () => { projectRenameBase = null; });
+  $('bw-project-rename-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    try {
+      if (!projectRenameBase || projectRenameBase.projectId !== projectId || projectRenameBase.revision !== commandRevision) {
+        throw new Error('The project changed. Close this dialog and rename the current project.');
+      }
+      const name = $('bw-project-rename-name').value.trim();
+      if (!name) throw new Error('Enter a project name.');
+      if (name !== doc.name) {
+        const result = commitHumanOperations('Rename project', [{ kind: 'project.rename', input: { name } }]);
+        if (result?.blocked) throw new Error(result.message);
+      }
+      projectRenameDialog.close();
+    } catch (error) {
+      $('bw-project-rename-error').textContent = String(error?.message || error);
+    }
+  });
   $('bw-save-file').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(doc, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -18400,6 +18886,9 @@
     const filename = (doc.name || 'equipment').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
     a.download = offlineEdition ? filename + '.mcad' : 'project.bomcad.json';
     a.click();
+    const documentHash = currentDocumentHash();
+    projectFileStatus.currentHash = documentHash;
+    recordProjectFileReceipt(documentHash, 'downloaded');
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     if (offlineEdition) say('已建立專案下載。請確認 .mcad 檔已存入你的設備專案資料夾。');
   });
@@ -18452,6 +18941,7 @@
       a.href = URL.createObjectURL(blob);
       a.download = (snapshot.name || 'equipment').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) + '.mcad';
       a.click();
+      recordProjectFileReceipt(v5RuntimeTools.studioV5CanonicalHash(snapshot), 'downloaded');
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       const chinese = offlineEdition && document.documentElement.lang !== 'en';
       say(result.previewIncluded
@@ -18546,8 +19036,30 @@
     setFlag(WELCOME);
     hideWelcome();
     const mutation = afterDocumentChange('Opened ' + filename, { preview });
+    if (!imported.manifest) recordProjectFileReceipt(mutation.target.documentHash, 'opened');
     const restoredOrientation = restoreSavedViewStateRuntime();
     if (preview && !restoredOrientation) setView('fit');
+    if (!preview && !restoredOrientation && mutation.kernelPromise) {
+      const openTarget = { ...mutation.target };
+      const cameraGeneration = v6CameraTransitionGeneration;
+      // Ordinary exact files have no display bounds until their own rebuild
+      // settles. Fit once, unless a saved or intervening user view owns the
+      // camera. Later edits and stale/replaced project replies cannot refit it.
+      mutation.kernelPromise.then(settlement => {
+        if (settlement?.exactGeometry !== true || !(settlement.bodyCount > 0)
+          || settlement.kernelRevision !== openTarget.kernelRevision
+          || v6CameraTransitionGeneration !== cameraGeneration
+          || commandRevision !== openTarget.commandRevision
+          || latestAppliedRevision !== openTarget.kernelRevision
+          || latestProjectionTarget?.kernelRevision !== openTarget.kernelRevision
+          || latestProjectionTarget?.projectId !== openTarget.projectId
+          || latestProjectionTarget?.documentHash !== openTarget.documentHash
+          || lastKernelErrors.length
+          || !kernelDocumentTargetMatches({ projectId: openTarget.projectId,
+            revision: openTarget.kernelRevision, documentHash: openTarget.documentHash })) return;
+        setView('fit');
+      }).catch(() => {});
+    }
     const message = preview
       ? (offlineEdition && document.documentElement.lang !== 'en' ? '已開啟輕量預覽；精確幾何會依需求載入。' : 'Opened the lightweight preview; exact geometry loads on request.')
       : previewRejected
@@ -18731,10 +19243,42 @@
     });
   }
   $('bw-export-pdf-open')?.addEventListener('click', () => openDrawingPdfOutput());
+  $('bw-drawing-workspace-open')?.addEventListener('click', () => openDrawingPdfOutput());
   $('bw-drawing-cut-list-open')?.addEventListener('click', () => openDrawingPdfOutput({ focusCutList: true }));
   $('bw-drawing-pdf-close')?.addEventListener('click', () => {
     setDrawingPdfOutputState({ busy: false, status: '', error: '' });
     $('bw-drawing-pdf')?.close();
+  });
+  let drawingPreviewUrl = null;
+  let drawingPreviewGeneration = 0;
+  function invalidateDrawingPreview(message = 'The sheet changed. Refresh the exact preview.') {
+    drawingPreviewGeneration++;
+    if (drawingPreviewUrl) URL.revokeObjectURL(drawingPreviewUrl);
+    drawingPreviewUrl = null;
+    const preview = $('bw-drawing-preview-image');
+    if (preview) { preview.hidden = true; preview.removeAttribute('src'); delete preview.dataset.sourceRevision; }
+    if ($('bw-drawing-preview-status')) $('bw-drawing-preview-status').textContent = message;
+  }
+  $('bw-drawing-pdf')?.addEventListener('close', () => invalidateDrawingPreview('Generate a preview to inspect the current sheet.'));
+  $('bw-drawing-preview-refresh')?.addEventListener('click', async () => {
+    invalidateDrawingPreview('Generating exact hidden-line geometry…');
+    const generation = drawingPreviewGeneration;
+    setDrawingPdfOutputState({ busy: true, error: '' });
+    try {
+      const generated = await generateDrawingPdf({ print: !currentDrawingBook(), format: 'svg' });
+      if (!generated || generation !== drawingPreviewGeneration || !$('bw-drawing-pdf')?.open) return;
+      const svg = generated.svg || new DOMParser().parseFromString(generated.printDocument || '', 'text/html').querySelector('svg')?.outerHTML;
+      if (!svg) throw new Error('The exact drawing has no preview sheet.');
+      drawingPreviewUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      const preview = $('bw-drawing-preview-image');
+      preview.src = drawingPreviewUrl; preview.hidden = false;
+      preview.dataset.sourceRevision = String(generated.sourceRevision);
+      $('bw-drawing-preview-status').textContent = (generated.manifest.sheet?.name || 'A4 sheet') + ' · exact active sheet · preview fits the screen; exports retain the specified scale';
+    } catch (error) {
+      $('bw-drawing-preview-status').textContent = String(error?.message || error);
+    } finally {
+      setDrawingPdfOutputState({ busy: false });
+    }
   });
 
   function setDrawingPdfOutputState({ busy = false, status, error } = {}) {
@@ -18742,7 +19286,7 @@
     const statusElement = $('bw-drawing-pdf-output-status');
     const errorElement = $('bw-drawing-pdf-output-error');
     dialog?.setAttribute('aria-busy', String(busy));
-    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download', 'bw-drawing-dxf-download']) {
+    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download', 'bw-drawing-dxf-download', 'bw-drawing-preview-refresh']) {
       const button = $(id);
       if (button) button.disabled = busy || (['bw-drawing-svg-download', 'bw-drawing-dxf-download'].includes(id) && !currentDrawingBook());
     }
@@ -19720,6 +20264,8 @@
     };
   }
   function renderStudioDrawingBook() {
+    if ($('bw-drawing-preview-image')?.hasAttribute('src')) invalidateDrawingPreview();
+    renderDrawingPose();
     renderNamedDrawingViews();
     const book = currentDrawingBook();
     const sheetSelect = $('bw-drawing-sheet');
@@ -19784,6 +20330,29 @@
       if (errorElementId && $(errorElementId)) $(errorElementId).textContent = String(error?.message || error);
     }
   }
+  function renderDrawingPose() {
+    const select = $('bw-drawing-pose');
+    if (!select) return;
+    const assembly = doc.rootDocument?.kind === 'assembly' ? v5RuntimeTools.studioV5RootAssembly(doc) : null;
+    $('bw-drawing-pose-fieldset').hidden = !assembly;
+    select.replaceChildren(new Option('Assembled', ''));
+    for (const view of assembly?.explodedViews || []) select.append(new Option('Exploded · ' + view.name, view.id));
+    const errorElement = $('bw-drawing-pose-error');
+    errorElement.textContent = '';
+    errorElement.hidden = true;
+    try {
+      select.value = drawingPoseTools.resolveStudioDrawingPose(doc).explodedViewId || '';
+    } catch (error) {
+      const missingId = doc.extensions?.drawingPose?.explodedViewId || '';
+      if (missingId && ![...select.options].some(option => option.value === missingId)) select.append(new Option('Unavailable · ' + missingId, missingId));
+      select.value = missingId;
+      errorElement.textContent = String(error?.message || error);
+      errorElement.hidden = false;
+    }
+  }
+  $('bw-drawing-pose')?.addEventListener('change', () => drawingBookCommit('Set drawing pose', {
+    kind: 'drawing.pose.set', input: { explodedViewId: $('bw-drawing-pose').value || null },
+  }, 'bw-drawing-pose-error'));
   function authoredDrawingViewInput() {
     return {
       name: $('bw-drawing-view-name').value,
@@ -20749,6 +21318,7 @@
       });
     }
     function syncDofPill() {
+      queueMicrotask(renderFooterSelectionAndConstraints);
       const pill = $('bw-sk-dof');
       if (!pill) return;
       if (!isConstrained()) { pill.hidden = true; return; }
@@ -23206,6 +23776,7 @@
     let feature = null;
     let isNew = false;
     let touched = false;
+    let ambiguousReference = false;
     let openedR = '';
     let openedTangentPropagation = false;
     let openerEl = null;
@@ -23216,6 +23787,7 @@
       openerEl = document.activeElement;
       currentOpType = f.type;
       touched = false;
+      ambiguousReference = false;
       pickCycle = null;
       isNew = !partFeatures().some((x) => x.id === f.id);
       feature = deepCopy(f); // transactional: document untouched until Apply
@@ -23227,21 +23799,35 @@
       $('bw-pick-tangent-label').hidden = f.type !== 'fillet';
       $('bw-pick-tangent').checked = f.type === 'fillet' && f.tangentPropagation === true;
       openedTangentPropagation = $('bw-pick-tangent').checked;
-      // Preselect edges that still resolve (edit case): persistent name first,
-      // then the geometric signature. Stored entries are either bare
-      // sigs or { name, sig } wrappers.
-      const storedRefs = (f.edges || []).map((entry) => ({
-        name: typeof entry?.name === 'string' ? entry.name : null,
-        sig: entry?.sig ?? entry,
-      }));
+      // Use the kernel's exactly-one rule for each stored reference and target
+      // body. A single ambiguous reference must not turn into a multi-edge edit.
+      const available = v6TopologyInventory().filter((entry) => entry.topologySignature.kind === 'edge' && entry._entry?.sig);
+      const targetBodyIds = f.resultPolicy?.targetBodyIds || [];
+      const scopes = targetBodyIds.length
+        ? targetBodyIds.map((bodyId) => available.filter((entry) => entry.owner.id === bodyId))
+        : [available];
+      const resolved = new Set();
+      for (const reference of f.edges || []) for (const candidates of scopes) {
+        try {
+          const match = resolveTopologyReference({ reference, topologyKind: 'edge', candidates,
+            getName: (entry) => topologyNameOf(entry._entry),
+            matchesSignature: (signature, entry) => sigMatches2(signature, entry._entry.sig) });
+          resolved.add(match._entry);
+        } catch (error) {
+          // The feature's own rounding can replace a formerly unique edge.
+          // That missing display edge still permits a radius-only edit.
+          if (error.code === 'TOPOLOGY_REFERENCE_AMBIGUOUS') ambiguousReference = true;
+          else if (error.code !== 'TOPOLOGY_REFERENCE_MISSING') throw error;
+        }
+      }
       for (const line of edgeLines) {
         const selected = (line.userData.edgeEntries || [])
-          .filter((entry) => entry.sig && storedRefs.some((ref) =>
-            ref.name ? entry.name === ref.name : ref.sig && sigMatches2(ref.sig, entry.sig)))
+          .filter((entry) => resolved.has(entry))
           .map((entry) => entry.sig);
         setEdgePickedSignatures(line, selected);
       }
       syncCount();
+      if (ambiguousReference) say('The stored edge reference is ambiguous. Reselect the intended edge before applying.', true);
       // A deferred command handoff can leave focus in the now-hidden sketch
       // form. Put keyboard ownership on the canvas so Escape reliably cancels
       // the picker instead of merely blurring a stale input.
@@ -23253,6 +23839,10 @@
 
     function close(applyIt) {
       pickCycle = null;
+      if (applyIt && feature && ambiguousReference
+          && (!touched || !edgeLines.some((line) => line.userData.pickedSignatures?.size))) {
+        return say('The stored edge reference is ambiguous. Reselect the intended edge before applying.', true);
+      }
       if (applyIt && v6AgentCommandDraft) {
         void commitV6VisiblePreviewFromHuman();
         return;
@@ -23340,7 +23930,7 @@
       next.r = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
       if (next.type === 'fillet') next.tangentPropagation = $('bw-pick-tangent').checked;
       const selections = semanticSelections();
-      if (selections.length) {
+      if (selections.length && (!ambiguousReference || touched)) {
         next.edges = selections.map(v6StoredTopologyReference);
       }
       return next;
@@ -23474,6 +24064,16 @@
       batches: sceneBatchObjects.filter((entry) => entry.isInstancedMesh).length,
       instances: sceneBatchObjects.filter((entry) => entry.isInstancedMesh).reduce((sum, entry) => sum + entry.count, 0),
       instanceBytes: sceneBatchObjects.filter((entry) => entry.isInstancedMesh).reduce((sum, entry) => sum + entry.instanceMatrix.array.byteLength + (entry.instanceColor?.array.byteLength || 0), 0),
+      edgeBatches: sceneBatchObjects.filter((entry) => entry.userData.sceneEdgeBatch).length,
+      edgeInstances: sceneBatchObjects.filter((entry) => entry.userData.sceneEdgeBatch)
+        .reduce((sum, entry) => sum + (entry.userData.formcadInstanceCount || 0), 0),
+      // The four interleaved matrix attributes own one shared typed array.
+      // Count its payload once; these bytes exclude the original picking proxies.
+      edgeBufferBytes: sceneBatchObjects.filter((entry) => entry.userData.sceneEdgeBatch).reduce((sum, entry) => {
+        const arrays = new Set(Object.values(entry.geometry.attributes).map((attribute) =>
+          attribute.isInterleavedBufferAttribute ? attribute.data.array : attribute.array));
+        return sum + [...arrays].reduce((bytes, array) => bytes + array.byteLength, 0);
+      }, 0),
     }),
     edges: () => edgeLines.reduce((total, line) => total + edgeSignaturesForLine(line).length, 0),
     edgeDrawObjects: () => edgeLines.length,
@@ -23695,6 +24295,14 @@
     cameraDir: () => {
       const d = camera.position.clone().sub(orbit.target).normalize();
       return [d.x, d.y, d.z];
+    },
+    viewportCameraForTest: () => {
+      camera.updateMatrixWorld();
+      camera.updateProjectionMatrix();
+      return { ...cameraTools.studioCameraState(camera, orbit.target), viewId: activeViewName,
+        generation: v6CameraTransitionGeneration, near: camera.near, far: camera.far,
+        viewMatrix: camera.matrixWorldInverse.toArray(), projectionMatrix: camera.projectionMatrix.toArray(),
+        bounds: deepCopy(meshBounds) };
     },
     ndcOfPartCenter: () => {
       if (!solidMesh) return null;
@@ -24995,7 +25603,7 @@
     }
     if (!ref) return null;
     ref = publicSelectionRef(ref);
-    return { key: v6SelectionRefKey(ref), ref, depth: hit.distance };
+    return { key: v6SelectionRefKey(ref), ref, depth: hit.distance, runtimeBodyId };
   }
 
   function selectableCandidatesAt(clientX, clientY) {
@@ -25285,8 +25893,35 @@
     applySelectionCandidate(nearest.candidate, event.shiftKey || event.metaKey || event.ctrlKey);
   });
 
-  // Double-click a flat face in idle: align the view to its normal.
+  $('bw-shared-definition-return')?.addEventListener('click', () => {
+    if (!sharedDefinitionReturn || sharedDefinitionReturn.projectId !== doc.projectId) return;
+    try {
+      commitHumanOperations('Return to assembly', [{ kind: 'document.activate', input: {
+        definition: { kind: 'assembly', assemblyId: sharedDefinitionReturn.assemblyId },
+      } }]);
+    } catch (error) { say(String(error?.message || error)); }
+  });
+
+  // Assembly double-click edits the hit part. Standalone flat faces align the view.
   renderer.domElement.addEventListener('dblclick', (e) => {
+    if (mode.kind === 'idle' && doc.rootDocument?.kind === 'assembly' && !v5Dialog?.open) {
+      const candidates = selectableCandidatesAt(e.clientX, e.clientY);
+      const nearest = selectionTools.studioSelectOther(candidates).candidate;
+      if (!nearest) return;
+      applySelectionCandidate(nearest, false);
+      const occurrence = selectedDirectOccurrence();
+      const body = lastBodyResults.find(entry => entry.bodyId === (nearest.runtimeBodyId || selectedBodyId));
+      if (occurrence?.definition.kind === 'part' && body?.occurrenceInstance?.occurrencePath?.length === 1) {
+        commitHumanOperations('Edit ' + occurrence.name + ' in context', [{ kind: 'assembly.context.enter', input: { occurrenceId: occurrence.id } }]);
+      } else {
+        const partId = body?.occurrenceInstance?.definition?.partId;
+        if (!partId) return say('Select a part body to edit its definition.');
+        sharedDefinitionReturn = { projectId: doc.projectId, assemblyId: doc.rootDocument.assemblyId, partId };
+        commitHumanOperations('Edit shared part definition', [{ kind: 'document.activate', input: { definition: { kind: 'part', partId } } }]);
+        say('Editing the shared part definition. Changes apply to every instance; use Return to assembly when finished.');
+      }
+      return;
+    }
     if (mode.kind !== 'idle' || !solidMesh) return;
     const rect = renderer.domElement.getBoundingClientRect();
     if (!rect.width) return;
@@ -25972,6 +26607,8 @@
   }
 
   function renderContext() {
+    renderFooterSelectionAndConstraints();
+    if (!kernelOperations.size) renderFooterKernelStatus();
     const wrap = $('bw-context-wrap');
     const panel = $('bw-context');
     const empty = $('bw-inspector-empty');
@@ -25991,24 +26628,24 @@
         ? 'unknown · ' + Number(aggregate.knownMassKg || 0).toFixed(6) + ' kg known'
         : Number(aggregate.massKg).toFixed(6) + ' kg';
       const centerOfMassText = Array.isArray(aggregate.centerOfMassMm) && aggregate.centerOfMassMm.every(Number.isFinite)
-        ? aggregate.centerOfMassMm.map((value) => Number(value).toFixed(3)).join(', ') + ' mm'
-        : 'unknown · center of volume ' + (aggregate.centerOfVolumeMm || []).map((value) => Number(value).toFixed(3)).join(', ') + ' mm';
+        ? formatStudioQuantity(aggregate.centerOfMassMm, 'mm', doc, { separator: ', ' })
+        : 'unknown · center of volume ' + formatStudioQuantity(aggregate.centerOfVolumeMm || [], 'mm', doc, { separator: ', ' });
       const principalInertiaText = Array.isArray(aggregate.principalMomentsKgMm2)
-        ? aggregate.principalMomentsKgMm2.map((value) => Number(value).toFixed(6)).join(', ') + ' kg·mm²'
+        ? formatStudioQuantity(aggregate.principalMomentsKgMm2, 'kg·mm²', doc, { digits: 6, separator: ', ' })
         : 'unknown · assign material to every body';
       panel.innerHTML = '<p class="ctx-t">Revision-keyed engineering inspection</p>' +
         '<p class="ctx-sub">' + escapeHtml(lastInspection.revisionKey) + ' · ' + lastInspection.bodyCount + ' exact bodies</p>' +
-        '<p class="ctx-stat">Volume: ' + Number(aggregate.volumeMm3).toFixed(3) + ' mm³</p>' +
-        '<p class="ctx-stat">Surface area: ' + Number(aggregate.surfaceAreaMm2).toFixed(3) + ' mm²</p>' +
+        '<p class="ctx-stat" data-inspection-quantity="volume">Volume: ' + formatStudioQuantity(aggregate.volumeMm3, 'mm³', doc) + '</p>' +
+        '<p class="ctx-stat" data-inspection-quantity="area">Surface area: ' + formatStudioQuantity(aggregate.surfaceAreaMm2, 'mm²', doc) + '</p>' +
         '<p class="ctx-stat">Mass: ' + massText + (aggregate.missingMaterialBodyIds.length ? ' · ' + aggregate.missingMaterialBodyIds.length + ' missing material' : '') + '</p>' +
-        '<p class="ctx-stat">Center of mass: ' + centerOfMassText + '</p>' +
+        '<p class="ctx-stat" data-inspection-quantity="center">Center of mass: ' + centerOfMassText + '</p>' +
         '<p class="ctx-stat">Principal inertia: ' + principalInertiaText + '</p>' +
         '<p class="ctx-stat">B-rep health: ' + (aggregate.valid ? 'valid' : 'review required') + '</p>' +
         (lastInspection.errors?.length ? '<p class="err-msg">' + escapeHtml(lastInspection.errors[0].message) + (lastInspection.errors.length > 1 ? ' · ' + (lastInspection.errors.length - 1) + ' more' : '') + '</p>' : '') +
         (pairs.length ? '<div class="inspection-results">' + pairs.map((pair) => '<p class="ctx-stat">' + escapeHtml(pair.leftBodyId) + ' ↔ ' + escapeHtml(pair.rightBodyId) + ': ' +
-          (pair.interferenceVolumeMm3 > 1e-8 ? Number(pair.interferenceVolumeMm3).toFixed(3) + ' mm³ interference' : Number(pair.minimumClearanceMm ?? 0).toFixed(3) + ' mm clearance') + '</p>').join('') + '</div>' : '') +
+          (pair.interferenceVolumeMm3 > 1e-8 ? formatStudioQuantity(pair.interferenceVolumeMm3, 'mm³', doc) + ' interference' : formatStudioQuantity(pair.minimumClearanceMm ?? 0, 'mm', doc) + ' clearance') + '</p>').join('') + '</div>' : '') +
         (lastInspection.measurementResults?.length ? '<div class="inspection-results">' + lastInspection.measurementResults.map((measurement) => '<p class="ctx-stat">' + escapeHtml(measurement.name) + ': ' +
-          (measurement.valid ? escapeHtml(Array.isArray(measurement.value) ? measurement.value.map((entry) => Number(entry).toFixed(3)).join(' × ') : Number(measurement.value).toFixed(3)) + ' ' + escapeHtml(measurement.unit) : escapeHtml(measurement.error)) + '</p>').join('') + '</div>' : '') +
+          (measurement.valid ? escapeHtml(formatStudioQuantity(measurement.value, measurement.unit, doc)) : escapeHtml(measurement.error)) + '</p>').join('') + '</div>' : '') +
         '<div class="ctx-body-actions"><button type="button" data-inspection-context="clear">Close results</button></div>';
       holder.hidden = false;
       panel.querySelector('[data-inspection-context="clear"]')?.addEventListener('click', () => { lastInspection = null; renderContext(); });
@@ -26670,6 +27307,9 @@
   $('bw-cmd-cancel')?.addEventListener('click', () => cancelCurrent());
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (projectRenameDialog?.open) {
+        e.preventDefault(); projectRenameDialog.close(); return;
+      }
       if (directEditDialog?.open) {
         e.preventDefault();
         closeDirectEdit();
@@ -26903,6 +27543,18 @@
   $('bw-welcome-open')?.addEventListener('click', () => $('bw-open-file')?.click());
 
   // --- boot ----------------------------------------------------------------
+  commandSearchUi = createStudioCommandSearch({ root: appEl, dialog: $('bw-command-search'),
+    input: $('bw-command-search-input'), results: $('bw-command-search-results'), count: $('bw-command-search-count'),
+    showWorkspace: name => showWorkspace(name, true), notify: say,
+    canOpen: () => v6AgentCommandDraft || isWorking(mode.kind) || document.querySelector('dialog[open]')
+      ? 'Finish or cancel the active edit before searching commands.' : null });
+  $('bw-command-search-open')?.addEventListener('click', () => commandSearchUi.open());
+  $('bw-command-search-close')?.addEventListener('click', () => commandSearchUi.close());
+  window.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault(); commandSearchUi.open();
+    }
+  });
   await load();
   restoreSavedViewStateRuntime();
   studioReadyForProjects = true;
@@ -26942,6 +27594,11 @@
     afterDocumentChange();
   }
   markWelcomeReady();
+  new MutationObserver(() => {
+    renderProjectFileStatus();
+    renderFooterSelectionAndConstraints();
+    renderKernelOperationStatus();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   if (rejectedActiveProjectLoad) {
     say(
       'Your saved project could not be opened by this build, so PartMode left it untouched. Use Open or Recover, or explicitly start another project.',

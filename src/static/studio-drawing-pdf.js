@@ -2117,6 +2117,7 @@ export function createStudioDrawingPdf(response, partName, options = {}) {
       drawingAnnotations: structuredClone(layout.drawingAnnotations),
       drawingTables: structuredClone(layout.drawingTables),
       exactProjectionEvidence: response.manifest?.exactProjectionEvidence || null,
+      drawingPose: response.manifest?.drawingPose || null,
       ...(derivedViews.length ? { derivedViews } : {}),
     },
   };
@@ -2185,6 +2186,7 @@ export function createStudioDrawingBookPages(response, partName, book, standards
       pageCount: pages.length,
       pages: pageManifest,
       exactProjectionEvidence: response.manifest?.exactProjectionEvidence || null,
+      drawingPose: response.manifest?.drawingPose || null,
     },
   };
 }
@@ -2203,7 +2205,8 @@ export function createStudioDrawingBookSvg(response, partName, book, standards =
   const index = result.manifest.pages.findIndex(page => page.sheetId === sheetId);
   if (index < 0) fail('DRAWING_SHEET_NOT_FOUND', 'The SVG output sheet is not present in the current drawing set.');
   const manifest = { schema: 'datumleaf.drawing-sheet-svg/v1', sheet: result.manifest.pages[index],
-    bookPageCount: result.pages.length, exactProjectionEvidence: result.manifest.exactProjectionEvidence };
+    bookPageCount: result.pages.length, exactProjectionEvidence: result.manifest.exactProjectionEvidence,
+    drawingPose: result.manifest.drawingPose };
   const escape = value => String(value).replace(/[&<>]/gu, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[character]);
   const metadata = `<title>${escape(`${partName || 'Part'} | ${manifest.sheet.name}`)}</title>`
     + `<metadata id="datumleaf-drawing-sheet">${escape(JSON.stringify(manifest))}</metadata>`;

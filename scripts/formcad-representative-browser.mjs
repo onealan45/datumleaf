@@ -178,12 +178,18 @@ async function selectionMeasure(page, project, manifest, count) {
   const tree = [];
   for (let index = 0; index < count; index++) {
     const id = rootAssembly.occurrences[index % rootAssembly.occurrences.length].id;
+    const locateStart = performance.now();
+    await page.locator('#bw-tree-search').fill(id);
+    const select = page.locator('[data-occurrence-id="' + id + '"] [data-occurrence-action="select"]');
+    await select.scrollIntoViewIfNeeded();
+    const locationElapsedMs = performance.now() - locateStart;
     const serial = await page.evaluate(() => window.__bwStudio.sceneInstancingState().renderSerial);
     const begin = performance.now();
-    await page.locator('[data-occurrence-id="' + id + '"] [data-occurrence-action="select"]').click();
+    await select.click();
     await page.waitForFunction(({ id, serial }) => window.__bwStudio.selectedOccurrenceId() === id && window.__bwStudio.sceneInstancingState().renderSerial > serial, { id, serial });
-    tree.push({ occurrenceId: id, elapsedMs: performance.now() - begin, confirmed: true });
+    tree.push({ occurrenceId: id, elapsedMs: performance.now() - begin, locationElapsedMs, confirmed: true });
   }
+  await page.locator('#bw-tree-search-clear').click();
   const chamberIds = manifest.definitions.filter((entry) => entry.family === 'hollow-chamber').map((entry) => entry.partId);
   const targets = await page.evaluate(({ ids, count }) => window.__bwStudio.bodyResults().filter((body) => ids.includes(body.occurrenceInstance?.definition?.partId)).slice(0, count).map((body) => body.bodyId), { ids: chamberIds, count });
   const viewport = [];
@@ -199,7 +205,7 @@ async function selectionMeasure(page, project, manifest, count) {
     viewport.push({ bodyId, elapsedMs: performance.now() - begin, confirmed: true });
   }
   const summarize = (samples) => ({ samples, p95Ms: percentile(samples.map((entry) => entry.elapsedMs), 0.95), proposedTargetMs: 150, proposedTargetMet: percentile(samples.map((entry) => entry.elapsedMs), 0.95) <= 150 });
-  return { tree: summarize(tree), viewport: summarize(viewport), measurement: 'Real UI tree clicks and viewport hits to observed completed renderSerial, including automation transport and scroll; nearest-rank p95.' };
+  return { tree: summarize(tree), viewport: summarize(viewport), measurement: 'Real UI tree clicks and viewport hits to observed completed renderSerial, including automation transport; nearest-rank p95. The same tree targets are found through the visible model-tree search and normal scroll before each timed click; locationElapsedMs records that preparation separately.' };
 }
 
 async function orbitMeasure(page, duration = 4000) {
@@ -378,6 +384,8 @@ try {
       await step('tree-and-viewport-selection'); activeCase.selectionLatency = await selectionMeasure(page, project, manifest, mode === 'full' ? 20 : 3);
       await step('visibility-round-trip');
       const first = project.assemblyDefinitions.find((item) => item.id === project.rootDocument.assemblyId).occurrences[0].id;
+      await page.locator('#bw-tree-search').fill(first);
+      await page.locator('[data-occurrence-id="' + first + '"] [data-occurrence-action="visibility"]').scrollIntoViewIfNeeded();
       const affected = await page.evaluate((id) => window.__bwStudio.bodyResults().filter((body) => body.occurrenceInstance?.occurrencePath?.[0] === id).length, first);
       let revision = await page.evaluate(() => window.__bwStudio.documentRevision());
       await page.locator('[data-occurrence-id="' + first + '"] [data-occurrence-action="visibility"]').click(); await settle(page, project.projectId, revision);
@@ -385,6 +393,7 @@ try {
       revision = await page.evaluate(() => window.__bwStudio.documentRevision());
       await page.locator('[data-occurrence-id="' + first + '"] [data-occurrence-action="visibility"]').click(); await settle(page, project.projectId, revision);
       activeCase.hideRestore = { affectedBodies: affected, hiddenBodies: hidden, restoredBodies: await page.evaluate(() => window.__bwStudio.visibleBodyIds().length) }; assert.equal(activeCase.hideRestore.restoredBodies, entry.occurrences);
+      await page.locator('#bw-tree-search-clear').click();
       await step('completed-render-orbit'); activeCase.orbit = await orbitMeasure(page);
       await page.locator('[data-view="fit"]:visible').click();
       activeCase.screenshots.push(await capture(page, entry.id + '-loaded'));

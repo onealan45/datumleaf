@@ -5,6 +5,7 @@ import {
   cadUiFullParityReport,
 } from './studio-v6-ui-registry.js';
 import { studioCameraLens } from './studio-camera.js';
+import { STUDIO_V5_MEASUREMENT_TYPES } from './studio-v5-inspection.js';
 
 export const CAD_UI_PROFILE = 'partmode.cad.agentic-ui/v1';
 export const CAD_UI_RUNTIME_VERSION = '7.1.0';
@@ -2835,14 +2836,26 @@ function buildInspectionCommandOperation(draft) {
   }
   if (commandId === 'inspection.measure') {
     const measurementKind = commandText(draft, 'measurementKind');
-    if (!['bounding-box', 'minimum-clearance'].includes(measurementKind)) {
-      throw new CadUiError('COMMAND_FIELD_INVALID', 'Saved measurement type must be bounding-box or minimum-clearance.');
-    }
+    const type = STUDIO_V5_MEASUREMENT_TYPES.find(entry => entry.id === measurementKind);
+    if (!type) throw new CadUiError('COMMAND_FIELD_INVALID', 'Choose an available exact measurement type.');
     const bodies = commandSelection(draft, 'bodies', {
       kinds: ['body'],
-      minItems: measurementKind === 'minimum-clearance' ? 2 : 1,
-      maxItems: measurementKind === 'minimum-clearance' ? 2 : 1,
+      minItems: type.bodies || 1,
+      maxItems: type.bodies || 2,
     });
+    const references = type.references ? commandSelection(draft, 'references', {
+      kinds: type.kinds, minItems: type.references, maxItems: type.references,
+    }) : [];
+    for (const reference of references) {
+      if (!bodies.some(body => body.id === reference.owner.id)
+        || (type.geometries && !type.geometries.includes(reference.expectedGeometry))) {
+        throw new CadUiError('COMMAND_FIELD_INVALID', 'Choose current references of the required geometry on the selected bodies.');
+      }
+    }
+    if (references.length === 2 && references[0].owner.id === references[1].owner.id
+      && references[0].stableId === references[1].stableId) {
+      throw new CadUiError('COMMAND_FIELD_INVALID', 'Choose two distinct measurement references.');
+    }
     return {
       label: 'Create saved exact measurement',
       operation: {
@@ -2851,7 +2864,13 @@ function buildInspectionCommandOperation(draft) {
           id: commandGeneratedId(draft, 'measurementId'),
           name: commandText(draft, 'name'),
           measurementKind,
-          definition: { bodyIds: bodies.map((entry) => entry.id) },
+          definition: { bodyIds: bodies.map((entry) => entry.id), ...(references.length ? {
+            references: references.map(reference => {
+              const stored = cadUiStoredTopologyReference(reference);
+              return { bodyId: reference.owner.id, name: stored.name, topologyKind: reference.topologySignature.kind,
+                signature: stored.sig };
+            }),
+          } : {}) },
         },
       },
     };

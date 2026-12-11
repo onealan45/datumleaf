@@ -8,6 +8,7 @@
 // a drawing result.
 
 import { createStudioBom, studioBomIdentity } from './studio-bom.js';
+import { resolveStudioDrawingPose, studioDrawingPoseTransform } from './studio-drawing-pose.js';
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -75,6 +76,7 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     throw new Error('Assembly drawing refuses a conflicting mate solution.');
   }
   const parts = new Map((project.partDefinitions || []).map((part) => [part.id, part]));
+  const pose = resolveStudioDrawingPose(project);
   const leaves = Array.isArray(assemblySolution.leafOccurrences) ? assemblySolution.leafOccurrences : [];
   const instances = [];
   const instanceIds = new Set();
@@ -93,7 +95,7 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
       occurrencePath,
       occurrenceName: String(leaf.name || part.name || part.id),
       definitionPartId: part.id,
-      transform: finiteTransform(leaf.transform, 'assembly drawing occurrence "' + instanceId + '" transform'),
+      transform: studioDrawingPoseTransform(pose, occurrencePath, finiteTransform(leaf.transform, 'assembly drawing occurrence "' + instanceId + '" transform')),
       visible: leaf.visible !== false,
       bomExcluded: leaf.bomExcluded === true,
       identity,
@@ -141,7 +143,9 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     schema: 'partmode.assembly-drawing-plan/v2',
     assemblyId,
     assemblyName: String(assembly.name || assembly.id),
-    units: project.units || 'mm',
+    drawingPose: { kind: pose.kind, explodedViewId: pose.explodedViewId, name: pose.name },
+    units: 'mm',
+    displayUnits: project.units || 'mm',
     revisionKey,
     solverState: assemblySolution.state,
     annotationProjectionView,
