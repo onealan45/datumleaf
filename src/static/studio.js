@@ -1084,14 +1084,23 @@
     if (!lightweightProject) return;
     const selected = lightweightProject.selectedBodyId && lightweightRenderer.body(lightweightProject.selectedBodyId);
     const scope = selectedHydratedScope();
-    $('bw-lightweight-message').textContent = (chinese
-      ? (lightweightProject.hydrating ? '正在載入所選零件的精確幾何…' : lightweightProject.loading ? '正在載入精確模型；目前畫面仍為預覽。' : scope ? '所選零件已精確載入 · 其他零件維持輕量檢視。' : '輕量檢視 · 請選取零件以載入精確幾何。')
-      : (lightweightProject.hydrating ? 'Loading the selected exact part…' : lightweightProject.loading ? 'Loading exact geometry; the displayed model is still a preview.' : scope ? 'Selected part is exact · other parts remain lightweight.' : 'Lightweight view · select a part to load exact geometry.'))
-      + (selected ? ' ' + selected.bodyName : '');
+    const { hydrating, loading } = lightweightProject;
+    let message;
+    if (hydrating) {
+      message = chinese ? '正在載入所選零件的精確幾何…' : 'Loading the selected exact part…';
+    } else if (loading) {
+      message = chinese ? '正在載入精確模型，目前畫面仍為預覽。' : 'Loading exact geometry. The displayed model is still a preview.';
+    } else if (scope) {
+      message = chinese ? '所選零件已精確載入，其他零件維持輕量檢視。' : 'Selected part is exact. Other parts remain lightweight.';
+    } else {
+      message = chinese ? '輕量檢視 · 請選取零件以載入精確幾何。' : 'Lightweight view · select a part to load exact geometry.';
+    }
+    $('bw-lightweight-message').textContent = message + (selected ? ' ' + selected.bodyName : '');
+    const busy = loading || hydrating;
     $('bw-lightweight-load-part').textContent = chinese ? '載入所選零件' : 'Load selected part';
-    $('bw-lightweight-load-part').disabled = !selected || Boolean(scope) || lightweightProject.loading || lightweightProject.hydrating;
+    $('bw-lightweight-load-part').disabled = !selected || Boolean(scope) || busy;
     $('bw-lightweight-load-exact').textContent = chinese ? '載入完整精確模型' : 'Load exact model';
-    $('bw-lightweight-load-exact').disabled = lightweightProject.loading || lightweightProject.hydrating;
+    $('bw-lightweight-load-exact').disabled = busy;
     const details = $('bw-lightweight-part-details');
     details.hidden = !scope;
     if (scope) {
@@ -20103,13 +20112,12 @@
       const rollbackExcludedIds = new Set(all.filter((entry) => !activeFeatureIds.has(entry.id)).map((entry) => entry.id));
       const suppressedIds = new Set(all.filter((entry) => featureById.get(entry.id)?.suppressed === true).map((entry) => entry.id));
       return {
-        all,
-        active: all.filter((entry) => featureById.get(entry.id)?.suppressed !== true && activeFeatureIds.has(entry.id)),
+        active: all.filter((entry) => !suppressedIds.has(entry.id) && !rollbackExcludedIds.has(entry.id)),
         rollbackExcludedIds,
         suppressedIds,
       };
     } catch {
-      return { all: [], active: [], rollbackExcludedIds: new Set(), suppressedIds: new Set() };
+      return { active: [], rollbackExcludedIds: new Set(), suppressedIds: new Set() };
     }
   }
   function renderDrawingTableMemberSummary() {
@@ -20131,7 +20139,7 @@
     const select = $('bw-drawing-table-members');
     if (!select) return;
     const preferred = new Set(preferredIds);
-    const { all, active, rollbackExcludedIds, suppressedIds } = drawingTableStructuralMembers();
+    const { active, rollbackExcludedIds, suppressedIds } = drawingTableStructuralMembers();
     select.replaceChildren();
     for (const member of active) {
       const option = document.createElement('option');
@@ -20144,18 +20152,13 @@
     }
     for (const memberId of preferredIds) {
       if (active.some((entry) => entry.id === memberId)) continue;
-      const stored = all.find((entry) => entry.id === memberId);
       const option = document.createElement('option');
       option.value = memberId;
-      option.textContent = rollbackExcludedIds.has(memberId)
-        ? 'Rolled-back structural member · ' + memberId
-        : suppressedIds.has(memberId)
-          ? 'Suppressed structural member · ' + memberId
-          : 'Missing structural member · ' + memberId;
+      const [state, label] = rollbackExcludedIds.has(memberId) ? ['rolled-back', 'Rolled-back']
+        : suppressedIds.has(memberId) ? ['suppressed', 'Suppressed'] : ['missing', 'Missing'];
+      option.textContent = label + ' structural member · ' + memberId;
       option.selected = true;
-      option.dataset.referenceState = rollbackExcludedIds.has(memberId)
-        ? 'rolled-back'
-        : suppressedIds.has(memberId) ? 'suppressed' : 'missing';
+      option.dataset.referenceState = state;
       select.appendChild(option);
     }
     renderDrawingTableMemberSummary();
@@ -21394,7 +21397,6 @@
       $('bw-sk-pat-a').value = f.pattern?.kind === 'circular' ? (f.pattern?.cx ?? 0) : (f.pattern?.dx ?? 10);
       $('bw-sk-pat-b').value = f.pattern?.kind === 'circular' ? (f.pattern?.cy ?? 0) : (f.pattern?.dy ?? 0);
       syncPatternFields();
-      const resultRow = $('bw-sk-result-row');
       const isV5 = v5RuntimeTools.isStudioV5Project(doc);
       const part = isV5 ? v5RuntimeTools.studioV5RootPart(doc) : null;
       const policy = f.resultPolicy || null;

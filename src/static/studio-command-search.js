@@ -1,6 +1,7 @@
 // The command search invokes the same visible controls as the ribbon. It does
 // not duplicate command implementations or bypass their eligibility checks.
 export function createStudioCommandSearch({ root, dialog, input, results, count, showWorkspace, canOpen, notify }) {
+  const resultLimit = 60;
   let entries = [];
   const actionAttributes = ['data-command-target', 'data-command-feat', 'data-feat', 'data-v5-command',
     'data-assembly-command', 'data-assembly-mate', 'data-inspection-command', 'data-display-mode', 'data-view', 'data-command-view'];
@@ -43,8 +44,11 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
     const terms = input.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const matches = entries.filter(entry => terms.every(term => entry.search.includes(term)));
     results.replaceChildren();
-    count.textContent = matches.length + ' commands' + (matches.length > 60 ? ' · first 60 shown; type to narrow' : '');
-    for (const entry of matches.slice(0, 60)) {
+    const limited = matches.length > resultLimit;
+    count.textContent = document.documentElement.lang.startsWith('zh')
+      ? matches.length + ' 個指令' + (limited ? '，僅顯示前 ' + resultLimit + ' 個。請輸入關鍵字縮小範圍。' : '')
+      : matches.length + (matches.length === 1 ? ' command' : ' commands') + (limited ? ' · First ' + resultLimit + ' shown. Type to narrow the list.' : '');
+    for (const entry of matches.slice(0, resultLimit)) {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button'; button.dataset.commandSearchKey = entry.key;
@@ -66,15 +70,18 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
     if (event.key === 'Escape') { event.preventDefault(); dialog.close(); return; }
-    const buttons = [...results.querySelectorAll('button:not(:disabled)')];
-    const index = buttons.indexOf(document.activeElement);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (event.key === 'Enter' && document.activeElement === input) {
       event.preventDefault();
-      if (buttons.length) buttons[index < 0 ? event.key === 'ArrowDown' ? 0 : buttons.length - 1
-        : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus();
-    } else if (event.key === 'Enter' && document.activeElement === input) {
-      event.preventDefault(); buttons[0]?.click();
+      results.querySelector('button:not(:disabled)')?.click();
+      return;
     }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const buttons = [...results.querySelectorAll('button:not(:disabled)')];
+    if (!buttons.length) return;
+    const index = buttons.indexOf(document.activeElement);
+    const next = event.key === 'ArrowDown' ? index + 1 : Math.max(0, index) - 1;
+    buttons.at(next % buttons.length).focus();
   });
   return { open, close: () => dialog.close(), setQuery(value) { input.value = String(value); render(); } };
 }
