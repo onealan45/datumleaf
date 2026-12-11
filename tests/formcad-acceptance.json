@@ -82,7 +82,8 @@
         "formcad-render-batches",
         "studio-kernel-request-lifecycle",
         "formcad-kernel-progress",
-        "offline-kernel-lifecycle"
+        "offline-kernel-lifecycle",
+        "formcad-display-identity"
       ],
       "sourceEvidence": [
         "src/static/studio.js"
@@ -141,7 +142,8 @@
         "studio-face-fillet-smoke",
         "studio-kernel-robustness-smoke",
         "studio-feature-diagnostics-smoke",
-        "topology-reference-resolver-smoke"
+        "topology-reference-resolver-smoke",
+        "formcad-display-identity"
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
@@ -279,7 +281,8 @@
         "studio-assembly-runtime-smoke",
         "formcad-assembly-scale",
         "formcad-assembly-identity",
-        "formcad-external-hole-test"
+        "formcad-external-hole-test",
+        "formcad-display-identity"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
@@ -2133,6 +2136,14 @@
       "entry": "scripts/formcad-parameter-capacity.mjs",
       "timeoutSeconds": 180,
       "evidence": "Detailed thousand-definition document: 20,000 parameters accepted; 20,001 rejected before mutation, canonical reopen and atomic transaction preservation."
+    },
+    {
+      "id": "formcad-display-identity",
+      "suite": "kernel",
+      "source": "scripts/formcad-display-identity.mjs",
+      "entry": "scripts/formcad-display-identity.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Native HashCode collisions preserve every exact solid, face and edge through IsSame; both cold G7A poses keep exact BRep and persistent names; deliberately ambiguous display IDs fail closed and recover."
     },
     {
       "id": "replicad-native-lifetime-test",
