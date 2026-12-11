@@ -267,7 +267,12 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       errors.push('Twenty actual same-page WebGL preview cycles must return resources to the measured blank baseline.');
     }
     const scoped = check?.selectedPartHydration, reopened = check?.scopedAuthorityInvalidatedByReopen;
+    const validOccurrencePath = value => Array.isArray(value) && value.length > 0
+      && value.every(id => typeof id === 'string' && id.length > 0 && id.length <= 200);
     if (scoped?.input !== 'real surface pointer and Load selected part button' || scoped.partId !== hit?.partId
+      || typeof hit?.partId !== 'string' || !hit.partId
+      || !validOccurrencePath(hit.occurrencePath) || !validOccurrencePath(scoped.occurrencePath)
+      || JSON.stringify(scoped.occurrencePath) !== JSON.stringify(hit.occurrencePath)
       || !Number.isFinite(scoped.actualLocalVolumeMm3) || !(scoped.expectedLocalVolumeMm3 > 0)
       || Math.abs(scoped.actualLocalVolumeMm3 - scoped.expectedLocalVolumeMm3) >= 1e-5
       || scoped.nativeMemory?.retainedShapeEntries !== 0 || scoped.nativeMemory?.retainedHydratedVariants !== 1
@@ -277,8 +282,13 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       errors.push('Selected native geometry must remain scoped, preserve the full exact barrier and lose authority on reopening.');
     }
     const cancelledScope = check?.scopedInFlightCancel, replacedScope = check?.scopedDelayedReopen;
+    const nativeProgress = cancelledScope?.progress;
     if (cancelledScope?.phase !== 'real native terminal received; host delivery pending'
-      || cancelledScope.nativeTerminalObserved !== true || !isObject(cancelledScope.progress)
+      || cancelledScope.nativeTerminalObserved !== true || !isObject(nativeProgress)
+      || !['preparing', 'features', 'definitions'].includes(nativeProgress.phase)
+      || !Number.isInteger(nativeProgress.sequence) || nativeProgress.sequence <= 0
+      || !Number.isInteger(nativeProgress.total) || nativeProgress.total <= 0
+      || !Number.isInteger(nativeProgress.completed) || nativeProgress.completed < 0 || nativeProgress.completed > nativeProgress.total
       || cancelledScope.delayedDeliveryMs !== 5000 || !(cancelledScope.staleWindowMs >= 5500)
       || ['workerTerminated', 'noPublishedScope', 'documentPreserved', 'appliedRevisionUnchanged', 'noAutomaticRestart'].some(key => cancelledScope[key] !== true)
       || replacedScope?.nativeTerminalObserved !== true || replacedScope.delayedDeliveryMs !== 5000 || !(replacedScope.staleWindowMs >= 5500)
