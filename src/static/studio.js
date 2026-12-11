@@ -1018,11 +1018,19 @@
     const details = $('bw-lightweight-part-details');
     details.hidden = !scope;
     if (scope) {
-      const bodies = scope.localBodies, volume = bodies.reduce((sum, body) => sum + Number(body.geometry.volume || 0), 0);
-      const faces = bodies.reduce((sum, body) => sum + Number(body.geometry.faceCount || 0), 0);
-      details.textContent = chinese
-        ? '精確零件定義：' + bodies.length + ' 個實體／曲面，' + faces + ' 個面，體積 ' + volume.toLocaleString('zh-TW', { maximumFractionDigits: 6 }) + ' mm³。'
-        : 'Exact part definition: ' + bodies.length + ' bodies, ' + faces + ' faces, volume ' + volume.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' mm³.';
+      const surfaces = scope.localBodies.filter(body => body.geometry.kind === 'surface');
+      const solids = scope.localBodies.filter(body => body.geometry.kind !== 'surface');
+      const format = value => value.toLocaleString(chinese ? 'zh-TW' : 'en-US', { maximumFractionDigits: 6 });
+      const summaries = [];
+      if (solids.length) {
+        const volume = solids.reduce((sum, body) => sum + body.geometry.volume, 0);
+        summaries.push(chinese ? solids.length + ' 個實體，體積 ' + format(volume) + ' mm³' : solids.length + ' solid bodies, volume ' + format(volume) + ' mm³');
+      }
+      if (surfaces.length) {
+        const area = surfaces.reduce((sum, body) => sum + body.geometry.surfaceArea, 0);
+        summaries.push(chinese ? surfaces.length + ' 個曲面，面積 ' + format(area) + ' mm²' : surfaces.length + ' surface bodies, area ' + format(area) + ' mm²');
+      }
+      details.textContent = (chinese ? '精確零件定義：' : 'Exact part definition: ') + summaries.join(chinese ? '；' : '; ') + (chinese ? '。' : '.');
     }
   }
 
@@ -1326,7 +1334,10 @@
 
   function loadKernel() {
     if (kernelReady) return kernelReady;
-    say('Loading the CAD kernel (one-time ~11 MB download, then cached)…', true);
+    const loadingMessage = offlineEdition
+      ? (document.documentElement.lang !== 'en' ? '正在初始化內嵌幾何核心…' : 'Initializing the embedded CAD kernel…')
+      : 'Loading the CAD kernel (one-time ~11 MB download, then cached)…';
+    say(loadingMessage, true);
     kernelReady = new Promise((resolve, reject) => {
       const worker = new Worker('/static/studio-kernel.worker.js', { type: 'module' });
       kernelWorker = worker;
@@ -1344,7 +1355,7 @@
             clearTimeout(loadTimer);
             // Do not bury a more useful project-open/import success message
             // when a fresh project-scoped worker finishes loading.
-            if (/^Loading the CAD kernel/.test($('bw-studio-msg')?.textContent || '')) say('Kernel ready.');
+            if ($('bw-studio-msg')?.textContent === loadingMessage) say(offlineEdition && document.documentElement.lang !== 'en' ? '幾何核心已就緒。' : 'Kernel ready.');
             resolve(worker);
           } else if (message.status === 'failed') {
             clearTimeout(loadTimer);

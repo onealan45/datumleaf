@@ -5,10 +5,11 @@ import { resolve } from 'node:path';
 import { createHeadlessKernel } from '../.build/src/headless/kernel-host.js';
 import { createRepresentativeScaleProject } from '../tests/fixtures/representative-scale.mjs';
 import { createExternalHoleProject, applyExternalOperations as apply, externalHoleIds as ids } from '../tests/fixtures/external-hole-project.mjs';
-import { canonicalStudioV5Project, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
+import { canonicalStudioV5Project, createStudioV5RuntimePartProject, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
 import { parseStudioV5Project } from '../src/static/studio-project-v5.js';
 import { solveStudioV5Assembly } from '../src/static/studio-v5-assembly.js';
 import { equipmentAnalyticVolume } from '../src/static/formcad-equipment.js';
+import { FORMCAD_SURFACE_SCHEMA, appendFormcadSurfaceFeature } from '../src/static/formcad-surfaces.js';
 
 const root = resolve(import.meta.dirname, '..'), output = resolve(root, 'reports/part-hydration');
 await mkdir(output, { recursive: true });
@@ -17,7 +18,7 @@ const close = (actual, expected, label, tolerance = 1e-6) => assert(Number.isFin
 const report = { schema: 'datumleaf.part-hydration/v1', ok: false, checks: {}, errors: [],
   environment: { platform: process.platform, node: process.version }, sources: [] };
 for (const path of ['scripts/formcad-part-hydration.mjs', 'tests/fixtures/representative-scale.mjs', 'tests/fixtures/external-hole-project.mjs',
-  'src/static/studio-kernel.worker.js', 'src/static/studio-external-sketch.js', 'src/static/studio-part-configurations.js',
+  'src/static/studio-kernel.worker.js', 'src/static/formcad-surfaces.js', 'src/static/studio-external-sketch.js', 'src/static/studio-part-configurations.js',
   'src/static/vendor/replicad.module.js', 'src/static/vendor/replicad_single.wasm']) {
   report.sources.push({ path, sha256: digest(await readFile(resolve(root, path))) });
 }
@@ -115,6 +116,23 @@ try {
   close(localVolume(rootPart), equipmentAnalyticVolume('aluminum-extrusion', { length: 240 }), 'Root part active configuration');
   assert.equal(rootPart.bodies.length, 1);
   report.checks.rootPartConfiguration = { activeVolumeMm3: localVolume(rootPart), localOccurrencePath: rootPart.scope.occurrencePaths };
+
+  const mixedBase = createStudioV5RuntimePartProject({ projectId: 'mixed-scoped-solids-surfaces', name: 'Solid and open surface', features: [
+    { id: 'mixed-solid', type: 'extrude', h: 4, sketch: { shapes: [{ kind: 'rect', x: 0, y: 0, w: 10, h: 20 }] } },
+  ] });
+  const mixed = canonicalStudioV5Project(appendFormcadSurfaceFeature(mixedBase, {
+    partId: mixedBase.partDefinitions[0].id, featureId: 'mixed-surface', bodyId: 'mixed-surface-body', name: 'Open plane', operation: 'plane',
+    surface: { schema: FORMCAD_SURFACE_SCHEMA, section: { profile: { kind: 'rectangle', width: 100, height: 60 },
+      origin: [0, 0, 50], normal: [0, 0, 1], xDirection: [1, 0, 0] } },
+  }));
+  const mixedResult = (await hydrate(mixed)).result;
+  assert.equal(mixedResult.scope.localBodies.length, 2);
+  const surface = mixedResult.scope.localBodies.find(body => body.geometry.kind === 'surface');
+  const solid = mixedResult.scope.localBodies.find(body => body.geometry.kind !== 'surface');
+  assert(surface && solid); assert.equal(surface.geometry.volume, null);
+  close(surface.geometry.surfaceArea, 6000, 'Open surface area'); close(solid.geometry.volume, 800, 'Mixed part solid volume');
+  report.checks.mixedSolidAndOpenSurface = { solidVolumeMm3: solid.geometry.volume, surfaceVolume: surface.geometry.volume,
+    surfaceAreaMm2: surface.geometry.surfaceArea, separatePhysicalQuantities: true };
 
   let linked = apply(createExternalHoleProject(), [{ kind: 'assembly.context.exit', input: {} }]);
   const linkedSelection = selection(linked, ids.targetPart, [ids.targetOccurrence]);
