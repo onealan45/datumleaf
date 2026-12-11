@@ -1,11 +1,11 @@
-import { defaultStudioDrawingStyle, resolveStudioDrawingSheetStyle } from './studio-drawing-standards.js';
+import { defaultStudioDrawingStyle, resolveStudioDrawingSheetStyle, STUDIO_DRAWING_STANDARD_SCALES } from './studio-drawing-standards.js';
 import { resolveStudioDrawingSheetAnnotations } from './studio-drawing-annotations.js';
 import { resolveStudioDrawingSheetTables } from './studio-drawing-tables.js';
 import { inspectStudioDrawingViews } from './studio-drawing-views.js';
 import { studioV5CanonicalHash } from './studio-v5-runtime-document.js';
 
 export const STUDIO_DRAWING_PDF_SCHEMA = 'partmode.drawing-pdf/v1';
-export const STUDIO_DRAWING_SCALES = Object.freeze([10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]);
+export const STUDIO_DRAWING_SCALES = STUDIO_DRAWING_STANDARD_SCALES;
 
 const MM_TO_PT = 72 / 25.4;
 const DEFAULT_SHEET_WIDTH_MM = 297;
@@ -1143,7 +1143,12 @@ export function layoutStudioDrawingPdf(response, options = {}) {
       maximumScale,
     });
   }
-  const scale = requested || STUDIO_DRAWING_SCALES.find((entry) => entry <= maximumScale) || STUDIO_DRAWING_SCALES.at(-1);
+  const scale = requested ?? STUDIO_DRAWING_SCALES.find((entry) => entry <= maximumScale);
+  if (scale == null) {
+    fail('DRAWING_SCALE_DOES_NOT_FIT', 'The exact views do not fit the selected sheet at any supported standard scale. Choose a larger sheet or fewer views.', {
+      maximumScale, minimumSupportedScale: STUDIO_DRAWING_SCALES.at(-1),
+    });
+  }
   const placements = [];
   const place = (entry, x, y) => {
     if (!entry) return null;

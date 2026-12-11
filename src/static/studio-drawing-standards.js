@@ -1,6 +1,10 @@
 import { canonicalStudioV5Project } from './studio-v5-runtime-document.js';
 
 export const STUDIO_DRAWING_STANDARDS_SCHEMA = 'partmode.drawing-standards/v1';
+export const STUDIO_DRAWING_STANDARD_SCALES = Object.freeze([
+  10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01,
+  0.005, 0.002, 0.001, 0.0005, 0.0002, 0.0001,
+]);
 export const STUDIO_DRAWING_STANDARD_PROFILES = Object.freeze([
   Object.freeze({ id: 'iso', name: 'ISO drawing profile', family: 'ISO 128 / ISO 5457' }),
   Object.freeze({ id: 'ansi', name: 'ANSI drawing profile', family: 'ASME Y14 drawing practice' }),

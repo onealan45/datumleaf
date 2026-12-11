@@ -1,7 +1,8 @@
 import { buildPartDrawingSheet } from './studio-part-drawing.js';
+import { STUDIO_DRAWING_STANDARD_SCALES } from './studio-drawing-standards.js';
 
 export const STUDIO_DRAWING_SVG_SCHEMA = 'partmode.drawing-svg/v1';
-export const STUDIO_DRAWING_SVG_SCALES = Object.freeze([10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]);
+export const STUDIO_DRAWING_SVG_SCALES = STUDIO_DRAWING_STANDARD_SCALES;
 
 export class StudioDrawingSvgError extends Error {
   constructor(code, message) {
@@ -79,8 +80,11 @@ export function createStudioDrawingSvg(response, partName = 'Part', options = {}
   const rawScale = Math.min(
     (sheetW - margin * 2 - 70 - gap - 26) / Math.max(1e-6, fw + rw),
     (sheetH - margin * 2 - gap - 34) / Math.max(1e-6, fh + th),
+    66 / Math.max(1e-6, iso.viewBox[2]),
+    70 / Math.max(1e-6, iso.viewBox[3]),
   );
-  const scale = STUDIO_DRAWING_SVG_SCALES.find((value) => value <= rawScale) || STUDIO_DRAWING_SVG_SCALES.at(-1);
+  const scale = STUDIO_DRAWING_SVG_SCALES.find((value) => value <= rawScale);
+  if (scale == null) fail('DRAWING_SCALE_DOES_NOT_FIT', 'The exact views do not fit A4 at any supported standard scale.');
   const parts = [];
   const placedViews = new Map();
   const placeView = (entry, x, y) => {

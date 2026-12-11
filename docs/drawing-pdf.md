@@ -4,7 +4,7 @@ Datumleaf can download a vector PDF or print an ordered drawing set from the exa
 
 ## Scale policy
 
-The Fit option chooses the largest supported standard scale that fits the selected exact views on each sheet. Explicit choices are 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, and 1:100.
+The Fit option chooses the largest supported standard scale that fits all selected exact views on each sheet, including the isometric view. Explicit choices are 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, 1:100, 1:200, 1:500, 1:1000, 1:2000, 1:5000 and 1:10000. If even 1:10000 cannot fit, output rejects the sheet; select a larger paper size or fewer views. Fit never falls back to an oversized, clipped drawing.
 
 An explicit scale is never silently reduced. If the exact projection does not fit the selected sheet at that scale, output fails with `DRAWING_SCALE_DOES_NOT_FIT` and reports the available fit boundary. At 1:2, a 100 mm model edge occupies 50 mm on paper and its dimension label retains the 100 mm model value. Select actual size / 100% in the print dialog to preserve the authored physical scale.
 
