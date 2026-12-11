@@ -981,6 +981,9 @@
   let kernelGeneration = 0;
   let kernelRestarting = false;
   let kernelRestartCount = 0;
+  let kernelRestartTimer = null;
+  let kernelRestartSequence = 0;
+  let nextKernelRestartDelay = 0;
   let nextKernelReplyDelay = 0;
   let nextIsolatedKernelReplyDelay = 0;
   let isolatedKernelPendingCount = 0;
@@ -1012,6 +1015,7 @@
 
   function beginLightweightProject(preview) {
     if (preview.documentHash !== currentDocumentHash()) throw new Error('The display preview no longer matches the active project.');
+    cancelScheduledKernelRestart();
     // Invalidate the previous request before rejecting it. Its completion may
     // neither apply to this document nor turn preview data into an exact result.
     latestRequestedRevision = ++documentRevision;
@@ -1183,19 +1187,36 @@
     kernelPending.clear();
   }
 
+  function cancelScheduledKernelRestart() {
+    kernelRestartSequence++;
+    clearTimeout(kernelRestartTimer);
+    kernelRestartTimer = null;
+    kernelRestarting = false;
+  }
+
   function scheduleKernelRestart() {
-    if (kernelRestarting) return;
+    if (kernelRestarting || lightweightProject) return;
+    const target = liveKernelDocumentTarget();
+    const sequence = ++kernelRestartSequence;
+    const current = () => sequence === kernelRestartSequence && !lightweightProject && kernelDocumentTargetMatches(target);
     kernelRestarting = true;
     kernelRestartCount++;
-    setTimeout(async () => {
+    const delay = nextKernelRestartDelay;
+    nextKernelRestartDelay = 0;
+    kernelRestartTimer = setTimeout(async () => {
+      kernelRestartTimer = null;
+      if (!current()) { if (sequence === kernelRestartSequence) kernelRestarting = false; return; }
       try {
         await loadKernel();
-        if (partFeatures().length) rebuild();
+        if (!current()) return;
+        if (partFeatures().length) await rebuild();
         else kernelRestarting = false;
       } catch (error) {
-        say('The CAD kernel could not restart. Reload to retry: ' + String(error?.message || error), true);
+        if (current()) say('The CAD kernel could not restart. Reload to retry: ' + String(error?.message || error), true);
+      } finally {
+        if (sequence === kernelRestartSequence) kernelRestarting = false;
       }
-    }, 0);
+    }, delay);
   }
 
   function handleKernelFailure(worker, error, restart = true) {
@@ -9520,6 +9541,7 @@
   // Shared post-change pipeline: prune dead selection, persist, re-render,
   // rebuild. Used by commit() and replaceDocument().
   function afterDocumentChange(recoveryLabel = null, { preview = null } = {}) {
+    cancelScheduledKernelRestart();
     if (preview) beginLightweightProject(preview);
     else clearLightweightProject();
     cancelStaleIsolatedKernelOperations();
@@ -23520,6 +23542,7 @@
     kernelGeneration: () => kernelGeneration,
     kernelRestartCount: () => kernelRestartCount,
     failKernelForTest: () => kernelWorker && handleKernelFailure(kernelWorker, new Error('Simulated worker failure.')),
+    delayNextKernelRestart: (milliseconds) => { nextKernelRestartDelay = Math.max(0, Math.min(5000, Number(milliseconds) || 0)); },
     delayNextKernelReply: (milliseconds) => {
       nextKernelReplyDelay = Math.max(0, Math.min(5000, Number(milliseconds) || 0));
     },

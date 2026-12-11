@@ -56,7 +56,7 @@ async function exact() {
 try {
   const executable = options.executable || (options.channel ? undefined : process.env.CHROME_PATH || puppeteer.executablePath());
   browser = await chromium.launch({ headless: true, ...(executable ? { executablePath: executable } : { channel: options.channel }) });
-  report.environment.browserChannel = options.channel || 'explicit-executable';
+  report.environment.browserChannel = options.channel || process.env.FORMCAD_CHANNEL || 'explicit-executable';
   report.environment.browserExecutable = executable || options.channel;
   report.environment.browser = browser.version();
   await freshPage();
@@ -79,11 +79,23 @@ try {
 
   const priorTopologyCount = await page.evaluate(() => window.__bwStudio.topologyInventoryForTest().length);
   assert(priorTopologyCount > 0, 'Prime the actual topology cache in the exact document.');
+  const scheduledGeneration = await page.evaluate(() => {
+    window.__bwStudio.delayNextKernelRestart(5000);
+    window.__bwStudio.failKernelForTest();
+    return window.__bwStudio.kernelGeneration();
+  });
   await page.locator('#bw-open-file').setInputFiles(saved);
   await page.waitForFunction(() => window.__bwStudio.geometryReadiness().mode === 'lightweight');
   const sameTabTeardown = await page.evaluate(() => window.__bwStudio.meshTeardownStateForTest());
   assert.deepEqual(sameTabTeardown, { topologyEntries: 0, selectionOverlays: 0, sectionCapObjects: 0, exactBodyMeshes: 0, exactEdgeLines: 0 });
   report.checks.sameTabExactToPreview = { priorTopologyCount, actualTeardown: sameTabTeardown };
+  await page.waitForTimeout(5500);
+  const afterRestartWindow = await snapshot();
+  assert.equal(afterRestartWindow.worker, false);
+  assert.equal(afterRestartWindow.generation, scheduledGeneration);
+  assert.equal(afterRestartWindow.readiness.mode, 'lightweight');
+  assert.equal(afterRestartWindow.exactBodies, 0);
+  report.checks.staleRestartRefused = { actualWorkerFailureScheduled: true, staleTimerWindowMs: 5500, noNativeStartup: true, previewPreserved: true };
 
   await freshPage();
   const fresh = await snapshot();
