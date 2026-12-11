@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { createHeadlessKernel } from '../.build/src/headless/kernel-host.js';
 import { prepareStudioV5Project, parseStudioV5Project } from '../src/static/studio-project-v5.js';
 import { studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
@@ -12,6 +14,7 @@ import { createStudioDrawingBookSvg } from '../src/static/studio-drawing-pdf.js'
 import { inspectStudioDrawingBook } from '../src/static/studio-drawing-book.js';
 import { studioAssemblyEditContextDisplayProject } from '../src/static/studio-assembly-edit-context.js';
 import { KERNEL_IDLE_TIMEOUT_MS, KERNEL_TOTAL_TIMEOUT_MS, watchKernelRequest } from '../src/static/studio-kernel-request.js';
+import { EQUIPMENT_OUTPUT_DEPENDENCIES, equipmentOutputProjection } from './equipment-output-projection.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -28,7 +31,9 @@ const kernelInputs = Object.fromEntries(await Promise.all(['replicad-oc.module.j
   [name, sha256(await readFile(resolve(staticRoot, 'vendor', name)))])));
 const sourcePath = resolve(root, options.source || 'tests/fixtures/equipment-workflow/equipment-ap242-mm.step');
 const sourceBytes = await readFile(sourcePath);
-const sourceManifest = JSON.parse(await readFile(resolve(dirname(sourcePath), 'fixtures.json'), 'utf8'));
+const manifestPath = resolve(dirname(sourcePath), 'fixtures.json');
+const manifestBytes = await readFile(manifestPath);
+const sourceManifest = JSON.parse(manifestBytes.toString('utf8'));
 const sourceOracle = sourceManifest.cases.find(item => item.source.sha256 === sha256(sourceBytes));
 assert(sourceOracle, 'The native source oracle must identify this exact STEP file');
 const expectedBodyCount = sourceOracle.graph.leaves.length;
@@ -40,7 +45,9 @@ const expectedInitialBom = [...new Set(sourceOracle.graph.leaves.map(item => ite
 assert(expectedInitialBom.every(([pn]) => pn));
 const expectedFinalBom = expectedInitialBom.filter(([pn]) => pn !== 'EQ-PIN-303').map(([pn, quantity]) => [pn, quantity + (pn === 'EQ-BKT-202' ? 1 : 0)]);
 const report = { schema: 'datumleaf.equipment-workflow/v1', ok: false,
-  verifier: { path: 'scripts/formcad-equipment-workflow.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/formcad-equipment-workflow.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: await Promise.all([sourcePath, manifestPath, ...EQUIPMENT_OUTPUT_DEPENDENCIES.map(path => resolve(root, path))]
+      .map(async path => ({ path: relative(root, path).replaceAll('\\', '/'), sha256: sha256(await readFile(path)) }))) },
   source: { name: sourceOracle.source.name, sha256: sha256(sourceBytes), exactInstances: expectedBodyCount },
   environment: { platform: process.platform, node: process.version, kernelInputs }, checks: {}, states: [],
   limitations: ['Synthetic equipment uses repeated shared module definitions; this functional workflow does not replace latency and memory performance gates.',
@@ -114,6 +121,45 @@ function bodyAt(result, names) {
   const occurrences = new Map(project.assemblyDefinitions.flatMap(assembly => assembly.occurrences).map(occurrence => [occurrence.id, occurrence.name]));
   const bodies = result.bodies.filter(body => JSON.stringify(body.occurrenceInstance.occurrencePath.map(id => occurrences.get(id))) === JSON.stringify(names));
   assert.equal(bodies.length, 1); return bodies[0];
+}
+async function writeJsonArtifact(name, value) {
+  const path = resolve(dirname(reportPath), name);
+  const bytes = JSON.stringify(value) + '\n';
+  await writeFile(path, bytes);
+  return { path, identity: { file: basename(path), bytes: Buffer.byteLength(bytes), sha256: sha256(bytes) } };
+}
+async function inspectDrawingOutput(drawing, finalBom) {
+  const native = await writeJsonArtifact('equipment-native-projection.json', drawing);
+  const expectedNames = new Map(Object.entries(sourceManifest.engineeringPartNumbers).map(([name, pn]) => [pn, name]));
+  const projection = await writeJsonArtifact('equipment-sheet-projection.json', equipmentOutputProjection(drawing, project, revision,
+    expectedBodyCount, expectedFinalBom.map(([partNumber, quantity]) => ({ partNumber, quantity, name: expectedNames.get(partNumber) })), native.identity));
+  const sheet = createStudioDrawingBookSvg(drawing, project.name, inspectStudioDrawingBook(project), project.extensions.drawingStandards,
+    project.extensions.drawingAnnotations, project.extensions.drawingTables, project);
+  assert.equal(sheet.manifest.schema, 'datumleaf.drawing-sheet-svg/v1');
+  assert.equal(sheet.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
+  for (const [pn] of expectedFinalBom) assert(sheet.svg.includes(pn));
+  const svgPath = resolve(dirname(reportPath), 'equipment-service.svg');
+  const csvPath = resolve(dirname(reportPath), 'equipment-bom.csv');
+  const csv = studioBomCsv(finalBom.flatRows);
+  await writeFile(svgPath, sheet.svg);
+  await writeFile(csvPath, csv);
+  report.outputArtifacts = { native: native.identity, projection: projection.identity,
+    svg: { file: basename(svgPath), bytes: Buffer.byteLength(sheet.svg), sha256: sha256(sheet.svg) },
+    csv: { file: basename(csvPath), bytes: Buffer.byteLength(csv), sha256: sha256(csv) } };
+  const inspectionPath = resolve(dirname(reportPath), 'equipment-output-inspection.json');
+  await promisify(execFile)(process.env.FORMCAD_PDF_PYTHON || 'python', [resolve(root, 'scripts/formcad-inspect-equipment-output.py'),
+    '--svg', svgPath, '--csv', csvPath, '--native', native.path, '--projection', projection.path, '--report', inspectionPath],
+  { timeout: 240000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
+  const inspectionBytes = await readFile(inspectionPath);
+  const inspection = JSON.parse(inspectionBytes.toString('utf8'));
+  assert.equal(inspection.ok, true, inspection.failure);
+  assert.equal(inspection.svg.sha256, report.outputArtifacts.svg.sha256);
+  assert.equal(inspection.csv.sha256, report.outputArtifacts.csv.sha256);
+  assert.deepEqual(inspection.csvRows.rows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
+  return { svgSha256: inspection.svg.sha256, csvSha256: inspection.csv.sha256, exactSolidCount: expectedBodyCount,
+    views: drawing.views.map(view => view.view), sheet: sheet.manifest.sheet, bom: drawing.manifest.bom,
+    exactProjectionEvidence: sheet.manifest.exactProjectionEvidence,
+    outputInspection: { file: basename(inspectionPath), sha256: sha256(inspectionBytes), result: inspection } };
 }
 
 try {
@@ -204,17 +250,7 @@ try {
   assert.deepEqual(drawing.errors, []); assert.equal(drawing.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
   assert.equal(drawing.manifest.hlrPerformance.placedCompoundEvidence.solidCount, expectedBodyCount);
   assert.deepEqual(drawing.manifest.bom, finalBom.flatRows);
-  const sheet = createStudioDrawingBookSvg(drawing, project.name, inspectStudioDrawingBook(project), project.extensions.drawingStandards,
-    project.extensions.drawingAnnotations, project.extensions.drawingTables, project);
-  const svg = sheet.svg;
-  assert.equal(sheet.manifest.schema, 'datumleaf.drawing-sheet-svg/v1');
-  assert.equal(sheet.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
-  for (const [pn] of expectedFinalBom) assert(svg.includes(pn));
-  const csv = studioBomCsv(finalBom.flatRows);
-  await writeFile(resolve(dirname(reportPath), 'equipment-service.svg'), svg);
-  await writeFile(resolve(dirname(reportPath), 'equipment-bom.csv'), csv);
-  report.checks.drawingAndBom = { svgSha256: sha256(svg), csvSha256: sha256(csv), exactSolidCount: expectedBodyCount,
-    views: drawing.views.map(view => view.view), sheet: sheet.manifest.sheet, bom: drawing.manifest.bom };
+  report.checks.drawingAndBom = await inspectDrawingOutput(drawing, finalBom);
   record('completeExactDrawing');
   const persisted = JSON.stringify(project);
   await writeFile(resolve(dirname(reportPath), 'equipment-complete.mcad'), persisted + '\n');
