@@ -9,8 +9,8 @@
   },
   "baselineNote": "Repository vendor input already contains the documented STEP WorkSession ownership correction. This is not a pristine upstream checksum.",
   "baseSha256": "2664582e22c1281d30e097bbbc890a60710ceb1757e77690a2d54202c66fd63f",
-  "patchedSha256": "2e4c88d250f13e4814789fc4dd3b0ac383ad817478e003630825a16833ab6f02",
-  "patchSha256": "8323b7ab44aeb8cf95bbbe7fc4341bef81e01c8d8617662dca49afd1899630b3",
+  "patchedSha256": "e409951749d0b73151cd33ee65a35c2c50ec43190c47b61205a09d806c360d4a",
+  "patchSha256": "6bafe593b98b867ed470416cd08f245970bf55b700cb0d61dd998a250f9236cf",
   "patch": "patches/replicad-native-lifetime.patch",
   "baseRepositoryCommit": "5248d9ee49e977e57fb768ce0e6cdcdabb920bdf"
 }

@@ -2861,8 +2861,10 @@ const iterTopo = function* iterTopo2(shape, topo) {
       let transferred = false;
       try {
         const hash = item.HashCode(HASH_CODE_MAX);
-        if (!hashes.get(hash)) {
-          hashes.set(hash, true);
+        const bucket = hashes.get(hash) || [];
+        if (!bucket.some((other) => other.IsSame(item))) {
+          bucket.push(item.clone());
+          hashes.set(hash, bucket);
           transferred = true;
           yield item;
         }
@@ -2872,6 +2874,7 @@ const iterTopo = function* iterTopo2(shape, topo) {
       explorer.Next();
     }
   } finally {
+    for (const bucket of hashes.values()) for (const item of bucket) item.delete();
     explorer.delete();
   }
 };
@@ -3064,7 +3067,7 @@ class Shape extends WrappingObj {
    *
    * @category Shape Export
    */
-  mesh({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
+  mesh({ tolerance = 1e-3, angularTolerance = 0.1, getFaceId = (face) => face.hashCode } = {}) {
     this._mesh({ tolerance, angularTolerance });
     let triangles = [];
     let vertices = [];
@@ -3080,7 +3083,7 @@ class Shape extends WrappingObj {
         faceGroups.push({
           start: triangles.length,
           count: trianglesIndexes.length,
-          faceId: face.hashCode
+          faceId: getFaceId(face)
         });
         triangles = triangles.concat(trianglesIndexes);
         vertices = vertices.concat(faceVertices);
@@ -3102,11 +3105,12 @@ class Shape extends WrappingObj {
    *
    * @category Shape Export
    */
-  meshEdges({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
+  meshEdges({ tolerance = 1e-3, angularTolerance = 0.1, getEdgeId = (edge) => edge.hashCode } = {}) {
     var _a;
     const [r, gc] = localGC();
     try {
-      const recordedEdges = /* @__PURE__ */ new Set();
+      const recordedEdges = /* @__PURE__ */ new Map();
+      const wasRecorded = (edge) => (recordedEdges.get(edge.hashCode) || []).some((other) => other.isSame(edge));
       const lines = [];
       const edgeGroups = [];
       const addEdge = () => {
@@ -3122,13 +3126,15 @@ class Shape extends WrappingObj {
               previousPoint = [p.X(), p.Y(), p.Z()];
             }
           },
-          (edgeHash) => {
+          (edge) => {
             edgeGroups.push({
               start: start / 3,
               count: (lines.length - start) / 3,
-              edgeId: edgeHash
+              edgeId: getEdgeId(edge)
             });
-            recordedEdges.add(edgeHash);
+            const bucket = recordedEdges.get(edge.hashCode) || [];
+            bucket.push(edge);
+            recordedEdges.set(edge.hashCode, bucket);
           }
         ];
       };
@@ -3143,7 +3149,7 @@ class Shape extends WrappingObj {
         }
         const tri = triangulation.get();
         for (const edge of face.edges.map(r)) {
-          if (recordedEdges.has(edge.hashCode))
+          if (wasRecorded(edge))
             continue;
           const edgeLoc = r(new this.oc.TopLoc_Location_1());
           const polygon = r(
@@ -3167,12 +3173,11 @@ class Shape extends WrappingObj {
             );
             recordPoint(p);
           }
-          done(edge.hashCode);
+          done(edge);
         }
       }
       for (const edge of this.edges.map(r)) {
-        const edgeHash = edge.hashCode;
-        if (recordedEdges.has(edgeHash))
+        if (wasRecorded(edge))
           continue;
         const adaptorCurve = r(new this.oc.BRepAdaptor_Curve_2(edge.wrapped));
         const tangDef = r(
@@ -3192,7 +3197,7 @@ class Shape extends WrappingObj {
           );
           recordPoint(p);
         }
-        done(edgeHash);
+        done(edge);
       }
       return { lines, edgeGroups };
     } finally {

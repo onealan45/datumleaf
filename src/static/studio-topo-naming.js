@@ -113,9 +113,9 @@ export function createStudioTopoNaming(rc) {
   const POSITION_TOLERANCE = 1e-4;
   const DIRECTION_TOLERANCE = 1 - 1e-6;
 
-  // Replicad's public `.faces` / `.edges` accessors deduplicate by HashCode.
-  // HashCode is a display/session identifier, not exact identity. Traverse the
-  // OCCT topology directly and deduplicate only with TopoDS_Shape::IsSame.
+  // Keep persistent naming's exact traversal independent of display iteration.
+  // HashCode is only a bucket hint. Traverse the OCCT topology directly and
+  // deduplicate only with TopoDS_Shape::IsSame.
   function exactSubshapeWrappers(shape, kind) {
     const shapeKind = kind === 'face'
       ? oc.TopAbs_ShapeEnum.TopAbs_FACE

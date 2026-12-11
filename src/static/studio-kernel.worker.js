@@ -9740,12 +9740,35 @@ function exactEdgeEndpointVertices(edge, shapeVertices) {
 
 const TEST_ONLY_COLLIDING_DISPLAY_HASH = -2147483648;
 
-function topologyDisplayHash(topology, topologyKind, index, options) {
+function topologyDisplayId(topologyKind, index, options) {
   const injection = options?.testOnlyDisplayHashCollision;
   if (injection?.topologyKind === topologyKind && index < 2) {
     return TEST_ONLY_COLLIDING_DISPLAY_HASH;
   }
-  return topology.hashCode;
+  return index + 1;
+}
+
+function createTopologyDisplayLookup(topologies, topologyKind, options) {
+  const buckets = new Map();
+  for (const [index, topology] of topologies.entries()) {
+    const hash = topology.hashCode;
+    const bucket = buckets.get(hash) || [];
+    bucket.push({ topology, id: topologyDisplayId(topologyKind, index, options) });
+    buckets.set(hash, bucket);
+  }
+  return (topology) => {
+    const matches = (buckets.get(topology.hashCode) || [])
+      .filter((entry) => entry.topology.wrapped.IsSame(topology.wrapped));
+    if (matches.length !== 1) {
+      throw codedFeatureError('TOPOLOGY_DISPLAY_CORRELATION_FAILED', 'The mesh subshape does not resolve to one exact source.', {
+        diagnostics: [{ severity: 'error', code: 'TOPOLOGY_DISPLAY_CORRELATION_FAILED',
+          topologyKind, exactMatchCount: matches.length }],
+      });
+    }
+    // This ID only joins this mesh to its exact source. Persistent names still
+    // come exclusively from the authoritative topology history, never indices.
+    return matches[0].id;
+  };
 }
 
 function serializeShape(shape, nameTable = null, options = {}) {
@@ -9775,7 +9798,9 @@ function serializeShape(shape, nameTable = null, options = {}) {
     shapeFaces = topo ? topo.exactFaces(shape) : shape.faces;
     shapeEdges = topo ? topo.exactEdges(shape) : shape.edges;
     shapeVertices = exactVertexHandles(shape);
-    const mesh = shape.mesh({ tolerance: 0.05, angularTolerance: 0.3 });
+    const faceDisplayId = createTopologyDisplayLookup(shapeFaces, 'face', options);
+    const edgeDisplayId = createTopologyDisplayLookup(shapeEdges, 'edge', options);
+    const mesh = shape.mesh({ tolerance: 0.05, angularTolerance: 0.3, getFaceId: faceDisplayId });
     const vertices = Float32Array.from(mesh.vertices);
     const normals = mesh.normals ? Float32Array.from(mesh.normals) : null;
     const triangles = Uint32Array.from(mesh.triangles);
@@ -9786,8 +9811,8 @@ function serializeShape(shape, nameTable = null, options = {}) {
     }));
     const topologyDiagnostics = [...(wireNames.diagnostics || [])];
     const faceByDisplayHash = new Map();
-    for (const [index, face] of shapeFaces.entries()) {
-      const hash = topologyDisplayHash(face, 'face', index, options);
+    for (const face of shapeFaces) {
+      const hash = faceDisplayId(face);
       if (!faceByDisplayHash.has(hash)) faceByDisplayHash.set(hash, []);
       faceByDisplayHash.get(hash).push(face);
     }
@@ -9806,8 +9831,8 @@ function serializeShape(shape, nameTable = null, options = {}) {
     }
     const planarFaces = [];
     const topologyFaces = [];
-    for (const [index, face] of shapeFaces.entries()) {
-      const displayHash = topologyDisplayHash(face, 'face', index, options);
+    for (const face of shapeFaces) {
+      const displayHash = faceDisplayId(face);
       // A colliding display id cannot identify either exact face. Keep the
       // triangles for rendering, but omit both selectable topology records.
       if (ambiguousFaceHashes.has(displayHash)) continue;
@@ -9819,10 +9844,10 @@ function serializeShape(shape, nameTable = null, options = {}) {
       }
     }
     const edges = [];
-    const edgeMesh = shape.meshEdges();
+    const edgeMesh = shape.meshEdges({ getEdgeId: edgeDisplayId });
     const byHash = new Map();
-    for (const [index, edge] of shapeEdges.entries()) {
-      const hash = topologyDisplayHash(edge, 'edge', index, options);
+    for (const edge of shapeEdges) {
+      const hash = edgeDisplayId(edge);
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(edge);
     }

@@ -11,6 +11,8 @@ Vendored files:
 - replicad.module.js, from replicad dist/replicad.js, locally modified.
   Datumleaf changes: native ownership fixes retain XSControl_WorkSession
   through its Handle only and dispose temporary OCCT owners after use.
+  Topology iteration uses exact IsSame identity within hash buckets; mesh
+  callbacks correlate display groups without treating HashCode as unique.
   The MIT notice is retained; the repository history records each change.
 - replicad-oc.module.js and replicad_single.wasm: Datumleaf custom OCCT 7.6.2
   build, based on the replicad-opencascadejs 0.23.0 binding selection.

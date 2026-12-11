@@ -1,5 +1,5 @@
 diff --git a/src/static/vendor/replicad.module.js b/src/static/vendor/replicad.module.js
-index e73baa9..a40084e 100644
+index e73baa9..d8548e3 100644
 --- a/src/static/vendor/replicad.module.js
 +++ b/src/static/vendor/replicad.module.js
 @@ -872,7 +872,9 @@ class Curve2D extends WrappingObj {
@@ -348,7 +348,7 @@ index e73baa9..a40084e 100644
  };
  const MANIFOLD = {
    library: null
-@@ -2915,16 +2855,25 @@ const iterTopo = function* iterTopo2(shape, topo) {
+@@ -2915,16 +2855,28 @@ const iterTopo = function* iterTopo2(shape, topo) {
      asTopo("shape")
    );
    const hashes = /* @__PURE__ */ new Map();
@@ -364,8 +364,10 @@ index e73baa9..a40084e 100644
 +      let transferred = false;
 +      try {
 +        const hash = item.HashCode(HASH_CODE_MAX);
-+        if (!hashes.get(hash)) {
-+          hashes.set(hash, true);
++        const bucket = hashes.get(hash) || [];
++        if (!bucket.some((other) => other.IsSame(item))) {
++          bucket.push(item.clone());
++          hashes.set(hash, bucket);
 +          transferred = true;
 +          yield item;
 +        }
@@ -376,13 +378,14 @@ index e73baa9..a40084e 100644
      }
 -    explorer.Next();
 +  } finally {
++    for (const bucket of hashes.values()) for (const item of bucket) item.delete();
 +    explorer.delete();
    }
 -  explorer.delete();
  };
  const shapeType = (shape) => {
    if (shape.IsNull())
-@@ -2933,7 +2882,12 @@ const shapeType = (shape) => {
+@@ -2933,7 +2885,12 @@ const shapeType = (shape) => {
  };
  function deserializeShape(data) {
    const oc = getOC();
@@ -396,7 +399,7 @@ index e73baa9..a40084e 100644
  }
  class Shape extends WrappingObj {
    constructor(ocShape) {
-@@ -3061,9 +3015,20 @@ class Shape extends WrappingObj {
+@@ -3061,9 +3018,20 @@ class Shape extends WrappingObj {
      return iterTopo(this.wrapped, topo);
    }
    _listTopo(topo) {
@@ -420,7 +423,7 @@ index e73baa9..a40084e 100644
    }
    get edges() {
      return this._listTopo("edge").map((e) => new Edge(e));
-@@ -3080,13 +3045,18 @@ class Shape extends WrappingObj {
+@@ -3080,13 +3048,18 @@ class Shape extends WrappingObj {
      return bbox;
    }
    _mesh({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
@@ -446,7 +449,14 @@ index e73baa9..a40084e 100644
    }
    /**
     * Exports the current shape as a set of triangle. These can be used by threejs
-@@ -3100,19 +3070,24 @@ class Shape extends WrappingObj {
+@@ -3094,25 +3067,30 @@ class Shape extends WrappingObj {
+    *
+    * @category Shape Export
+    */
+-  mesh({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
++  mesh({ tolerance = 1e-3, angularTolerance = 0.1, getFaceId = (face) => face.hashCode } = {}) {
+     this._mesh({ tolerance, angularTolerance });
+     let triangles = [];
      let vertices = [];
      let normals = [];
      const faceGroups = [];
@@ -473,7 +483,7 @@ index e73baa9..a40084e 100644
 +        faceGroups.push({
 +          start: triangles.length,
 +          count: trianglesIndexes.length,
-+          faceId: face.hashCode
++          faceId: getFaceId(face)
 +        });
 +        triangles = triangles.concat(trianglesIndexes);
 +        vertices = vertices.concat(faceVertices);
@@ -484,9 +494,12 @@ index e73baa9..a40084e 100644
      }
      return {
        triangles,
-@@ -3129,97 +3104,100 @@ class Shape extends WrappingObj {
+@@ -3127,99 +3105,104 @@ class Shape extends WrappingObj {
+    *
+    * @category Shape Export
     */
-   meshEdges({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
+-  meshEdges({ tolerance = 1e-3, angularTolerance = 0.1 } = {}) {
++  meshEdges({ tolerance = 1e-3, angularTolerance = 0.1, getEdgeId = (edge) => edge.hashCode } = {}) {
      var _a;
 -    const r = GCWithScope();
 -    const recordedEdges = /* @__PURE__ */ new Set();
@@ -505,7 +518,8 @@ index e73baa9..a40084e 100644
 -            previousPoint = [p.X(), p.Y(), p.Z()];
 +    const [r, gc] = localGC();
 +    try {
-+      const recordedEdges = /* @__PURE__ */ new Set();
++      const recordedEdges = /* @__PURE__ */ new Map();
++      const wasRecorded = (edge) => (recordedEdges.get(edge.hashCode) || []).some((other) => other.isSame(edge));
 +      const lines = [];
 +      const edgeGroups = [];
 +      const addEdge = () => {
@@ -521,13 +535,15 @@ index e73baa9..a40084e 100644
 +              previousPoint = [p.X(), p.Y(), p.Z()];
 +            }
 +          },
-+          (edgeHash) => {
++          (edge) => {
 +            edgeGroups.push({
 +              start: start / 3,
 +              count: (lines.length - start) / 3,
-+              edgeId: edgeHash
++              edgeId: getEdgeId(edge)
 +            });
-+            recordedEdges.add(edgeHash);
++            const bucket = recordedEdges.get(edge.hashCode) || [];
++            bucket.push(edge);
++            recordedEdges.set(edge.hashCode, bucket);
            }
 -        },
 -        (edgeHash) => {
@@ -550,7 +566,7 @@ index e73baa9..a40084e 100644
 +        }
 +        const tri = triangulation.get();
 +        for (const edge of face.edges.map(r)) {
-+          if (recordedEdges.has(edge.hashCode))
++          if (wasRecorded(edge))
 +            continue;
 +          const edgeLoc = r(new this.oc.TopLoc_Location_1());
 +          const polygon = r(
@@ -574,7 +590,7 @@ index e73baa9..a40084e 100644
 +            );
 +            recordPoint(p);
 +          }
-+          done(edge.hashCode);
++          done(edge);
          }
 -      ];
 -    };
@@ -591,8 +607,7 @@ index e73baa9..a40084e 100644
 -        r(edge);
 -        if (recordedEdges.has(edge.hashCode))
 +      for (const edge of this.edges.map(r)) {
-+        const edgeHash = edge.hashCode;
-+        if (recordedEdges.has(edgeHash))
++        if (wasRecorded(edge))
            continue;
 -        const edgeLoc = r(new this.oc.TopLoc_Location_1());
 -        const polygon = r(
@@ -628,7 +643,7 @@ index e73baa9..a40084e 100644
            recordPoint(p);
          }
 -        done(edge.hashCode);
-+        done(edgeHash);
++        done(edge);
        }
 +      return { lines, edgeGroups };
 +    } finally {
@@ -663,7 +678,7 @@ index e73baa9..a40084e 100644
    }
    /**
     * Exports the current shape as a STEP file as a Blob
-@@ -3295,29 +3273,37 @@ class _1DShape extends Shape {
+@@ -3295,29 +3278,37 @@ class _1DShape extends Shape {
    get curve() {
      return new Curve(this._geomAdaptor());
    }
@@ -709,7 +724,7 @@ index e73baa9..a40084e 100644
    }
    get length() {
      const properties = new this.oc.GProp_GProps_1();
-@@ -3351,11 +3337,19 @@ class Curve extends WrappingObj {
+@@ -3351,11 +3342,19 @@ class Curve extends WrappingObj {
    }
    get startPoint() {
      const umin = this.wrapped.Value(this.wrapped.FirstParameter());
@@ -731,7 +746,7 @@ index e73baa9..a40084e 100644
    }
    _mapParameter(position) {
      const firstParam = this.wrapped.FirstParameter();
-@@ -3363,7 +3357,12 @@ class Curve extends WrappingObj {
+@@ -3363,7 +3362,12 @@ class Curve extends WrappingObj {
      return firstParam + (lastParam - firstParam) * position;
    }
    pointAt(position = 0.5) {
@@ -745,7 +760,7 @@ index e73baa9..a40084e 100644
    }
    tangentAt(position = 0.5) {
      const pos = this._mapParameter(position);
-@@ -3543,58 +3542,62 @@ class Face extends Shape {
+@@ -3543,58 +3547,62 @@ class Face extends Shape {
     * @ignore
     */
    triangulation(index0 = 0) {
@@ -858,7 +873,7 @@ index e73baa9..a40084e 100644
    }
  }
  class _3DShape extends Shape {
-@@ -4527,9 +4530,14 @@ const basicFaceExtrusion = (face, extrusionVec) => {
+@@ -4527,9 +4535,14 @@ const basicFaceExtrusion = (face, extrusionVec) => {
      false,
      true
    );
@@ -876,7 +891,7 @@ index e73baa9..a40084e 100644
  };
  const revolution = (face, center = [0, 0, 0], direction = [0, 0, 1], angle = 360) => {
    const oc = getOC();
-@@ -5183,12 +5191,20 @@ function curvesAsEdgesOnPlane(curves, plane) {
+@@ -5183,12 +5196,20 @@ function curvesAsEdgesOnPlane(curves, plane) {
    const [r, gc] = localGC();
    const ax = r(makeAx2(plane.origin, plane.zDir, plane.xDir));
    const oc = getOC();
@@ -903,7 +918,7 @@ index e73baa9..a40084e 100644
  }
  const curvesAsEdgesOnSurface = (curves, geomSurf) => {
    const [r, gc] = localGC();
-@@ -5204,12 +5220,21 @@ const curvesAsEdgesOnSurface = (curves, geomSurf) => {
+@@ -5204,12 +5225,21 @@ const curvesAsEdgesOnSurface = (curves, geomSurf) => {
  };
  const transformCurves = (curves, transformation) => {
    const oc = getOC();
@@ -931,7 +946,7 @@ index e73baa9..a40084e 100644
  };
  class Transformation2D extends WrappingObj {
    transformCurves(curves) {
-@@ -5236,7 +5261,7 @@ const translationTransform2d = (translation) => {
+@@ -5236,7 +5266,7 @@ const translationTransform2d = (translation) => {
  const mirrorTransform2d = (centerOrDirection, origin = [0, 0], mode = "center") => {
    const oc = getOC();
    const [r, gc] = localGC();
@@ -940,7 +955,7 @@ index e73baa9..a40084e 100644
    if (mode === "center") {
      rotation.SetMirror_1(r(pnt(centerOrDirection)));
    } else {
-@@ -5309,19 +5334,16 @@ function curvesAsEdgesOnFace(curves, face, scale2 = "original") {
+@@ -5309,19 +5339,16 @@ function curvesAsEdgesOnFace(curves, face, scale2 = "original") {
  }
  function edgeToCurve(e, face) {
    const oc = getOC();
@@ -970,7 +985,7 @@ index e73baa9..a40084e 100644
  }
  const poles3dTo2d = (poles, register) => {
    const oc = getOC();
-@@ -5369,84 +5391,88 @@ const orientCurveLikeEdge = (curve, edge) => {
+@@ -5369,84 +5396,88 @@ const orientCurveLikeEdge = (curve, edge) => {
  };
  function edgeToCurveOnPlane(e) {
    const oc = getOC();
@@ -1135,7 +1150,7 @@ index e73baa9..a40084e 100644
  }
  const viewbox = (bbox, margin = 1) => {
    const minX = bbox.bounds[0][0] - margin;
-@@ -5528,12 +5554,9 @@ class Blueprint {
+@@ -5528,12 +5559,9 @@ class Blueprint {
      return new Blueprint(curves);
    }
    mirror(centerOrDirection, origin = [0, 0], mode = "center") {
@@ -1151,7 +1166,7 @@ index e73baa9..a40084e 100644
    }
    sketchOnPlane(inputPlane, origin) {
      const plane = inputPlane instanceof Plane ? makePlane(inputPlane) : makePlane(inputPlane, origin);
-@@ -5603,14 +5626,22 @@ class Blueprint {
+@@ -5603,14 +5631,22 @@ class Blueprint {
      return cast(maker.Shape());
    }
    toSVGPathD() {
@@ -1182,7 +1197,7 @@ index e73baa9..a40084e 100644
    }
    toSVGPath() {
      return `<path d="${this.toSVGPathD()}" />`;
-@@ -19881,35 +19912,56 @@ class ProjectionCamera extends WrappingObj {
+@@ -19881,35 +19917,56 @@ class ProjectionCamera extends WrappingObj {
    }
  }
  const getEdges = (shape) => {
@@ -1265,7 +1280,7 @@ index e73baa9..a40084e 100644
  }
  const PRECISION = 1e-8;
  const samePoint = (x, y) => samePoint$2(x, y, PRECISION * 10);
-@@ -20519,51 +20571,72 @@ const drawParametricFunction = (func, { pointsCount = 400, start = 0, stop = 1,
+@@ -20519,51 +20576,72 @@ const drawParametricFunction = (func, { pointsCount = 400, start = 0, stop = 1,
    return drawPointsInterpolation(points, approximationConfig, { closeShape });
  };
  const edgesToDrawing = (edges) => {
@@ -1377,7 +1392,7 @@ index e73baa9..a40084e 100644
  }
  function drawFaceOutline(face) {
    const outerWire = face.clone().outerWire();
-@@ -20740,6 +20813,7 @@ export {
+@@ -20740,6 +20818,7 @@ export {
    cut2D,
    cutBlueprints,
    deserializeDrawing,
