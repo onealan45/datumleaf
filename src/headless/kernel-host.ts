@@ -133,8 +133,10 @@ async function start(options: { staticDir?: string }): Promise<HeadlessKernel> {
           clearTimeout(timeout);
           listeners.delete(onReply);
           if (reply.kind === 'kernel-error') {
-            const error = new Error(String(reply.message ?? 'kernel error')) as Error & { code?: string };
+            const error = new Error(String(reply.message ?? 'kernel error')) as Error & { code?: string; details?: Record<string, unknown> };
             if (typeof reply.code === 'string') error.code = reply.code;
+            error.details = Object.fromEntries(['stage', 'bodyId', 'sourceBodyId', 'sourceKey', 'partId', 'featureId', 'diagnostics']
+              .filter((key) => reply[key] !== undefined).map((key) => [key, reply[key]]));
             reject(error);
           } else resolve(reply);
         };

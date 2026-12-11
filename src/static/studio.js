@@ -1089,6 +1089,10 @@
   function kernelReplyError(message, fallback) {
     const error = new Error(message?.message || fallback);
     if (typeof message?.code === 'string') error.code = message.code;
+    for (const key of ['stage', 'bodyId', 'sourceBodyId', 'sourceKey', 'partId', 'featureId']) {
+      if (typeof message?.[key] === 'string') error[key] = message[key];
+    }
+    if (Array.isArray(message?.diagnostics)) error.diagnostics = deepCopy(message.diagnostics);
     return error;
   }
 
@@ -14168,6 +14172,10 @@
         lastKernelErrors = [{
           severity: 'error', code: 'KERNEL_SETTLEMENT_FAILED', stage: 'worker', featureType: 'document',
           message: String(error?.message || error),
+          ...(typeof error?.code === 'string' ? { causeCode: error.code } : {}),
+          ...Object.fromEntries(['stage', 'bodyId', 'sourceBodyId', 'sourceKey', 'partId', 'featureId']
+            .filter((key) => typeof error?.[key] === 'string').map((key) => [key, error[key]])),
+          ...(Array.isArray(error?.diagnostics) ? { diagnostics: deepCopy(error.diagnostics) } : {}),
         }];
         lastKernelWarnings = [];
         if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics();
@@ -23309,6 +23317,7 @@
       return null;
     },
     errors: () => partFeatures().filter((f) => buildErrors.has(f.id)).map((f) => f.type + ': ' + buildErrors.get(f.id)),
+    kernelDiagnosticsForTest: () => ({ errors: deepCopy(lastKernelErrors), warnings: deepCopy(lastKernelWarnings) }),
     warnings: () => [...buildNotices.entries()].map(([id, message]) => id + ': ' + message),
     mode: () => mode,
     modeLog: () => [...modeLog],

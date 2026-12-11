@@ -76,10 +76,21 @@ async function exactRequest(label, callback, argument) {
 const document = () => page.evaluate(() => JSON.parse(window.__bwStudio.docJson()));
 const revision = () => page.evaluate(() => window.__bwStudio.documentRevision());
 async function settled(previous = -1, expected = 32) {
-  await page.waitForFunction(({ prior, projectId }) => {
+  const readiness = await page.waitForFunction(({ prior, projectId }) => {
     const s = window.__bwStudio;
-    return s?.projectId() === projectId && s.documentRevision() > prior && s.mode().kind === 'idle' && s.appliedRevision() === s.documentRevision();
+    if (s?.projectId() !== projectId || s.documentRevision() <= prior || s.mode().kind !== 'idle') return false;
+    const diagnostics = s.kernelDiagnosticsForTest?.() || { errors: [], warnings: [] };
+    if (diagnostics.errors.length || s.appliedRevision() !== s.documentRevision()) {
+      return { status: 'failed', revision: s.documentRevision(), applied: s.appliedRevision(),
+        diagnostics, message: document.getElementById('bw-studio-msg')?.textContent || '' };
+    }
+    return { status: 'settled' };
   }, { prior: previous, projectId: ids.project }, { timeout: 180_000 });
+  const outcome = await readiness.jsonValue(); await readiness.dispose();
+  if (outcome.status === 'failed') {
+    report.failedSettlement = outcome;
+    throw new Error('Exact rebuild failed before settlement: ' + JSON.stringify(outcome));
+  }
   if (expected) await page.waitForFunction(() => window.__bwStudio.sceneInstancingState().renderedTriangles > 0);
   const state = await page.evaluate(() => ({ revision: window.__bwStudio.documentRevision(), errors: window.__bwStudio.errors(),
     canonicalHash: window.__bwStudio.canonicalHash(), document: JSON.parse(window.__bwStudio.docJson()),
@@ -308,7 +319,27 @@ try {
   await screenshot('g7-reopened-source-edit.png');
   await checkpoint('save-and-fresh-offline-reopen', 'completed');
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
-} catch (error) { report.failure = { message: String(error), phase: report.currentPhase, stack: error.stack }; if (page) await screenshot('g7-failure.png').catch(() => {}); }
+} catch (error) {
+  report.failure = { message: String(error), phase: report.currentPhase, stack: error.stack };
+  if (page) {
+    const live = await page.evaluate(() => {
+      const s = window.__bwStudio; if (!s) return null;
+      return { projectId: s.projectId(), revision: s.documentRevision(), applied: s.appliedRevision(),
+        generation: s.kernelGeneration(), restarts: s.kernelRestartCount(), active: s.kernelWorkerActive(),
+        hash: s.canonicalHash(), mode: s.mode().kind, diagnostics: s.kernelDiagnosticsForTest?.() || null,
+        errors: s.errors(), message: document.getElementById('bw-studio-msg')?.textContent || '',
+        commandError: document.getElementById('bw-v5-command-error')?.textContent || '',
+        document: s.docJson(), bodies: s.bodyResults().map((body) => ({ bodyId: body.bodyId, sourceBodyId: body.sourceBodyId,
+          occurrenceInstance: body.occurrenceInstance, error: body.error, lastValid: body.lastValid, geometry: body.geometry })) };
+    }).catch(() => null);
+    if (live) {
+      const path = resolve(artifacts, 'g7-failure-document.mcad');
+      await writeFile(path, live.document + '\n');
+      report.failure.live = { ...live, document: { path, bytes: (await readFile(path)).length, sha256: digest(await readFile(path)) } };
+    }
+    await screenshot('g7-failure.png').catch(() => {});
+  }
+}
 finally { report.completedAt = new Date().toISOString(); await writeFile(output, JSON.stringify(report, null, 2) + '\n'); await context?.close(); await browser?.close(); }
 console.log(JSON.stringify({ ok: report.ok, output, stages: report.stages.map((stage) => stage.id), checks: Object.keys(report.checks), failure: report.failure?.message }));
 if (!report.ok) process.exitCode = 1;

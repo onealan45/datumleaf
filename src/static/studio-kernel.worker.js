@@ -9982,6 +9982,7 @@ function bodySerializationFailure(body, error) {
     code: typeof error?.code === 'string' ? error.code : 'TOPOLOGY_SERIALIZATION_FAILED',
     stage: 'serialization',
     message: String(error?.message || error),
+    ...(Array.isArray(error?.diagnostics) ? { diagnostics: structuredClone(error.diagnostics) } : {}),
   };
 }
 
@@ -10253,10 +10254,18 @@ async function rebuildV5Assembly(request) {
             || !runtime.reused
             || !knownRenderSourceKeys.has(runtime.sourceKey)
             || request.includeExactBrep === true)) {
-        serialized = serializeShape(runtime.renderShape, runtime.renderNames || null, {
-          includeExactBrep: request.includeExactBrep === true,
-          requirePersistentTopology: true,
-        });
+        try {
+          serialized = serializeShape(runtime.renderShape, runtime.renderNames || null, {
+            includeExactBrep: request.includeExactBrep === true,
+            requirePersistentTopology: true,
+          });
+        } catch (error) {
+          throw codedFeatureError(error?.code || 'TOPOLOGY_SERIALIZATION_FAILED', String(error?.message || error), {
+            stage: 'serialization', bodyId: runtime.bodyId, sourceBodyId: runtime.sourceBodyId,
+            sourceKey: runtime.sourceKey, partId: runtime.occurrenceInstance?.definition?.partId,
+            ...(Array.isArray(error?.diagnostics) ? { diagnostics: structuredClone(error.diagnostics) } : {}),
+          });
+        }
         transfer.push(...serialized.transfer);
       }
       if (!templateBodyId) templateBodyIds.set(runtime.sourceKey, runtime.bodyId);
@@ -14346,6 +14355,9 @@ self.addEventListener('message', (event) => {
       revision: request.revision,
       ...(typeof error?.code === 'string' ? { code: error.code } : {}),
       message: String(error?.message || error),
+      ...Object.fromEntries(['stage', 'bodyId', 'sourceBodyId', 'sourceKey', 'partId', 'featureId']
+        .filter((key) => typeof error?.[key] === 'string').map((key) => [key, error[key]])),
+      ...(Array.isArray(error?.diagnostics) ? { diagnostics: structuredClone(error.diagnostics) } : {}),
     });
   });
 });
