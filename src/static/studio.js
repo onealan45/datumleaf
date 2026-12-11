@@ -12847,9 +12847,12 @@
         ].includes(face.sig?.topologyKind));
         faces.forEach((face, index) => {
           const persistentTopologyName = topologyNameOf(face);
+          const label = face.sig.topologyKind === 'planar-face'
+            ? assemblyPlanarFaceLabel(result, face)
+            : result.bodyName.split(' / ').at(-1) + ' ' + face.sig.topologyKind.replace('-face', '') + ' face ' + (index + 1);
           options.push({
             id: occurrence.id + '|body:' + result.sourceBodyId + ':face:' + index,
-            name: occurrence.name + ' · ' + result.bodyName.split(' / ').at(-1) + ' ' + face.sig.topologyKind.replace('-face', '') + ' face ' + (index + 1),
+            name: occurrence.name + ' · ' + label,
             occurrenceId: occurrence.id,
             referenceKind: face.sig.topologyKind,
             ...(face.faceId != null ? { preview: { bodyId: result.bodyId, faceId: face.faceId } } : {}),
