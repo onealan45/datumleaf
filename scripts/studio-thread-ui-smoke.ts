@@ -819,10 +819,19 @@ try {
   });
   await page.waitForFunction(() => {
     const error = document.getElementById('bw-thread-error')?.textContent || '';
-    return /project changed while the exact Thread preview was rendering/iu.test(error)
+    // Document changes now cancel detached work immediately, before the
+    // Thread-specific post-render guard can run. Wait for the observable
+    // refusal, then check its cause separately so a different failure is
+    // reported instead of spending three minutes waiting for old wording.
+    return error.length > 0
+      && (window as any).__bwStudio.isolatedKernelPendingForTest() === 0
       && (document.getElementById('bw-thread-apply') as HTMLButtonElement | null)?.disabled === true
       && (document.getElementById('bw-thread-preview') as HTMLButtonElement | null)?.disabled === false;
   }, { polling: 50, timeout: 180_000 });
+  const authoritativeRaceError = await page.$eval('#bw-thread-error', (element) => element.textContent || '');
+  assert.match(authoritativeRaceError,
+    /project changed while (?:the exact Thread preview was rendering|exact work was running)/iu,
+    'the stale Thread preview did not report its authoritative revision conflict');
   await waitForSettlement(page);
   const afterAuthoritativeRace = await projectState(page);
   assert.ok(afterAuthoritativeRace.commandRevision > beforeAuthoritativeRace.commandRevision,
