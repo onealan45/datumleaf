@@ -34,7 +34,7 @@ export class HeadlessKernelCapacityError extends Error {
 
 export interface HeadlessKernel {
   /** Send one worker request and await the reply with the same requestId. */
-  request(message: KernelMessage, timeoutMs?: number): Promise<KernelMessage>;
+  request(message: KernelMessage, timeoutMs?: number, onProgress?: (message: KernelMessage) => void): Promise<KernelMessage>;
   /** Resolves when the wasm kernel reports ready; rejects if it fails. */
   waitForKernel(timeoutMs?: number): Promise<void>;
   dispose(): Promise<void>;
@@ -98,7 +98,7 @@ async function start(options: { staticDir?: string }): Promise<HeadlessKernel> {
   let queue: Promise<unknown> = Promise.resolve();
 
   return {
-    request(message: KernelMessage, timeoutMs = 120_000): Promise<KernelMessage> {
+    request(message: KernelMessage, timeoutMs = 120_000, onProgress?: (message: KernelMessage) => void): Promise<KernelMessage> {
       const requestId = message.requestId;
       if (typeof message.kind !== 'string' || typeof requestId !== 'string') {
         return Promise.reject(new Error('kernel requests need string kind and requestId fields'));
@@ -129,7 +129,15 @@ async function start(options: { staticDir?: string }): Promise<HeadlessKernel> {
             return;
           }
           if (reply.requestId !== requestId) return;
-          if (reply.kind === 'kernel-progress') return;
+          if (reply.kind === 'kernel-progress') {
+            try { onProgress?.(reply); }
+            catch (error) {
+              clearTimeout(timeout);
+              listeners.delete(onReply);
+              reject(error instanceof Error ? error : new Error(String(error)));
+            }
+            return;
+          }
           clearTimeout(timeout);
           listeners.delete(onReply);
           if (reply.kind === 'kernel-error') {

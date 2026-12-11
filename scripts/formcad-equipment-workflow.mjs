@@ -11,6 +11,7 @@ import { createStudioBom, studioBomCsv, updateStudioBomDefinition } from '../src
 import { createStudioDrawingBookSvg } from '../src/static/studio-drawing-pdf.js';
 import { inspectStudioDrawingBook } from '../src/static/studio-drawing-book.js';
 import { studioAssemblyEditContextDisplayProject } from '../src/static/studio-assembly-edit-context.js';
+import { KERNEL_IDLE_TIMEOUT_MS, KERNEL_TOTAL_TIMEOUT_MS, watchKernelRequest } from '../src/static/studio-kernel-request.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -48,6 +49,41 @@ const report = { schema: 'datumleaf.equipment-workflow/v1', ok: false,
 const close = (actual, expected, label) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < 2e-5, `${label}: ${actual} differs from ${expected}`);
 const saveReopen = project => parseStudioV5Project(JSON.stringify(prepareStudioV5Project(project)));
 let kernel, project, revision = 0;
+async function progressiveRequest(message) {
+  const request = { ...message, reportProgress: true };
+  const started = performance.now();
+  let lastProgressAt = started, watcher;
+  const receipt = { requestId: request.requestId, kind: request.kind, projectId: request.projectId, revision: request.revision,
+    idleTimeoutMs: KERNEL_IDLE_TIMEOUT_MS, totalTimeoutMs: KERNEL_TOTAL_TIMEOUT_MS, maximumProgressGapMs: 0, checkpoints: [] };
+  report.requestProgress ||= [];
+  report.requestProgress.push(receipt);
+  try {
+    const result = await new Promise((resolveResult, reject) => {
+      watcher = watchKernelRequest(request, error => { reject(error); void kernel.dispose(); }, {
+        onProgress: message => {
+          const now = performance.now();
+          receipt.maximumProgressGapMs = Math.max(receipt.maximumProgressGapMs, now - lastProgressAt);
+          lastProgressAt = now;
+          receipt.checkpoints.push({ sequence: message.sequence, phase: message.phase,
+            completed: message.completed, total: message.total, elapsedMs: now - started });
+        },
+      });
+      kernel.request(request, KERNEL_TOTAL_TIMEOUT_MS, message => {
+        assert.equal(watcher.progress(message), true, 'Native progress must match this request and have a monotonic sequence');
+      }).then(resolveResult, reject);
+    });
+    assert(receipt.checkpoints.length > 1, 'Long native requests must report real completed checkpoints');
+    receipt.terminalKind = result.kind;
+    return result;
+  } catch (error) {
+    receipt.failure = { message: String(error), code: error.code || null };
+    throw error;
+  } finally {
+    watcher?.finish();
+    receipt.elapsedMs = performance.now() - started;
+    receipt.maximumProgressGapMs = Math.max(receipt.maximumProgressGapMs, performance.now() - lastProgressAt);
+  }
+}
 function record(label) {
   const rssBytes = process.memoryUsage().rss;
   report.states.push({ label, projectId: project.projectId, canonicalHash: studioV5CanonicalHash(project), rssBytes });
@@ -69,8 +105,8 @@ async function rebuild(expectedCount = expectedBodyCount) {
   return result;
 }
 async function inspect(mode, bodyIds) {
-  const result = await kernel.request({ kind: 'inspect-v5', requestId: 'equipment-inspect-' + ++revision, projectId: project.projectId,
-    revision, document: project, mode, bodyIds }, 180_000);
+  const result = await progressiveRequest({ kind: 'inspect-v5', requestId: 'equipment-inspect-' + ++revision, projectId: project.projectId,
+    revision, document: project, mode, bodyIds });
   assert.deepEqual(result.errors, []); assert.equal(result.inspection.effectiveDocumentHash, studioV5CanonicalHash(project));
   return result.inspection;
 }
@@ -163,8 +199,8 @@ try {
   record('completeExactInspection');
   apply('drawing.book.initialize', { title: 'Equipment service drawing', templateId: 'iso-a3-landscape', name: 'Service revision A',
     scale: 'fit', views: ['front', 'top', 'right', 'iso'] });
-  const drawing = await kernel.request({ kind: 'drawing-v5', requestId: 'equipment-drawing-' + ++revision, projectId: project.projectId,
-    revision, document: project, views: ['front', 'top', 'right', 'iso'] }, 180_000);
+  const drawing = await progressiveRequest({ kind: 'drawing-v5', requestId: 'equipment-drawing-' + ++revision, projectId: project.projectId,
+    revision, document: project, views: ['front', 'top', 'right', 'iso'] });
   assert.deepEqual(drawing.errors, []); assert.equal(drawing.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
   assert.equal(drawing.manifest.hlrPerformance.placedCompoundEvidence.solidCount, expectedBodyCount);
   assert.deepEqual(drawing.manifest.bom, finalBom.flatRows);

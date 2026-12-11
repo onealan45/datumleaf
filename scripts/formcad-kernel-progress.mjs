@@ -5,6 +5,7 @@ import { createHeadlessKernel } from '../.build/src/headless/kernel-host.js';
 import { createRepresentativeScaleProject } from '../tests/fixtures/representative-scale.mjs';
 import { watchKernelRequest } from '../src/static/studio-kernel-request.js';
 
+const staticDir = resolve(process.env.PARTMODE_STATIC_DIR || 'src/static');
 const { project, manifest } = createRepresentativeScaleProject(5, 10);
 const expected = new Map(manifest.definitions.map((entry) => [entry.partId, entry.expectedVolumeMm3]));
 function verifyGeometry(result) {
@@ -30,7 +31,7 @@ function verifyInspection(result) {
   return result.inspection;
 }
 async function rawRequest(reportProgress, kind = 'rebuild') {
-  const worker = new Worker(resolve('.build/src/headless/kernel-thread.js'), { workerData: { staticDir: resolve('src/static') } });
+  const worker = new Worker(resolve('.build/src/headless/kernel-thread.js'), { workerData: { staticDir } });
   const request = { kind, mode: 'interference', requestId: 'progress-protocol', projectId: project.projectId, revision: 1, document: project, reportProgress };
   const progress = [];
   let watch;
@@ -67,10 +68,19 @@ const subscribed = await rawRequest(true);
 assert(subscribed.progress.length > 1, 'Real native work must emit a start and subsequent completed checkpoints.');
 assert(subscribed.progress.some((entry) => entry.phase !== 'preparing'));
 assert.deepEqual(subscribed.geometry, plain.geometry, 'Progress must not alter exact geometry.');
-const hosted = await createHeadlessKernel({ staticDir: resolve('src/static') });
+const hosted = await createHeadlessKernel({ staticDir });
+const hostedProgress = [];
 try {
   await hosted.waitForKernel();
-  const result = await hosted.request({ kind: 'rebuild', requestId: 'hosted-progress', projectId: project.projectId, revision: 1, document: project, reportProgress: true });
+  const result = await hosted.request({ kind: 'rebuild', requestId: 'hosted-progress', projectId: project.projectId, revision: 1, document: project, reportProgress: true }, 120000, message => {
+    assert.equal(message.kind, 'kernel-progress');
+    assert.equal(message.requestId, 'hosted-progress');
+    assert.equal(message.projectId, project.projectId);
+    assert.equal(message.revision, 1);
+    assert(message.sequence > (hostedProgress.at(-1)?.sequence || 0));
+    hostedProgress.push(message);
+  });
+  assert(hostedProgress.length > 1, 'The headless host must forward native progress to the request listener');
   assert.deepEqual(verifyGeometry(result), plain.geometry, 'The headless host must await the terminal result instead of settling on progress.');
 } finally { await hosted.dispose(); }
 const plainInspection = await rawRequest(false, 'inspect-v5');
@@ -80,4 +90,4 @@ assert.deepEqual(subscribedInspection.geometry, plainInspection.geometry, 'Inspe
 for (const phase of ['inspection', 'interference']) {
   assert(subscribedInspection.progress.some((entry) => entry.phase === phase && entry.completed === 10 && entry.total === 10), phase + ' must report actual completed work.');
 }
-console.log(JSON.stringify({ ok: true, checks: ['terminal-only compatibility', 'request-bound native progress', 'exact geometry unchanged', 'headless terminal settlement', 'inspection and interference progress'], checkpointCount: subscribed.progress.length, phases: [...new Set(subscribed.progress.map((entry) => entry.phase))], inspectionPhases: [...new Set(subscribedInspection.progress.map((entry) => entry.phase))], bodyCount: 10 }));
+console.log(JSON.stringify({ ok: true, checks: ['terminal-only compatibility', 'request-bound native progress', 'exact geometry unchanged', 'headless terminal settlement', 'headless request progress listener', 'inspection and interference progress'], checkpointCount: subscribed.progress.length, hostedCheckpointCount: hostedProgress.length, phases: [...new Set(subscribed.progress.map((entry) => entry.phase))], inspectionPhases: [...new Set(subscribedInspection.progress.map((entry) => entry.phase))], bodyCount: 10 }));
