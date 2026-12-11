@@ -8,6 +8,12 @@ The Fit option chooses the largest supported standard scale that fits all select
 
 An explicit scale is never silently reduced. If the exact projection does not fit the selected sheet at that scale, output fails with `DRAWING_SCALE_DOES_NOT_FIT` and reports the available fit boundary. At 1:2, a 100 mm model edge occupies 50 mm on paper and its dimension label retains the 100 mm model value. Select actual size / 100% in the print dialog to preserve the authored physical scale.
 
+## Large drawing limits
+
+The common PDF / print / complete-sheet SVG writer accepts at most 750,000 exact paths and 80 MiB of UTF-8 path data across the requested views. One path remains limited to 1,000,000 bytes. The larger visible/hidden or tangent-edge presentation is counted, including section contours. Serialized vector output is limited to 256 MiB; exceeding a bound produces an explicit error and does not return a clipped or partial sheet.
+
+A diagnostic replay of 10,000 equipment instances contained 591,346 visible and hidden paths and 59,919,958 path bytes. Its complete four-view A3 SVG was 138,469,168 bytes at 1:1000. That result informed these finite resource limits. It is an output-resource measurement; completion of the native 10,000-instance model and the final Windows workflow are separate acceptance checks.
+
 ## PDF evidence boundary
 
 The `partmode.drawing-pdf/v1` writer consumes exact `drawing-v5` HLR paths. Straight, cubic, quadratic, reflected, and elliptical-arc SVG path commands are emitted as PDF vector paths. Each page carries its authored physical MediaBox, Helvetica text, hidden-line dash geometry, overall and authored dimensions, selected scale, title block, and assembly BOM and balloon annotations when present. Persistent dimensions and their manufacturing tolerances are reevaluated against the current model. An unresolved reference rejects output with a visible error.
