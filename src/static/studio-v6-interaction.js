@@ -4,6 +4,7 @@ import {
   cadUiControlRegistry,
   cadUiFullParityReport,
 } from './studio-v6-ui-registry.js';
+import { studioCameraLens } from './studio-camera.js';
 
 export const CAD_UI_PROFILE = 'partmode.cad.agentic-ui/v1';
 export const CAD_UI_RUNTIME_VERSION = '7.1.0';
@@ -268,6 +269,8 @@ const CAMERA_SCHEMA = {
     target: VECTOR3_SCHEMA,
     up: VECTOR3_SCHEMA,
     projection: { enum: ['perspective', 'orthographic'] },
+    zoom: { type: 'number', minimum: 1e-6, maximum: 1e6 },
+    orthographicHeight: { type: 'number', minimum: 1e-9, maximum: 1e12 },
   },
 };
 const MATRIX4_SCHEMA = {
@@ -3126,6 +3129,8 @@ function validateActionShape(action) {
       requireFiniteVector3(action.camera.target, 'Camera target');
       requireFiniteVector3(action.camera.up, 'Camera up');
       if (!['perspective', 'orthographic'].includes(action.camera.projection)) throw new CadUiError('VIEW_NOT_AVAILABLE', 'Camera projection is not advertised.');
+      try { studioCameraLens(action.camera); }
+      catch (error) { throw new CadUiError('VIEW_NOT_AVAILABLE', String(error.message)); }
       break;
     case 'viewport.setDisplayMode':
       requireBoundedId(action.displayModeId, 'viewport.setDisplayMode');

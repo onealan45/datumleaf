@@ -407,21 +407,21 @@ try {
     '--svg', svg.path, '--csv', csv.path, '--native', nativePath, '--projection', projectionPath, '--report', inspectionPath],
   { timeout: 240000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
   const inspectionBytes = await readFile(inspectionPath);
-  const inspection = JSON.parse(inspectionBytes.toString('utf8')); assert.equal(inspection.ok, true, inspection.failure);
-  assert.equal(inspection.svg.sha256, svg.sha256); assert.equal(inspection.csv.sha256, csv.sha256);
-  assert.deepEqual(inspection.csvRows.rows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
-  const sheet = inspection.drawing.sheetManifest;
+  const outputInspection = JSON.parse(inspectionBytes.toString('utf8')); assert.equal(outputInspection.ok, true, outputInspection.failure);
+  assert.equal(outputInspection.svg.sha256, svg.sha256); assert.equal(outputInspection.csv.sha256, csv.sha256);
+  assert.deepEqual(outputInspection.csvRows.rows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
+  const sheet = outputInspection.drawing.sheetManifest;
   assert.equal(sheet.schema, 'datumleaf.drawing-sheet-svg/v1');
   assert.equal(sheet.exactProjectionEvidence.kind, 'occt-hlr-exact');
   assert.equal(sheet.sheet.name, 'Equipment service revision A');
   assert.deepEqual([sheet.sheet.format.widthMm, sheet.sheet.format.heightMm], [420, 297]);
-  for (const [pn] of expectedFinalBom) assert(inspection.drawing.sheetText.includes(pn));
-  assert(inspection.drawing.sheetText.includes('紅色塊') && inspection.drawing.sheetText.includes('藍支座'));
+  for (const [pn] of expectedFinalBom) assert(outputInspection.drawing.sheetText.includes(pn));
+  assert(outputInspection.drawing.sheetText.includes('紅色塊') && outputInspection.drawing.sheetText.includes('藍支座'));
   await page.locator('#bw-bom-close').click();
   report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, sheet: sheet.sheet,
     exactProjectionEvidence: sheet.exactProjectionEvidence,
     unicodeNamesPreserved: true, quantities: finalBom.flatRows,
-    outputInspection: { file: basename(inspectionPath), sha256: sha256(inspectionBytes), result: inspection } };
+    outputInspection: { file: basename(inspectionPath), sha256: sha256(inspectionBytes), result: outputInspection } };
   const finalState = await snapshot('drawingAndBomExport');
   const exact = await page.evaluate(() => window.__bwStudio.exactBodyResultsForTest()); assert.deepEqual(exact.errors, []);
   const saved = await download('#bw-save-file', 'equipment-complete.mcad');

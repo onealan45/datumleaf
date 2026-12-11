@@ -1668,6 +1668,7 @@ const auxiliaryControls = [
   control('viewport.context-toolbar', 'Selection context toolbar', 'viewport', [idBinding('bw-context-toolbar')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.select' }),
   control('viewport.mouse-gestures', 'Four-way mouse gesture menu', 'viewport', [idBinding('bw-mouse-gesture')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.select' }),
   control('viewport.orientation-manager', 'Saved view orientation manager', 'viewport', [idBinding('bw-orientation-list')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
+  control('viewport.projection', 'Viewport projection', 'viewport', [idBinding('bw-camera-projection')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
   control('viewport.display-state-manager', 'Saved display state manager', 'viewport', [idBinding('bw-display-state-list')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
   control('viewport.scene-preset', 'Scene and lighting preset', 'viewport', [idBinding('bw-scene-preset')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
   control('viewport.scene-exposure', 'Scene exposure', 'viewport', [idBinding('bw-scene-exposure')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),

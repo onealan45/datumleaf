@@ -9,6 +9,15 @@ import { startPartModeServer, type RunningPartModeServer } from '../src/server.j
 
 type JsonRecord = Record<string, any>;
 
+Error.stackTraceLimit = Math.max(Error.stackTraceLimit, 50);
+const startedAt = performance.now();
+const stages: Array<{ name: string; elapsedMs: number }> = [];
+function stage(name: string): void {
+  const entry = { name, elapsedMs: performance.now() - startedAt };
+  stages.push(entry);
+  console.log(JSON.stringify({ schema: 'datumleaf.thread-ui-stage/v1', ...entry }));
+}
+
 const repositoryRoot = resolve(import.meta.dirname, '..', '..');
 const temporaryDirectory = mkdtempSync(resolve(tmpdir(), 'partmode-thread-ui-'));
 const SOURCE_FEATURE_ID = 'feature-ui-thread-shaft';
@@ -125,7 +134,8 @@ async function selectValue(page: Page, selector: string, value: string): Promise
   assert.deepEqual(selected, [value], `${selector} did not accept ${value}`);
 }
 
-async function isolatedExact(page: Page): Promise<JsonRecord> {
+async function isolatedExact(page: Page, label: string): Promise<JsonRecord> {
+  stage('isolated-exact:' + label);
   await waitForSettlement(page);
   return page.evaluate(async () => {
     const studio = (window as any).__bwStudio;
@@ -612,8 +622,11 @@ function assertCosmeticEvidence(snapshot: JsonRecord, body: JsonRecord, feature:
 
 let local: RunningPartModeServer | undefined;
 let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
+let activePage: Page | undefined;
+const failures: string[] = [];
 
 try {
+  stage('server-and-browser-startup');
   local = await startPartModeServer({
     distDir: resolve(repositoryRoot, 'dist'),
     host: '127.0.0.1',
@@ -629,13 +642,13 @@ try {
   assert.match(browserVersion, /Chrome\//u, 'Puppeteer did not launch real Chrome');
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  activePage = page;
   await page.setViewport({ width: 1800, height: 1200, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(() => {
     localStorage.setItem('bw-studio-welcome-v1', '1');
     (window as any).__pt005Injected = false;
   });
 
-  const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(`pageerror: ${error instanceof Error ? error.message : String(error)}`));
   page.on('console', (message) => {
     if (message.type() === 'error') failures.push(`console: ${message.text()}`);
@@ -646,7 +659,10 @@ try {
   page.on('response', (response) => {
     if (response.status() >= 400) failures.push(`response: ${response.status()} ${response.url()}`);
   });
+  page.on('error', error => failures.push(`renderer: ${String(error)}`));
+  page.on('close', () => failures.push('page closed'));
 
+  stage('html-boot-and-ui-registry');
   const response = await page.goto(local.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   assert.equal(response?.status(), 200, 'PT005 UI route did not return HTTP 200');
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
@@ -672,6 +688,7 @@ try {
     'spanMode', 'spanStart', 'spanEnd', 'runout',
   ], 'model.thread field contract is incomplete');
 
+  stage('seed-exact-source-shaft');
   const seedBefore = await projectState(page);
   await page.evaluate(async (fixture) => {
     await (window as any).__bwStudio.commitHumanOperationsForTest('Seed exact M6 shaft for PT005 UI', [
@@ -709,7 +726,7 @@ try {
   await waitForSettlement(page);
   assert.ok((await projectState(page)).commandRevision > seedBefore.commandRevision,
     'shaft seed did not advance the command revision');
-  const baselineSnapshot = await isolatedExact(page);
+  const baselineSnapshot = await isolatedExact(page, 'baseline-shaft');
   const baselineBody = exactBody(baselineSnapshot, SOURCE_BODY_ID, 'external shaft baseline');
   assert.equal(baselineBody.geometry.faceCount, 3, 'shaft baseline is not an exact simple cylinder');
   assert.deepEqual(baselineBody.geometry.bounds[1].map((value: number, index: number) =>
@@ -717,10 +734,12 @@ try {
   [6, 6, 12], 'visible/source support is not a displaced arbitrary-axis nominal Ø6 cylinder');
   const sourceDigest = sha256(baselineBody.exactBrep);
 
+  stage('viewport-cylinder-selection');
   const selected = await selectCylindricalFaceThroughViewport(page, SOURCE_BODY_ID);
   assert.equal(selected.revision, (await projectState(page)).commandRevision,
     'selected cylindrical topology was not current-revision-bound');
 
+  stage('cancel-unapplied-thread-draft');
   const beforeCancel = await projectState(page);
   await openThreadCreate(page);
   for (const selector of [
@@ -744,6 +763,7 @@ try {
   // Closing a dialog while its exact preview is still in flight must reset
   // its controls immediately. The stale run may finish after a new session is
   // open, but it must not disable, unlock, publish, or orphan anything there.
+  stage('inflight-close-and-reopen');
   const beforeInFlightClose = await projectState(page);
   await openThreadCreate(page);
   await replaceValue(page, '#bw-thread-name', 'Escape an in-flight exact Thread preview');
@@ -797,6 +817,7 @@ try {
   // An authoritative edit does not change the dialog's local draft token.
   // Delay the detached exact render until a real document mutation lands and
   // prove the old candidate can never be published as a current visual.
+  stage('authoritative-edit-during-exact-preview');
   const beforeAuthoritativeRace = await projectState(page);
   await openThreadCreate(page);
   await replaceValue(page, '#bw-thread-name', 'Stale after authoritative mutation');
@@ -853,6 +874,7 @@ try {
   assert.equal(reselectedAfterMutation.persistentName, selected.persistentName,
     'authoritative non-geometric mutation changed the selected cylindrical-face identity');
 
+  stage('draft-edit-during-exact-preview');
   const beforePreview = await projectState(page);
   await openThreadCreate(page);
   await replaceValue(page, '#bw-thread-name', THREAD_NAME);
@@ -884,6 +906,7 @@ try {
 
   // A completed exact preview is still only a disposable draft. Cancel must
   // remove its detached geometry and leave authoritative history untouched.
+  stage('completed-preview-cancel');
   await clickVisible(page, '#bw-thread-preview');
   await waitForPreview(page);
   assert.deepEqual(await projectState(page), beforePreview,
@@ -898,6 +921,7 @@ try {
   assert.equal((await page.evaluate(() => (window as any).__bwStudio.detachedPreviewForTest()))?.activePreviewVisible,
     false, 'Preview then Cancel leaked detached viewport geometry');
 
+  stage('modeled-thread-create-and-apply');
   await openThreadCreate(page);
   await replaceValue(page, '#bw-thread-name', THREAD_NAME);
   await selectValue(page, '#bw-thread-kind', 'external');
@@ -923,7 +947,7 @@ try {
   const threadId = feature.id;
   assert.equal(feature.extensions.thread.span.start, 0.1, 'stored fractional span start changed');
   assert.equal(feature.extensions.thread.span.end, 0.35, 'stored fractional span end changed');
-  const createdSnapshot = await isolatedExact(page);
+  const createdSnapshot = await isolatedExact(page, 'modeled-thread-create');
   const createdBody = exactBody(createdSnapshot, SOURCE_BODY_ID, 'visible external Thread create');
   assertThreadEvidence(createdSnapshot, createdBody, feature, sourceDigest, selected.persistentName,
     'visible external Thread create');
@@ -937,6 +961,7 @@ try {
   assert.equal(await page.evaluate(() => (window as any).__pt005Injected), false,
     'HTML-like project or Thread name executed script');
 
+  stage('modeled-thread-save-and-reload');
   await page.evaluate(() => (window as any).__bwStudio.flushStorage());
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
@@ -948,6 +973,7 @@ try {
     runout: 'full-profile', spanMode: 'fraction',
   });
 
+  stage('stored-support-immutable');
   const immutableSupport = storedThreadSupportSnapshot(feature);
   await page.evaluate(async (fixture) => {
     await (window as any).__bwStudio.commitHumanOperationsForTest('Seed unrelated exact body for Thread retarget refusal', [{
@@ -991,6 +1017,7 @@ try {
     label: 'feature-owned face selection',
   });
 
+  stage('stored-edit-cancel');
   const beforeEditCancel = await projectState(page);
   await openThreadEdit(page, threadId);
   const reopenedEditor = await page.$eval('#bw-thread', (element) => {
@@ -1027,6 +1054,7 @@ try {
   await waitForDialog(page, false);
   assert.deepEqual(await projectState(page), beforeEditCancel, 'v2 edit Cancel changed the authoritative document');
 
+  stage('stored-edit-preview-and-apply');
   const beforeEditPreview = await projectState(page);
   await openThreadEdit(page, threadId);
   await selectValue(page, '#bw-thread-handedness', 'right');
@@ -1048,7 +1076,7 @@ try {
   });
   assert.deepEqual(feature.extensions.thread.span, { mode: 'offset', startMm: 1, endMm: 4 },
     'stored offset axial span changed');
-  const editedSnapshot = await isolatedExact(page);
+  const editedSnapshot = await isolatedExact(page, 'modeled-thread-edit');
   const editedBody = exactBody(editedSnapshot, SOURCE_BODY_ID, 'visible external Thread edit');
   const editedEvidence = assertThreadEvidence(editedSnapshot, editedBody, feature, sourceDigest,
     selected.persistentName, 'visible external Thread edit');
@@ -1057,6 +1085,7 @@ try {
   assert.deepEqual(editedEvidence.definition.requestedSpan, { mode: 'offset', startMm: 1, endMm: 4 },
     'edited evidence changed requested axial span');
 
+  stage('modeled-thread-delete');
   const beforeDeletePreview = await projectState(page);
   await openThreadEdit(page, threadId);
   await clickVisible(page, '#bw-thread-delete');
@@ -1068,7 +1097,7 @@ try {
   part = await readPart(page);
   assert.equal(part.features.some((entry: JsonRecord) => entry.id === threadId), false,
     'visible exact delete did not remove the Thread feature');
-  const deletedSnapshot = await isolatedExact(page);
+  const deletedSnapshot = await isolatedExact(page, 'modeled-thread-delete');
   const restoredBody = exactBody(deletedSnapshot, SOURCE_BODY_ID, 'visible Thread delete');
   assert.equal(restoredBody.exactBrep, baselineBody.exactBrep, 'Thread delete did not restore exact source BREP');
   assert.deepEqual(restoredBody.threadEvidence || [], [], 'Thread delete retained stale evidence');
@@ -1078,6 +1107,7 @@ try {
   // Cosmetic is a real viewport representation backed by the same current
   // exact topology evidence. It must never mutate the solid, and its helix
   // must survive reload, update from an edit, and disappear on delete.
+  stage('cosmetic-thread-create');
   const cosmeticSelected = await selectCylindricalFaceThroughViewport(page, SOURCE_BODY_ID);
   await openThreadCreate(page);
   await replaceValue(page, '#bw-thread-name', 'Visible cosmetic M6 reference');
@@ -1108,7 +1138,7 @@ try {
   });
   assert.equal(cosmeticFeature.extensions.thread.mode, 'cosmetic', 'visible cosmetic Apply stored modeled mode');
   const cosmeticId = cosmeticFeature.id;
-  const cosmeticSnapshot = await isolatedExact(page);
+  const cosmeticSnapshot = await isolatedExact(page, 'cosmetic-thread-create');
   const cosmeticBody = exactBody(cosmeticSnapshot, SOURCE_BODY_ID, 'visible cosmetic Thread create');
   const cosmeticEvidence = assertCosmeticEvidence(cosmeticSnapshot, cosmeticBody, cosmeticFeature, sourceDigest,
     cosmeticSelected.persistentName, 'visible cosmetic Thread create');
@@ -1131,6 +1161,7 @@ try {
     },
   );
 
+  stage('cosmetic-thread-save-and-reload');
   await page.evaluate(() => (window as any).__bwStudio.flushStorage());
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
@@ -1146,6 +1177,7 @@ try {
   assert.deepEqual(reloadedCosmeticOverlay.worldPoints, createdCosmeticOverlay.worldPoints,
     'save/reload changed cosmetic Thread viewport geometry');
 
+  stage('cosmetic-thread-edit');
   await openThreadEdit(page, cosmeticId);
   await selectValue(page, '#bw-thread-handedness', 'right');
   await selectValue(page, '#bw-thread-span-mode', 'offset');
@@ -1164,7 +1196,7 @@ try {
     faceName: cosmeticSelected.persistentName, name: 'Visible cosmetic M6 reference', handedness: 'right',
     runout: 'one-pitch-taper', spanMode: 'offset',
   });
-  const editedCosmeticSnapshot = await isolatedExact(page);
+  const editedCosmeticSnapshot = await isolatedExact(page, 'cosmetic-thread-edit');
   const editedCosmeticBody = exactBody(editedCosmeticSnapshot, SOURCE_BODY_ID, 'visible cosmetic Thread edit');
   assertCosmeticEvidence(editedCosmeticSnapshot, editedCosmeticBody, cosmeticFeature, sourceDigest,
     cosmeticSelected.persistentName, 'visible cosmetic Thread edit');
@@ -1178,6 +1210,7 @@ try {
   assert.notDeepEqual(editedCosmeticOverlay.worldPoints[0], createdCosmeticOverlay.worldPoints[0],
     'cosmetic Thread edit did not move the visible bounded helix');
 
+  stage('cosmetic-thread-delete');
   await openThreadEdit(page, cosmeticId);
   await clickVisible(page, '#bw-thread-delete');
   await waitForPreview(page, true);
@@ -1188,13 +1221,14 @@ try {
   await waitForSettlement(page);
   assert.deepEqual(await page.evaluate(() => (window as any).__bwStudio.cosmeticThreadOverlaysForTest()), [],
     'cosmetic Thread delete left its viewport helix behind');
-  const deletedCosmeticSnapshot = await isolatedExact(page);
+  const deletedCosmeticSnapshot = await isolatedExact(page, 'cosmetic-thread-delete');
   const deletedCosmeticBody = exactBody(deletedCosmeticSnapshot, SOURCE_BODY_ID, 'visible cosmetic Thread delete');
   assert.equal(deletedCosmeticBody.exactBrep, baselineBody.exactBrep,
     'cosmetic Thread delete did not retain exact source BREP');
   assert.deepEqual(deletedCosmeticBody.threadEvidence || [], [],
     'cosmetic Thread delete retained stale exact evidence');
 
+  stage('completed-exact-and-visible-lifecycle');
   assert.deepEqual(failures, [], `browser emitted errors: ${failures.join('\n')}`);
   console.log(JSON.stringify({
     schema: 'partmode.thread-ui-smoke/v2',
@@ -1222,6 +1256,34 @@ try {
     literalSafeNames: true,
     browserErrors: failures.length,
   }, null, 2));
+} catch (error) {
+  let snapshot: unknown = null;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (activePage && !activePage.isClosed()) snapshot = await Promise.race([
+      activePage.evaluate(() => {
+        const studio = (window as any).__bwStudio;
+        return {
+          url: location.href,
+          documentRevision: studio?.documentRevision(), appliedRevision: studio?.appliedRevision(),
+          commandRevision: studio?.commandRevision(), canonicalHash: studio?.canonicalHash(),
+          mode: studio?.mode(), workerActive: studio?.kernelWorkerActive(),
+          kernelGeneration: studio?.kernelGeneration(), isolatedPending: studio?.isolatedKernelPendingForTest(),
+          errors: studio?.errors(),
+          dialogOpen: (document.getElementById('bw-thread') as HTMLDialogElement | null)?.open,
+          previewStatus: document.getElementById('bw-thread-preview-status')?.textContent,
+          threadError: document.getElementById('bw-thread-error')?.textContent,
+          operationStatus: document.getElementById('bw-kernel-operation-status')?.textContent,
+        };
+      }),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Failure snapshot exceeded 5 seconds')), 5000); }),
+    ]);
+  } catch (snapshotError) { snapshot = { unavailable: String(snapshotError) }; }
+  finally { if (timeout) clearTimeout(timeout); }
+  console.error(JSON.stringify({ schema: 'datumleaf.thread-ui-failure/v1',
+    stage: stages.at(-1)?.name, elapsedMs: performance.now() - startedAt, stages, failures, snapshot,
+    error: error instanceof Error ? error.stack : String(error) }, null, 2));
+  throw error;
 } finally {
   await browser?.close();
   await local?.close();

@@ -10576,20 +10576,77 @@ function evaluateSavedMeasurement(measurement, placedByBodyId) {
   const body = (bodyId) => {
     const entry = placedByBodyId.get(bodyId);
     if (!entry) throw new Error('Referenced measurement body "' + bodyId + '" no longer exists.');
+    if (!entry.runtime.exactShape || entry.runtime.error || entry.runtime.lastValid
+      || entry.runtime.suppressed || entry.runtime.geometry?.valid !== true
+      || entry.runtime.geometry?.brepValid !== true) {
+      throw new Error('Referenced measurement body "' + bodyId + '" has no current valid exact geometry.');
+    }
     return entry;
   };
-  const referencePoint = (reference) => {
-    const local = reference?.signature?.p;
-    if (!Array.isArray(local) || local.length !== 3 || local.some((value) => !Number.isFinite(Number(value)))) throw new Error('Measurement point signature is invalid.');
-    return reference.bodyId ? studioV5TransformPoint(body(reference.bodyId).runtime.exactPlacement || assemblyIdentityMatrix(), local.map(Number)) : local.map(Number);
+  // Stored display signatures are quantized hints, never measurement values.
+  // Resolve the persistent name against this request's exact result, including
+  // its current variant and assembly-feature history. A missing or ambiguous
+  // name is a repair condition; it cannot fall back to the saved signature.
+  const readReference = (reference, topologyKind, read) => {
+    if (typeof reference?.bodyId !== 'string' || typeof reference?.name !== 'string' || !reference.name) {
+      throw codedFeatureError('MEASUREMENT_REFERENCE_INVALID', 'A saved measurement requires a body and one persistent ' + topologyKind + ' name. Select the current topology again.');
+    }
+    if (reference.topologyKind && reference.topologyKind !== topologyKind) {
+      throw codedFeatureError('MEASUREMENT_TOPOLOGY_KIND_CHANGED', 'The selected measurement reference is not a ' + topologyKind + '.');
+    }
+    const entry = body(reference.bodyId), runtime = entry.runtime;
+    if (!topo || !runtime.exactNames?.length) throw new Error('Current persistent measurement topology is unavailable.');
+    let lookups = null, names = null, vertices = [], edges = [];
+    try {
+      let candidates, getName;
+      if (topologyKind === 'vertex') {
+        names = topo.serializationNames(runtime.exactShape, runtime.exactNames);
+        vertices = exactVertexHandles(runtime.exactShape);
+        let derived = null;
+        if (!runtime.exactNames.explicitVertexTable) {
+          edges = topo.exactEdges(runtime.exactShape);
+          derived = derivePersistentVertexNames({ edges, getEdgeName: edge => names.getEdgeName(edge),
+            getEdgeEndpoints: edge => exactEdgeEndpointVertices(edge, vertices),
+            isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
+            isSameVertex: (left, right) => left.IsSame(right) });
+        }
+        candidates = vertices;
+        getName = vertex => names.getVertexName(vertex)
+          || derived?.vertexTable.find(item => item.vertex.IsSame(vertex))?.name || null;
+      } else {
+        lookups = topo.nameLookups(runtime.exactShape, runtime.exactNames);
+        candidates = topologyKind === 'edge' ? lookups.edgeCandidates : lookups.faceCandidates;
+        getName = topologyKind === 'edge' ? lookups.getEdgeName : lookups.getFaceName;
+      }
+      const current = resolveTopologyReference({ reference: { name: reference.name }, topologyKind, candidates, getName });
+      return read(current, runtime.exactPlacement || assemblyIdentityMatrix());
+    } finally {
+      lookups?.dispose(); names?.dispose();
+      edges.forEach(safeDelete); vertices.forEach(safeDelete);
+    }
   };
-  const referenceNormal = (reference) => {
-    const local = reference?.signature?.n;
-    if (!Array.isArray(local) || local.length !== 3) throw new Error('Measurement face normal is invalid.');
-    const transformed = reference.bodyId ? studioV5TransformVector(body(reference.bodyId).runtime.exactPlacement || assemblyIdentityMatrix(), local.map(Number)) : local.map(Number);
-    const magnitude = Math.hypot(...transformed);
-    if (!(magnitude > 1e-12)) throw new Error('Measurement direction is zero length.');
-    return transformed.map((value) => value / magnitude);
+  const referencePoint = reference => readReference(reference, 'vertex', (vertex, matrix) => {
+    let point = null;
+    try {
+      point = rc.getOC().BRep_Tool.Pnt(vertex);
+      const local = [point.X(), point.Y(), point.Z()];
+      if (!local.every(Number.isFinite)) throw new Error('Current exact measurement vertex is non-finite.');
+      return studioV5TransformPoint(matrix, local);
+    } finally { safeDelete(point); }
+  });
+  const referencePlane = reference => readReference(reference, 'face', (face, matrix) => {
+    const signature = exactAnalyticFaceSignature(face);
+    if (signature.topologyKind !== 'planar-face') {
+      throw codedFeatureError('MEASUREMENT_PLANAR_FACE_REQUIRED', 'This measurement requires a current planar face; a curved face has no single plane normal.');
+    }
+    const normal = studioV5TransformVector(matrix, signature.n);
+    const magnitude = Math.hypot(...normal);
+    if (!(Number.isFinite(magnitude) && magnitude > 1e-12)) throw new Error('Current exact measurement direction is invalid.');
+    return { point: studioV5TransformPoint(matrix, signature.p), normal: normal.map(value => value / magnitude) };
+  });
+  const positiveValue = (value, label) => {
+    if (!(Number.isFinite(value) && value > 0)) throw new Error('Current exact ' + label + ' is invalid.');
+    return value;
   };
   const result = { id: measurement.id, name: measurement.name, kind: measurement.kind, valid: true };
   const references = definition.references || [];
@@ -10598,21 +10655,42 @@ function evaluateSavedMeasurement(measurement, placedByBodyId) {
     const left = referencePoint(references[0]); const right = referencePoint(references[1]);
     return { ...result, value: Math.hypot(...left.map((value, index) => value - right[index])), unit: 'mm' };
   }
-  if (measurement.kind === 'edge-length') return { ...result, value: Number(references[0]?.signature?.l), unit: 'mm' };
+  if (measurement.kind === 'edge-length') {
+    const value = readReference(references[0], 'edge', edge => positiveValue(edge.length, 'edge length'));
+    return { ...result, value, unit: 'mm' };
+  }
   if (measurement.kind === 'radius' || measurement.kind === 'diameter') {
-    const radius = Number(references[0]?.signature?.r);
-    if (!(radius > 0)) throw new Error('Referenced circular edge no longer has a valid radius.');
+    const reference = references[0];
+    const topologyKind = reference?.topologyKind || (reference?.signature?.topologyKind ? 'face' : 'edge');
+    if (!['edge', 'face'].includes(topologyKind)) throw new Error('Radius requires a circular edge or cylindrical/spherical face.');
+    const radius = readReference(reference, topologyKind, candidate => {
+      if (topologyKind === 'face') {
+        const signature = exactAnalyticFaceSignature(candidate);
+        if (!['cylindrical-face', 'spherical-face'].includes(signature.topologyKind)) {
+          throw codedFeatureError('MEASUREMENT_CONSTANT_RADIUS_REQUIRED', 'The current face must be cylindrical or spherical to have one constant radius.');
+        }
+        return positiveValue(signature.r, 'radius');
+      }
+      if (candidate.geomType !== 'CIRCLE') throw codedFeatureError('MEASUREMENT_CIRCULAR_EDGE_REQUIRED', 'The current exact edge is not circular.');
+      let adaptor = null, circle = null;
+      try {
+        adaptor = candidate._geomAdaptor(); circle = adaptor.Circle();
+        return positiveValue(circle.Radius(), 'radius');
+      } finally { safeDelete(circle); safeDelete(adaptor); }
+    });
     return { ...result, value: measurement.kind === 'diameter' ? radius * 2 : radius, unit: 'mm' };
   }
   if (measurement.kind === 'face-angle') {
-    const left = referenceNormal(references[0]); const right = referenceNormal(references[1]);
+    const left = referencePlane(references[0]).normal; const right = referencePlane(references[1]).normal;
     const cosine = Math.max(-1, Math.min(1, left.reduce((total, value, index) => total + value * right[index], 0)));
     return { ...result, value: Math.acos(cosine) * 180 / Math.PI, unit: 'deg' };
   }
   if (measurement.kind === 'wall-thickness') {
-    const left = referencePoint(references[0]); const right = referencePoint(references[1]); const normal = referenceNormal(references[0]);
-    const delta = right.map((value, index) => value - left[index]);
-    return { ...result, value: Math.abs(delta.reduce((total, value, index) => total + value * normal[index], 0)), unit: 'mm' };
+    const left = referencePlane(references[0]); const right = referencePlane(references[1]);
+    const alignment = Math.abs(left.normal.reduce((sum, value, index) => sum + value * right.normal[index], 0));
+    if (1 - alignment > 1e-10) throw codedFeatureError('MEASUREMENT_PARALLEL_FACES_REQUIRED', 'Wall thickness requires two parallel planar faces.');
+    const delta = right.point.map((value, index) => value - left.point[index]);
+    return { ...result, value: positiveValue(Math.abs(delta.reduce((sum, value, index) => sum + value * left.normal[index], 0)), 'parallel face separation'), unit: 'mm' };
   }
   if (measurement.kind === 'bounding-box') {
     const bounds = body(definition.bodyIds[0]).properties.bounds;
@@ -10683,12 +10761,12 @@ async function inspectV5(request) {
     runtimes = [
       ...built.part.bodies.map((body) => {
         const result = built.results.get(body.id);
-        return { bodyId: body.id, bodyName: body.name, sourceBodyId: body.id, sourceKey: built.part.id + ':' + body.id, visible: result?.body?.visible ?? body.visible, suppressed: body.suppressed, consumed: Boolean(result?.body?.extensions?.consumedByFeatureId), exactShape: result?.shape, exactPlacement: assemblyIdentityMatrix(), renderShape: result?.shape, renderTransform: assemblyIdentityMatrix(), geometry: result?.geometry, error: result?.error };
+        return { bodyId: body.id, bodyName: body.name, sourceBodyId: body.id, sourceKey: built.part.id + ':' + body.id, visible: result?.body?.visible ?? body.visible, suppressed: body.suppressed, consumed: Boolean(result?.body?.extensions?.consumedByFeatureId), exactShape: result?.shape, exactNames: result?.names, lastValid: Boolean(result?.lastValid), exactPlacement: assemblyIdentityMatrix(), renderShape: result?.shape, renderTransform: assemblyIdentityMatrix(), geometry: result?.geometry, error: result?.error };
       }),
       ...[...built.patternResults.values()].map((result) => ({
         bodyId: result.body.id, bodyName: result.body.name, sourceBodyId: result.body.patternInstance.sourceBodyId,
         sourceKey: built.part.id + ':' + ((result.body.patternInstance?.fused || result.rendersOwnGeometry === true) ? result.body.id : result.body.patternInstance.sourceBodyId),
-        visible: result.body.visible, suppressed: result.body.suppressed, exactShape: result.shape, exactPlacement: assemblyIdentityMatrix(),
+        visible: result.body.visible, suppressed: result.body.suppressed, exactShape: result.shape, exactNames: result.names, lastValid: Boolean(result.lastValid), exactPlacement: assemblyIdentityMatrix(),
         renderShape: (result.body.patternInstance?.fused || result.rendersOwnGeometry === true) ? result.shape : built.results.get(result.body.patternInstance.sourceBodyId)?.shape,
         renderTransform: (result.body.patternInstance?.fused || result.rendersOwnGeometry === true) ? assemblyIdentityMatrix() : result.renderTransform || assemblyIdentityMatrix(),
         geometry: result.geometry, error: result.error,
@@ -10902,13 +10980,14 @@ async function inspectV5(request) {
     }
     const measurementResults = [];
     if (request.mode === 'measurements') {
-      const saved = request.document.rootDocument?.kind === 'assembly'
-        ? request.document.assemblyDefinitions.find((entry) => entry.id === request.document.rootDocument.assemblyId)?.metadata?.measurements || []
-        : [];
+      const measurementOwner = request.document.rootDocument?.kind === 'assembly'
+        ? request.document.assemblyDefinitions.find(entry => entry.id === request.document.rootDocument.assemblyId)
+        : request.document.partDefinitions.find(entry => entry.id === request.document.rootDocument.partId);
+      const saved = measurementOwner?.metadata?.measurements || [];
       const placedByBodyId = new Map(placed.map((entry) => [entry.runtime.bodyId, entry]));
       for (const measurement of saved.filter((entry) => entry.visible !== false)) {
         try { measurementResults.push(evaluateSavedMeasurement(measurement, placedByBodyId)); }
-        catch (error) { measurementResults.push({ id: measurement.id, name: measurement.name, kind: measurement.kind, valid: false, error: String(error?.message || error) }); }
+        catch (error) { measurementResults.push({ id: measurement.id, name: measurement.name, kind: measurement.kind, valid: false, error: String(error?.message || error), ...(error?.code ? { code: error.code } : {}) }); }
       }
     }
     self.postMessage({

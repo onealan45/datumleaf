@@ -5,11 +5,63 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease, equipmentOutputArtifactErrors } from './formcad-release-evidence.mjs';
+import { createEmptyStudioV5RuntimePartProject, studioV5CanonicalHash, canonicalStudioV5Project } from '../src/static/studio-v5-runtime-document.js';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const browserChecks = ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
   'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
   'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'];
+
+test('native import cancellation evidence binds actual source, preserved download, history and delayed replies', async t => {
+  const f = await fixture(t);
+  const verifier = 'synthetic import report contract; not an executed browser test';
+  await f.write('scripts/offline-import-lifecycle.mjs', verifier);
+  const dependencies = [];
+  for (const file of ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs']) {
+    await mkdir(path.dirname(path.join(f.root, file)), { recursive: true });
+    await f.write(file, 'fixture: ' + file); dependencies.push({ path: file, sha256: sha('fixture: ' + file) });
+  }
+  const project = canonicalStudioV5Project(createEmptyStudioV5RuntimePartProject({ projectId: 'preserved-project', name: 'Existing file', units: 'mm' }));
+  const saved = JSON.stringify(project), projectHash = studioV5CanonicalHash(project);
+  const report = { schema: 'datumleaf.offline-import-lifecycle/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    environment: f.browser.environment, errors: [], networkRequests: [],
+    verifier: { sha256: sha(verifier), dependencies }, checks: {} };
+  for (const [format, dependency] of [['step', dependencies[1]], ['iges', dependencies[2]]]) {
+    const pending = { terminalReceived: true, requestKind: 'import-' + format + '-v5',
+      receipt: { kind: 'import-result', sourceFormat: format, sourceSha256: dependency.sha256, partCount: 1, bodyCount: 1 },
+      liveTarget: { projectId: project.projectId, documentHash: projectHash } };
+    report.checks[format + 'Cancel'] = { input: 'ordinary file picker and Cancel pointer', nativeTerminal: pending,
+      ownsCancelCenter: true, delayMs: 5000, staleWindowMs: 5500, undoDepth: 1, documentAndHistoryPreserved: true,
+      geometryPreserved: true, noAutomaticRestart: true, existingDocumentHash: projectHash,
+      saved: { file: format + '-cancelled.mcad', bytes: Buffer.byteLength(saved), sha256: sha(saved) },
+      explicitRetry: { exactBodyCount: 10, independentVolumes: Array(10).fill(10), generationAdvanced: true } };
+    report.checks[format + 'Replacement'] = { nativeTerminal: pending, oldWorkerTerminated: true,
+      newerProjectPreserved: true, staleWindowMs: 5500, newerProjectId: 'newer-project', newerDocumentHash: sha('newer') };
+    await f.write('reports/' + format + '-cancelled.mcad', saved);
+  }
+  f.matrix.externalGates = [{ id: 'windows-chrome-offline-import-lifecycle' }];
+  f.inventory.reports = { 'windows-chrome-offline-import-lifecycle': { path: 'reports/import.json' } };
+  await f.write('reports/evidence.json', f.inventory); await f.write('reports/import.json', report);
+  assert.equal((await f.external()).accepted, true);
+  for (const change of [
+    r => { r.checks.stepCancel.nativeTerminal.terminalReceived = false; },
+    r => { r.checks.stepCancel.nativeTerminal.receipt.sourceSha256 = sha('wrong'); },
+    r => { r.checks.igesCancel.nativeTerminal.requestKind = 'rebuild'; },
+    r => { r.checks.stepCancel.ownsCancelCenter = false; },
+    r => { r.checks.stepCancel.staleWindowMs = 1000; },
+    r => { r.checks.igesCancel.undoDepth = 0; },
+    r => { r.checks.stepCancel.explicitRetry.exactBodyCount = 9; },
+    r => { r.checks.igesReplacement.newerProjectId = project.projectId; },
+    r => { r.checks.igesReplacement.oldWorkerTerminated = false; },
+    r => { r.checks.stepCancel.saved.sha256 = sha('substitute'); },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/import.json', changed);
+    assert.equal((await f.external()).accepted, false);
+  }
+  await f.write('reports/import.json', report);
+  await f.write('reports/step-cancelled.mcad', '{}');
+  assert.equal((await f.external()).accepted, false);
+});
 
 test('Python reader execution does not change source identity, while reader edits do', async t => {
   const f = await fixture(t);

@@ -3,6 +3,7 @@ import {
   studioV5RootAssembly,
   studioV5RootPart,
 } from './studio-v5-runtime-document.js';
+import { studioCameraLens } from './studio-camera.js';
 
 const EXTENSION_KEY = 'partmodeViewStates';
 const SCHEMA = 'partmode.view-states/v1';
@@ -49,7 +50,11 @@ function cameraRecord(value) {
     direction[0] * up[1] - direction[1] * up[0],
   ];
   if (vectorLength(cross) <= 1e-6) fail('Camera up cannot be parallel to its view direction.');
-  return { position, target, up };
+  const lens = studioCameraLens(value);
+  if (lens.projection === 'orthographic' && lens.orthographicHeight === undefined) fail('An orthographic view must include its height.');
+  // Do not add defaults to existing records: legacy cameras remain byte-for-
+  // byte compatible and are interpreted as perspective by the viewport.
+  return { position, target, up, ...lens };
 }
 
 function uniqueIds(value, label) {

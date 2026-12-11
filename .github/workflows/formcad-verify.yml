@@ -222,6 +222,13 @@ jobs:
         run: |
           node scripts/offline-kernel-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/kernel-lifecycle-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native import cancellation and late reply refusal offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-import-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/import-lifecycle-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify lightweight project readiness and exact upgrade offline
         shell: pwsh
         env:

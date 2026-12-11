@@ -58,7 +58,8 @@
         "formcad-project-file",
         "offline-lightweight-project",
         "formcad-kernel-restart-target",
-        "formcad-part-hydration"
+        "formcad-part-hydration",
+        "offline-import-lifecycle"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -471,7 +472,8 @@
         "studio-project-bundle-smoke",
         "formcad-mesh-exchange-test",
         "formcad-iges-metadata",
-        "formcad-step-xcaf"
+        "formcad-step-xcaf",
+        "offline-import-lifecycle"
       ],
       "sourceEvidence": [
         "src/static/studio.js",
@@ -691,7 +693,8 @@
         "studio-feature-diagnostics-smoke",
         "formcad-project-file",
         "offline-lightweight-project",
-        "formcad-kernel-restart-target"
+        "formcad-kernel-restart-target",
+        "offline-import-lifecycle"
       ],
       "remainingAcceptance": [
         "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
@@ -1272,6 +1275,26 @@
       "command": "node scripts/offline-lightweight-project.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
         "T14",
+        "T15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-import-lifecycle",
+      "command": "node scripts/offline-import-lifecycle.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F15",
+        "T15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-import-lifecycle",
+      "command": "node scripts/offline-import-lifecycle.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "F01",
+        "F15",
         "T15"
       ],
       "status": "requires-run"
@@ -2545,6 +2568,14 @@
       "entry": "scripts/render-edge-buffers.test.mjs",
       "timeoutSeconds": 30,
       "evidence": "Exact edge coordinates, ordering, ownership and picked colors match the previous writer with preallocated typed buffers; actual empty/whole-body selection callbacks avoid unnecessary topology expansion."
+    },
+    {
+      "id": "offline-import-lifecycle",
+      "suite": "browser",
+      "source": "scripts/offline-import-lifecycle.mjs",
+      "entry": "scripts/offline-import-lifecycle.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Actual STEP and IGES native terminal receipts held on the host; ordinary Cancel and newer file selection preserve canonical document, undo/redo and exact geometry, reject late promotion, and allow explicit exact retry."
     }
   ]
 }

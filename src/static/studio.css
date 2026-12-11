@@ -5119,12 +5119,25 @@ body > #bw-kernel-operation:not([hidden]) {
 .cadstudio-app .ws-doc-spacer {
   flex: 1;
 }
-.cadstudio-app .ws-visual-style {
+.cadstudio-app .ws-projection-control {
   display: flex;
   align-items: center;
-  padding: 0 11px;
-  color: #7f8d9b;
-  font: 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 0 8px;
+  color: #a7b8c9;
+  font: 11px/1 system-ui, sans-serif;
+}
+.cadstudio-app .ws-projection-control select {
+  min-width: 104px;
+  min-height: 26px;
+  max-width: 140px;
+  padding: 2px 4px;
+  border: 1px solid #536777;
+  border-radius: 3px;
+  background: #263642;
+  color: #e3edf5;
+  font: inherit;
 }
 .cadstudio-app .ws-main,
 .cadstudio-app #bw-studio {
@@ -5278,7 +5291,7 @@ body > #bw-kernel-operation:not([hidden]) {
     min-height: 32px;
   }
   .cadstudio-app .ws-doc-start,
-  .cadstudio-app .ws-visual-style {
+  .cadstudio-app .ws-projection-control > span {
     display: none;
   }
   .cadstudio-app .ws-doc-tab {

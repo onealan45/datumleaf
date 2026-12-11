@@ -63,6 +63,9 @@ async function readEvidence(root, file) {
 }
 
 const kinds = {
+  importLifecycle: { schema: 'datumleaf.offline-import-lifecycle/v1', verifier: 'scripts/offline-import-lifecycle.mjs',
+    dependencies: ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs'],
+    checks: ['stepCancel', 'stepReplacement', 'igesCancel', 'igesReplacement'] },
   lightweight: { schema: 'datumleaf.offline-lightweight-project/v1', verifier: 'scripts/offline-lightweight-project.mjs',
     dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
     checks: ['actualSavedPreview', 'sameTabExactToPreview', 'staleRestartRefused', 'freshOfflineLightweightOpen',
@@ -139,6 +142,8 @@ for (const count of [1000, 10000]) {
       'clearanceAndInterference', 'drawingAndBom', 'reopen'] };
 }
 const contracts = {
+  'windows-chrome-offline-import-lifecycle': ['importLifecycle', 'win32', 'chrome'],
+  'windows-edge-offline-import-lifecycle': ['importLifecycle', 'win32', 'msedge'],
   'windows-chrome-offline-lightweight': ['lightweight', 'win32', 'chrome'],
   'windows-edge-offline-lightweight': ['lightweight', 'win32', 'msedge'],
   'linux-offline-mesh-ui': ['meshUi', 'linux'],
@@ -222,6 +227,40 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
+  if (kind === 'importLifecycle') {
+    for (const [format, file] of [['step', 'tests/fixtures/step-xcaf/ap214-mm.step'], ['iges', 'tests/fixtures/iges/solid-mm.igs']]) {
+      const cancel = report.checks?.[format + 'Cancel'], replaced = report.checks?.[format + 'Replacement'];
+      const sourceSha256 = digest(await readFile(path.join(root, file)));
+      for (const pending of [cancel?.nativeTerminal, replaced?.nativeTerminal]) {
+        if (pending?.terminalReceived !== true || pending.requestKind !== 'import-' + format + '-v5'
+          || pending.receipt?.kind !== 'import-result' || pending.receipt.sourceFormat !== format
+          || pending.receipt.sourceSha256 !== sourceSha256 || !(pending.receipt.partCount > 0) || !(pending.receipt.bodyCount > 0)
+          || typeof pending.liveTarget?.projectId !== 'string' || !/^[a-f0-9]{64}$/.test(pending.liveTarget?.documentHash || '')) {
+          errors.push('A real current native import receipt is required: ' + format);
+        }
+      }
+      if (cancel?.input !== 'ordinary file picker and Cancel pointer' || cancel.ownsCancelCenter !== true
+        || cancel.delayMs !== 5000 || !(cancel.staleWindowMs >= 5500) || !(cancel.undoDepth > 0)
+        || ['documentAndHistoryPreserved', 'geometryPreserved', 'noAutomaticRestart'].some(key => cancel[key] !== true)
+        || cancel.existingDocumentHash !== cancel.nativeTerminal?.liveTarget?.documentHash
+        || cancel.explicitRetry?.exactBodyCount !== 10 || cancel.explicitRetry.generationAdvanced !== true
+        || !Array.isArray(cancel.explicitRetry.independentVolumes) || cancel.explicitRetry.independentVolumes.length !== 10
+        || cancel.explicitRetry.independentVolumes.some(value => !Number.isFinite(value) || value <= 0)) {
+        errors.push('Cancelled import must preserve existing history and geometry and permit an explicit exact retry: ' + format);
+      }
+      if (replaced?.oldWorkerTerminated !== true || replaced.newerProjectPreserved !== true || !(replaced.staleWindowMs >= 5500)
+        || typeof replaced.newerProjectId !== 'string' || replaced.newerProjectId === replaced.nativeTerminal?.liveTarget?.projectId
+        || !/^[a-f0-9]{64}$/.test(replaced.newerDocumentHash || '')) errors.push('A newer file must survive the prior native import reply: ' + format);
+      try {
+        const saved = cancel?.saved;
+        if (saved?.file !== format + '-cancelled.mcad') throw new Error('Missing preserved project download');
+        const bytes = await readFile(evidencePath(root, path.join(directory, saved.file)));
+        if (bytes.length !== saved.bytes || digest(bytes) !== saved.sha256) throw new Error('Preserved project download bytes differ');
+        const { studioV5CanonicalHash } = await import('../src/static/studio-v5-runtime-document.js');
+        if (studioV5CanonicalHash(JSON.parse(bytes)) !== cancel.existingDocumentHash) throw new Error('Preserved project differs from the document before import');
+      } catch (error) { errors.push(format + ': ' + error.message); }
+    }
+  }
   if (kind === 'lightweight') {
     const check = report.checks;
     if (check?.actualSavedPreview?.sourceTemplates !== 5 || check.actualSavedPreview.runtimeBodies !== 10

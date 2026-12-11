@@ -392,7 +392,12 @@
         <div class="ws-doc-tab is-active" aria-current="page"><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
         <button type="button" class="ws-doc-new" data-command-target="bw-templates-open" aria-label="Open Template library">＋</button>
         <span class="ws-doc-spacer"></span>
-        <span class="ws-visual-style">Perspective&nbsp;&nbsp;|&nbsp;&nbsp;Shaded</span>
+        <label class="ws-projection-control"><span>Projection</span>
+          <select id="bw-camera-projection" aria-label="Viewport projection">
+            <option value="perspective">Perspective</option>
+            <option value="orthographic">Orthographic</option>
+          </select>
+        </label>
       </div>
       <div class="ws-main">
         <aside class="ws-tree" id="bw-tree" aria-label="Model tree">

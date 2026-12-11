@@ -1,0 +1,294 @@
+{
+  "schema": "datumleaf.inspection-equivalence/v1",
+  "ok": true,
+  "sourceSha256": "a370c86096d14365faada32439abb21c078654959a7bd902278e3e13684f9dc5",
+  "environment": {
+    "platform": "linux",
+    "node": "v24.24.0",
+    "kernelInputs": {
+      "replicad-oc.module.js": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+      "replicad_single.wasm": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
+    }
+  },
+  "verifier": {
+    "path": "scripts/formcad-inspection-equivalence.mjs",
+    "sha256": "6ec99626a5d1e0da8b3fb0973b9c785995b3bb7b4e6256d1bdf1eedfdaf2d8ce"
+  },
+  "checks": {
+    "overlap": {
+      "volumeMm3": 2999.9999999999995,
+      "distanceMm": 0,
+      "broadPhasePairs": 1,
+      "exactPairClassCount": 1,
+      "bodies": [
+        {
+          "name": "Red block 紅色塊 0 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              -1e-7,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              10.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        },
+        {
+          "name": "Red block 紅色塊 1 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              4.9999999,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              15.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        }
+      ],
+      "savedClearanceMm": 0
+    },
+    "contained-solid": {
+      "volumeMm3": 1536,
+      "distanceMm": 0,
+      "broadPhasePairs": 1,
+      "exactPairClassCount": 1,
+      "bodies": [
+        {
+          "name": "Red block 紅色塊 0 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              -1e-7,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              10.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        },
+        {
+          "name": "Blue bracket 藍支座 1 / Blue bracket 藍支座",
+          "volumeMm3": 1536,
+          "bounds": [
+            [
+              0.9999999,
+              3.9999999,
+              6.9999999
+            ],
+            [
+              9.0000001,
+              16.0000001,
+              23.0000001
+            ]
+          ]
+        }
+      ],
+      "savedClearanceMm": 0
+    },
+    "touching": {
+      "volumeMm3": 0,
+      "distanceMm": 0,
+      "broadPhasePairs": 1,
+      "exactPairClassCount": 1,
+      "bodies": [
+        {
+          "name": "Red block 紅色塊 0 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              -1e-7,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              10.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        },
+        {
+          "name": "Red block 紅色塊 1 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              9.9999999,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              20.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        }
+      ],
+      "savedClearanceMm": 0
+    },
+    "inside-hollow-tube": {
+      "volumeMm3": 0,
+      "distanceMm": 8,
+      "broadPhasePairs": 0,
+      "exactPairClassCount": 0,
+      "bodies": [
+        {
+          "name": "Hollow frame tube 空心框架管 0 / Hollow frame tube 空心框架管",
+          "volumeMm3": 72960,
+          "bounds": [
+            [
+              -1e-7,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              40.0000001,
+              40.0000001,
+              240.0000001
+            ]
+          ]
+        },
+        {
+          "name": "Red block 紅色塊 1 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              9.9999999,
+              9.9999999,
+              9.9999999
+            ],
+            [
+              20.0000001,
+              30.0000001,
+              40.0000001
+            ]
+          ]
+        }
+      ],
+      "savedClearanceMm": 8
+    },
+    "rotated-shared-solid": {
+      "volumeMm3": 3000.000000000001,
+      "distanceMm": 0,
+      "broadPhasePairs": 1,
+      "exactPairClassCount": 1,
+      "bodies": [
+        {
+          "name": "Red block 紅色塊 0 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              -1e-7,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              10.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        },
+        {
+          "name": "Red block 紅色塊 1 / Red block 紅色塊",
+          "volumeMm3": 5999.999999999999,
+          "bounds": [
+            [
+              4.999999899999997,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              15.0000001,
+              20.0000001,
+              30.0000001
+            ]
+          ]
+        }
+      ],
+      "savedClearanceMm": 0
+    },
+    "rail-through-carriage": {
+      "volumeMm3": 0,
+      "distanceMm": 1,
+      "broadPhasePairs": 1,
+      "exactPairClassCount": 1,
+      "bodies": [
+        {
+          "name": "Linear rail 滑軌 0 / Linear rail 滑軌",
+          "volumeMm3": 34107.61065788308,
+          "bounds": [
+            [
+              -1e-7,
+              -1e-7,
+              -1e-7
+            ],
+            [
+              12.0000001,
+              16.0000001,
+              180.0000001
+            ]
+          ]
+        },
+        {
+          "name": "Transfer carriage 傳輸座 1 / Transfer carriage 傳輸座",
+          "volumeMm3": 30050.283305884586,
+          "bounds": [
+            [
+              -19.0000001,
+              -12.0000001,
+              64.9999999
+            ],
+            [
+              31.0000001,
+              28.0000001,
+              83.0000001
+            ]
+          ]
+        }
+      ],
+      "savedClearanceMm": 1
+    },
+    "rigidDuplicatePair": {
+      "pairs": [
+        {
+          "leftBodyId": "inspection-0:body-step-2",
+          "rightBodyId": "inspection-1:body-step-2",
+          "leftOccurrencePath": [
+            "inspection-0"
+          ],
+          "rightOccurrencePath": [
+            "inspection-1"
+          ],
+          "interferenceVolumeMm3": 2999.9999999999995,
+          "minimumClearanceMm": 0
+        },
+        {
+          "leftBodyId": "inspection-2:body-step-2",
+          "rightBodyId": "inspection-3:body-step-2",
+          "leftOccurrencePath": [
+            "inspection-2"
+          ],
+          "rightOccurrencePath": [
+            "inspection-3"
+          ],
+          "interferenceVolumeMm3": 2999.9999999999995,
+          "minimumClearanceMm": 0
+        }
+      ],
+      "exactPairClassCount": 1
+    }
+  }
+}

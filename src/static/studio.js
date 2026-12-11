@@ -99,6 +99,7 @@
   const selectionTools = await import('/static/studio-selection-tools.js');
   const inputCustomizationTools = await import('/static/studio-input-customization.js');
   const viewStateTools = await import('/static/studio-view-states.js');
+  const cameraTools = await import('/static/studio-camera.js');
   const sceneSettingsTools = await import('/static/studio-scene-settings.js');
   const sharedSolidBatchTools = await import('/static/formcad-render-batches.js');
   const documentHistoryTools = await import('/static/studio-document-history.js');
@@ -770,12 +771,15 @@
     grid.visible = !assemblyRoot;
   }
   let activeSceneRenderState = sceneSettingsTools.studioSceneRenderState(sceneSettingsTools.defaultStudioSceneSettings());
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 8000);
+  let camera = new THREE.PerspectiveCamera(45, 1, 0.5, 8000);
   camera.position.set(90, 80, 130);
-  const orbit = new OrbitControls(camera, renderer.domElement);
+  let orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.08;
+  orbit.minZoom = 1e-6;
+  orbit.maxZoom = 1e6;
   orbit.target.set(0, 15, 0);
+  let orbitCameraUp = camera.up.clone();
   const transformControls = new TransformControls(camera, renderer.domElement);
   const transformHelper = transformControls.getHelper();
   transformControls.enabled = false;
@@ -792,6 +796,61 @@
     orbit.enabled = true;
     setTimeout(() => { gizmoPointerActive = false; }, 0);
   });
+
+  function viewportAspect() {
+    return stage.clientWidth && stage.clientHeight ? stage.clientWidth / stage.clientHeight : 1;
+  }
+
+  function syncCameraProjectionControl() {
+    const control = $('bw-camera-projection');
+    if (control) control.value = cameraTools.studioCameraProjection(camera);
+  }
+
+  function adoptViewportCamera(next, target) {
+    // OrbitControls caches the camera's up basis in its constructor. Rebind
+    // through that constructor rather than modifying its private internals.
+    if (next !== camera || orbitCameraUp.distanceToSquared(next.up) > 1e-12) {
+      const previous = orbit;
+      previous.dispose();
+      camera = next;
+      orbit = new OrbitControls(camera, renderer.domElement);
+      orbit.enabled = previous.enabled;
+      orbit.enableDamping = previous.enableDamping;
+      orbit.dampingFactor = previous.dampingFactor;
+      orbit.minZoom = previous.minZoom;
+      orbit.maxZoom = previous.maxZoom;
+      orbit.mouseButtons = { ...previous.mouseButtons };
+      orbit.touches = { ...previous.touches };
+      orbitCameraUp.copy(camera.up);
+      bindOrbitEvents(orbit);
+    }
+    orbit.target.copy(target);
+    transformControls.camera = camera;
+    orbit.update();
+    syncCameraProjectionControl();
+  }
+
+  function restoreViewportCamera(record) {
+    const target = new THREE.Vector3().fromArray(record.target);
+    const projection = record.projection || 'perspective';
+    const next = cameraTools.changeStudioCameraProjection(THREE, camera, projection, orbit.target, viewportAspect());
+    next.position.fromArray(record.position);
+    next.up.fromArray(record.up).normalize();
+    cameraTools.applyStudioCameraLens(next, { ...record, projection, zoom: record.zoom ?? 1 }, viewportAspect());
+    adoptViewportCamera(next, target);
+    lightweightPreviewTools.fitStudioCameraClipping(camera, target, partView().r);
+    requestSceneRender();
+  }
+
+  function setCameraProjection(projection) {
+    v6CameraTransitionGeneration++;
+    const target = orbit.target.clone();
+    const next = cameraTools.changeStudioCameraProjection(THREE, camera, projection, target, viewportAspect());
+    adoptViewportCamera(next, target);
+    lightweightPreviewTools.fitStudioCameraClipping(camera, target, partView().r);
+    requestSceneRender();
+    noteV6HostUiChange('ui.changed', { viewport: { camera: cameraTools.studioCameraState(camera, orbit.target) } });
+  }
 
   const partGroup = new THREE.Group();
   // Kernel space is Z-up (CAD convention); three is Y-up.
@@ -902,8 +961,7 @@
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    cameraTools.resizeStudioCamera(camera, w / h);
     sketch.resize();
     fitAppHeight();
     requestSceneRender();
@@ -932,8 +990,17 @@
     beginInteractiveResolution();
     endInteractiveResolution();
   }
-  orbit.addEventListener('start', beginInteractiveResolution);
-  orbit.addEventListener('end', endInteractiveResolution);
+  function bindOrbitEvents(controls) {
+    controls.addEventListener('start', beginInteractiveResolution);
+    controls.addEventListener('end', endInteractiveResolution);
+    controls.addEventListener('start', () => {
+      v6CameraTransitionGeneration++;
+      activeViewName = null;
+      syncViewPressed(null);
+    });
+    controls.addEventListener('end', () => noteV6HostUiChange('ui.changed', { viewport: { viewId: null } }));
+  }
+  bindOrbitEvents(orbit);
   transformControls.addEventListener('mouseDown', beginInteractiveResolution);
   transformControls.addEventListener('mouseUp', endInteractiveResolution);
   appEl?.addEventListener('pointerdown', beginInteractiveResolution, { capture: true });
@@ -1199,9 +1266,17 @@
         if (entry) entry.progress = message;
         renderKernelOperationStatus();
       },
-      terminalReceived() {
+      terminalReceived(message = null) {
         const entry = kernelOperations.get(request.requestId);
-        if (entry) entry.terminalReceived = true;
+        if (entry) {
+          entry.terminalReceived = true;
+          if (message?.kind === 'import-result') entry.importReceipt = {
+            kind: message.kind, sourceFormat: message.project?.metadata?.sourceFormat,
+            sourceSha256: message.project?.metadata?.sourceSha256,
+            partCount: message.project?.partDefinitions?.length,
+            bodyCount: message.project?.partDefinitions?.reduce((total, part) => total + part.bodies.length, 0),
+          };
+        }
       },
       finish() {
         kernelOperations.delete(request.requestId);
@@ -1378,7 +1453,7 @@
           return;
         }
         pending.terminalReceived = true;
-        pending.operation.terminalReceived();
+        pending.operation.terminalReceived(message);
         const deliver = () => {
           if (kernelPending.get(message.requestId) !== pending) return;
           kernelPending.delete(message.requestId);
@@ -1502,7 +1577,8 @@
   }
 
   async function kernelCall(kind, revision, options = {}) {
-    const scopedLiveTarget = kind === 'hydrate-part-v5' ? liveKernelDocumentTarget() : null;
+    const scopedLiveTarget = ['hydrate-part-v5', 'import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind)
+      ? liveKernelDocumentTarget() : null;
     if (lightweightProject && !['rebuild', 'hydrate-part-v5', 'release', 'memory-stats', 'import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind)) {
       throw new agentTools.CadAgentError('EXACT_GEOMETRY_NOT_LOADED',
         offlineEdition && document.documentElement.lang !== 'en'
@@ -2777,8 +2853,7 @@
     }
     exportGroup.updateMatrixWorld(true);
     const exportCamera = camera.clone();
-    exportCamera.aspect = width / height;
-    exportCamera.updateProjectionMatrix();
+    cameraTools.resizeStudioCamera(exportCamera, width / height);
     const target = new THREE.WebGLRenderTarget(width, height, {
       depthBuffer: true,
       stencilBuffer: true,
@@ -4251,12 +4326,7 @@
       diagnostics: deepCopy(diagnosis),
       viewport: {
         viewId: activeViewName,
-        camera: {
-          position: camera.position.toArray(),
-          target: orbit.target.toArray(),
-          up: camera.up.toArray(),
-          projection: 'perspective',
-        },
+        camera: cameraTools.studioCameraState(camera, orbit.target),
         displayMode: activeV6DisplayMode(),
         navigationMode: navMode,
         framedEntities: deepCopy(v6FramedEntities),
@@ -4420,9 +4490,7 @@
       throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'View "' + action.viewId + '" is not available.');
     }
     if (action.kind === 'viewport.setCamera') {
-      if (action.camera.projection !== 'perspective') {
-        throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'This renderer currently advertises a perspective camera only.');
-      }
+      cameraTools.studioCameraLens(action.camera);
       const position = new THREE.Vector3().fromArray(action.camera.position);
       const target = new THREE.Vector3().fromArray(action.camera.target);
       const up = new THREE.Vector3().fromArray(action.camera.up);
@@ -4488,8 +4556,11 @@
         throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'The requested normal Studio control is not released through control.invoke.');
       }
     }
-    if (action.kind === 'control.setValue' && action.controlId !== 'template.search') {
+    if (action.kind === 'control.setValue' && !['template.search', 'viewport.projection'].includes(action.controlId)) {
       throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'The requested normal Studio field is not released through control.setValue.');
+    }
+    if (action.kind === 'control.setValue' && action.controlId === 'viewport.projection' && !['perspective', 'orthographic'].includes(action.value)) {
+      throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'Choose perspective or orthographic projection.');
     }
     if (action.kind === 'template.select' && templateLibrary.length && !templateLibrary.some((entry) => entry.id === action.templateId)) {
       throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template is not present in the loaded template library.');
@@ -4832,15 +4903,27 @@
     const { c, r } = partView();
     const direction = VIEW_DIRS[viewId];
     if (!direction) return null;
-    const vector = new THREE.Vector3(...direction).normalize().multiplyScalar(r * 1.6);
-    return { position: c.clone().add(vector), target: c, up: new THREE.Vector3(0, 1, 0) };
+    const radius = r / 2.1;
+    const lens = cameraTools.studioCameraFit(camera, radius, viewportAspect());
+    const vector = new THREE.Vector3(...direction).normalize().multiplyScalar(lens.distance);
+    return { ...lens, position: c.clone().add(vector), target: c, up: new THREE.Vector3(0, 1, 0), boundsRadius: radius };
   }
 
   async function transitionV6Camera(next, { mode = 'normal', transition = 'cut' } = {}) {
     const generation = ++v6CameraTransitionGeneration;
+    const projection = next.projection || cameraTools.studioCameraProjection(camera);
+    const nextCamera = cameraTools.changeStudioCameraProjection(THREE, camera, projection, orbit.target, viewportAspect());
+    nextCamera.up.copy(next.up).normalize();
+    adoptViewportCamera(nextCamera, orbit.target.clone());
     const startPosition = camera.position.clone();
     const startTarget = orbit.target.clone();
-    const startUp = camera.up.clone();
+    const startZoom = camera.zoom;
+    const startHeight = camera.isOrthographicCamera ? camera.top - camera.bottom : null;
+    const applyLens = (fraction) => cameraTools.applyStudioCameraLens(camera, {
+      projection,
+      zoom: startZoom + ((next.zoom ?? startZoom) - startZoom) * fraction,
+      ...(startHeight !== null ? { orthographicHeight: startHeight + ((next.orthographicHeight ?? startHeight) - startHeight) * fraction } : {}),
+    }, viewportAspect());
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     const duration = transition === 'animate' && !reducedMotion ? (mode === 'recording' ? 700 : 260) : 0;
     const clippingRadius = next.boundsRadius || partView().r;
@@ -4856,7 +4939,7 @@
           const eased = fraction < 0.5 ? 2 * fraction * fraction : 1 - Math.pow(-2 * fraction + 2, 2) / 2;
           camera.position.lerpVectors(startPosition, next.position, eased);
           orbit.target.lerpVectors(startTarget, next.target, eased);
-          camera.up.lerpVectors(startUp, next.up, eased).normalize();
+          applyLens(eased);
           lightweightPreviewTools.fitStudioCameraClipping(camera, orbit.target, clippingRadius);
           orbit.update();
           requestSceneRender();
@@ -4868,7 +4951,7 @@
     } else {
       camera.position.copy(next.position);
       orbit.target.copy(next.target);
-      camera.up.copy(next.up).normalize();
+      applyLens(1);
       lightweightPreviewTools.fitStudioCameraClipping(camera, orbit.target, clippingRadius);
       orbit.update();
       requestSceneRender();
@@ -4942,9 +5025,10 @@
     const direction = camera.position.clone().sub(orbit.target);
     if (direction.lengthSq() < 1e-12) direction.set(1, 0.8, 1);
     direction.normalize();
-    const distance = Math.max(4, radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2) * 1.18);
+    const lens = cameraTools.studioCameraFit(camera, radius, viewportAspect());
     await transitionV6Camera({
-      position: center.clone().add(direction.multiplyScalar(distance)),
+      ...lens,
+      position: center.clone().add(direction.multiplyScalar(lens.distance)),
       target: center,
       up: camera.up.clone(),
       boundsRadius: radius,
@@ -7915,6 +7999,7 @@
       }
       if (action.kind === 'viewport.setCamera') {
         await transitionV6Camera({
+          ...cameraTools.studioCameraLens(action.camera),
           position: new THREE.Vector3().fromArray(action.camera.position),
           target: new THREE.Vector3().fromArray(action.camera.target),
           up: new THREE.Vector3().fromArray(action.camera.up),
@@ -8053,6 +8138,10 @@
         return { controlId: action.controlId, surfaces: v6SurfaceState() };
       }
       if (action.kind === 'control.setValue') {
+        if (action.controlId === 'viewport.projection') {
+          setCameraProjection(action.value);
+          return { controlId: action.controlId, value: cameraTools.studioCameraProjection(camera), camera: cameraTools.studioCameraState(camera, orbit.target) };
+        }
         $('bw-template-search').value = String(action.value);
         renderTemplateLibrary();
         return { controlId: action.controlId, value: String(action.value), surfaces: v6SurfaceState() };
@@ -8319,11 +8408,7 @@
       }
       if (restore.has('viewport') && snapshot.viewport?.camera) {
         v6CameraTransitionGeneration++;
-        camera.position.fromArray(snapshot.viewport.camera.position);
-        orbit.target.fromArray(snapshot.viewport.camera.target);
-        camera.up.fromArray(snapshot.viewport.camera.up);
-        camera.updateProjectionMatrix();
-        orbit.update();
+        restoreViewportCamera(snapshot.viewport.camera);
         activeViewName = snapshot.viewport.viewId || null;
         v6FramedEntities = deepCopy(snapshot.viewport.framedEntities || []);
         v6FramedBounds = deepCopy(snapshot.viewport.framedBounds || null);
@@ -15582,6 +15667,8 @@
       }
     }
     meshBounds = Number.isFinite(aggregate[0][0]) ? aggregate : null;
+    const viewBounds = partView();
+    lightweightPreviewTools.fitStudioCameraClipping(camera, viewBounds.c, viewBounds.r);
     updateV6SelectionVisuals();
     syncV6TreeSelectionClasses();
     rebuildSectionCaps();
@@ -18459,7 +18546,8 @@
     setFlag(WELCOME);
     hideWelcome();
     const mutation = afterDocumentChange('Opened ' + filename, { preview });
-    if (preview) setView('fit');
+    const restoredOrientation = restoreSavedViewStateRuntime();
+    if (preview && !restoredOrientation) setView('fit');
     const message = preview
       ? (offlineEdition && document.documentElement.lang !== 'en' ? '已開啟輕量預覽；精確幾何會依需求載入。' : 'Opened the lightweight preview; exact geometry loads on request.')
       : previewRejected
@@ -21373,13 +21461,7 @@
         const centre = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const worldCentre = new THREE.Vector3(centre.x, centre.z, -centre.y);
-        const radius = Math.max(18, size.length() * 0.72);
-        orbit.target.copy(worldCentre);
-        camera.position.copy(worldCentre).add(new THREE.Vector3(radius * 1.05, radius * 0.82, radius * 1.28));
-        camera.near = Math.max(0.05, radius / 100);
-        camera.far = Math.max(8000, radius * 80);
-        camera.updateProjectionMatrix();
-        orbit.update();
+        frameViewportCamera(worldCentre, Math.max(0.5, size.length() / 2), new THREE.Vector3(1.05, 0.82, 1.28));
       }
       setMode({ kind: 'press-pull', featureType: feature.type, height: depth });
       return true;
@@ -21396,8 +21478,7 @@
       if (!canPressPull()) return say('Press / Pull is available for one base-plane Extrude profile.');
       pending = null;
       previewCamera = {
-        position: camera.position.clone(),
-        target: orbit.target.clone(),
+        ...cameraTools.studioCameraState(camera, orbit.target),
         near: camera.near,
         far: camera.far,
       };
@@ -21422,8 +21503,7 @@
       appEl?.classList.remove('is-presspull');
       orbit.enabled = true;
       if (!keepPreviewView && previewCamera) {
-        camera.position.copy(previewCamera.position);
-        orbit.target.copy(previewCamera.target);
+        restoreViewportCamera(previewCamera);
         camera.near = previewCamera.near;
         camera.far = previewCamera.far;
         camera.updateProjectionMatrix();
@@ -23645,6 +23725,9 @@
     previewHitPointForTest: (bodyId = null) => lightweightProject ? lightweightRenderer.hitPoint(camera, renderer.domElement.getBoundingClientRect(), bodyId) : null,
     scopedKernelPendingForTest: () => [...kernelOperations.values()].filter(entry => entry.request.kind === 'hydrate-part-v5')
       .map(entry => ({ requestId: entry.request.requestId, terminalReceived: entry.terminalReceived, progress: deepCopy(entry.progress), liveTarget: deepCopy(entry.liveTarget) })),
+    importKernelPendingForTest: () => [...kernelOperations.values()].filter(entry => ['import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(entry.request.kind))
+      .map(entry => ({ requestId: entry.request.requestId, requestKind: entry.request.kind, terminalReceived: entry.terminalReceived,
+        receipt: entry.importReceipt ? deepCopy(entry.importReceipt) : null, liveTarget: deepCopy(entry.liveTarget) })),
     previewRenderedHitForTest: (bodyId = null) => {
       if (!lightweightProject) return null;
       orbit.update(); renderScene();
@@ -24490,25 +24573,28 @@
       b.classList.toggle('on', viewName === name);
     });
   }
+  function frameViewportCamera(center, radius, direction) {
+    const lens = cameraTools.studioCameraFit(camera, radius, viewportAspect());
+    cameraTools.applyStudioCameraLens(camera, lens, viewportAspect());
+    if (direction.lengthSq() < 1e-12) direction.set(1, 0.8, 1);
+    camera.position.copy(center).addScaledVector(direction.normalize(), lens.distance);
+    orbit.target.copy(center);
+    lightweightPreviewTools.fitStudioCameraClipping(camera, center, radius);
+    orbit.update();
+    requestSceneRender();
+  }
   function setView(name) {
     const { c, r } = partView();
+    v6CameraTransitionGeneration++;
     if (name === 'fit') {
-      const dir = camera.position.clone().sub(orbit.target).normalize();
-      orbit.target.copy(c);
-      camera.position.copy(c.clone().add(dir.multiplyScalar(r * 1.4)));
-      lightweightPreviewTools.fitStudioCameraClipping(camera, c, r);
-      orbit.update();
+      frameViewportCamera(c, r / 2.1, camera.position.clone().sub(orbit.target));
       activeViewName = 'fit';
       noteV6HostUiChange('ui.changed', { viewport: { viewId: activeViewName } });
       return;
     }
     const d = VIEW_DIRS[name];
     if (!d) return;
-    const v = new THREE.Vector3(d[0], d[1], d[2]).normalize().multiplyScalar(r * 1.6);
-    camera.position.copy(c.clone().add(v));
-    orbit.target.copy(c);
-    lightweightPreviewTools.fitStudioCameraClipping(camera, c, r);
-    orbit.update();
+    frameViewportCamera(c, r / 2.1, new THREE.Vector3(...d));
     activeViewName = name;
     syncViewPressed(name);
     noteV6HostUiChange('ui.changed', { viewport: { viewId: activeViewName } });
@@ -24534,11 +24620,7 @@
       commit('Save view orientation ' + name, () => viewStateTools.saveStudioViewOrientation(doc, {
         id,
         name,
-        camera: {
-          position: camera.position.toArray(),
-          target: orbit.target.toArray(),
-          up: camera.up.toArray(),
-        },
+        camera: cameraTools.studioCameraState(camera, orbit.target),
       }));
       say('Saved view orientation ' + name + '.');
     } catch (error) {
@@ -24592,11 +24674,8 @@
         activated = viewStateTools.activateStudioViewOrientation(doc, id);
         return activated.project;
       });
-      camera.position.fromArray(activated.orientation.camera.position);
-      orbit.target.fromArray(activated.orientation.camera.target);
-      camera.up.fromArray(activated.orientation.camera.up).normalize();
-      camera.updateProjectionMatrix();
-      orbit.update();
+      v6CameraTransitionGeneration++;
+      restoreViewportCamera(activated.orientation.camera);
       activeViewName = 'saved:' + id;
       syncViewPressed(null);
       noteV6HostUiChange('ui.changed', { viewport: { viewId: activeViewName } });
@@ -24692,11 +24771,8 @@
       const manager = viewStateTools.studioViewStateManager(doc);
       const orientation = manager.orientations.find((entry) => entry.id === manager.activeOrientationId);
       if (orientation) {
-        camera.position.fromArray(orientation.camera.position);
-        orbit.target.fromArray(orientation.camera.target);
-        camera.up.fromArray(orientation.camera.up).normalize();
-        camera.updateProjectionMatrix();
-        orbit.update();
+        v6CameraTransitionGeneration++;
+        restoreViewportCamera(orientation.camera);
         activeViewName = 'saved:' + orientation.id;
         syncViewPressed(null);
       }
@@ -24706,9 +24782,11 @@
         if (displayState.isolatedOccurrenceId) appEl.dataset.isolateOccurrence = displayState.isolatedOccurrenceId;
         else delete appEl.dataset.isolateOccurrence;
       }
+      return Boolean(orientation);
     } catch {
       isolatedBodyId = null;
       delete appEl.dataset.isolateOccurrence;
+      return false;
     }
   }
 
@@ -24785,12 +24863,8 @@
     $('bw-scene-exposure-value').textContent = Number($('bw-scene-exposure').value).toFixed(2);
   });
   $('bw-scene-apply')?.addEventListener('click', applyAuthoredStudioScene);
-  // Hand-orbiting leaves the preset views; drop their pressed state.
-  orbit.addEventListener('start', () => {
-    activeViewName = null;
-    syncViewPressed(null);
-  });
-  orbit.addEventListener('end', () => noteV6HostUiChange('ui.changed', { viewport: { viewId: null } }));
+  $('bw-camera-projection')?.addEventListener('change', (event) => setCameraProjection(event.target.value));
+  syncCameraProjectionControl();
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
   document.querySelectorAll('[data-cube-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.cubeView)));
   $('bw-tree-base')?.addEventListener('click', () => {
@@ -25230,8 +25304,8 @@
     // CAD Z-up normal -> three Y-up direction
     const dir = new THREE.Vector3(n[0], n[2], -n[1]).normalize();
     const r = partRadius();
-    camera.position.copy(orbit.target.clone().add(dir.multiplyScalar(r * 1.6)));
-    orbit.update();
+    v6CameraTransitionGeneration++;
+    frameViewportCamera(orbit.target.clone(), r / 2.1, dir);
   });
 
   // --- operation coordinator -----------------------------------------------
