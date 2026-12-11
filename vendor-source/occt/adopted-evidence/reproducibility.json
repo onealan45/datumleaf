@@ -26,23 +26,23 @@
     "determinism-inputs.json": {
       "byteIdentical": true,
       "first": {
-        "bytes": 1306,
-        "sha256": "d3aff247ec5a0b2b3db38571f4915a0d9e4087b4ab80771c05b40b0ed7d9db7a"
+        "bytes": 1308,
+        "sha256": "2cf3219d8f8ba9da4f697ddf7b0b5d3a4cea20015d8ec29353a29297ff0b801a"
       },
       "second": {
-        "bytes": 1306,
-        "sha256": "d3aff247ec5a0b2b3db38571f4915a0d9e4087b4ab80771c05b40b0ed7d9db7a"
+        "bytes": 1308,
+        "sha256": "2cf3219d8f8ba9da4f697ddf7b0b5d3a4cea20015d8ec29353a29297ff0b801a"
       }
     },
     "occt-source-inputs.tar.gz": {
       "byteIdentical": true,
       "first": {
-        "bytes": 51999594,
-        "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794"
+        "bytes": 55199628,
+        "sha256": "c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde"
       },
       "second": {
-        "bytes": 51999594,
-        "sha256": "013fe7c6c24239954c03e1037badd1ad4f1f84b338884c3535c543e9639e9794"
+        "bytes": 55199628,
+        "sha256": "c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde"
       }
     },
     "replicad_iges_candidate.d.ts": {
@@ -70,23 +70,45 @@
     "replicad_iges_candidate.js.link-inputs.json": {
       "byteIdentical": true,
       "first": {
-        "bytes": 1629087,
-        "sha256": "5f89ccf5dd3b54846c5a237a581ac4fea160636023a181e074d80972260c8eaa"
+        "bytes": 1644032,
+        "sha256": "3693e337c455d20e81414da73cbd8ed8224346ada91c7ee43507ae8d980e5999"
       },
       "second": {
-        "bytes": 1629087,
-        "sha256": "5f89ccf5dd3b54846c5a237a581ac4fea160636023a181e074d80972260c8eaa"
+        "bytes": 1644032,
+        "sha256": "3693e337c455d20e81414da73cbd8ed8224346ada91c7ee43507ae8d980e5999"
       }
     },
     "replicad_iges_candidate.wasm": {
       "byteIdentical": true,
       "first": {
-        "bytes": 11811731,
-        "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+        "bytes": 11811748,
+        "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
       },
       "second": {
-        "bytes": 11811731,
-        "sha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+        "bytes": 11811748,
+        "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
+      }
+    },
+    "shape-lifetime-patch.json": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 9377,
+        "sha256": "92dcb79a14ce7a33e07952676d87e26943c849920b22563e424f54325bb33edc"
+      },
+      "second": {
+        "bytes": 9377,
+        "sha256": "92dcb79a14ce7a33e07952676d87e26943c849920b22563e424f54325bb33edc"
+      }
+    },
+    "shape-rebuild.json": {
+      "byteIdentical": true,
+      "first": {
+        "bytes": 15570,
+        "sha256": "77343d5bb89d61352dfe62bf6623789a86af19a1c721335d92560c873ce75bd8"
+      },
+      "second": {
+        "bytes": 15570,
+        "sha256": "77343d5bb89d61352dfe62bf6623789a86af19a1c721335d92560c873ce75bd8"
       }
     }
   },

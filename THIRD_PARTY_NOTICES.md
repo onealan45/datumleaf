@@ -6,6 +6,8 @@ Datumleaf is based on the PartMode browser application and uses the following co
   Copyright (c) 2023 QuaroTech Sàrl; authored and maintained by Steve Genoud.
 - The shipped glue/WASM is a custom build, with binding additions and native
   ownership corrections recorded in `vendor-source/occt/adopted-build.json`.
+  The corrections rebuild only 20 reviewed owned binding destructors; the
+  record includes exact sources, linker objects and two independent builds.
 - Open CASCADE Technology 7.6.2 in `replicad_single.wasm`, GNU LGPL version 2.1
   with the Open CASCADE exception. PartMode makes use of and is based on
   facilities provided by Open CASCADE Technology.

@@ -1,0 +1,110 @@
+{
+  "schema": "datumleaf.geometric-value-owner-diagnostic/v1",
+  "candidateWasmSha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477",
+  "records": [
+    {
+      "class": "gp_Pnt",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_Pnt.hxx/gp_Pnt.cpp",
+      "originalCppSha256": "e5efe1cac509f70eb38581279d17c75e34c4e34bab59bea55b2a43fac81104b7",
+      "patchedCppSha256": "6bd5cb643741b3c695efb4b5705caf96473daf41fe9a4f2b44bda9694c7ded12",
+      "originalObjectSha256": "ed7cc11c95415645d91a96e97e61a7b55f689fe15b7b0374dbc2ad39882847a4",
+      "operation": "gp_Pnt.Transformed(identity)",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 25165824,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    },
+    {
+      "class": "gp_XYZ",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_XYZ.hxx/gp_XYZ.cpp",
+      "originalCppSha256": "886245f69f4ffc1ef7aabf35d666d92a676d970eec3484c17870d111f4d8a551",
+      "patchedCppSha256": "fef47c9bbbf1c87ac1979a63de88c194155c815011710fa2eb3605269faa23e2",
+      "originalObjectSha256": "5dea918363a1cec84c09c2392a29a736997c55c43c5f56b7bffb7bdab171d27a",
+      "operation": "gp_Pnt.XYZ()",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 25165824,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    },
+    {
+      "class": "gp_Trsf",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_Trsf.hxx/gp_Trsf.cpp",
+      "originalCppSha256": "225d6a283b1539471a026fa45147c67fba12bdd188bde90a73d550fa6baf6339",
+      "patchedCppSha256": "b5bafe0a213a0083b089609587d5187354f4ba1a4cc76d566eb2a954001cc098",
+      "originalObjectSha256": "465b76405c53171cb7b3e740d2b5a3acbb8f720b938a1ee97ac38bfe6b5edfae",
+      "operation": "gp_Trsf.Inverted()",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 133758976,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    },
+    {
+      "class": "gp_Vec",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_Vec.hxx/gp_Vec.cpp",
+      "originalCppSha256": "3f085aa2d1c7f286ab99a08abcb766dfa53f4cb58b634baece37ded5b26fca44",
+      "patchedCppSha256": "43880c43668f72351ac8cf601e81bf43b3cd4cea8b4eafc6c4e0f24fe8908fbd",
+      "originalObjectSha256": "c9ca6a95c8864bdaed7324512be1c765eefad4e25d372c6ab81166beb6d498e4",
+      "operation": "gp_Vec.Transformed(identity)",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 25165824,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    },
+    {
+      "class": "gp_Dir",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_Dir.hxx/gp_Dir.cpp",
+      "originalCppSha256": "78e0b4f9e44dfcb9b3ad16670c92cf7ef4ec8434919f8f1447b675911a641356",
+      "patchedCppSha256": "312cf15b02cc178535f6a56d8b67957a52ee5f7e09217bd52b7bf89040495dc7",
+      "originalObjectSha256": "c2ef2f1a09130d43718a70b7546bd869b3ec449fd5874cae7334026b4a2b98b0",
+      "operation": "gp_Dir.Transformed(identity)",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 25165824,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    },
+    {
+      "class": "gp_Ax1",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_Ax1.hxx/gp_Ax1.cpp",
+      "originalCppSha256": "c466dd6b7cbcc4361aa95456462fe7cea8a5d48eaec8392ffd9137dad439fed4",
+      "patchedCppSha256": "ae2b32ec66cab4cadc377b169ee5ea100f267e2fb546700c2239cabebffb2107",
+      "originalObjectSha256": "c4da3cb4ab511e12ebc0b2145b3e5a1cbd71037fcc3caa7b2c6d6b1647f288a0",
+      "operation": "gp_Ax2.Axis()",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 55771136,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    },
+    {
+      "class": "gp_Ax2",
+      "cppPath": "/opencascade.js/build/bindings/gp/gp_Ax2.hxx/gp_Ax2.cpp",
+      "originalCppSha256": "e72e21d3fa4e388553c777cd304dce74ae294f02b5050787be678e32193e44f5",
+      "patchedCppSha256": "a2952328e6c90ecf88a9b53e68e8e6733310e240f5df2e51bb5d225eca0022d8",
+      "originalObjectSha256": "e35e388d3af083a28e0b9488890ed7dc1c586569dc088093423dc8217664d436",
+      "operation": "gp_Ax2.Transformed(identity)",
+      "iterations": 1000000,
+      "getterHeapGrowthBytes": 108658688,
+      "constructorHeapGrowthBytes": 0,
+      "getterDistinctPointers": 20000,
+      "constructorDistinctPointers": 1,
+      "valuesAndSourcesUnchanged": true
+    }
+  ],
+  "excluded": [
+    {
+      "class": "gp_Mat",
+      "reason": "Unbound in the production 4df candidate; no active holder to leak. Pinned cpp has NOOP but not evidence of production use."
+    }
+  ]
+}

@@ -29,7 +29,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils
       - run: npm ci
       - name: Verify adopted native core and recorded reproducibility evidence
-        run: python3 vendor-source/occt/verify-adopted-build.py
+        run: |
+          python3 vendor-source/occt/verify-adopted-build.py
+          python3 vendor-source/occt/test-verify-adopted-build.py
       - name: Verify release evidence rejection rules
         run: npm run test:release-evidence
       - name: Compile TypeScript and application

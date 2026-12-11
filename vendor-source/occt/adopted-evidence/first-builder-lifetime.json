@@ -1,0 +1,136 @@
+{
+  "schema": "datumleaf.owned-builder-lifetime/v1",
+  "ok": true,
+  "verifier": {
+    "path": "vendor-source/occt/candidate/verify-builder-lifetime.mjs",
+    "sha256": "758de937527a28c745f507bc585d64fb9419340c3c59274f8f65429f08951424"
+  },
+  "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "environment": {
+    "node": "v22.13.1",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "policy": {
+    "classes": [
+      "BRepFilletAPI_MakeFillet",
+      "BRepFilletAPI_MakeChamfer"
+    ],
+    "warmupIterations": 64,
+    "measuredIterations": 2000,
+    "maximumHeapGrowthBytes": 8388608,
+    "operation": "Construct the exact builder, add a 1 mm edge treatment, and release its owner.",
+    "scope": "Native lifetime and retained exact-result regression. No T16 performance claim."
+  },
+  "cases": [
+    {
+      "class": "BRepFilletAPI_MakeFillet",
+      "ok": true,
+      "samples": [
+        {
+          "iteration": 0,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 250,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 500,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 750,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1000,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1250,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1500,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1750,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 2000,
+          "wasmHeapBytes": 16777216
+        }
+      ],
+      "freshWasmAllocator": true,
+      "retainedResult": {
+        "valid": true,
+        "brepUnchangedAfterLastOwner": true,
+        "clonePreserved": true,
+        "expectedVolumeMm3": 997.8539816339745,
+        "actualVolumeMm3": 997.8539816339743
+      },
+      "elapsedMs": 816.649334,
+      "heapGrowthBytes": 0,
+      "sourceVolumeMm3": 999.9999999999998,
+      "sourceStillValid": true
+    },
+    {
+      "class": "BRepFilletAPI_MakeChamfer",
+      "ok": true,
+      "samples": [
+        {
+          "iteration": 0,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 250,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 500,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 750,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1000,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1250,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1500,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 1750,
+          "wasmHeapBytes": 16777216
+        },
+        {
+          "iteration": 2000,
+          "wasmHeapBytes": 16777216
+        }
+      ],
+      "freshWasmAllocator": true,
+      "retainedResult": {
+        "valid": true,
+        "brepUnchangedAfterLastOwner": true,
+        "clonePreserved": true,
+        "expectedVolumeMm3": 995,
+        "actualVolumeMm3": 994.9999999999998
+      },
+      "elapsedMs": 792.60824,
+      "heapGrowthBytes": 0,
+      "sourceVolumeMm3": 999.9999999999998,
+      "sourceStillValid": true
+    }
+  ]
+}
