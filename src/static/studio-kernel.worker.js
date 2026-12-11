@@ -7940,6 +7940,30 @@ function applyRigidMatrix(shape, matrix) {
   return next;
 }
 
+function rigidPhysicalProperties(properties, matrix) {
+  // Match the rotations and small-transform cutoffs used by applyRigidMatrix.
+  // Exact mass properties belong to the source B-rep; a rigid placement changes
+  // its center and tensor frame, not its volume or surface area.
+  const rotation = rigidMatrixAxisAngle(matrix);
+  const angle = Math.abs(rotation.angle) > 1e-10 ? rotation.angle * Math.PI / 180 : 0;
+  const [x, y, z] = rotation.axis;
+  const cosine = Math.cos(angle), sine = Math.sin(angle), complement = 1 - cosine;
+  const rows = [
+    [cosine + x * x * complement, x * y * complement - z * sine, x * z * complement + y * sine],
+    [y * x * complement + z * sine, cosine + y * y * complement, y * z * complement - x * sine],
+    [z * x * complement - y * sine, z * y * complement + x * sine, cosine + z * z * complement],
+  ];
+  const offset = [matrix[12], matrix[13], matrix[14]];
+  const translation = Math.hypot(...offset) > 1e-10 ? offset : [0, 0, 0];
+  const tensor = properties.volumeInertiaTensor;
+  return {
+    ...properties,
+    centerOfMass: rows.map((row, axis) => row.reduce((sum, value, index) => sum + value * properties.centerOfMass[index], translation[axis])),
+    volumeInertiaTensor: rows.map((left) => rows.map((right) => left.reduce((sum, value, row) =>
+      sum + right.reduce((subtotal, other, column) => subtotal + value * tensor[row][column] * other, 0), 0))),
+  };
+}
+
 const STUDIO_V5_STEP_BYTES = 50 * 1024 * 1024;
 const STUDIO_V5_STEP_MANIFEST_PREFIX = '/*PARTMODE_V8_MANIFEST:';
 const STUDIO_V5_STEP_MANIFEST_SUFFIX = '*/';
@@ -10564,6 +10588,9 @@ async function inspectV5(request) {
     errors.push({ bodyId: runtime.bodyId, featureType: 'inspection', message: 'Selected body has no exact geometry to inspect.' });
   }
   const placed = [];
+  // A request owns these immutable source-shape objects. Cache by that actual
+  // object, never a source ID or a native hash that another shape may share.
+  const sourcePhysicalProperties = new Map();
   const collisionMeshes = new Map();
   const envelopeFor = entry => {
     const runtime = entry.runtime;
@@ -10589,7 +10616,12 @@ async function inspectV5(request) {
         const located = shape;
         try { shape = flattenRootLocation(located); } finally { safeDelete(located); }
       }
-      const physical = shapePhysicalProperties(shape, { includeInertia: true });
+      let sourcePhysical = sourcePhysicalProperties.get(runtime.exactShape);
+      if (!sourcePhysical) {
+        sourcePhysical = shapePhysicalProperties(runtime.exactShape, { includeInertia: true });
+        sourcePhysicalProperties.set(runtime.exactShape, sourcePhysical);
+      }
+      const physical = rigidPhysicalProperties(sourcePhysical, runtime.exactPlacement || assemblyIdentityMatrix());
       const { part, body, material } = inspectionMaterial(inspectedDocument, runtime);
       const densityKgM3 = material?.densityKgM3 ?? null;
       const volumeInertia = inertiaSummary(physical.volumeInertiaTensor, physical.volume);
