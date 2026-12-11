@@ -1009,8 +1009,8 @@
     }
     const progress = operation.progress;
     const labels = chinese
-      ? { preparing: '準備精確模型', features: '計算特徵', definitions: '計算零件', placements: '解算組立', meshes: '建立顯示模型', views: '產生工程圖', export: '匯出模型' }
-      : { preparing: 'Preparing exact model', features: 'Building features', definitions: 'Building parts', placements: 'Solving assembly', meshes: 'Preparing display model', views: 'Generating drawing', export: 'Exporting model' };
+      ? { preparing: '準備精確模型', features: '計算特徵', definitions: '計算零件', placements: '解算組立', meshes: '建立顯示模型', views: '產生工程圖', 'projection-groups': '計算工程圖線條', export: '匯出模型' }
+      : { preparing: 'Preparing exact model', features: 'Building features', definitions: 'Building parts', placements: 'Solving assembly', meshes: 'Preparing display model', views: 'Generating drawing', 'projection-groups': 'Projecting drawing edges', export: 'Exporting model' };
     $('bw-kernel-operation-status').textContent = (labels[progress?.phase] || labels.preparing)
       + (progress && progress.phase !== 'preparing' ? ` · ${progress.completed} / ${progress.total}` : '…');
   }

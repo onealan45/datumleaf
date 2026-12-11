@@ -11248,9 +11248,14 @@ function drawingGroupedAssemblyPayload(compound, assembly, camera, view) {
     maximumGroupBodyCount: [...groups.values()].reduce((maximum, group) => Math.max(maximum, group.length), 0),
     groupMembershipFingerprint: stableHash([...groups.values()].map(group => group.map(entry => entry.runtime.bodyId))) });
   performance.assemblyHlrPasses += groups.size;
-  if (groups.size === 1) return drawingProjectionPayload(compound, camera);
+  if (groups.size === 1) {
+    const payload = drawingProjectionPayload(compound, camera);
+    assembly.onProgress?.('projection-groups', 1, 1);
+    return payload;
+  }
   const merged = Object.fromEntries(DRAWING_EDGE_CLASSES.map(key => [key, []]));
   let viewBox = null;
+  let completed = 0;
   for (const group of groups.values()) {
     const grouped = drawingPlacedCompound(group);
     try {
@@ -11258,6 +11263,7 @@ function drawingGroupedAssemblyPayload(compound, assembly, camera, view) {
       for (const key of DRAWING_EDGE_CLASSES) merged[key].push(...payload[key]);
       viewBox = drawingUnionBox(viewBox, payload.viewBox);
     } finally { safeDelete(grouped); }
+    assembly.onProgress?.('projection-groups', ++completed, groups.size);
   }
   if (!viewBox || !merged.visible.length) throw new Error('Assembly projection produced no visible exact curves.');
   return { ...merged, viewBox, localBounds: [viewBox[0], -viewBox[1] - viewBox[3], viewBox[0] + viewBox[2], -viewBox[1]] };
@@ -12872,6 +12878,7 @@ async function drawingDocument(request) {
         assemblyDrawing = {
           plan,
           placed,
+          onProgress: request.onProgress,
           representativeShapes,
           hlrPerformance: {
             schema: DRAWING_HLR_PERFORMANCE_EVIDENCE_SCHEMA,

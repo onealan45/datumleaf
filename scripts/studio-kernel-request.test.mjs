@@ -44,6 +44,19 @@ test('actual progress extends only the inactivity deadline', () => {
   assert.equal(state.jobs.size, 0);
 });
 
+test('completed projection groups remain valid across successive drawing views', () => {
+  const state = setup();
+  state.advance(80);
+  assert.equal(state.watch.progress(receipt(1, { phase: 'projection-groups', completed: 134, total: 134 })), true);
+  state.advance(80);
+  assert.equal(state.watch.progress(receipt(2, { phase: 'views', completed: 1, total: 4 })), true);
+  assert.equal(state.watch.progress(receipt(3, { phase: 'projection-groups', completed: 1, total: 3007 })), true);
+  state.advance(80);
+  assert.equal(state.failures.length, 0);
+  assert.equal(state.progress.length, 3);
+  state.watch.finish();
+});
+
 test('continuous progress cannot extend the fixed total deadline', () => {
   const state = setup();
   for (let sequence = 1; sequence <= 3; sequence++) {
