@@ -14335,6 +14335,7 @@
           occurrenceInstance: body.occurrenceInstance || null,
           sourceBodyId: body.sourceBodyId || body.bodyId,
           sourceKey: body.sourceKey || null,
+          renderSourceKey: body.renderSourceKey || body.sourceKey || null,
         }));
         const runtimeBodyIds = new Set(lastBodyResults.map((body) => body.bodyId));
         const editableContextBodyIds = new Set(lastBodyResults
@@ -18203,7 +18204,7 @@
       // Suppressed geometry can be absent; it must not be replaced with a
       // synthetic bounding box or promoted from a previous successful result.
       if (!mesh) { if (body.suppressed) continue; return null; }
-      const sourceKey = body.sourceKey || body.sourceBodyId || body.bodyId;
+      const sourceKey = projectFileTools.studioDisplaySourceKey(body);
       if (!templates.has(sourceKey)) {
         const geometry = mesh.geometry;
         if (!geometry.index || !geometry.getAttribute('position') || !geometry.getAttribute('normal')) return null;

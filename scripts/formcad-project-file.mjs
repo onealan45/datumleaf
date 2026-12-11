@@ -7,7 +7,7 @@ import { createRepresentativeScaleProject } from '../tests/fixtures/representati
 import { canonicalStudioV5Project, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
 import { studioV5MultiplyMatrices } from '../src/static/studio-v5-assembly.js';
 import { STUDIO_V5_PROJECT_LIMITS } from '../src/static/studio-project-v5.js';
-import { STUDIO_DISPLAY_PREVIEW_SCHEMA, STUDIO_DISPLAY_PREVIEW_LIMITS, encodeStudioProjectFile, decodeStudioProjectFile, decodeStudioDisplayPreview } from '../src/static/studio-project-file.js';
+import { STUDIO_DISPLAY_PREVIEW_SCHEMA, STUDIO_DISPLAY_PREVIEW_LIMITS, encodeStudioProjectFile, decodeStudioProjectFile, decodeStudioDisplayPreview, studioDisplaySourceKey } from '../src/static/studio-project-file.js';
 import { createStudioLightweightPreview } from '../src/static/studio-lightweight-preview.js';
 import * as THREE from '../src/static/vendor/three.module.min.js';
 
@@ -62,6 +62,13 @@ try {
   assert.deepEqual(reopened.preview.bodies.map(body => body.matrix), preview.bodies.map(body => body.matrix));
   assert(!JSON.stringify(reopened.preview).includes('brepValid'));
   report.checks.push({ name: 'legacy and preview roundtrip', canonicalHashUnchanged: true, templates: 5, instances: 10, typedGeometryUnchanged: true, exactAuthority: false });
+  const nativeTemplates = exact.bodies.filter(body => body.mesh);
+  const sharedSourceAdapters = nativeTemplates.slice(0, 2).map((body, index) => ({ ...body, sourceKey: 'shared-definition', renderSourceKey: 'native-render-' + index }));
+  const mapped = new Map(sharedSourceAdapters.map(body => [studioDisplaySourceKey(body), body.mesh]));
+  assert.equal(mapped.size, 2);
+  assert.notDeepEqual(mapped.get('native-render-0').vertices, mapped.get('native-render-1').vertices);
+  assert.equal(studioDisplaySourceKey({ sourceKey: 'source', sourceBodyId: 'body' }), 'source');
+  report.checks.push({ name: 'actual native meshes retain distinct render-source identities', metadataAdapterCase: true, distinctTemplates: 2, workerCurrentlyEmitsMatchingSourceKeys: nativeTemplates.every(body => body.renderSourceKey === body.sourceKey) });
   await writeFile(resolve(output, 'native-preview.mcad'), encoded.bytes);
   await writeFile(resolve(output, 'native-legacy.mcad'), plain.bytes);
   report.previewFile = { bytes: encoded.bytes.length, sha256: hash(encoded.bytes) };

@@ -16,6 +16,7 @@ export const STUDIO_DISPLAY_PREVIEW_LIMITS = Object.freeze({
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const encoder = new TextEncoder();
 const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+export const studioDisplaySourceKey = body => body.renderSourceKey || body.sourceKey || body.sourceBodyId || body.bodyId;
 const identifier = (value, label, maximum = 4096) => {
   if (typeof value !== 'string' || !value.length || value.length > maximum || /[\u0000-\u001f]/.test(value)) fail('INVALID_DISPLAY_PREVIEW', label + ' is invalid.');
   return value;
