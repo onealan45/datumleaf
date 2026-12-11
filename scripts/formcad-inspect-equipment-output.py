@@ -341,6 +341,10 @@ def inspect_svg(data, projection):
         assert not any(key.lower().startswith('on') for key in node.attrib), 'SVG event handler'
         assert not any(key in node.attrib for key in ('style', 'clip-path', 'mask', 'filter')), 'Uninspected styling or clipping in a standard equipment view'
     assert sorted(view['view'] for view in projection['views']) == ['front', 'iso', 'right', 'top'], 'Four native views are required'
+    metadata = root.find('{http://www.w3.org/2000/svg}metadata[@id="datumleaf-drawing-sheet"]')
+    sheet_manifest = json.loads(metadata.text) if metadata is not None else None
+    sheet_text = '\n'.join(node.text or '' for node in root.iter() if node.tag.rsplit('}', 1)[-1] in ('title', 'text'))
+    assert len(sheet_text) <= 100_000, 'Unbounded drawing text'
     paper = projection['paperMm']
     assert paper == [420, 297], 'Equipment fixture requires the actual A3 landscape sheet'
     with svg_page(data) as document:
@@ -377,6 +381,7 @@ def inspect_svg(data, projection):
                 'nativeBoundsMm': expected_bounds, 'actualBoundsMm': actual_bounds,
                 'nativeVisibleInkPixels': pixels, 'missingVisibleInkFraction': missing})
         return {'paperMm': size, 'vectorToleranceMm': VECTOR_TOLERANCE_MM, 'curveFlatnessBoundMm': CURVE_FLATNESS_MM, 'views': observations,
+            'sheetManifest': sheet_manifest, 'sheetText': sheet_text,
             'renderedInkPixels': actual_ink.count(1), 'renderedInkSha256': hashlib.sha256(actual_ink).hexdigest()}
 
 

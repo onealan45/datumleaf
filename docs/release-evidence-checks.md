@@ -13,6 +13,20 @@ by that download. It does not replace a worker message or generate a substitute
 drawing. The report directory contains the downloaded SVG and CSV, the observed
 native response, its current sheet layout, and the independent inspection.
 
+The SVG download follows the actual drawing request, with a 90-second inactivity
+deadline and a fixed 900-second total deadline. Only a matching, increasing
+native progress receipt moves the inactivity deadline. Native failures, kernel
+load failures, and explicit output refusals stop the wait immediately. A real
+terminal response starts a bounded serialization interval; repeated polling
+cannot extend it. The report retains these observed checkpoints and failures.
+
+Large evidence stays outside the browser's document tree. The native result is
+transferred in bounded text chunks without splitting Unicode surrogate pairs,
+and the downloaded SVG is hashed as a stream. The independent Python reader
+returns the actual SVG's sheet metadata and text. The driver does not send the
+complete downloaded SVG back through the browser protocol or build a second
+browser DOM from it.
+
 The inspector requires Python with `PyMuPDF==1.26.6` and `fonttools==4.61.1`.
 It reads the CSV with Python's CSV parser and checks each engineering PN,
 integer quantity, and part name against the native fixture plus the changes
@@ -44,7 +58,7 @@ inherit an earlier `ok: true` claim.
 Run the focused contract tests with:
 
 ```sh
-node --test scripts/drawing-scale.test.mjs scripts/formcad-release-evidence.test.mjs scripts/g7-workflow-report.test.mjs scripts/representative-scale-report.test.mjs
+node --test scripts/drawing-scale.test.mjs scripts/drawing-output-limits.test.mjs scripts/equipment-download-watch.test.mjs scripts/formcad-release-evidence.test.mjs scripts/g7-workflow-report.test.mjs scripts/representative-scale-report.test.mjs
 python scripts/formcad-inspect-equipment-output.test.py
 ```
 

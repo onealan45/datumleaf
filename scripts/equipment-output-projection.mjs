@@ -4,6 +4,7 @@ import { resolveStudioDrawingSheetStyle } from '../src/static/studio-drawing-sta
 
 export const EQUIPMENT_OUTPUT_DEPENDENCIES = Object.freeze([
   'scripts/equipment-output-projection.mjs', 'scripts/formcad-inspect-equipment-output.py',
+  'scripts/equipment-download-watch.mjs', 'src/static/studio-kernel-request.js',
   'src/static/studio-drawing-pdf.js', 'src/static/studio-drawing-standards.js', 'src/static/studio-bom.js',
 ]);
 

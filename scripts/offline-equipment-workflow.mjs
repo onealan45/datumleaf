@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -9,6 +10,7 @@ import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
 import { createStudioBom } from '../src/static/studio-bom.js';
 import { EQUIPMENT_OUTPUT_DEPENDENCIES, equipmentOutputProjection } from './equipment-output-projection.mjs';
+import { watchEquipmentDownload } from './equipment-download-watch.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -56,6 +58,14 @@ const report = { schema: 'datumleaf.offline-equipment-workflow/v1', ok: false,
 const close = (actual, expected, label) => assert(Number.isFinite(actual) && Math.abs(actual - expected) < 2e-5,
   `${label}: ${actual} differs from ${expected}`);
 let browser, page;
+async function bounded(promise, milliseconds, message) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), milliseconds);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 async function newPage() {
   const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
   await context.addInitScript(() => {
@@ -67,6 +77,19 @@ async function newPage() {
         super(...args);
         this.addEventListener('message', event => {
           const result = event.data;
+          const trace = window.__equipmentDownloadTrace;
+          if (trace?.armed) {
+            if (result?.kind === 'kernel-status' && result.status === 'failed') trace.loadFailure = result.message;
+            if (trace.request && result?.requestId === trace.request.requestId && result.projectId === trace.request.projectId
+                && result.revision === trace.request.revision) {
+              if (result.kind === 'kernel-progress') trace.progress = { kind: result.kind, requestId: result.requestId,
+                projectId: result.projectId, revision: result.revision, sequence: result.sequence,
+                phase: result.phase, completed: result.completed, total: result.total };
+              else trace.terminal = { kind: result.kind, requestId: result.requestId, projectId: result.projectId,
+                revision: result.revision, code: result.code, message: result.message,
+                errors: Array.isArray(result.errors) ? result.errors.slice(0, 20) : result.errors };
+            }
+          }
           if (result?.kind !== 'drawing-result') return;
           const performance = result.manifest?.hlrPerformance;
           window.__equipmentDrawingObservation = {
@@ -78,6 +101,13 @@ async function newPage() {
                 .map(key => [key, performance[key]])) },
           };
         });
+      }
+      postMessage(message, ...args) {
+        const trace = window.__equipmentDownloadTrace;
+        if (trace?.armed && message?.kind === 'drawing-v5') {
+          trace.request = { kind: message.kind, requestId: message.requestId, projectId: message.projectId, revision: message.revision };
+        }
+        return super.postMessage(message, ...args);
       }
     };
   });
@@ -134,10 +164,96 @@ async function inspection(mode) {
   assert.deepEqual(result.errors, []); return result;
 }
 async function download(selector, filename) {
-  const [item] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.locator(selector).click()]);
+  const item = filename.endsWith('.svg') ? await drawingDownload(selector, filename)
+    : (await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.locator(selector).click()]))[0];
   assert.equal(await item.failure(), null);
   const path = resolve(dirname(reportPath), filename); await item.saveAs(path);
+  if (filename.endsWith('.svg')) {
+    const hash = createHash('sha256'); let byteLength = 0;
+    for await (const chunk of createReadStream(path)) { hash.update(chunk); byteLength += chunk.length; }
+    return { path, bytes: null, byteLength, sha256: hash.digest('hex') };
+  }
   const bytes = await readFile(path); return { path, bytes, sha256: sha256(bytes) };
+}
+
+async function drawingDownload(selector, filename) {
+  await page.evaluate(() => {
+    window.__equipmentDownloadTrace = { armed: true, beforeStatus: document.getElementById('bw-studio-msg')?.textContent || '',
+      beforeError: document.getElementById('bw-drawing-pdf-output-error')?.textContent || '' };
+  });
+  let stop = false, lastObservation, received;
+  let rejectFailure;
+  const failure = new Promise((_, reject) => { rejectFailure = reject; });
+  const watch = watchEquipmentDownload(rejectFailure);
+  const item = new Promise(resolveItem => { received = resolveItem; page.on('download', received); });
+  const monitor = (async () => {
+    try {
+      while (!stop) {
+        lastObservation = await page.evaluate(() => {
+          const trace = window.__equipmentDownloadTrace || {};
+          const status = document.getElementById('bw-studio-msg')?.textContent || '';
+          const outputError = document.getElementById('bw-drawing-pdf-output-error')?.textContent || '';
+          const uiError = outputError && outputError !== trace.beforeError ? outputError
+            : status !== trace.beforeStatus && /^(?:SVG|PDF|Drawing).*(?:failed|cannot|does not fit)/i.test(status) ? status : null;
+          return { request: trace.request, progress: trace.progress, terminal: trace.terminal,
+            loadFailure: trace.loadFailure, uiError, status,
+            operation: document.getElementById('bw-kernel-operation-status')?.textContent };
+        });
+        watch.observe(lastObservation);
+        if (!stop) await new Promise(resolveDelay => setTimeout(resolveDelay, 250));
+      }
+    } catch (error) { if (!stop) rejectFailure(error); }
+  })();
+  const event = async () => { await page.locator(selector).click(); return item; };
+  try {
+    const result = await Promise.race([event(), failure]);
+    (report.downloadWaits ||= []).push({ filename, status: 'downloaded', ...watch.summary() });
+    return result;
+  } catch (error) {
+    (report.downloadWaits ||= []).push({ filename, status: 'failed', ...watch.summary(), lastObservation,
+      failure: { code: error.code, message: String(error) } });
+    throw error;
+  } finally {
+    stop = true; watch.finish(); page.off('download', received);
+    // Do not await a pending evaluation after a frozen-page timeout; the outer
+    // browser cleanup will close it. Its errors are already handled above.
+    void monitor;
+    await bounded(page.evaluate(() => { if (window.__equipmentDownloadTrace) window.__equipmentDownloadTrace.armed = false; }),
+      1000, 'The drawing page did not respond during watch cleanup.').catch(() => {});
+  }
+}
+
+async function captureObservedDrawing(path) {
+  const observed = await bounded(page.evaluate(() => {
+    if (!window.__equipmentDrawingObservation) throw new Error('Visible SVG download has no observed native result.');
+    window.__equipmentDrawingTransfer = JSON.stringify(window.__equipmentDrawingObservation);
+    return { characters: window.__equipmentDrawingTransfer.length, project: JSON.parse(window.__bwStudio.docJson()),
+      revision: window.__bwStudio.documentRevision() };
+  }), 90000, 'The actual native drawing could not be prepared for bounded evidence transfer.');
+  assert(observed.characters > 0 && observed.characters <= 256 * 1024 * 1024, 'Observed native drawing exceeds the bounded evidence-transfer size.');
+  const file = await open(path, 'w'), hash = createHash('sha256');
+  let offset = 0, bytes = 0;
+  const transferStarted = performance.now();
+  try {
+    while (offset < observed.characters) {
+      assert(performance.now() - transferStarted < 90000, 'Native evidence transfer exceeded 90 seconds.');
+      const part = await bounded(page.evaluate(start => {
+        const text = window.__equipmentDrawingTransfer;
+        let end = Math.min(text.length, start + 1024 * 1024);
+        if (end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end--;
+        return { text: text.slice(start, end), next: end };
+      }, offset), 5000, 'The native evidence transfer chunk did not arrive.');
+      assert(part.next > offset && part.next <= observed.characters && part.text.length === part.next - offset);
+      await file.writeFile(part.text, 'utf8'); hash.update(part.text); bytes += Buffer.byteLength(part.text); offset = part.next;
+    }
+    await file.writeFile('\n'); hash.update('\n'); bytes++;
+  } finally {
+    await file.close();
+    await bounded(page.evaluate(() => { delete window.__equipmentDrawingTransfer; window.__equipmentDrawingObservation = null; }),
+      1000, 'The page did not release its observed native transfer.').catch(() => {});
+  }
+  return { project: observed.project, revision: observed.revision, native: JSON.parse(await readFile(path, 'utf8')),
+    identity: { file: basename(path), bytes, sha256: hash.digest('hex') } };
 }
 function volumes(snapshot, partId, expected, count) {
   const bodies = snapshot.bodies.filter(body => body.occurrenceInstance.definition.partId === partId);
@@ -276,29 +392,13 @@ try {
   await page.locator('#bw-drawing-pdf-close').click();
   await page.evaluate(() => { window.__equipmentDrawingObservation = null; });
   const svg = await download('[data-command-target="bw-export-drawing"]:visible', 'equipment-service.svg');
-  const observed = await page.evaluate(() => ({ native: window.__equipmentDrawingObservation,
-    project: JSON.parse(window.__bwStudio.docJson()), revision: window.__bwStudio.documentRevision() }));
-  assert(observed.native, 'Visible SVG download must receive an actual native drawing-result');
   const nativePath = resolve(dirname(reportPath), 'equipment-native-projection.json');
-  const nativeBytes = JSON.stringify(observed.native, null, 2) + '\n'; await writeFile(nativePath, nativeBytes);
-  const nativeIdentity = { file: basename(nativePath), bytes: Buffer.byteLength(nativeBytes), sha256: sha256(nativeBytes) };
+  const observed = await captureObservedDrawing(nativePath);
   const expectedNames = new Map(Object.entries(sourceManifest.engineeringPartNumbers).map(([name, pn]) => [pn, name]));
   const projection = equipmentOutputProjection(observed.native, observed.project, observed.revision, expectedBodyCount,
-    expectedFinalBom.map(([partNumber, quantity]) => ({ partNumber, quantity, name: expectedNames.get(partNumber) })), nativeIdentity);
+    expectedFinalBom.map(([partNumber, quantity]) => ({ partNumber, quantity, name: expectedNames.get(partNumber) })), observed.identity);
   const projectionPath = resolve(dirname(reportPath), 'equipment-sheet-projection.json');
   await writeFile(projectionPath, JSON.stringify(projection, null, 2) + '\n');
-  const svgText = svg.bytes.toString();
-  for (const [pn] of expectedFinalBom) assert(svgText.includes(pn));
-  const sheet = await page.evaluate(text => {
-    const xml = new DOMParser().parseFromString(text, 'image/svg+xml');
-    if (xml.querySelector('parsererror')) throw new Error('Downloaded SVG is not valid XML');
-    return JSON.parse(xml.querySelector('#datumleaf-drawing-sheet').textContent);
-  }, svgText);
-  assert.equal(sheet.schema, 'datumleaf.drawing-sheet-svg/v1');
-  assert.equal(sheet.exactProjectionEvidence.kind, 'occt-hlr-exact');
-  assert.equal(sheet.sheet.name, 'Equipment service revision A');
-  assert.deepEqual([sheet.sheet.format.widthMm, sheet.sheet.format.heightMm], [420, 297]);
-  assert(svgText.includes('紅色塊') && svgText.includes('藍支座'));
   await page.locator('#bw-bom-open').click();
   assert.equal(await page.locator('#bw-bom-table tbody tr').count(), expectedFinalBom.length);
   const csv = await download('#bw-bom-csv', 'equipment-bom.csv');
@@ -310,6 +410,13 @@ try {
   const inspection = JSON.parse(inspectionBytes.toString('utf8')); assert.equal(inspection.ok, true, inspection.failure);
   assert.equal(inspection.svg.sha256, svg.sha256); assert.equal(inspection.csv.sha256, csv.sha256);
   assert.deepEqual(inspection.csvRows.rows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
+  const sheet = inspection.drawing.sheetManifest;
+  assert.equal(sheet.schema, 'datumleaf.drawing-sheet-svg/v1');
+  assert.equal(sheet.exactProjectionEvidence.kind, 'occt-hlr-exact');
+  assert.equal(sheet.sheet.name, 'Equipment service revision A');
+  assert.deepEqual([sheet.sheet.format.widthMm, sheet.sheet.format.heightMm], [420, 297]);
+  for (const [pn] of expectedFinalBom) assert(inspection.drawing.sheetText.includes(pn));
+  assert(inspection.drawing.sheetText.includes('紅色塊') && inspection.drawing.sheetText.includes('藍支座'));
   await page.locator('#bw-bom-close').click();
   report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, sheet: sheet.sheet,
     exactProjectionEvidence: sheet.exactProjectionEvidence,
@@ -335,11 +442,11 @@ try {
 } catch (error) {
   report.failure = { message: String(error), stack: error?.stack };
   if (page && !page.isClosed()) {
-    report.failure.live = await page.evaluate(() => ({ status: document.querySelector('#bw-studio-msg')?.textContent,
+    report.failure.live = await bounded(page.evaluate(() => ({ status: document.querySelector('#bw-studio-msg')?.textContent,
       commandError: document.querySelector('#bw-v5-command-error')?.textContent,
       directEditError: document.querySelector('#bw-direct-edit-error')?.textContent,
-      errors: window.__bwStudio?.errors(), project: window.__bwStudio?.docJson() })).catch(() => null);
-    await page.screenshot({ path: resolve(dirname(reportPath), 'failure.png') }).catch(() => {});
+      errors: window.__bwStudio?.errors(), project: window.__bwStudio?.docJson() })), 5000, 'The failed page did not return diagnostics.').catch(() => null);
+    await page.screenshot({ path: resolve(dirname(reportPath), 'failure.png'), timeout: 5000 }).catch(() => {});
   }
 } finally { await browser?.close(); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }
 console.log(JSON.stringify({ ok: report.ok, checks: Object.keys(report.checks), report: reportPath, failure: report.failure?.message }));
