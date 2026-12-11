@@ -331,7 +331,8 @@
         "formcad-prd-geometry",
         "studio-assembly-runtime-smoke",
         "studio-smart-fasteners-smoke",
-        "formcad-inspection-equivalence"
+        "formcad-inspection-equivalence",
+        "formcad-inspection-instancing"
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
@@ -364,7 +365,8 @@
         "formcad-print-test",
         "formcad-drawing-t12-core",
         "formcad-drawing-svg-core",
-        "formcad-drawing-dxf-core"
+        "formcad-drawing-dxf-core",
+        "drawing-scale-fit"
       ],
       "sourceEvidence": [
         "docs/dxf-export.md",
@@ -613,7 +615,8 @@
       "coverageStatus": "complete",
       "supportingTests": [
         "formcad-prd-geometry",
-        "formcad-inspection-equivalence"
+        "formcad-inspection-equivalence",
+        "formcad-inspection-instancing"
       ],
       "remainingAcceptance": [
         "此 complete 只表示指定數值案例有直接 oracle；當次 run 必須通過才有驗證證據。"
@@ -629,7 +632,8 @@
         "formcad-print-test",
         "formcad-drawing-t12-core",
         "formcad-drawing-svg-core",
-        "formcad-drawing-dxf-core"
+        "formcad-drawing-dxf-core",
+        "drawing-scale-fit"
       ],
       "remainingAcceptance": [
         "同一GUI情境已有尺寸／BOM關聯更新、失效參照拒絕及1:2比例的PDF／SVG／DXF下載與獨立讀回；當次最終HTML必須重跑，不能沿用舊產物報告。",
@@ -2423,6 +2427,22 @@
       "entry": "scripts/offline-kernel-lifecycle.mjs",
       "timeoutSeconds": 180,
       "evidence": "Fresh offline visible UI: cancel actual rebuild, preserve document/history/download, reject stale settlement, explicit exact retry, cancel export without losing authoritative worker."
+    },
+    {
+      "id": "formcad-inspection-instancing",
+      "suite": "kernel",
+      "source": "scripts/formcad-inspection-instancing.mjs",
+      "entry": "scripts/formcad-inspection-instancing.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Eight native equipment sources in seven rigid frames: source-reused exact mass properties agree with native integration of every placed BRep, including tensors, principal axes, unknown density and assembly totals."
+    },
+    {
+      "id": "drawing-scale-fit",
+      "suite": "document",
+      "source": "scripts/drawing-scale.test.mjs",
+      "entry": "scripts/drawing-scale.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Shared standard scales cover large equipment; automatic and explicit scale retain paper bounds or refuse overflow instead of clipping."
     }
   ]
 }
