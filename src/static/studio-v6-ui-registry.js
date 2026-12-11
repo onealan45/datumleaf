@@ -620,7 +620,7 @@ const projectControls = [
   control('export.drawing-pdf', 'Print or export drawing PDF', 'project', [idBinding('bw-export-pdf-open'), idBinding('bw-drawing-workspace-open'), attributeBinding('data-command-target', 'bw-export-pdf-open')], { semanticAction: 'artifact.configure-drawing-pdf', adapter: 'available', permission: 'artifact.export-drawing' }),
   control('app.help', 'Help', 'application', [idBinding('bw-help-open'), idBinding('bw-help-status'), attributeBinding('data-command-target', 'bw-help-open')], { adapter: 'available' }),
   control('app.command-search', 'Search commands', 'application', [idBinding('bw-command-search-open')], { adapter: 'available' }),
-  control('document.return-assembly', 'Return from shared part definition to assembly', 'project', [idBinding('bw-shared-definition-return')], { adapter: 'available' }),
+  control('document.return-assembly', 'Return from shared definition to assembly', 'project', [idBinding('bw-shared-definition-return')], { adapter: 'available' }),
   control('command.search', 'Command search text', 'application', [idBinding('bw-command-search-input')], { semanticAction: 'control.setValue', adapter: 'available' }),
   control('app.fullscreen', 'Full screen', 'application', [idBinding('bw-fullscreen'), attributeBinding('data-command-target', 'bw-fullscreen')], {
     semanticAction: 'application.fullscreen',
@@ -1073,7 +1073,7 @@ const sketchReuseControls = [
   }),
 ];
 
-const sketchControls = ['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'].map((id) =>
+const sketchControls = ['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].map((id) =>
   control(`sketch.tool.${id}`, `${id} sketch tool`, 'sketch', [attributeBinding('data-sktool', id)], {
     kind: 'tool',
     workspaceId: 'sketch',
@@ -1444,6 +1444,7 @@ const modelingLifecycleControls = [
   ['sketch.apply', 'Apply sketch feature', 'bw-sk-apply', 'available'],
   ['sketch.cancel', 'Cancel sketch feature', 'bw-sk-cancel', 'available'],
   ['sketch.project', 'Project reference edges', 'bw-sk-project', 'available'],
+  ['sketch.line.finish-open', 'Finish open line chain', 'bw-sk-finish-open', 'available'],
   ['sketch.presspull.start', 'Start press pull', 'bw-sk-presspull', 'available'],
   ['sketch.presspull.apply', 'Finish press pull', 'bw-presspull-apply', 'available', 'command.commit'],
   ['sketch.presspull.back', 'Back to sketch', 'bw-presspull-back', 'available'],
@@ -1637,6 +1638,7 @@ const panelControls = [
       }),
       familyDocumentEditVariant('inspector.context', 'assembly-feature.delete', 'Delete selected assembly cut or hole', 'assemblyFeature.delete'),
       familyDocumentEditVariant('inspector.context', 'occurrence.visibility', 'Toggle selected component visibility', 'component.update'),
+      familyDocumentEditVariant('inspector.context', 'occurrence.open-assembly', 'Edit the shared containing subassembly', 'document.activate'),
       familyDocumentEditVariant('inspector.context', 'occurrence.suppress', 'Suppress or restore selected component', 'component.update'),
       familyVariant('inspector.context', 'occurrence.isolate', 'Isolate or restore selected component', { adapter: 'available', permission: 'ui.select' }),
       familyVariant('inspector.context', 'occurrence.edit-context', 'Edit selected component in context', {

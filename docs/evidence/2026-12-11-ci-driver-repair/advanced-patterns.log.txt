@@ -1,0 +1,57 @@
+{
+  "schema": "partmode.advanced-patterns-ui-smoke/v1",
+  "browserBacked": true,
+  "chrome": "Chrome/159.0.8154.58",
+  "visibleLifecycle": {
+    "sketch": [
+      "create",
+      "save-reload",
+      "update",
+      "associative-source-edit",
+      "delete"
+    ],
+    "fill": [
+      "create",
+      "save-reload",
+      "update",
+      "associative-boundary-edit",
+      "delete"
+    ],
+    "variable": [
+      "create",
+      "save-reload",
+      "update",
+      "semantic-preview-commit",
+      "delete"
+    ]
+  },
+  "exactEvidence": {
+    "created": {
+      "sketch": 2,
+      "fill": 8,
+      "variable": 2
+    },
+    "updatedFill": 10,
+    "associatedFill": 17,
+    "variableDistinctVolumes": true,
+    "variableDistinctBreps": true,
+    "currentDocumentHashBound": true
+  },
+  "semantic": {
+    "tools": [
+      "cad_preview",
+      "cad_commit"
+    ],
+    "visibleCommand": {
+      "commandId": "model.pattern",
+      "operationKind": "pattern.update",
+      "setInput": "variableInstances",
+      "previewExact": true,
+      "dismissedWithoutMutation": true
+    },
+    "previewId": "preview-1-aa088d7e82ef9567e0d147284126777f177db9e3102aeaba4e0de5527b47e985",
+    "settled": "settled"
+  },
+  "literalEscaping": true,
+  "consoleNetworkResponsePageErrors": 0
+}

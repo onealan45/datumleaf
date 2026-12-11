@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: formcad-verify-${{ github.ref }}
+  group: formcad-verify-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -103,6 +103,7 @@ jobs:
       - name: Verify offline sketches, structural frames, mechanisms and IGES
         run: |
           node scripts/offline-sketch-acceptance.mjs --report reports/offline-sketch/report.json
+          node scripts/offline-sketch-extend-smoke.mjs --report reports/offline-sketch-extend/report.json
           node scripts/offline-spline-profile.mjs --report reports/offline-spline/report.json
           node scripts/offline-ellipse-profile.mjs --report reports/offline-ellipse/report.json
           node scripts/offline-cylinder-radius-smoke.mjs --report reports/offline-cylinder-radius/report.json
@@ -262,6 +263,14 @@ jobs:
           node scripts/offline-exploded-drawing-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/exploded-drawing-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Verify shared nested subassembly editing offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-subassembly-edit-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/subassembly-edit-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Verify embedded definition pool cancellation and replacement offline
         shell: pwsh
         env:
@@ -284,6 +293,14 @@ jobs:
           FORMCAD_CHANNEL: ${{ matrix.channel }}
         run: |
           node scripts/offline-status-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/status-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify visible line and arc extension to exact solids offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-sketch-extend-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/sketch-extend-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify lightweight project readiness and exact upgrade offline

@@ -142,7 +142,7 @@ export async function representativeScaleEvidenceErrors(root, report, { requireF
       prefix + 'full T16 requires observed hardware WebGL rendering, not a software renderer.');
     for (const key of ['tree', 'viewport']) {
       const samples = entry.selectionLatency?.[key]?.samples;
-      check(Array.isArray(samples) && samples.length >= (requireFull ? 20 : 3) && samples.every((sample) => finitePositive(sample.elapsedMs) && sample.confirmed === true), prefix + key + ' selection samples are incomplete.');
+      check(Array.isArray(samples) && samples.length >= 20 && samples.every((sample) => finitePositive(sample.elapsedMs) && sample.confirmed === true), prefix + key + ' selection samples are incomplete.');
       if (samples?.length) check(Math.abs(entry.selectionLatency[key].p95Ms - percentile(samples.map((sample) => sample.elapsedMs), 0.95)) < 0.001, prefix + key + ' selection p95 is inconsistent.');
     }
     const orbit = entry.orbit;

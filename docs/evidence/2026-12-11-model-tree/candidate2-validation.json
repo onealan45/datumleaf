@@ -1,0 +1,48 @@
+{
+  "schema": "datumleaf.candidate-validation/v1",
+  "htmlSha256": "9326fa39b4489aaf936940e6e9c6447e1cf72f6f2041621f070251c09c89ff47",
+  "sourceCheckpoint": "925d75cc6727cc50651337b6587e5ac61bb8a08e",
+  "scope": "Focused model-tree and camera gates only. This is not full T16 or final release evidence.",
+  "candidateSources": {
+    "accepted": true,
+    "results": [
+      {
+        "gateId": "windows-chrome-offline-model-tree",
+        "status": "verified",
+        "reasons": [],
+        "report": "docs/evidence/2026-12-11-model-tree/candidate2-chrome/report.json",
+        "reportSha256": "bf2e88bd9f845a3c58b04efdde52b8b6cb9eaf1de1112e64a80104997b87ad6c"
+      },
+      {
+        "gateId": "windows-edge-offline-model-tree",
+        "status": "verified",
+        "reasons": [],
+        "report": "docs/evidence/2026-12-11-model-tree/candidate2-edge/report.json",
+        "reportSha256": "30db27210abce2179696697efba98552272616465f3d58215f23cdadf70b1189"
+      }
+    ]
+  },
+  "currentSourcesAtValidation": {
+    "accepted": false,
+    "results": [
+      {
+        "gateId": "windows-chrome-offline-model-tree",
+        "status": "rejected",
+        "reasons": [
+          "Report verifier dependency does not match the current source: src/static/studio-model-tree.js"
+        ],
+        "report": "docs/evidence/2026-12-11-model-tree/candidate2-chrome/report.json",
+        "reportSha256": "bf2e88bd9f845a3c58b04efdde52b8b6cb9eaf1de1112e64a80104997b87ad6c"
+      },
+      {
+        "gateId": "windows-edge-offline-model-tree",
+        "status": "rejected",
+        "reasons": [
+          "Report verifier dependency does not match the current source: src/static/studio-model-tree.js"
+        ],
+        "report": "docs/evidence/2026-12-11-model-tree/candidate2-edge/report.json",
+        "reportSha256": "30db27210abce2179696697efba98552272616465f3d58215f23cdadf70b1189"
+      }
+    ]
+  }
+}

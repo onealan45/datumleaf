@@ -62,7 +62,8 @@
         "offline-import-lifecycle",
         "formcad-definition-pool",
         "formcad-project-units",
-        "host-identity"
+        "host-identity",
+        "headless-kernel-startup"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -117,10 +118,13 @@
         "草圖區塊、衍生參照與部分實體輪廓消費路徑",
         "單一封閉樣條輪廓的精確伸長與除料、混合直線/樣條輪廓與穩定拓樸名稱",
         "可用公式編輯之精確橢圓輪廓、旋轉、基準面、伸長與除料",
-        "T02 固定矩形與四圓完整約束、改寬與矛盾拒絕情境"
+        "T02 固定矩形與四圓完整約束、改寬與矛盾拒絕情境",
+        "約束草圖工具列 Extend／延伸：實際點選直線或圓弧自由端點及有限直線／圓弧／圓邊界，保留 ID 與約束；歧義、多重連接及尺寸衝突拒絕",
+        "約束草圖工具列 Construction／建構線：任意兩點提交；Line／直線放置至少兩點後以 Finish open／完成開放線結束開放線鏈，點回起點仍可閉合；沿用約束與型別化草圖交易，建構幾何不進實體輪廓"
       ],
       "remainingAcceptance": [
-        "以最終 HTML 整合重跑草圖與 Windows Chrome/Edge 操作；樣條多閉環與輪廓層陣列明確拒絕，通用橢圓幾何約束不宣稱支援"
+        "以最終 HTML 整合重跑草圖與 Windows Chrome/Edge 操作；樣條多閉環與輪廓層陣列明確拒絕，通用橢圓幾何約束不宣稱支援",
+        "延伸之矩形與半圓精確實體、實際操作及 Chrome/Edge 同版 HTML 存檔重開需通過正式 gate"
       ],
       "supportingTests": [
         "sketch-solver-smoke",
@@ -132,11 +136,17 @@
         "formcad-sketch-acceptance",
         "formcad-spline-profile",
         "formcad-ellipse-profile",
-        "formcad-prism-history"
+        "formcad-prism-history",
+        "formcad-sketch-extend",
+        "formcad-profile-endpoint-naming"
       ],
       "sourceEvidence": [
         "src/static/studio-v5-runtime-document.js",
-        "scripts/sketch-solver-smoke.ts"
+        "scripts/sketch-solver-smoke.ts",
+        "src/static/studio-sketch-infer.js",
+        "src/static/studio-sketch-constraint-edit.js",
+        "src/page.html",
+        "docs/evidence/2026-12-11-sketch-extend/README.md"
       ]
     },
     {
@@ -538,7 +548,8 @@
         "topology-modifier-history-smoke",
         "topology-persistence-smoke",
         "studio-feature-rebuild-plan-smoke",
-        "formcad-topology-lifecycle"
+        "formcad-topology-lifecycle",
+        "formcad-profile-endpoint-naming"
       ],
       "remainingAcceptance": [
         "指定增刪孔後的下游圓角案例和含歧義參照的最終 UI。"
@@ -716,7 +727,8 @@
         "offline-lightweight-project",
         "formcad-kernel-restart-target",
         "offline-import-lifecycle",
-        "formcad-definition-pool"
+        "formcad-definition-pool",
+        "headless-kernel-startup"
       ],
       "remainingAcceptance": [
         "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
@@ -1473,6 +1485,42 @@
         "F01",
         "F02",
         "F09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-sketch-extend",
+      "command": "node scripts/offline-sketch-extend-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-sketch-extend",
+      "command": "node scripts/offline-sketch-extend-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F03"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-subassembly-edit",
+      "command": "node scripts/offline-subassembly-edit-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F02",
+        "F09",
+        "T09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-subassembly-edit",
+      "command": "node scripts/offline-subassembly-edit-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F02",
+        "F09",
+        "T09"
       ],
       "status": "requires-run"
     }
@@ -2865,6 +2913,30 @@
       "entry": "scripts/offline-kernel-bootstrap.test.mjs",
       "timeoutSeconds": 30,
       "evidence": "The offline kernel owns a single classic child-worker Blob URL per active pool; constructor errors, worker errors, repeated termination and pool reuse release it without duplicating the bundled kernel. Actual file:// execution remains a separate Windows browser gate."
+    },
+    {
+      "id": "formcad-sketch-extend",
+      "suite": "kernel",
+      "source": "scripts/formcad-sketch-extend.mjs",
+      "entry": "scripts/formcad-sketch-extend.mjs",
+      "timeoutSeconds": 300,
+      "evidence": "Exact line/arc endpoint extension to finite line/circle/arc boundaries; empty-sketch open lines and construction geometry excluded from exact solids; persistent constraints, ambiguity refusal, rectangle/semicircle BREP and fresh-worker reopen."
+    },
+    {
+      "id": "formcad-profile-endpoint-naming",
+      "suite": "kernel",
+      "source": "scripts/formcad-profile-endpoint-naming.mjs",
+      "entry": "scripts/formcad-profile-endpoint-naming.mjs",
+      "timeoutSeconds": 120,
+      "evidence": "Authored endpoint provenance disambiguates the exact two arc/diameter extrusion edges; parameter, rotation, entity/coincident order and fresh-worker naming stability; missing or invalid provenance remains rejected."
+    },
+    {
+      "id": "headless-kernel-startup",
+      "suite": "kernel",
+      "source": "scripts/headless-kernel-startup.mjs",
+      "entry": "scripts/headless-kernel-startup.mjs",
+      "timeoutSeconds": 60,
+      "evidence": "Real production Node worker receives immediate pre-ready memory queries and an exact five-family rebuild; all startup messages survive dynamic import and preserve valid BREP, topology and analytic volumes. Verified under Node 22 and Node 24."
     }
   ]
 }

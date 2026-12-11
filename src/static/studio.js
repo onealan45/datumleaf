@@ -237,6 +237,7 @@
     ['[data-occurrence-context="suppress"]', 'inspector.context.occurrence.suppress'],
     ['[data-occurrence-context="isolate"]', 'inspector.context.occurrence.isolate'],
     ['[data-occurrence-context="edit"]', 'inspector.context.occurrence.edit-context'],
+    ['[data-occurrence-context="open-assembly"]', 'inspector.context.occurrence.open-assembly'],
     ['[data-occurrence-context="variant"]', 'inspector.context.occurrence.variant'],
     ['[data-occurrence-context="independent"]', 'inspector.context.occurrence.independent'],
     ['[data-occurrence-context="transform"]', 'inspector.context.occurrence.transform'],
@@ -1706,6 +1707,7 @@
   let selectedDatumId = null;
   let selectedSketchId = null;
   let isolatedBodyId = null;
+  let selectionDocumentScope = null;
   let selectionFilter = 'auto';
   const exportBodyIds = new Set();
   let lastBodyResults = [];
@@ -8245,7 +8247,7 @@
             if (!commandSearchUi?.open()) throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'Finish or cancel the active edit before searching commands.');
             break;
           case 'document.return-assembly':
-            if ($('bw-shared-definition-banner')?.hidden) throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'No shared part definition is being edited from an assembly.');
+            if ($('bw-shared-definition-banner')?.hidden) throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'No shared definition is being edited from an assembly.');
             $('bw-shared-definition-return').click();
             break;
           case 'dialog.command-search.close':
@@ -8412,6 +8414,7 @@
         else if (action.controlId === 'model.shell.toggle') advanced = shellPick.toggleSelectedFace();
         else if (action.controlId === 'sketch.presspull.start') advanced = sketch.startPressPull();
         else if (action.controlId === 'sketch.presspull.back') advanced = sketch.backFromPressPull();
+        else if (action.controlId === 'sketch.line.finish-open') advanced = sketch.finishOpen();
         if (!advanced || !v6AgentCommandDraft) {
           throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'The requested lifecycle control is not available in the active normal command state.');
         }
@@ -9976,6 +9979,18 @@
       persisted: null,
     };
     pendingGeneratedArtifacts.clear();
+    const nextSelectionScope = JSON.stringify([doc.projectId, doc.rootDocument]);
+    if (selectionDocumentScope !== null && selectionDocumentScope !== nextSelectionScope) {
+      // Runtime body IDs belong to the active definition. The previous kernel
+      // result cannot validate selection after navigation, including Undo/Redo.
+      v6SemanticSelection = [];
+      selectedFeatureId = selectedBodyId = selectedOccurrenceId = selectedMateId = null;
+      selectedAssemblyFeatureId = selectedDatumId = selectedSketchId = null;
+      isolatedBodyId = null;
+      exportBodyIds.clear();
+      clearSelectOtherState();
+    }
+    selectionDocumentScope = nextSelectionScope;
     if (selectedFeatureId && !partFeatures().some((f) => f.id === selectedFeatureId)) selectedFeatureId = null;
     if (v5RuntimeTools.isStudioV5Project(doc)) {
       if (doc.rootDocument?.kind === 'part') {
@@ -16871,12 +16886,16 @@
     if ($('bw-document-suffix')) $('bw-document-suffix').textContent = isAssembly ? '— Assembly Design' : editContext ? '— In-context Part Design' : '— Part Design';
     if ($('bw-tree-document-kind')) $('bw-tree-document-kind').textContent = isAssembly ? 'Solved component structure' : editContext ? 'Parametric body · assembly context' : 'Parametric body';
     const editContextBanner = $('bw-edit-context-banner');
+    const sharedTarget = sharedDefinitionReturn?.definition;
     const sharedDefinition = sharedDefinitionReturn?.projectId === doc.projectId
-      && doc.rootDocument?.kind === 'part' && doc.rootDocument.partId === sharedDefinitionReturn.partId
+      && sharedTarget?.kind === doc.rootDocument?.kind
+      && (sharedTarget.kind === 'part' ? doc.rootDocument.partId === sharedTarget.partId
+        : doc.rootDocument.assemblyId === sharedTarget.assemblyId)
       && doc.assemblyDefinitions?.some(assembly => assembly.id === sharedDefinitionReturn.assemblyId);
     if ($('bw-shared-definition-banner')) $('bw-shared-definition-banner').hidden = !sharedDefinition;
     if ($('bw-shared-definition-name')) $('bw-shared-definition-name').textContent = sharedDefinition
-      ? (doc.partDefinitions.find(part => part.id === sharedDefinitionReturn.partId)?.name || sharedDefinitionReturn.partId) : '';
+      ? (sharedTarget.kind === 'part' ? doc.partDefinitions.find(part => part.id === sharedTarget.partId)?.name || sharedTarget.partId
+        : doc.assemblyDefinitions.find(assembly => assembly.id === sharedTarget.assemblyId)?.name || sharedTarget.assemblyId) : '';
     if (editContextBanner) editContextBanner.hidden = !editContext;
     if ($('bw-edit-context-name')) $('bw-edit-context-name').textContent = editContext
       ? editContext.occurrence.name + ' in ' + editContext.assembly.name
@@ -17621,6 +17640,14 @@
       if (checkbox.checked) exportBodyIds.add(result.bodyId);
       else exportBodyIds.delete(result.bodyId);
     }
+  });
+
+  $('bw-assembly-tree')?.addEventListener('dblclick', event => {
+    const select = event.target.closest('[data-occurrence-action="select"]');
+    if (!select || doc.rootDocument?.kind !== 'assembly') return;
+    const occurrenceId = select.closest('[data-occurrence-id]')?.dataset.occurrenceId;
+    const occurrence = v5RuntimeTools.studioV5RootAssembly(doc).occurrences.find(entry => entry.id === occurrenceId);
+    if (occurrence?.definition.kind === 'assembly') openSharedDefinition(occurrence.definition);
   });
 
   $('bw-assembly-tree')?.addEventListener('click', async (event) => {
@@ -18996,6 +19023,28 @@
             : '.') + healingSummary + unitsSummary + styleWarning;
   }
 
+  function fitExactDocumentOnce(mutation) {
+    if (!mutation?.kernelPromise) return;
+    const openTarget = { ...mutation.target };
+    const cameraGeneration = v6CameraTransitionGeneration;
+    // Navigation may change coordinate frames. Wait for that exact document,
+    // and never override a later user camera choice or document mutation.
+    mutation.kernelPromise.then(settlement => {
+      if (settlement?.exactGeometry !== true || !(settlement.bodyCount > 0)
+        || settlement.kernelRevision !== openTarget.kernelRevision
+        || v6CameraTransitionGeneration !== cameraGeneration
+        || commandRevision !== openTarget.commandRevision
+        || latestAppliedRevision !== openTarget.kernelRevision
+        || latestProjectionTarget?.kernelRevision !== openTarget.kernelRevision
+        || latestProjectionTarget?.projectId !== openTarget.projectId
+        || latestProjectionTarget?.documentHash !== openTarget.documentHash
+        || lastKernelErrors.length
+        || !kernelDocumentTargetMatches({ projectId: openTarget.projectId,
+          revision: openTarget.kernelRevision, documentHash: openTarget.documentHash })) return;
+      setView('fit');
+    }).catch(() => {});
+  }
+
   async function activateImportedProject(
     imported,
     filename,
@@ -19039,27 +19088,7 @@
     if (!imported.manifest) recordProjectFileReceipt(mutation.target.documentHash, 'opened');
     const restoredOrientation = restoreSavedViewStateRuntime();
     if (preview && !restoredOrientation) setView('fit');
-    if (!preview && !restoredOrientation && mutation.kernelPromise) {
-      const openTarget = { ...mutation.target };
-      const cameraGeneration = v6CameraTransitionGeneration;
-      // Ordinary exact files have no display bounds until their own rebuild
-      // settles. Fit once, unless a saved or intervening user view owns the
-      // camera. Later edits and stale/replaced project replies cannot refit it.
-      mutation.kernelPromise.then(settlement => {
-        if (settlement?.exactGeometry !== true || !(settlement.bodyCount > 0)
-          || settlement.kernelRevision !== openTarget.kernelRevision
-          || v6CameraTransitionGeneration !== cameraGeneration
-          || commandRevision !== openTarget.commandRevision
-          || latestAppliedRevision !== openTarget.kernelRevision
-          || latestProjectionTarget?.kernelRevision !== openTarget.kernelRevision
-          || latestProjectionTarget?.projectId !== openTarget.projectId
-          || latestProjectionTarget?.documentHash !== openTarget.documentHash
-          || lastKernelErrors.length
-          || !kernelDocumentTargetMatches({ projectId: openTarget.projectId,
-            revision: openTarget.kernelRevision, documentHash: openTarget.documentHash })) return;
-        setView('fit');
-      }).catch(() => {});
-    }
+    if (!preview && !restoredOrientation) fitExactDocumentOnce(mutation);
     const message = preview
       ? (offlineEdition && document.documentElement.lang !== 'en' ? '已開啟輕量預覽；精確幾何會依需求載入。' : 'Opened the lightweight preview; exact geometry loads on request.')
       : previewRejected
@@ -20905,56 +20934,14 @@
     // Line, Arc, and Spline workflows also enter this model; inline-shape
     // sketches remain inline so editing never rewrites authored data.
     const constrainedDrawing = () => isConstrained();
-    function materializeConstrainedChain(rawPts) {
+    function materializeConstrainedChain(rawPts, { closed = true, construction = false } = {}) {
       withModule(() => inferModule && solverModule, () => Promise.all([ensureInfer(), ensureSolver()]), () => {
-        const infer = inferModule;
         const existing = feature?.sketch?.constrained || null;
-        const prefix = 'sk' + (existing ? existing.entities.length : 0);
-        const working = { entities: existing ? [...existing.entities] : [], constraints: [] };
-        const hasFixed = working.entities.some((entity) => entity.kind === 'point' && entity.fixed);
-        const newEntities = [];
-        const newConstraints = [];
-        const anchorIds = [];
-        let pointSeq = 0;
-        let lineSeq = 0;
-        let prevId = null;
-        const snapRadiusMm = Math.max(0.75, 10 / view.pxPerMm);
-        for (let index = 0; index <= rawPts.length; index++) {
-          const isClose = index === rawPts.length;
-          const raw = isClose ? rawPts[0] : rawPts[index];
-          const placement = infer.inferLinePlacement({ sketch: working, fromPointId: prevId, at: raw, snapRadiusMm });
-          let pointId = placement.coincidentWith;
-          if (isClose && !pointId) pointId = anchorIds[0];
-          if (!pointId) {
-            pointId = prefix + '-p' + (pointSeq++);
-            const entity = { id: pointId, kind: 'point', at: [placement.at[0], placement.at[1]], ...(!hasFixed && index === 0 ? { fixed: true } : {}) };
-            working.entities.push(entity);
-            newEntities.push(entity);
-            for (const landed of placement.pointConstraints || []) {
-              newConstraints.push(landed.kind === 'pointOnLine'
-                ? { kind: 'pointOnLine', point: pointId, line: landed.line }
-                : { kind: 'pointOnCircle', point: pointId, circle: landed.circle });
-            }
-          }
-          if (prevId && prevId !== pointId) {
-            const lineId = prefix + '-l' + (lineSeq++);
-            const line = { id: lineId, kind: 'line', a: prevId, b: pointId };
-            working.entities.push(line);
-            newEntities.push(line);
-            for (const inferred of placement.constraints) {
-              if (inferred.kind === 'tangent') newConstraints.push({ kind: 'tangent', a: lineId, b: inferred.arc });
-              else if (inferred.kind === 'equal') newConstraints.push({ kind: 'equal', a: lineId, b: inferred.line });
-              else newConstraints.push({ ...inferred, line: lineId });
-            }
-          }
-          if (!isClose) anchorIds.push(pointId);
-          prevId = pointId;
-        }
-        feature.sketch.constrained = replaceConstrainedMembers(
-          existing,
-          [...(existing?.entities || []), ...newEntities],
-          [...(existing?.constraints || []), ...newConstraints],
-        );
+        const recipe = inferModule.constrainedLineChain({ sketch: existing || {}, points: rawPts, closed, construction,
+          idPrefix: 'sk' + (existing ? existing.entities.length : 0), snapRadiusMm: Math.max(0.75, 10 / view.pxPerMm) });
+        if (!recipe) return say('A line needs two distinct points.');
+        feature.sketch.constrained = replaceConstrainedMembers(existing,
+          [...(existing?.entities || []), ...recipe.entities], [...(existing?.constraints || []), ...recipe.constraints]);
         resolveConstrained();
         syncDofPill();
         syncShapePanel();
@@ -21880,6 +21867,8 @@
           : t === 'mirror' ? 'Mirror · click the axis line'
           : t === 'offset' ? 'Offset · click a line, arc, or circle'
           : t === 'trim' ? 'Trim · click the span to remove'
+          : t === 'extend' ? 'Extend · click the free endpoint of a line or arc'
+          : t === 'construction' ? 'Construction line · specify first point'
           : t === 'spline' ? 'Spline · specify first point'
           : null;
         setSketchingMode(t, prompt);
@@ -21891,6 +21880,7 @@
       draw2d();
     }
     document.querySelectorAll('[data-sktool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.sktool)));
+    $('bw-sk-finish-open')?.addEventListener('click', () => finishLineProfile(false));
 
     const toMm = (px, py) => {
       const r = canvas.getBoundingClientRect();
@@ -22141,6 +22131,8 @@
     renderer.domElement.addEventListener('pointercancel', finishPullDrag);
 
     function draw2d() {
+      const finishOpen = $('bw-sk-finish-open');
+      if (finishOpen) finishOpen.disabled = !(tool === 'line' && pending?.kind === 'poly' && pending.pts.length >= 3);
       if (wrap.hidden) return;
       const w = canvas.width / dpr(), h = canvas.height / dpr();
       ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
@@ -22204,6 +22196,13 @@
         strokeSolvedEntity(pending.axisId, '#e67e22');
       } else if (pending && pending.kind === 'offset') {
         drawPendingOffset();
+      } else if (pending && pending.kind === 'extend') {
+        strokeSolvedEntity(pending.entityId, '#e67e22');
+        const endpoint = solvedEntitiesSnapshot().find((entity) => entity.id === pending.pointId)?.at;
+        if (endpoint) {
+          const [px, py] = toPx(...endpoint);
+          ctx.fillStyle = '#e67e22'; ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+        }
       } else if (pending && pending.kind === 'cspline') {
         drawPendingSpline();
       } else if (pending) {
@@ -22217,7 +22216,7 @@
         }
         ctx.stroke();
         ctx.setLineDash([]);
-        if (tool === 'line' && pending.kind === 'poly') drawLineFeedback(pending);
+        if ((tool === 'line' || tool === 'construction') && pending.kind === 'poly') drawLineFeedback(pending);
       }
     }
 
@@ -23068,15 +23067,15 @@
       captureV6HumanCommandInput({ target: { name: 'sketch' } });
     });
 
-    function finishLineProfile() {
+    function finishLineProfile(closed = true) {
       if (tool !== 'line' || pending?.kind !== 'poly') return false;
       const pts = [];
       for (const point of pending.pts.slice(0, -1)) {
         const last = pts[pts.length - 1];
         if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) >= 0.5) pts.push(point);
       }
-      if (pts.length < 3) {
-        say('A closed profile needs at least three connected lines.');
+      if (pts.length < (closed ? 3 : 2)) {
+        say(closed ? 'A closed profile needs at least three connected lines.' : 'An open line needs at least two points.');
         return false;
       }
       // A blank Line sketch starts the constraint-native path just like Arc
@@ -23084,11 +23083,15 @@
       // never silently rewrites their authored representation.
       if (constrainedDrawing() || feature.sketch.shapes.length === 0) {
         pending = null;
-        materializeConstrainedChain(pts);
+        materializeConstrainedChain(pts, { closed });
         setTool('select');
         draw2d();
         syncShapePanel();
         return true;
+      }
+      if (!closed) {
+        say('Open lines use constrained sketches. Start a new sketch or edit constrained members.');
+        return false;
       }
       const shape = { kind: 'poly', pts, closed: true };
       feature.sketch.shapes.push(shape);
@@ -23212,6 +23215,49 @@
           setSketchingMode('offset', 'Offset · click a line, arc, or circle');
           captureV6HumanCommandInput({ target: { name: 'sketch' } });
         });
+      } else if (tool === 'extend') {
+        if (!isConstrained()) {
+          say('Extend works on constrained sketches — draw with Line or Arc first, or start from a template.');
+          return;
+        }
+        withModule(() => inferModule && constraintEditorModule, () => Promise.all([ensureInfer(), ensureConstraintEditor()]), () => {
+          const entities = solvedEntitiesSnapshot();
+          const snapRadius = Math.max(0.75, 10 / view.pxPerMm);
+          if (!pending || pending.kind !== 'extend') {
+            const hit = inferModule.pickSketchExtensionEndpoint({ entities, at: [mx, my], snapRadius });
+            if (hit.status !== 'ok') {
+              say(hit.status === 'ambiguous'
+                ? 'Extend · overlapping endpoints are ambiguous. Choose a single free line or arc endpoint.'
+                : 'Extend · click the free endpoint of a line or arc.');
+              return;
+            }
+            pending = { kind: 'extend', entityId: hit.entityId, pointId: hit.pointId };
+            setSketchingMode('extend', 'Extend · click the boundary line, arc, or circle · Esc cancels');
+            draw2d();
+            return;
+          }
+          const boundary = inferModule.pickSketchExtensionBoundary({ entities, at: [mx, my], snapRadius, excludeIds: [pending.entityId] });
+          if (boundary.status !== 'ok') {
+            say(boundary.status === 'ambiguous'
+              ? 'Extend · overlapping boundaries are ambiguous. Click a single boundary away from their intersection.'
+              : 'Extend · click a boundary line, arc, or circle.');
+            return;
+          }
+          try {
+            const extended = constraintEditorModule.extendSketchEntity(feature.sketch.constrained, {
+              entityId: pending.entityId, pointId: pending.pointId, boundaryId: boundary.entityId,
+            }, constraintSolveOptions());
+            feature.sketch.constrained = extended.sketch;
+            pending = null;
+            resolveConstrained();
+            syncDofPill();
+            syncShapePanel();
+            setSketchingMode('extend', 'Extend · click the free endpoint of a line or arc');
+            captureV6HumanCommandInput({ target: { name: 'sketch' } });
+          } catch (error) {
+            say('Extend not applied: ' + String(error?.message || error));
+          }
+        });
       } else if (tool === 'trim') {
         if (!isConstrained()) {
           say('Trim works on constrained sketches — draw with Line or Arc first, or start from a template.');
@@ -23295,10 +23341,26 @@
       } else if (tool === 'poly') {
         if (!pending) pending = { kind: 'poly', pts: [[mx, my], [mx, my]], closed: false };
         else pending.pts.push([mx, my]);
+      } else if (tool === 'construction') {
+        if (!isConstrained() && feature.sketch.shapes.length > 0) {
+          say('Construction lines use constrained sketches. Start a new sketch or edit constrained members.');
+          return;
+        }
+        if (!pending) {
+          pending = { kind: 'poly', pts: [[mx, my], [mx, my]], closed: false, sourceTool: 'construction' };
+          setSketchingMode('construction', 'Construction line · specify second point');
+          draw2d();
+        } else {
+          const first = pending.pts[0];
+          if (Math.hypot(mx - first[0], my - first[1]) < 0.5) return say('A line needs two distinct points.');
+          pending = null;
+          materializeConstrainedChain([first, [mx, my]], { closed: false, construction: true });
+          setTool('construction');
+        }
       } else if (tool === 'line') {
         if (!pending) {
           pending = { kind: 'poly', pts: [[mx, my], [mx, my]], closed: false, sourceTool: 'line', snapClose: false };
-          setSketchingMode('line', 'Line · specify next point · click the first endpoint to close');
+          setSketchingMode('line', 'Line · specify next point · click the first endpoint to close, or Finish open');
         } else {
           const first = pending.pts[0];
           const committed = pending.pts.slice(0, -1);
@@ -23712,7 +23774,7 @@
         drag: sketchDragTelemetrySnapshot(),
       }),
       setSemanticTool: (toolId) => {
-        if (!feature || !['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'].includes(toolId)) return false;
+        if (!feature || !['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].includes(toolId)) return false;
         setTool(toolId);
         return true;
       },
@@ -23738,12 +23800,16 @@
           : tool === 'mirror' ? 'Mirror · click the axis line'
           : tool === 'offset' ? 'Offset · click a line, arc, or circle'
           : tool === 'trim' ? 'Trim · click the span to remove'
+          : tool === 'extend' ? 'Extend · click the free endpoint of a line or arc'
+          : tool === 'construction' ? 'Construction line · specify first point'
           : tool === 'spline' ? 'Spline · specify first point'
           : null });
         draw2d();
         return true;
       },
-      finishPending: () => (tool === 'spline' ? finishSplinePending(false) : finishLineProfile()),
+      finishOpen: () => finishLineProfile(false),
+      finishPending: () => (tool === 'spline' ? finishSplinePending(false)
+        : finishLineProfile(!(tool === 'line' && pending?.kind === 'poly' && pending.pts.length === 3))),
       applyPressPull,
       startPressPull: () => {
         if (!canPressPull()) return false;
@@ -25893,12 +25959,37 @@
     applySelectionCandidate(nearest.candidate, event.shiftKey || event.metaKey || event.ctrlKey);
   });
 
+  function openSharedDefinition(definition, selectedChildId = null) {
+    if (mode.kind !== 'idle' || v5Dialog?.open || doc.rootDocument?.kind !== 'assembly') {
+      return say('Finish or cancel the current operation before editing a shared definition.');
+    }
+    const previousReturn = sharedDefinitionReturn;
+    const assemblyId = previousReturn?.projectId === doc.projectId
+      && doc.assemblyDefinitions.some(entry => entry.id === previousReturn.assemblyId)
+      ? previousReturn.assemblyId : doc.rootDocument.assemblyId;
+    try {
+      sharedDefinitionReturn = { projectId: doc.projectId, assemblyId, definition: { ...definition } };
+      const applied = commitHumanOperations('Edit shared ' + definition.kind + ' definition', [{
+        kind: 'document.activate', input: { definition },
+      }]);
+      if (!applied?.project) { sharedDefinitionReturn = previousReturn; return; }
+      if (selectedChildId && definition.kind === 'assembly') {
+        selectOccurrence(selectedChildId);
+        revealAssemblyTreeRow({ kind: 'occurrence', id: selectedChildId });
+      }
+      fitExactDocumentOnce(latestDocumentMutation);
+      say('Editing the shared ' + definition.kind + ' definition. Changes apply to every linked instance; use Return to assembly when finished.');
+    } catch (error) { sharedDefinitionReturn = previousReturn; say(String(error?.message || error)); }
+  }
+
   $('bw-shared-definition-return')?.addEventListener('click', () => {
     if (!sharedDefinitionReturn || sharedDefinitionReturn.projectId !== doc.projectId) return;
+    if (mode.kind !== 'idle' || v5Dialog?.open) return say('Finish or cancel the current operation before returning to the assembly.');
     try {
-      commitHumanOperations('Return to assembly', [{ kind: 'document.activate', input: {
+      const applied = commitHumanOperations('Return to assembly', [{ kind: 'document.activate', input: {
         definition: { kind: 'assembly', assemblyId: sharedDefinitionReturn.assemblyId },
       } }]);
+      if (applied?.project) fitExactDocumentOnce(latestDocumentMutation);
     } catch (error) { say(String(error?.message || error)); }
   });
 
@@ -25916,9 +26007,7 @@
       } else {
         const partId = body?.occurrenceInstance?.definition?.partId;
         if (!partId) return say('Select a part body to edit its definition.');
-        sharedDefinitionReturn = { projectId: doc.projectId, assemblyId: doc.rootDocument.assemblyId, partId };
-        commitHumanOperations('Edit shared part definition', [{ kind: 'document.activate', input: { definition: { kind: 'part', partId } } }]);
-        say('Editing the shared part definition. Changes apply to every instance; use Return to assembly when finished.');
+        openSharedDefinition({ kind: 'part', partId });
       }
       return;
     }
@@ -26760,6 +26849,10 @@
         : entry.occurrenceInstance?.occurrenceId === selectedOccurrenceId);
       const result = selectedOccurrenceResults[0];
       const path = result?.occurrenceInstance?.occurrencePath || (occurrence ? [occurrence.id] : []);
+      const nestedOwner = !occurrence ? modelTreeTools.assemblyOccurrenceOwner(doc, path) : null;
+      const editableAssembly = occurrence?.definition.kind === 'assembly'
+        ? { assemblyId: occurrence.definition.assemblyId, occurrenceId: null }
+        : nestedOwner?.assemblyId !== assembly.id ? nestedOwner : null;
       const definition = occurrence?.definition || result?.occurrenceInstance?.definition;
       const definitionName = definition?.kind === 'part'
         ? doc.partDefinitions.find((entry) => entry.id === definition.partId)?.name
@@ -26774,6 +26867,8 @@
         '<p class="ctx-stat">Solver: ' + (occurrence?.fixed || lastEvaluationTrace?.degreesOfFreedom?.[occurrence?.id] === 0 ? 'fully constrained' : (lastEvaluationTrace?.degreesOfFreedom?.[occurrence?.id] ?? 'derived') + ' DOF') + '</p>' +
         '<p class="ctx-stat">Exact bodies: ' + selectedOccurrenceResults.length + '</p>' +
         (occurrence ? '<p class="ctx-stat">Delete affects: ' + affectedMates + ' mate(s), ' + affectedPatterns + ' pattern(s)</p>' : '') +
+        (editableAssembly ? '<div class="ctx-body-actions"><button type="button" data-occurrence-context="open-assembly">' +
+          (occurrence ? 'Edit shared subassembly' : 'Edit containing subassembly') + '</button></div><p class="ctx-sub">Changes update every linked instance of this subassembly.</p>' : '') +
         (occurrence ? '<div class="ctx-body-actions"><button type="button" data-occurrence-context="visibility">' + (occurrence.visible ? 'Hide' : 'Show') + '</button><button type="button" data-occurrence-context="suppress">' + (occurrence.suppressed ? 'Restore' : 'Suppress') + '</button><button type="button" data-occurrence-context="isolate">' + (appEl?.dataset.isolateOccurrence ? 'Show all' : 'Isolate') + '</button>' +
           (occurrence.definition.kind === 'part' ? '<button type="button" data-occurrence-context="edit">Edit in context</button><button type="button" data-occurrence-context="variant">Component variant</button><button type="button" data-occurrence-context="independent">Make independent</button>' : '') +
           '<button type="button" data-occurrence-context="transform">Drag with mates</button>' +
@@ -26785,6 +26880,9 @@
         if (action === 'export') {
           for (const body of selectedOccurrenceResults) exportBodyIds.add(body.bodyId);
           renderHistory(); return;
+        }
+        if (action === 'open-assembly' && editableAssembly) {
+          return openSharedDefinition({ kind: 'assembly', assemblyId: editableAssembly.assemblyId }, editableAssembly.occurrenceId);
         }
         if (!occurrence) return;
         if (action === 'visibility') commit((occurrence.visible ? 'Hide ' : 'Show ') + occurrence.name, () => v5RuntimeTools.updateStudioV5ComponentOccurrence(doc, occurrence.id, { visible: !occurrence.visible }));

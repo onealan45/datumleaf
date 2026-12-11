@@ -281,6 +281,53 @@ export function inferLinePlacement(options) {
 // first corner is fixed (anchoring the sketch), sides carry H/V constraints,
 // and the two driving dimensions come from the actual drag, rounded to the
 // grid so hand-drawn rectangles come out with round numbers.
+// The ordinary closed profile, open line chain, and two-point construction
+// line share the same snapping and constraint recipe. Construction changes
+// profile participation only; it remains real, selectable sketch geometry.
+export function constrainedLineChain({ sketch = {}, points, closed = true, construction = false,
+  idPrefix = 'sk', snapRadiusMm = DEFAULTS.snapRadiusMm }) {
+  if (!Array.isArray(points) || points.length < (closed ? 3 : 2)
+    || points.some(point => !Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite))) return null;
+  const working = { entities: [...(sketch.entities || [])], constraints: [] };
+  const used = new Set(working.entities.map(entity => entity.id));
+  const entities = [], constraints = [], pointIds = [];
+  const hasFixed = working.entities.some(entity => entity.kind === 'point' && entity.fixed);
+  let pointSequence = 0, lineSequence = 0, previousId = null;
+  const nextId = kind => {
+    let id;
+    do { id = idPrefix + '-' + kind + (kind === 'p' ? pointSequence++ : lineSequence++); } while (used.has(id));
+    used.add(id); return id;
+  };
+  for (let index = 0; index < points.length + (closed ? 1 : 0); index++) {
+    const isClose = closed && index === points.length;
+    const raw = isClose ? points[0] : points[index];
+    const placement = inferLinePlacement({ sketch: working, fromPointId: previousId, at: raw, snapRadiusMm });
+    let pointId = placement.coincidentWith;
+    if (isClose && !pointId) pointId = pointIds[0];
+    if (!pointId) {
+      pointId = nextId('p');
+      const point = { id: pointId, kind: 'point', at: [...placement.at], ...(!hasFixed && index === 0 ? { fixed: true } : {}) };
+      working.entities.push(point); entities.push(point);
+      for (const landed of placement.pointConstraints || []) constraints.push(landed.kind === 'pointOnLine'
+        ? { kind: 'pointOnLine', point: pointId, line: landed.line }
+        : { kind: 'pointOnCircle', point: pointId, circle: landed.circle });
+    }
+    if (previousId && previousId !== pointId) {
+      const lineId = nextId('l');
+      const line = { id: lineId, kind: 'line', a: previousId, b: pointId, ...(construction ? { construction: true } : {}) };
+      working.entities.push(line); entities.push(line);
+      for (const inferred of placement.constraints) {
+        if (inferred.kind === 'tangent') constraints.push({ kind: 'tangent', a: lineId, b: inferred.arc });
+        else if (inferred.kind === 'equal') constraints.push({ kind: 'equal', a: lineId, b: inferred.line });
+        else constraints.push({ ...inferred, line: lineId });
+      }
+    }
+    if (!isClose) pointIds.push(pointId);
+    previousId = pointId;
+  }
+  return entities.some(entity => entity.kind === 'line') ? { entities, constraints, pointIds, closed, construction } : null;
+}
+
 export function constrainedRectangle(options) {
   const { corner, opposite, idPrefix = 'sk', gridMm = 1 } = options;
   const round = (value) => {
@@ -648,18 +695,18 @@ export function offsetEntity(options) {
 // ---------------------------------------------------------------------------
 // Trim: remove the clicked span of a curve up to its nearest intersections.
 
-function lineLineIntersection(a1, b1, a2, b2) {
+function lineLineIntersection(a1, b1, a2, b2, extendFirst = false) {
   const d1x = b1[0] - a1[0], d1y = b1[1] - a1[1];
   const d2x = b2[0] - a2[0], d2y = b2[1] - a2[1];
   const denom = d1x * d2y - d1y * d2x;
   if (Math.abs(denom) < 1e-12) return null;
   const t = ((a2[0] - a1[0]) * d2y - (a2[1] - a1[1]) * d2x) / denom;
   const s = ((a2[0] - a1[0]) * d1y - (a2[1] - a1[1]) * d1x) / denom;
-  if (t < -1e-9 || t > 1 + 1e-9 || s < -1e-9 || s > 1 + 1e-9) return null;
+  if ((!extendFirst && (t < -1e-9 || t > 1 + 1e-9)) || s < -1e-9 || s > 1 + 1e-9) return null;
   return { t, point: [a1[0] + d1x * t, a1[1] + d1y * t] };
 }
 
-function lineCircleIntersections(a, b, center, r) {
+function lineCircleIntersections(a, b, center, r, extendLine = false) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const fx = a[0] - center[0], fy = a[1] - center[1];
   const A = dx * dx + dy * dy;
@@ -671,7 +718,7 @@ function lineCircleIntersections(a, b, center, r) {
   const root = Math.sqrt(disc);
   const ts = root < 1e-9 ? [-B / (2 * A)] : [(-B - root) / (2 * A), (-B + root) / (2 * A)];
   return ts
-    .filter((t) => t > -1e-9 && t < 1 + 1e-9)
+    .filter((t) => extendLine || (t > -1e-9 && t < 1 + 1e-9))
     .map((t) => ({ t, point: [a[0] + dx * t, a[1] + dy * t] }));
 }
 
@@ -705,6 +752,158 @@ function arcFractionOf(spanInfo, point, center) {
   else { while (along < 0) along += Math.PI * 2; }
   const fraction = along / spanInfo.span;
   return fraction >= -1e-9 && fraction <= 1 + 1e-9 ? Math.min(1, Math.max(0, fraction)) : null;
+}
+
+// Extend is an explicit endpoint + finite-boundary operation. It never
+// lengthens the boundary, trims backwards, or chooses an overlapping curve
+// from array order. The constraint editor validates the resulting sketch.
+export class SketchExtensionError extends Error {
+  constructor(code, message) { super(message); this.name = 'SketchExtensionError'; this.code = code; }
+}
+function extensionFail(code, message) { throw new SketchExtensionError(code, message); }
+const extensionPoint = (value) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
+const extensionDistance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const extensionTau = 2 * Math.PI;
+const extensionModAngle = (angle) => ((angle % extensionTau) + extensionTau) % extensionTau;
+
+function extensionRound(entity, byId) {
+  const center = byId.get(entity.center)?.at;
+  const a = byId.get(entity.a)?.at, b = byId.get(entity.b)?.at;
+  const radius = entity.kind === 'circle' ? Number(entity.solvedR ?? entity.r)
+    : extensionPoint(center) && extensionPoint(a) ? extensionDistance(center, a) : NaN;
+  if (!extensionPoint(center) || !Number.isFinite(radius) || radius < 1e-8) return null;
+  if (entity.kind === 'arc' && (!extensionPoint(a) || !extensionPoint(b)
+    || Math.abs(extensionDistance(center, b) - radius) > 1e-6
+    || extensionDistance(a, b) < 1e-8)) return null;
+  return { center, radius, ...(entity.kind === 'arc' ? { span: arcSpan(center, a, b, entity.ccw) } : {}) };
+}
+
+function uniqueExtensionPick(candidates, snapRadius) {
+  const ordered = candidates.filter((entry) => Number.isFinite(entry.distance) && entry.distance <= snapRadius)
+    .sort((a, b) => a.distance - b.distance);
+  if (!ordered.length) return { status: 'none', candidates: [] };
+  // A tiny geometric tie is an identity ambiguity, not a multi-selection.
+  const tied = ordered.filter((entry) => entry.distance - ordered[0].distance <= Math.max(1e-7, snapRadius * 1e-6));
+  return tied.length > 1 ? { status: 'ambiguous', candidates: tied } : { status: 'ok', ...ordered[0] };
+}
+
+export function pickSketchExtensionEndpoint({ entities, at, snapRadius = DEFAULTS.snapRadiusMm }) {
+  const byId = new Map((entities || []).map((entity) => [entity.id, entity]));
+  const candidates = [];
+  for (const entity of entities || []) {
+    if (entity.kind !== 'line' && entity.kind !== 'arc') continue;
+    for (const end of ['a', 'b']) {
+      const point = byId.get(entity[end])?.at;
+      if (extensionPoint(point)) candidates.push({ entityId: entity.id, pointId: entity[end], end, at: [...point], distance: extensionDistance(point, at) });
+    }
+  }
+  return uniqueExtensionPick(candidates, snapRadius);
+}
+
+export function pickSketchExtensionBoundary({ entities, at, snapRadius = DEFAULTS.snapRadiusMm, excludeIds = [] }) {
+  const byId = new Map((entities || []).map((entity) => [entity.id, entity]));
+  const excluded = new Set(excludeIds), candidates = [];
+  for (const entity of entities || []) {
+    if (excluded.has(entity.id)) continue;
+    let closest;
+    if (entity.kind === 'line') {
+      const a = byId.get(entity.a)?.at, b = byId.get(entity.b)?.at;
+      if (!extensionPoint(a) || !extensionPoint(b)) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1], length2 = dx * dx + dy * dy;
+      if (length2 < 1e-16) continue;
+      const t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length2));
+      closest = [a[0] + t * dx, a[1] + t * dy];
+    } else if (entity.kind === 'circle' || entity.kind === 'arc') {
+      const round = extensionRound(entity, byId);
+      if (!round) continue;
+      const distance = extensionDistance(at, round.center);
+      if (distance < 1e-9) continue;
+      closest = round.center.map((value, index) => value + (at[index] - value) * round.radius / distance);
+      if (round.span && arcFractionOf(round.span, closest, round.center) == null) {
+        closest = [byId.get(entity.a).at, byId.get(entity.b).at]
+          .sort((a, b) => extensionDistance(a, at) - extensionDistance(b, at))[0];
+      }
+    } else continue;
+    candidates.push({ entityId: entity.id, at: [...closest], distance: extensionDistance(closest, at) });
+  }
+  return uniqueExtensionPick(candidates, snapRadius);
+}
+
+export function extendEntityToBoundary({ sketch, entityId, pointId, boundaryId }) {
+  const entities = sketch?.entities || [];
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  const target = byId.get(entityId), boundary = byId.get(boundaryId);
+  if (!target || !['line', 'arc'].includes(target.kind)) {
+    extensionFail('SKETCH_EXTEND_TARGET_UNSUPPORTED', 'Extend requires an open line or circular arc endpoint.');
+  }
+  if (pointId !== target.a && pointId !== target.b) extensionFail('SKETCH_EXTEND_ENDPOINT_INVALID', 'Choose an endpoint of the line or arc.');
+  if (!boundary || boundary.id === target.id || !['line', 'arc', 'circle'].includes(boundary.kind)) {
+    extensionFail('SKETCH_EXTEND_BOUNDARY_UNSUPPORTED', 'Choose a different line, circular arc, or circle as the boundary.');
+  }
+  const from = byId.get(pointId)?.at;
+  if (!extensionPoint(from)) extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The endpoint has no finite solved coordinates.');
+  if (byId.get(pointId).fixed) extensionFail('SKETCH_EXTEND_FIXED_ENDPOINT', 'The endpoint is fixed. Unfix it before extending.');
+  const shared = entities.find((entity) => entity.id !== target.id && entity.kind !== 'point'
+    && (['a', 'b', 'center'].some((key) => entity[key] === pointId) || entity.through?.includes(pointId)));
+  if (shared) extensionFail('SKETCH_EXTEND_SHARED_ENDPOINT', 'This endpoint is shared by another curve. Separate that connection before extending.');
+  const a = byId.get(target.a)?.at, b = byId.get(target.b)?.at;
+  if (!extensionPoint(a) || !extensionPoint(b) || extensionDistance(a, b) < 1e-8) {
+    extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The source curve is degenerate.');
+  }
+  const round = target.kind === 'arc' ? extensionRound(target, byId) : null;
+  if (target.kind === 'arc' && !round) extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The arc must have a nonzero constant radius and distinct endpoints.');
+  const boundaryRound = boundary.kind !== 'line' ? extensionRound(boundary, byId) : null;
+  const ca = byId.get(boundary.a)?.at, cb = byId.get(boundary.b)?.at;
+  if (boundary.kind === 'line' ? (!extensionPoint(ca) || !extensionPoint(cb) || extensionDistance(ca, cb) < 1e-8) : !boundaryRound) {
+    extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The selected boundary is degenerate or unsolved.');
+  }
+  let hits;
+  if (target.kind === 'line' && boundary.kind === 'line') {
+    const cross = (u, v) => u[0] * v[1] - u[1] * v[0];
+    const direction = [b[0] - a[0], b[1] - a[1]], other = [cb[0] - ca[0], cb[1] - ca[1]];
+    if (Math.abs(cross(direction, other)) < 1e-12 && Math.abs(cross(direction, [ca[0] - a[0], ca[1] - a[1]])) < 1e-10) {
+      extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'Collinear curves have no unique boundary intersection.');
+    }
+    const hit = lineLineIntersection(a, b, ca, cb, true);
+    hits = hit ? [hit.point] : [];
+  } else if (target.kind === 'line') {
+    hits = lineCircleIntersections(a, b, boundaryRound.center, boundaryRound.radius, true).map((hit) => hit.point);
+  } else if (boundary.kind === 'line') {
+    hits = lineCircleIntersections(ca, cb, round.center, round.radius).map((hit) => hit.point);
+  } else {
+    if (extensionDistance(round.center, boundaryRound.center) < 1e-8 && Math.abs(round.radius - boundaryRound.radius) < 1e-8) {
+      extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'Coincident circular curves have no unique boundary intersection.');
+    }
+    hits = circleCircleIntersections(round.center, round.radius, boundaryRound.center, boundaryRound.radius);
+  }
+  if (boundaryRound?.span) hits = hits.filter((at) => arcFractionOf(boundaryRound.span, at, boundaryRound.center) != null);
+  const length = extensionDistance(a, b);
+  const progress = (at) => {
+    if (target.kind === 'line') {
+      const t = ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / (length * length);
+      return (pointId === target.b ? t - 1 : -t) * length;
+    }
+    const before = Math.atan2(from[1] - round.center[1], from[0] - round.center[0]);
+    const after = Math.atan2(at[1] - round.center[1], at[0] - round.center[0]);
+    const direction = (target.ccw === false ? -1 : 1) * (pointId === target.b ? 1 : -1);
+    const angle = extensionModAngle((after - before) * direction);
+    // A circular arc cannot wrap over its retained endpoint or become a
+    // complete circle; that would change its identity and profile topology.
+    return angle + Math.abs(round.span.span) >= extensionTau - 1e-9 ? -1 : angle * round.radius;
+  };
+  const forward = hits.map((at) => ({ at, distance: progress(at) })).filter((hit) => hit.distance > 1e-8)
+    .sort((left, right) => left.distance - right.distance);
+  if (!forward.length) extensionFail('SKETCH_EXTEND_NO_INTERSECTION', 'No forward intersection exists on the selected finite boundary.');
+  if (forward.length > 1 && Math.abs(forward[1].distance - forward[0].distance) < 1e-8
+    && extensionDistance(forward[1].at, forward[0].at) > 1e-8) {
+    extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'The boundary has more than one equally near forward intersection.');
+  }
+  const hit = forward[0];
+  const endpointMatches = boundary.kind === 'circle' ? [] : [boundary.a, boundary.b]
+    .filter((id) => extensionDistance(byId.get(id).at, hit.at) < 1e-7);
+  if (endpointMatches.length > 1) extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'The boundary endpoint is ambiguous.');
+  return { entityId, pointId, boundaryId, from: [...from], at: [...hit.at], distance: hit.distance,
+    boundaryPointId: endpointMatches[0] || null, boundaryKind: boundary.kind };
 }
 
 // Trim the clicked span of entityId out of the sketch. `at` is the click

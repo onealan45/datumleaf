@@ -520,7 +520,7 @@ Object.assign(ACTION_INPUT_SCHEMAS, {
   },
   'sketch.setTool': {
     type: 'object', required: ['kind', 'toolId'], additionalProperties: false,
-    properties: { kind: { const: 'sketch.setTool' }, toolId: { enum: ['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'] } },
+    properties: { kind: { const: 'sketch.setTool' }, toolId: { enum: ['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'] } },
   },
   'sketch.shape.select': {
     type: 'object', required: ['kind', 'shapeIndex'], additionalProperties: false,
@@ -3211,7 +3211,7 @@ function validateActionShape(action) {
       }
       break;
     case 'sketch.setTool':
-      if (!['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'].includes(action.toolId)) {
+      if (!['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].includes(action.toolId)) {
         throw new CadUiError('UI_CAPABILITY_DISABLED', 'sketch.setTool target is not advertised.');
       }
       break;

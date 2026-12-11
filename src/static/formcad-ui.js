@@ -38,7 +38,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Add':'新增', 'Update':'更新', 'Reset':'重設', 'Clear':'清除', 'Search':'搜尋',
     'Search commands':'搜尋指令', 'Rename project':'重新命名專案', 'Project name':'專案名稱',
     'Model':'模型', 'Refresh exact preview':'更新精確圖紙預覽',
-    'Editing shared part definition':'編輯共用零件定義', 'Return to assembly':'返回組合件',
+    'Editing shared definition':'編輯共用定義', 'Return to assembly':'返回組合件',
+    'Changes apply to every linked instance.':'變更會套用至所有共用此定義的實例。',
     'Readouts':'讀值單位', 'Inputs: mm · °':'輸入：mm · °',
     'Templates':'零件庫', 'Template library':'零件庫與範例', 'Open Template library':'開啟零件庫',
     'Project file':'設備專案', 'Save project':'儲存專案', 'Open project':'開啟專案',
@@ -55,7 +56,15 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Rectangle':'矩形', 'Rect':'矩形', 'Circle':'圓', 'Line':'直線', 'Arc':'圓弧',
     'Ellipse':'橢圓', 'Spline':'樣條', 'Polygon':'多邊形', 'Polyline':'折線', 'Point':'點',
     'Select':'選取', 'Pan':'平移', 'Trim':'修剪', 'Extend':'延伸', 'Offset':'偏移',
+    'Extend · click the free endpoint of a line or arc':'延伸 · 點選直線或圓弧的自由端點',
+    'Extend · click the boundary line, arc, or circle · Esc cancels':'延伸 · 點選邊界直線、圓弧或圓 · Esc 取消',
+    'Extend · overlapping endpoints are ambiguous. Choose a single free line or arc endpoint.':'延伸 · 重疊端點無法唯一辨識，請選擇單一直線或圓弧的自由端點。',
+    'Extend · overlapping boundaries are ambiguous. Click a single boundary away from their intersection.':'延伸 · 重疊邊界無法唯一辨識，請在交點以外選擇單一邊界。',
     'Dimension':'尺寸', 'Constraint':'約束', 'Constraints':'約束', 'Construction':'建構線',
+    'Finish open':'完成開放線',
+    'Construction line · specify first point':'建構線 · 指定第一點',
+    'Construction line · specify second point':'建構線 · 指定第二點',
+    'Line · specify next point · click the first endpoint to close, or Finish open':'直線 · 指定下一點 · 點選起點閉合，或選「完成開放線」',
     'Coincident':'重合', 'Concentric':'同心', 'Parallel':'平行', 'Perpendicular':'垂直',
     'Tangent':'相切', 'Equal':'等長', 'Symmetric':'對稱', 'Horizontal':'水平', 'Vertical':'垂直',
     'Fixed':'固定', 'Distance':'距離', 'Angle':'角度', 'Radius':'半徑', 'Diameter':'直徑',
@@ -92,7 +101,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }));
   const originalTexts = new WeakMap();
   let language = 'zh-Hant';
-  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button, #bw-command-search-open, #bw-command-search-title, #bw-project-rename-title, .ws-project-units, #bw-project-input-units, #bw-drawing-workspace-open, .ws-drawing-workspace-tabs, #bw-drawing-preview-refresh, #bw-shared-definition-banner > span > b, #bw-shared-definition-return';
+  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button, #bw-command-search-open, #bw-command-search-title, #bw-project-rename-title, .ws-project-units, #bw-project-input-units, #bw-drawing-workspace-open, .ws-drawing-workspace-tabs, #bw-drawing-preview-refresh, #bw-shared-definition-banner > span > b, #bw-shared-definition-scope, #bw-shared-definition-return';
   const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
   function translateControl(element) {
     if (element.closest(documentSelector)) return;

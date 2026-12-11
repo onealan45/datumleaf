@@ -1,0 +1,56 @@
+[
+  {
+    "path": "candidate4-chrome/report.json",
+    "source": "reports/candidate4-sketch-extend-chrome/report.json",
+    "bytes": 14399,
+    "sha256": "1b3ac48899d017597d5118139fabb602a77c5c431a48969c87c5dc48b7289132"
+  },
+  {
+    "path": "candidate4-chrome/authored-construction.mcad",
+    "source": "reports/candidate4-sketch-extend-chrome/authored-construction.mcad",
+    "bytes": 6640,
+    "sha256": "28a49ffa6ea90ed34bfd33b8ed36437a8536dbb78e8adfb0a34c81ce68ecab20"
+  },
+  {
+    "path": "candidate4-chrome/extended-profiles.mcad",
+    "source": "reports/candidate4-sketch-extend-chrome/extended-profiles.mcad",
+    "bytes": 8614,
+    "sha256": "af9596aafe1707a4bed325088a4bcdd160c2219ae02924df821cd488c1208901"
+  },
+  {
+    "path": "candidate4-msedge/report.json",
+    "source": "reports/candidate4-sketch-extend-msedge/report.json",
+    "bytes": 14361,
+    "sha256": "1a4cc1e08b71e601e89e3c52bf88a977ca4e8ee52fd4db13dc6fed1ffc3142cf"
+  },
+  {
+    "path": "candidate4-msedge/authored-construction.mcad",
+    "source": "reports/candidate4-sketch-extend-msedge/authored-construction.mcad",
+    "bytes": 6640,
+    "sha256": "4eb8b049aa49c518bebb90c6e3948c5caee6f47965761bf53e346a45cff35cf0"
+  },
+  {
+    "path": "candidate4-msedge/extended-profiles.mcad",
+    "source": "reports/candidate4-sketch-extend-msedge/extended-profiles.mcad",
+    "bytes": 8614,
+    "sha256": "f37f15cc74d169b5328c14a1a592e4d938b0c966b29033ad744f0ab8db256474"
+  },
+  {
+    "path": "acceptance-original.json",
+    "source": "reports/extend-candidate4-acceptance.json",
+    "bytes": 595,
+    "sha256": "4572f995216ad32d6713278cb6884651f6435e6f454881630ff0a4d56cbcd41b"
+  },
+  {
+    "path": "inventory-original.json",
+    "source": "reports/extend-candidate4-inventory.json",
+    "bytes": 255,
+    "sha256": "07a720ab161b109773a505c87e64190d9d4f5e2e62600423cd8102a84ec01650"
+  },
+  {
+    "path": "native-report.json",
+    "source": "reports/sketch-extend-authored/report.json",
+    "bytes": 14888,
+    "sha256": "62de260e44c4bff950dad93ada50d1a242b07743e231e630c79f4cedfb4be606"
+  }
+]

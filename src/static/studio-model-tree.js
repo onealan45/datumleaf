@@ -3,6 +3,25 @@
 export const modelTreeSearchTerms = value => String(value || '').trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
 export const modelTreeTextMatches = (text, terms) => terms.every(term => String(text).toLocaleLowerCase().includes(term));
 
+// Resolve the authored owner of a rendered leaf without treating a generated
+// occurrence or a stale path as an editable child of the active assembly.
+export function assemblyOccurrenceOwner(project, occurrencePath) {
+  if (project?.rootDocument?.kind !== 'assembly' || !Array.isArray(occurrencePath) || !occurrencePath.length) return null;
+  let assembly = project.assemblyDefinitions.find(entry => entry.id === project.rootDocument.assemblyId);
+  const visited = new Set();
+  for (let index = 0; index < occurrencePath.length; index++) {
+    if (!assembly || visited.has(assembly.id)) return null;
+    visited.add(assembly.id);
+    const matches = assembly.occurrences.filter(entry => entry.id === occurrencePath[index]);
+    if (matches.length !== 1) return null;
+    const occurrence = matches[0];
+    if (index === occurrencePath.length - 1) return { assemblyId: assembly.id, occurrenceId: occurrence.id };
+    if (occurrence.definition.kind !== 'assembly') return null;
+    assembly = project.assemblyDefinitions.find(entry => entry.id === occurrence.definition.assemblyId);
+  }
+  return null;
+}
+
 export function createAssemblyTreeRows({ assembly, bodyResults, partDefinitions, assemblyDefinitions, isExpanded }) {
   const names = new Map([...partDefinitions, ...assemblyDefinitions].map(entry => [entry.id, entry.name]));
   const rootResults = new Map(), patternResults = new Map();

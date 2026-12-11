@@ -6,6 +6,7 @@ import { representativeScaleEvidenceErrors } from './representative-scale-report
 import { automationEvidenceErrors, equipmentEvidenceErrors } from './g7-workflow-report.mjs';
 import { EQUIPMENT_OUTPUT_DEPENDENCIES } from './equipment-output-projection.mjs';
 import { studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
+import { createSubassemblyEditProject, SUBASSEMBLY_IDS } from '../tests/fixtures/subassembly-edit.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalized = value => value.split(path.sep).join('/');
@@ -64,6 +65,13 @@ async function readEvidence(root, file) {
 }
 
 const kinds = {
+  subassemblyEdit: { schema: 'datumleaf.offline-subassembly-edit/v1', verifier: 'scripts/offline-subassembly-edit-smoke.mjs',
+    dependencies: ['tests/fixtures/subassembly-edit.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json',
+      'src/static/studio-bom.js', 'src/static/studio-v5-runtime-document.js', 'src/static/studio-model-tree.js'],
+    checks: ['initial', 'nestedLeafEntry', 'sharedVisibility', 'treeSubassemblyNavigation', 'replacement', 'undoRedo', 'returnedRoot', 'freshContextReopen'] },
+  sketchExtend: { schema: 'datumleaf.offline-sketch-extend/v1', verifier: 'scripts/offline-sketch-extend-smoke.mjs',
+    dependencies: ['tests/fixtures/sketch-extend.mjs', 'src/static/studio-v5-runtime-document.js'],
+    checks: ['humanAuthoredConstruction', 'bilingualTool', 'uniqueAndFiniteSelection', 'drivingDimensionRefused', 'lineExtension', 'undoRedo', 'arcExtension', 'exactExtrusions', 'freshContextReopen'] },
   status: { schema: 'datumleaf.offline-status/v1', verifier: 'scripts/offline-status-smoke.mjs',
     dependencies: ['tests/assembly-runtime/two-part-constrained.partmode.json'],
     checks: ['selectionCount', 'projectFileDirty', 'bilingual', 'freshContextReopen', 'constraintsAndFailures', 'actualKernelProgress'] },
@@ -170,6 +178,8 @@ for (const count of [1000, 10000]) {
       'clearanceAndInterference', 'drawingAndBom', 'reopen'] };
 }
 const contracts = {
+  'windows-chrome-offline-subassembly-edit': ['subassemblyEdit', 'win32', 'chrome'],
+  'windows-edge-offline-subassembly-edit': ['subassemblyEdit', 'win32', 'msedge'],
   'windows-chrome-offline-status': ['status', 'win32', 'chrome'],
   'windows-edge-offline-status': ['status', 'win32', 'msedge'],
   'windows-chrome-offline-model-tree': ['modelTree', 'win32', 'chrome'],
@@ -210,7 +220,7 @@ const contracts = {
 };
 for (const [suffix, kind] of [['measurement', 'measurement'], ['topology', 'topology'], ['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'],
   ['g7-automation', 'g7Automation'], ['equipment-1000', 'equipment1000'], ['equipment-10000', 'equipment10000'],
-  ['sketch', 'sketch'], ['spline', 'spline'], ['ellipse', 'ellipse'],
+  ['sketch', 'sketch'], ['sketch-extend', 'sketchExtend'], ['spline', 'spline'], ['ellipse', 'ellipse'],
   ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
   contracts['windows-chrome-offline-' + suffix] = [kind, 'win32', 'chrome'];
   contracts['windows-edge-offline-' + suffix] = [kind, 'win32', 'msedge'];
@@ -265,6 +275,169 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
+  if (kind === 'subassemblyEdit') {
+    const c = report.checks ?? {}, near = (actual, expected) => Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-7;
+    const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+    for (const [key, bodyCount, volume, spareVolume, count, base, moving] of [
+      ['initial', 6, 8576, 1344, 2, 2, 4], ['nestedLeafEntry', 3, 4288, 1344, 1, 1, 2],
+      ['sharedVisibility', 6, 8576, 1344, 2, 2, 4], ['replacement', 3, 4544, 1600, 1, 2, 1],
+      ['returnedRoot', 6, 9088, 1600, 2, 4, 2], ['freshContextReopen', 6, 9088, 1600, 2, 4, 2],
+    ]) {
+      const item = c[key];
+      if (item?.exactBodies !== bodyCount || !near(item?.totalVolume, volume)
+        || !Array.isArray(item?.spareVolumes) || item.spareVolumes.length !== count || item.spareVolumes.some(value => !near(value, spareVolume))
+        || JSON.stringify(item?.bom) !== JSON.stringify([{ partNumber: 'BASE-20', quantity: base }, { partNumber: 'MOV-12', quantity: moving }])
+        || item?.stableIdsAndPlacements !== true || item?.unchangedPartDefinitions !== true || item?.unchangedMates !== true || item?.mateCount !== 3) {
+        errors.push('Nested shared assembly requires exact physical results, unchanged identities/mates and independently counted BOM: ' + key);
+      }
+    }
+    if (c.nestedLeafEntry?.pathDepth !== 3 || c.nestedLeafEntry?.sharedScopeVisible !== true
+      || c.nestedLeafEntry?.selectedOwner !== SUBASSEMBLY_IDS.leaf || c.nestedLeafEntry?.documentPreservedExceptActiveDefinition !== true
+      || c.sharedVisibility?.hiddenInstances !== 2 || c.treeSubassemblyNavigation?.levelsOpened !== 2
+      || c.treeSubassemblyNavigation?.originalRootRetained !== true || c.treeSubassemblyNavigation?.visibleBodies !== 3
+      || c.treeSubassemblyNavigation?.staleSelectionCleared !== true || c.returnedRoot?.staleSelectionCleared !== true
+      || c.replacement?.cancelledDraftPreservedDocument !== true || c.undoRedo?.restoredOriginalSpareVolume !== 1344
+      || c.undoRedo?.restoredReplacementSpareVolume !== 1600 || c.undoRedo?.noLostMates !== true
+      || c.freshContextReopen?.noStaleNavigationState !== true) {
+      errors.push('Nested editing requires visible containing/shared definition navigation, linked visibility, real cancellation and Undo/Redo.');
+    }
+    try {
+      const file = c.freshContextReopen?.file;
+      if (file?.filename !== 'nested-replacement.mcad' || !hash(file.sha256) || !hash(c.freshContextReopen?.canonicalHash)) throw new Error('Missing actual saved project');
+      const bytes = await readFile(evidencePath(root, path.join(directory, file.filename)));
+      if (bytes.length !== file.bytes || digest(bytes) !== file.sha256) throw new Error('Saved bytes differ');
+      const saved = JSON.parse(bytes.toString('utf8'));
+      const source = JSON.parse(await readFile(path.join(root, 'tests/assembly-runtime/two-part-constrained.partmode.json'), 'utf8'));
+      const expected = createSubassemblyEditProject(source);
+      expected.assemblyDefinitions.find(assembly => assembly.id === SUBASSEMBLY_IDS.leaf).occurrences
+        .find(occurrence => occurrence.id === SUBASSEMBLY_IDS.spare).definition = { kind: 'part', partId: 'part-base-block' };
+      if (studioV5CanonicalHash(saved) !== c.freshContextReopen.canonicalHash
+        || studioV5CanonicalHash(saved) !== studioV5CanonicalHash(expected)) throw new Error('Saved hierarchy contains changes beyond the intended shared spare replacement');
+    } catch (error) { errors.push('Nested assembly saved artifact unavailable: ' + error.message); }
+  }
+  if (kind === 'sketchExtend') {
+    const checks = report.checks ?? {}, near = (actual, expected) => Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-6;
+    const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+    const sameHash = (a, b) => hash(a) && a === b;
+    const endpoint = (sketch, id, at) => {
+      const point = sketch?.entities?.find(entity => entity.id === id);
+      return point?.kind === 'point' && point.at?.length === 2 && at.every((value, index) => near(point.at[index], value));
+    };
+    const extendedSketch = (sketch, scope) => {
+      const line = scope === 'line', curveId = line ? 'extend-line' : 'extend-arc';
+      const curve = sketch?.entities?.find(entity => entity.id === curveId);
+      const reference = sketch?.constraints?.find(constraint => constraint.id === (line ? 'length-reference' : 'radius-reference'));
+      const attachment = sketch?.constraints?.find(constraint => constraint.id === 'constraint-extend-coincident-1');
+      return Array.isArray(sketch?.entities) && sketch.entities.length === (line ? 9 : 6)
+        && Array.isArray(sketch.constraints) && sketch.constraints.length === (line ? 3 : 2)
+        && curve?.kind === (line ? 'line' : 'arc') && curve.a === 'a' && curve.b === 'end'
+        && endpoint(sketch, 'end', line ? [10, 0] : [20, 0]) && endpoint(sketch, 'a', line ? [0, 0] : [40, 0])
+        && endpoint(sketch, 'corner', line ? [10, 0] : [20, 0])
+        && (line ? sketch.constraints.some(constraint => constraint.id === 'keep-horizontal' && constraint.kind === 'horizontal' && constraint.line === curveId)
+          && endpoint(sketch, 'top-right', [10, 8]) && endpoint(sketch, 'top-left', [0, 8])
+          : curve.center === 'center' && curve.ccw === true && endpoint(sketch, 'center', [30, 0]))
+        && reference?.kind === (line ? 'length' : 'radius') && reference.driving === false && reference.value === undefined
+        && reference[line ? 'line' : 'circle'] === curveId
+        && attachment?.kind === 'coincident' && attachment.a === 'end' && attachment.b === 'corner';
+    };
+    const human = checks.humanAuthoredConstruction;
+    const humanSketch = sketch => {
+      const guide = sketch?.entities?.find(entity => entity.id === human?.guide?.entityId), line = sketch?.entities?.find(entity => entity.id === human?.line?.entityId);
+      return guide?.kind === 'line' && guide.construction === true && guide.a === human.guide.a && guide.b === human.guide.b
+        && line?.kind === 'line' && !line.construction && line.a === human.line.a && line.b === human.line.b
+        && endpoint(sketch, guide.a, [10, -4]) && endpoint(sketch, guide.b, [10, 12])
+        && endpoint(sketch, line.a, [0, 0]) && endpoint(sketch, line.b, [10, 0])
+        && sketch.entities.filter(entity => entity.kind === 'line' && entity.construction).length === 1
+        && sketch.entities.filter(entity => entity.kind === 'line' && !entity.construction).length === 4
+        && sketch.constraints?.some(constraint => constraint.kind === 'pointOnLine' && constraint.point === line.b && constraint.line === guide.id);
+    };
+    const humanGeometry = human?.body?.geometry;
+    if (human?.emptyStart?.sketches !== 0 || human?.emptyStart?.features !== 0 || human?.emptyStart?.bodies !== 0
+      || human?.guide?.construction !== true || JSON.stringify(human?.guide?.start) !== '[10,-4]' || JSON.stringify(human?.guide?.end) !== '[10,12]'
+      || JSON.stringify(human?.line?.before) !== '[6,0]' || JSON.stringify(human?.line?.after) !== '[10,0]'
+      || human?.sourceIdsAndConstraintsPreserved !== true || human?.guideUnchanged !== true || !humanSketch(human?.constrained)
+      || human?.closedPathCompatibility?.lines !== 4 || human?.closedPathCompatibility?.points !== 4 || human?.closedPathCompatibility?.cancelledDraftPreservedDocument !== true
+      || !sameHash(human?.canonicalHash, human?.reopenedHash) || !hash(human?.projectSha256)
+      || humanGeometry?.valid !== true || humanGeometry?.brepValid !== true || humanGeometry?.solidCount !== 1 || human?.body?.error || human?.body?.lastValid
+      || !near(humanGeometry?.volume, 320) || !near(humanGeometry?.surfaceArea, 304)
+      || JSON.stringify(humanGeometry?.bounds) !== '[[0,0,0],[10,8,4]]') {
+      errors.push('Sketch Extend requires real empty-project construction/open-line authoring, preserved references, closed-profile compatibility and an exact solid excluding the guide.');
+    }
+    const picked = checks.uniqueAndFiniteSelection, refusal = checks.drivingDimensionRefused;
+    if (checks.bilingualTool?.english !== 'Extend' || checks.bilingualTool?.traditionalChinese !== '延伸' || checks.bilingualTool?.visible !== true
+      || picked?.draftUnchanged !== true || !/overlapping endpoints.*ambiguous/i.test(picked?.endpointMessage || '')
+      || !/overlapping boundaries.*ambiguous/i.test(picked?.boundaryMessage || '') || !/No forward intersection/i.test(picked?.finiteMessage || '')
+      || !sameHash(picked?.activeDocumentHash, picked?.beforeDocumentHash)
+      || !sameHash(refusal?.beforeDraftSha256, refusal?.afterDraftSha256) || refusal?.activeDocumentUnchanged !== true
+      || refusal?.constraint?.kind !== 'length' || refusal?.constraint?.line !== 'extend-line' || refusal?.constraint?.value !== 6
+      || refusal?.constraint?.driving === false || !/constraint/i.test(refusal?.message || '')) {
+      errors.push('Sketch Extend must visibly refuse ambiguous picks, finite-boundary misses and driving dimensions without mutating the draft or document.');
+    }
+    for (const scope of ['line', 'arc']) {
+      const check = checks[scope + 'Extension'];
+      if (!extendedSketch(check?.constrained, scope) || check?.status !== 'ok' || check?.dof !== 0
+        || check?.sourceEntityId !== (scope === 'line' ? 'extend-line' : 'extend-arc') || check?.sourcePointId !== 'end'
+        || JSON.stringify(check.endpoint) !== JSON.stringify(scope === 'line' ? [10, 0] : [20, 0])) {
+        errors.push('Sketch Extend must retain authored curve/point identity, reference dimensions and closed coincidence topology: ' + scope);
+      }
+    }
+    const undo = checks.undoRedo, reopen = checks.freshContextReopen;
+    if (!sameHash(undo?.beforeHash, undo?.undoHash) || !sameHash(undo?.extendedHash, undo?.redoHash)
+      || undo.beforeHash === undo.extendedHash || undo.extendedHash !== checks.lineExtension?.documentHash
+      || !sameHash(reopen?.beforeHash, reopen?.afterHash) || reopen?.exactGeometryUnchanged !== true
+      || JSON.stringify(reopen?.lineEndpoint) !== '[10,0]' || JSON.stringify(reopen?.arcEndpoint) !== '[20,0]') {
+      errors.push('Sketch Extend must survive real Undo/Redo and a fresh-context project reopen.');
+    }
+    const exact = checks.exactExtrusions;
+    if (!Array.isArray(exact?.bodies) || exact.bodies.length !== 2 || !Array.isArray(exact?.named) || exact.named.length !== 2) {
+      errors.push('Sketch Extend requires two exact extruded solids with named topology.');
+    } else {
+      for (const [index, volume, area, bounds] of [[0, 320, 304, [[0, 0, 0], [10, 8, 4]]], [1, 200 * Math.PI, 140 * Math.PI + 80, [[20, 0, 0], [40, 10, 4]]]]) {
+        const body = exact.bodies[index], geometry = body?.geometry, named = exact.named.find(entry => entry.bodyId === body?.bodyId);
+        if (geometry?.valid !== true || geometry?.brepValid !== true || geometry?.solidCount !== 1 || body?.error || body?.lastValid
+          || !near(geometry.volume, volume) || !near(geometry.surfaceArea, area)
+          || !Array.isArray(geometry.bounds) || geometry.bounds.length !== 2
+          || bounds.some((row, i) => !Array.isArray(geometry.bounds[i]) || row.some((value, j) => !near(geometry.bounds[i][j], value)))
+          || ['face', 'edge', 'vertex'].some(kind => !(geometry[kind + 'Count'] > 0) || named?.counts?.[kind] !== geometry[kind + 'Count'])) {
+          errors.push('Sketch Extend exact analytic rectangle/semicircle geometry or complete persistent topology is absent: ' + index);
+        }
+      }
+    }
+    if (!Array.isArray(report.downloads) || report.downloads.length !== 2
+      || new Set(report.downloads.map(artifact => artifact.filename)).size !== 2
+      || !['extended-profiles.mcad', 'authored-construction.mcad'].every(name => report.downloads.some(artifact => artifact.filename === name))) {
+      errors.push('Sketch Extend requires both actual saved MCAD artifacts, including the project authored from empty.');
+    }
+    for (const artifact of report.downloads || []) {
+      try {
+        if (artifact.filename === 'authored-construction.mcad') {
+          if (!hash(artifact.sha256) || artifact.sha256 !== human?.projectSha256) throw new Error('Invalid human-authored project artifact');
+          const bytes = await readFile(evidencePath(root, path.join(directory, artifact.filename)));
+          if (bytes.length !== artifact.bytes || digest(bytes) !== artifact.sha256) throw new Error('Actual human-authored bytes differ');
+          const saved = JSON.parse(bytes.toString('utf8')), part = saved.partDefinitions?.find(entry => entry.id === saved.rootDocument?.partId);
+          const feature = part?.features?.[0];
+          if (studioV5CanonicalHash(saved) !== human.reopenedHash || part?.sketches?.length !== 1
+            || part.sketches[0].id !== human.sketchId || !humanSketch(part.sketches[0].constrained)
+            || part?.features?.length !== 1 || feature?.type !== 'extrude' || feature.suppressed || ![4, '4'].includes(feature.h)
+            || feature.sketchId !== human.sketchId || feature.resultPolicy?.kind !== 'new-body'
+            || feature.createdBodyId !== human?.body?.bodyId) throw new Error('Saved human-authored line/guide or exact extrusion differs');
+          continue;
+        }
+        if (artifact.filename !== 'extended-profiles.mcad' || !hash(artifact.sha256) || artifact.sha256 !== reopen?.projectSha256) throw new Error('Invalid project artifact');
+        const bytes = await readFile(evidencePath(root, path.join(directory, artifact.filename)));
+        if (bytes.length !== artifact.bytes || digest(bytes) !== artifact.sha256) throw new Error('Actual saved bytes differ');
+        const saved = JSON.parse(bytes.toString('utf8')), part = saved.partDefinitions?.find(entry => entry.id === saved.rootDocument?.partId);
+        if (studioV5CanonicalHash(saved) !== reopen?.afterHash || !extendedSketch(part?.sketches?.find(sketch => sketch.id === 'line-profile')?.constrained, 'line')
+          || !extendedSketch(part?.sketches?.find(sketch => sketch.id === 'arc-profile')?.constrained, 'arc')) throw new Error('Saved project lost the extended topology or constraints');
+        if (part?.features?.length !== 2 || ['line-profile', 'arc-profile'].some(sketchId => {
+          const feature = part.features.find(entry => entry.sketchId === sketchId);
+          return feature?.type !== 'extrude' || feature.suppressed || ![4, '4'].includes(feature.h) || feature.resultPolicy?.kind !== 'new-body'
+            || feature.plane?.kind !== 'base' || feature.plane?.plane !== 'XY'
+            || !exact?.bodies?.some(body => body.bodyId === feature.createdBodyId);
+        })) throw new Error('Saved project does not contain the two actually measured 4 mm extrusions');
+      } catch (error) { errors.push('Sketch Extend project unavailable: ' + error.message); }
+    }
+  }
   if (kind === 'status') {
     const checks = report.checks ?? {}, selection = checks.selectionCount, file = checks.projectFileDirty;
     const isFile = (value, state, dirty) => value?.state === state && value?.dirty === String(dirty) && typeof value?.text === 'string' && value.text.length > 0;

@@ -6,11 +6,183 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease, equipmentOutputArtifactErrors } from './formcad-release-evidence.mjs';
 import { createEmptyStudioV5RuntimePartProject, studioV5CanonicalHash, canonicalStudioV5Project } from '../src/static/studio-v5-runtime-document.js';
+import { sketchExtensionProject, lineExtensionSketch, arcExtensionSketch, blankSketchExtensionProject } from '../tests/fixtures/sketch-extend.mjs';
+import { applyCadTransaction } from '../src/static/studio-agent-service.js';
+import { createSubassemblyEditProject, SUBASSEMBLY_IDS } from '../tests/fixtures/subassembly-edit.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const browserChecks = ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'stepDownload',
   'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
   'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'];
+
+test('nested assembly evidence requires real shared scope, physical identities, BOM and exact saved hierarchy', async t => {
+  const f = await fixture(t), verifier = 'Synthetic nested-assembly contract; not an actual browser execution';
+  const sourcePath = 'tests/assembly-runtime/two-part-constrained.partmode.json';
+  const sourceBytes = await readFile(new URL('../' + sourcePath, import.meta.url));
+  const dependencies = [];
+  for (const dependency of ['tests/fixtures/subassembly-edit.mjs', sourcePath, 'src/static/studio-bom.js',
+    'src/static/studio-v5-runtime-document.js', 'src/static/studio-model-tree.js']) {
+    const bytes = dependency === sourcePath ? sourceBytes : Buffer.from('synthetic input: ' + dependency);
+    await mkdir(path.dirname(path.join(f.root, dependency)), { recursive: true }); await f.write(dependency, bytes.toString('utf8'));
+    dependencies.push({ path: dependency, sha256: sha(bytes) });
+  }
+  await f.write('scripts/offline-subassembly-edit-smoke.mjs', verifier);
+  const savedProject = createSubassemblyEditProject(JSON.parse(sourceBytes));
+  savedProject.assemblyDefinitions.find(assembly => assembly.id === SUBASSEMBLY_IDS.leaf).occurrences
+    .find(occurrence => occurrence.id === SUBASSEMBLY_IDS.spare).definition = { kind: 'part', partId: 'part-base-block' };
+  const saved = JSON.stringify(savedProject); await f.write('reports/nested-replacement.mcad', saved);
+  const measured = (replaced, root) => ({ exactBodies: root ? 6 : 3,
+    totalVolume: (replaced ? 4544 : 4288) * (root ? 2 : 1), spareVolumes: Array(root ? 2 : 1).fill(replaced ? 1600 : 1344),
+    bom: [{ partNumber: 'BASE-20', quantity: (replaced ? 2 : 1) * (root ? 2 : 1) },
+      { partNumber: 'MOV-12', quantity: (replaced ? 1 : 2) * (root ? 2 : 1) }],
+    stableIdsAndPlacements: true, unchangedPartDefinitions: true, unchangedMates: true, mateCount: 3 });
+  const report = { schema: 'datumleaf.offline-subassembly-edit/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    verifier: { sha256: sha(verifier), dependencies }, environment: { ...f.browser.environment }, errors: [], networkRequests: [],
+    checks: { initial: measured(false, true), nestedLeafEntry: { ...measured(false, false), pathDepth: 3, sharedScopeVisible: true,
+      selectedOwner: SUBASSEMBLY_IDS.leaf, documentPreservedExceptActiveDefinition: true },
+    sharedVisibility: { ...measured(false, true), hiddenInstances: 2 },
+    treeSubassemblyNavigation: { levelsOpened: 2, originalRootRetained: true, visibleBodies: 3, staleSelectionCleared: true },
+    replacement: { ...measured(true, false), cancelledDraftPreservedDocument: true },
+    undoRedo: { restoredOriginalSpareVolume: 1344, restoredReplacementSpareVolume: 1600, noLostMates: true },
+    returnedRoot: { ...measured(true, true), staleSelectionCleared: true }, freshContextReopen: { ...measured(true, true), noStaleNavigationState: true,
+      file: { filename: 'nested-replacement.mcad', bytes: Buffer.byteLength(saved), sha256: sha(saved) }, canonicalHash: studioV5CanonicalHash(savedProject) } } };
+  for (const [suffix, channel] of [['chrome', 'chrome'], ['edge', 'msedge']]) {
+    const id = 'windows-' + suffix + '-offline-subassembly-edit'; f.matrix.externalGates = [{ id }];
+    f.inventory.reports = { [id]: { path: 'reports/nested.json' } }; report.environment.browserChannel = channel;
+    await f.write('reports/evidence.json', f.inventory); await f.write('reports/nested.json', report);
+    const result = await f.external(); assert.equal(result.accepted, true, JSON.stringify(result));
+  }
+  for (const change of [
+    r => { r.checks.nestedLeafEntry.pathDepth = 1; }, r => { r.checks.nestedLeafEntry.sharedScopeVisible = false; },
+    r => { r.checks.nestedLeafEntry.selectedOwner = SUBASSEMBLY_IDS.root; }, r => { r.checks.sharedVisibility.hiddenInstances = 1; },
+    r => { r.checks.treeSubassemblyNavigation.originalRootRetained = false; }, r => { r.checks.replacement.cancelledDraftPreservedDocument = false; },
+    r => { r.checks.treeSubassemblyNavigation.staleSelectionCleared = false; }, r => { r.checks.returnedRoot.staleSelectionCleared = false; },
+    r => { r.checks.replacement.spareVolumes = [1344]; }, r => { r.checks.returnedRoot.bom[0].quantity = 3; },
+    r => { r.checks.returnedRoot.totalVolume += 1; }, r => { r.checks.freshContextReopen.mateCount = 0; },
+    r => { r.checks.freshContextReopen.unchangedPartDefinitions = false; }, r => { r.checks.freshContextReopen.noStaleNavigationState = false; },
+    r => { r.checks.undoRedo.noLostMates = false; }, r => { r.checks.freshContextReopen.file.filename = '../nested-replacement.mcad'; },
+    r => { r.verifier.dependencies.pop(); },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/nested.json', changed);
+    assert.equal((await f.external()).accepted, false, String(change));
+  }
+  const changedProject = structuredClone(savedProject); changedProject.partDefinitions[0].metadata.partNumber = 'LOST-PN';
+  const changedBytes = JSON.stringify(changedProject), changed = structuredClone(report);
+  Object.assign(changed.checks.freshContextReopen.file, { bytes: Buffer.byteLength(changedBytes), sha256: sha(changedBytes) });
+  changed.checks.freshContextReopen.canonicalHash = studioV5CanonicalHash(changedProject);
+  await f.write('reports/nested-replacement.mcad', changedBytes); await f.write('reports/nested.json', changed);
+  assert.equal((await f.external()).accepted, false, 'A hash-consistent saved project still must preserve the unrelated PN and identities.');
+});
+
+test('sketch Extend evidence requires preserved identities, actual exact solids and a matching saved document', async t => {
+  const f = await fixture(t), verifier = 'Synthetic Extend evidence contract; not a browser execution';
+  const dependencies = ['tests/fixtures/sketch-extend.mjs', 'src/static/studio-v5-runtime-document.js'];
+  await f.write('scripts/offline-sketch-extend-smoke.mjs', verifier);
+  for (const dependency of dependencies) {
+    await mkdir(path.dirname(path.join(f.root, dependency)), { recursive: true }); await f.write(dependency, 'synthetic Extend input');
+  }
+  let project = sketchExtensionProject();
+  const part = project.partDefinitions.find(entry => entry.id === project.rootDocument.partId);
+  const extended = (sketch, at) => {
+    sketch.entities.find(entity => entity.id === 'end').at = at;
+    sketch.constraints.push({ id: 'constraint-extend-coincident-1', kind: 'coincident', a: 'end', b: 'corner' }); return sketch;
+  };
+  const line = extended(lineExtensionSketch(), [10, 0]), arc = extended(arcExtensionSketch(), [20, 0]);
+  part.sketches.find(sketch => sketch.id === 'line-profile').constrained = line;
+  part.sketches.find(sketch => sketch.id === 'arc-profile').constrained = arc;
+  project = applyCadTransaction(project, { transactionId: 'synthetic-extrusions', label: 'Synthetic contract fixture', expectedRevision: 0, atomic: true,
+    operations: ['line', 'arc'].map(scope => ({ kind: 'feature.extrude', input: { id: scope + '-extrude', name: scope,
+      sketchId: scope + '-profile', height: 4, resultPolicy: { kind: 'new-body', bodyName: scope } } })) }).project;
+  const saved = JSON.stringify(project), finalHash = studioV5CanonicalHash(project), beforeHash = sha('before Extend'), lineHash = sha('after line Extend');
+  await f.write('reports/extended-profiles.mcad', saved);
+  const geometry = (volume, surfaceArea, bounds, counts) => ({ valid: true, brepValid: true, solidCount: 1, volume, surfaceArea, bounds,
+    faceCount: counts.face, edgeCount: counts.edge, vertexCount: counts.vertex });
+  const lineCounts = { face: 6, edge: 12, vertex: 8 }, arcCounts = { face: 4, edge: 6, vertex: 4 };
+  const humanSketch = structuredClone(line);
+  humanSketch.entities.push({ id: 'guide-a', kind: 'point', at: [10, -4], fixed: true }, { id: 'guide-b', kind: 'point', at: [10, 12] },
+    { id: 'guide', kind: 'line', a: 'guide-a', b: 'guide-b', construction: true });
+  humanSketch.constraints.push({ kind: 'pointOnLine', point: 'end', line: 'guide' });
+  const humanProject = applyCadTransaction(blankSketchExtensionProject(), { transactionId: 'synthetic-human-geometry', label: 'Synthetic human geometry contract', expectedRevision: 0, atomic: true,
+    operations: [{ kind: 'sketch.constrained.create', input: { id: 'human-profile', name: 'Human profile', plane: 'XY', z: 0, constrained: humanSketch } },
+      { kind: 'feature.extrude', input: { id: 'human-extrude', name: 'Human rectangle', sketchId: 'human-profile', height: 4, resultPolicy: { kind: 'new-body', bodyName: 'Human rectangle' } } }] }).project;
+  const humanSaved = JSON.stringify(humanProject), humanHash = studioV5CanonicalHash(humanProject);
+  await f.write('reports/authored-construction.mcad', humanSaved);
+  const report = { schema: 'datumleaf.offline-sketch-extend/v1', ok: true, htmlSha256: f.browser.html.sha256,
+    verifier: { sha256: sha(verifier), dependencies: dependencies.map(path => ({ path, sha256: sha('synthetic Extend input') })) },
+    environment: f.browser.environment, errors: [], networkRequests: [],
+    downloads: [{ filename: 'extended-profiles.mcad', sha256: sha(saved), bytes: Buffer.byteLength(saved) },
+      { filename: 'authored-construction.mcad', sha256: sha(humanSaved), bytes: Buffer.byteLength(humanSaved) }],
+    checks: {
+      humanAuthoredConstruction: { emptyStart: { sketches: 0, features: 0, bodies: 0 }, sketchId: 'human-profile',
+        guide: { entityId: 'guide', a: 'guide-a', b: 'guide-b', start: [10, -4], end: [10, 12], construction: true },
+        line: { entityId: 'extend-line', a: 'a', b: 'end', start: [0, 0], before: [6, 0], after: [10, 0] },
+        sourceIdsAndConstraintsPreserved: true, guideUnchanged: true, constrained: humanSketch,
+        body: { bodyId: 'body-human-extrude', geometry: geometry(320, 304, [[0, 0, 0], [10, 8, 4]], lineCounts), lastValid: false },
+        canonicalHash: humanHash, reopenedHash: humanHash, projectSha256: sha(humanSaved),
+        closedPathCompatibility: { lines: 4, points: 4, cancelledDraftPreservedDocument: true } },
+      bilingualTool: { english: 'Extend', traditionalChinese: '延伸', visible: true },
+      uniqueAndFiniteSelection: { endpointMessage: 'overlapping endpoints are ambiguous', boundaryMessage: 'overlapping boundaries are ambiguous',
+        finiteMessage: 'No forward intersection', draftUnchanged: true, activeDocumentHash: beforeHash, beforeDocumentHash: beforeHash },
+      drivingDimensionRefused: { message: 'Extend conflicts with an existing constraint', constraint: { kind: 'length', line: 'extend-line', value: 6 },
+        beforeDraftSha256: sha('unchanged constrained draft'), afterDraftSha256: sha('unchanged constrained draft'), activeDocumentUnchanged: true },
+      lineExtension: { constrained: line, status: 'ok', dof: 0, sourceEntityId: 'extend-line', sourcePointId: 'end', endpoint: [10, 0], documentHash: lineHash },
+      arcExtension: { constrained: arc, status: 'ok', dof: 0, sourceEntityId: 'extend-arc', sourcePointId: 'end', endpoint: [20, 0] },
+      undoRedo: { beforeHash, undoHash: beforeHash, extendedHash: lineHash, redoHash: lineHash },
+      exactExtrusions: { bodies: [
+        { bodyId: 'body-line-extrude', geometry: geometry(320, 304, [[0, 0, 0], [10, 8, 4]], lineCounts), lastValid: false },
+        { bodyId: 'body-arc-extrude', geometry: geometry(200 * Math.PI, 140 * Math.PI + 80, [[20, 0, 0], [40, 10, 4]], arcCounts), lastValid: false }],
+        named: [{ bodyId: 'body-line-extrude', counts: lineCounts }, { bodyId: 'body-arc-extrude', counts: arcCounts }] },
+      freshContextReopen: { beforeHash: finalHash, afterHash: finalHash, exactGeometryUnchanged: true, projectSha256: sha(saved), lineEndpoint: [10, 0], arcEndpoint: [20, 0] },
+    } };
+  for (const [suffix, channel] of [['chrome', 'chrome'], ['edge', 'msedge']]) {
+    const id = 'windows-' + suffix + '-offline-sketch-extend';
+    f.matrix.externalGates = [{ id }]; f.inventory.reports = { [id]: { path: 'reports/extend.json' } };
+    report.environment.browserChannel = channel;
+    await f.write('reports/evidence.json', f.inventory); await f.write('reports/extend.json', report);
+    const result = await f.external(); assert.equal(result.accepted, true, JSON.stringify(result));
+  }
+  for (const change of [
+    r => { delete r.checks.humanAuthoredConstruction; },
+    r => { r.checks.humanAuthoredConstruction.emptyStart.sketches = 1; },
+    r => { r.checks.humanAuthoredConstruction.guide.construction = false; },
+    r => { delete r.checks.humanAuthoredConstruction.constrained.entities.find(e => e.id === 'guide').construction; },
+    r => { r.checks.humanAuthoredConstruction.line.before = [10, 0]; },
+    r => { r.checks.humanAuthoredConstruction.constrained.constraints = r.checks.humanAuthoredConstruction.constrained.constraints.filter(c => c.kind !== 'pointOnLine'); },
+    r => { r.checks.humanAuthoredConstruction.closedPathCompatibility.lines = 3; },
+    r => { r.checks.humanAuthoredConstruction.body.geometry.bounds[0][1] = -4; },
+    r => { r.downloads = r.downloads.filter(item => item.filename !== 'authored-construction.mcad'); },
+    r => { r.checks.uniqueAndFiniteSelection.endpointMessage = 'picked first endpoint'; },
+    r => { r.checks.uniqueAndFiniteSelection.boundaryMessage = 'picked all boundaries'; },
+    r => { r.checks.uniqueAndFiniteSelection.finiteMessage = 'boundary extended too'; },
+    r => { r.checks.uniqueAndFiniteSelection.activeDocumentHash = sha('mutated'); },
+    r => { r.checks.drivingDimensionRefused.afterDraftSha256 = sha('constraint dropped'); },
+    r => { r.checks.drivingDimensionRefused.constraint.driving = false; },
+    r => { r.checks.lineExtension.constrained.entities.find(e => e.id === 'end').at = [9, 0]; },
+    r => { r.checks.lineExtension.constrained.constraints[1].driving = true; },
+    r => { r.checks.arcExtension.constrained.entities.find(e => e.id === 'extend-arc').ccw = false; },
+    r => { r.checks.arcExtension.constrained.constraints.at(-1).b = 'a'; },
+    r => { r.checks.lineExtension.sourcePointId = 'replacement-point'; },
+    r => { r.checks.undoRedo.redoHash = sha('wrong redo'); },
+    r => { r.checks.exactExtrusions.bodies[1].geometry.volume = 100 * Math.PI; },
+    r => { r.checks.exactExtrusions.bodies[1].lastValid = true; },
+    r => { r.checks.exactExtrusions.bodies[1].geometry.bounds[1][1] = 9; },
+    r => { r.checks.exactExtrusions.named[1].counts.edge = 5; },
+    r => { r.checks.freshContextReopen.afterHash = sha('wrong reopen'); },
+    r => { r.downloads[0].filename = '../outside.mcad'; },
+    r => { r.verifier.dependencies.pop(); },
+  ]) {
+    const changed = structuredClone(report); change(changed); await f.write('reports/extend.json', changed);
+    assert.equal((await f.external()).accepted, false, String(change));
+  }
+  await f.write('reports/extend.json', report); await f.write('reports/extended-profiles.mcad', 'substituted artifact');
+  assert.equal((await f.external()).accepted, false);
+  const noSolids = structuredClone(project); Object.assign(noSolids.partDefinitions[0], { features: [], featureOrder: [], bodies: [] });
+  const changed = structuredClone(report), noSolidsBytes = JSON.stringify(noSolids), noSolidsHash = studioV5CanonicalHash(noSolids);
+  changed.downloads[0].sha256 = sha(noSolidsBytes); changed.downloads[0].bytes = Buffer.byteLength(noSolidsBytes);
+  Object.assign(changed.checks.freshContextReopen, { beforeHash: noSolidsHash, afterHash: noSolidsHash, projectSha256: sha(noSolidsBytes) });
+  await f.write('reports/extended-profiles.mcad', noSolidsBytes); await f.write('reports/extend.json', changed);
+  assert.equal((await f.external()).accepted, false, 'Correct hashes cannot substitute sketches for the actually extruded solids');
+});
 
 test('status evidence binds file receipts, independent system DOF, actual progress and a real saved artifact', async t => {
   const f = await fixture(t);

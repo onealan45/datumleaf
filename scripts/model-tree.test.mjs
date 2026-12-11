@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAssemblyTreeRows, filterModelTreeRows, layoutModelTreeRows, modelTreeWindow } from '../src/static/studio-model-tree.js';
+import { assemblyOccurrenceOwner, createAssemblyTreeRows, filterModelTreeRows, layoutModelTreeRows, modelTreeWindow } from '../src/static/studio-model-tree.js';
 
 function fixture(count = 10000) {
   const assembly = { occurrences: [
@@ -54,4 +54,25 @@ test('empty trees and exact row boundaries produce valid windows', () => {
   const layout = layoutModelTreeRows(fixture(2), { regularHeight: 44, leafHeight: 44 });
   assert.deepEqual(modelTreeWindow(layout, 44, 44, 0), { start: 1, end: 3 });
   assert.equal(layout.offsets[layout.indexByKey.get('occurrence:second-root')], 88);
+});
+
+test('nested edit resolves the authored owner and rejects stale, generated and cyclic paths', () => {
+  const occurrence = (id, assemblyId) => ({ id, definition: assemblyId ? { kind: 'assembly', assemblyId } : { kind: 'part', partId: 'plate' } });
+  const project = { rootDocument: { kind: 'assembly', assemblyId: 'root' }, assemblyDefinitions: [
+    { id: 'root', occurrences: [occurrence('module-a', 'module'), occurrence('module-b', 'module'), occurrence('direct')] },
+    { id: 'module', occurrences: [occurrence('inner', 'inner')] },
+    { id: 'inner', occurrences: [occurrence('leaf')] },
+  ] };
+  const before = structuredClone(project);
+  for (const rootId of ['module-a', 'module-b']) assert.deepEqual(assemblyOccurrenceOwner(project, [rootId, 'inner', 'leaf']),
+    { assemblyId: 'inner', occurrenceId: 'leaf' });
+  assert.deepEqual(assemblyOccurrenceOwner(project, ['direct']), { assemblyId: 'root', occurrenceId: 'direct' });
+  for (const invalid of [[], ['missing'], ['module-a', 'generated-leaf'], ['direct', 'leaf'], ['module-a', 'inner', 'missing']]) {
+    assert.equal(assemblyOccurrenceOwner(project, invalid), null);
+  }
+  assert.deepEqual(project, before);
+  project.assemblyDefinitions[2].occurrences.push(occurrence('loop', 'root'));
+  assert.equal(assemblyOccurrenceOwner(project, ['module-a', 'inner', 'loop', 'module-a']), null);
+  project.assemblyDefinitions[2].occurrences.push(occurrence('leaf'));
+  assert.equal(assemblyOccurrenceOwner(project, ['module-a', 'inner', 'leaf']), null);
 });

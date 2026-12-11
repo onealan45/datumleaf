@@ -381,7 +381,7 @@ try {
       assert.deepEqual(activeCase.initial.errors, []); assert.deepEqual(activeCase.initial.geometryErrors, []);
       assert.equal(activeCase.initial.bodyCount, entry.occurrences); assert.equal(activeCase.initial.sourceGeometryCount, entry.definitions);
       activeCase.documentIntegrity = { initialCanonicalSha256: await canonicalHash(page) }; assert.equal(activeCase.documentIntegrity.initialCanonicalSha256, expectedHash);
-      await step('tree-and-viewport-selection'); activeCase.selectionLatency = await selectionMeasure(page, project, manifest, mode === 'full' ? 20 : 3);
+      await step('tree-and-viewport-selection'); activeCase.selectionLatency = await selectionMeasure(page, project, manifest, 20);
       await step('visibility-round-trip');
       const first = project.assemblyDefinitions.find((item) => item.id === project.rootDocument.assemblyId).occurrences[0].id;
       await page.locator('#bw-tree-search').fill(first);

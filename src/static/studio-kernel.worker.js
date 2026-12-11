@@ -645,6 +645,11 @@ function resolvedConstrainedExecutionFeature(part, feature, N) {
       id: sketch.id,
       z: sketch.z ?? 0,
       entities: resolved.exactEntities,
+      creationProvenance: {
+        sketchId: sketch.id,
+        entities: resolved.solved.entities,
+        constraints: resolved.connectivityConstraints,
+      },
       shapes: [],
     },
     plane: { kind: 'base', plane: sketch.plane },
@@ -1314,6 +1319,7 @@ function creationNameTable(feature, solid, N, part = null, accumulated = null, a
     return topo.creationNamesForSweep(solid, {
       featureId: feature.id,
       entities,
+      profileSource: sketch?.creationProvenance,
       toWorld,
       sweepDirection: normal,
       capOffsets: [0, extent],

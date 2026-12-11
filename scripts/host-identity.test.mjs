@@ -36,7 +36,7 @@ test('Windows identity uses the bounded CIM query and remains stable when hostna
     assert.deepEqual(args.slice(0, 4), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command']);
     assert.match(args[4], /Get-CimInstance -ClassName Win32_ComputerSystemProduct/);
     assert.match(args[4], /Select-Object -ExpandProperty UUID/);
-    assert.equal(options.timeout, 10000);
+    assert.equal(options.timeout, 30000);
     assert.equal(options.windowsHide, true);
     assert.equal(options.encoding, 'utf8');
     assert.equal(options.shell, undefined);

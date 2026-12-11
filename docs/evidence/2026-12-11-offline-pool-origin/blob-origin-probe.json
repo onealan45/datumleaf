@@ -1,0 +1,33 @@
+{
+  "htmlSha256": "2bb670963326f6469125b63a278cbbb20cadc9ef2c00901fbea5951f2cdb0bef",
+  "browser": "159.0.8154.58",
+  "result": {
+    "origin": "null",
+    "location": "blob:null/47b9148c-5e97-425c-843f-9c3af938fe83",
+    "results": [
+      {
+        "owned": false,
+        "type": "classic",
+        "ok": false,
+        "error": "SecurityError: Failed to construct 'Worker': Script at 'blob:null/47b9148c-5e97-425c-843f-9c3af938fe83' cannot be accessed from origin 'null'."
+      },
+      {
+        "owned": false,
+        "type": "module",
+        "ok": false,
+        "error": "SecurityError: Failed to construct 'Worker': Script at 'blob:null/47b9148c-5e97-425c-843f-9c3af938fe83' cannot be accessed from origin 'null'."
+      },
+      {
+        "owned": true,
+        "type": "classic",
+        "ok": true
+      },
+      {
+        "owned": true,
+        "type": "module",
+        "ok": false,
+        "error": "worker error"
+      }
+    ]
+  }
+}

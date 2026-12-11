@@ -955,6 +955,7 @@ export function createStudioTopoNaming(rc) {
         names.push({ name: baseName, face: unambiguous[0].clone() });
         claimed.add(unambiguous[0]);
       }
+      attachSweepEndpointProvenance(solidShape, names, context);
       return names;
     } catch (error) {
       disposeTable(names);
@@ -965,6 +966,103 @@ export function createStudioTopoNaming(rc) {
   }
 
   // ---- edge naming and reference resolution ---------------------------------
+
+  // A two-segment profile has two distinct swept edges with the same adjacent
+  // faces. The solved sketch still owns their authored point IDs and explicit
+  // coincidence relations. Match each complete expected sweep to one exact
+  // edge incident to both named faces; coordinates never order or name edges.
+  // Only a complete, unique result becomes an owned explicit table. All other
+  // cases keep the ordinary incidence ambiguity and fail closed as before.
+  function attachSweepEndpointProvenance(shape, faceTable, context) {
+    const source = context.profileSource;
+    if (!source?.sketchId || !Array.isArray(source.entities)) return;
+    const points = new Map(source.entities.filter(entity => entity.kind === 'point').map(point => [point.id, point]));
+    const parents = new Map([...points.keys()].map(id => [id, id]));
+    const find = id => {
+      if (!parents.has(id)) return null;
+      let root = id;
+      while (parents.get(root) !== root) root = parents.get(root);
+      return root;
+    };
+    for (const constraint of source.constraints || []) {
+      if (constraint.kind !== 'coincident') continue;
+      const left = find(constraint.a), right = find(constraint.b);
+      if (left !== null && right !== null && left !== right) parents.set(left, right);
+    }
+    const groups = new Map();
+    for (const [id, point] of points) {
+      const root = find(id);
+      if (!groups.has(root)) groups.set(root, { points: [], sides: new Set() });
+      groups.get(root).points.push(point);
+    }
+    const faceByName = new Map(faceTable.map(entry => [entry.name, entry.face]));
+    for (const entity of source.entities) {
+      if (entity.construction || !['line', 'arc'].includes(entity.kind)) continue;
+      const side = 'F' + context.featureId + ':side:' + entity.id;
+      if (!faceByName.has(side)) continue;
+      for (const pointId of [entity.a, entity.b]) groups.get(find(pointId))?.sides.add(side);
+    }
+    const byPair = new Map();
+    for (const group of groups.values()) {
+      if (group.sides.size !== 2) continue;
+      const pair = [...group.sides].sort();
+      const key = 'E(' + pair.join('|') + ')';
+      const orderedPoints = group.points.sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+      const at = orderedPoints[0].at;
+      if (!orderedPoints.every(point => Math.hypot(point.at[0] - at[0], point.at[1] - at[1]) <= POSITION_TOLERANCE)) continue;
+      const origin = context.toWorld(at);
+      const endpoints = context.capOffsets.map(offset => origin.map((value, axis) => value + context.sweepDirection[axis] * offset));
+      const name = key + ':point:' + encodeURIComponent(source.sketchId) + '/'
+        + orderedPoints.map(point => encodeURIComponent(point.id)).join('+');
+      if (!byPair.has(key)) byPair.set(key, { pair, sources: [] });
+      byPair.get(key).sources.push({ name, endpoints });
+    }
+    if (![...byPair.values()].some(group => group.sources.length > 1)) return;
+
+    let table = null;
+    let allEdges = [];
+    try {
+      table = deriveEdgeTable(shape, faceTable);
+      for (const diagnostic of table.diagnostics) {
+        const group = byPair.get(diagnostic.persistentBaseName);
+        if (diagnostic.code !== TOPOLOGY_NAMING_ERROR_CODES.ambiguousSuffix || !group
+            || group.sources.length !== diagnostic.candidateCount) return;
+        const left = exactEdges(faceByName.get(group.pair[0]));
+        let right = [];
+        try {
+          right = exactEdges(faceByName.get(group.pair[1]));
+          const candidates = left.filter(edge => right.some(other => edge.wrapped.IsSame(other.wrapped)));
+          if (candidates.length !== group.sources.length) return;
+          const claimed = new Set();
+          for (const edge of candidates) {
+            if (edge.geomType !== 'LINE') return;
+            const vertices = exactVertices(edge);
+            let matches;
+            try {
+              if (vertices.length !== 2) return;
+              const actual = vertices.map(vertex => vertex.asTuple());
+              const near = (point, expected) => norm(sub(point, expected)) <= POSITION_TOLERANCE;
+              matches = group.sources.filter(source =>
+                (near(actual[0], source.endpoints[0]) && near(actual[1], source.endpoints[1]))
+                || (near(actual[0], source.endpoints[1]) && near(actual[1], source.endpoints[0])));
+            } finally { disposeWrappers(vertices); }
+            if (matches.length !== 1 || claimed.has(matches[0])) return;
+            claimed.add(matches[0]);
+            table.push({ name: matches[0].name, edge: edge.clone() });
+          }
+          if (claimed.size !== group.sources.length) return;
+        } finally { disposeWrappers(left); disposeWrappers(right); }
+      }
+      allEdges = exactEdges(shape);
+      if (table.length !== allEdges.length) return;
+      table.diagnostics = [];
+      faceTable.explicitEdgeTable = table;
+      table = null;
+    } finally {
+      disposeWrappers(allEdges);
+      if (table) disposeWrappers(table.map(entry => entry.edge));
+    }
+  }
 
   // Derive the edge name table from exact face incidence. An ordinary edge
   // bounded by two named faces is E(a|b). A periodic face seam is incident to

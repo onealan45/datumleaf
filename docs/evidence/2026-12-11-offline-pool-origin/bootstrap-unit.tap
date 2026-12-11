@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: bootstrap retains one executable kernel copy and allocates child source only when needed
+ok 1 - bootstrap retains one executable kernel copy and allocates child source only when needed
+  ---
+  duration_ms: 5.001586
+  type: 'test'
+  ...
+# Subtest: live children share one actual Blob URL, last termination revokes it and the next pool gets a new URL
+ok 2 - live children share one actual Blob URL, last termination revokes it and the next pool gets a new URL
+  ---
+  duration_ms: 2.477388
+  type: 'test'
+  ...
+# Subtest: constructor failure releases an unused URL but preserves a source still owned by another child
+ok 3 - constructor failure releases an unused URL but preserves a source still owned by another child
+  ---
+  duration_ms: 2.048933
+  type: 'test'
+  ...
+# Subtest: worker error and repeated termination release a child exactly once
+ok 4 - worker error and repeated termination release a child exactly once
+  ---
+  duration_ms: 1.679437
+  type: 'test'
+  ...
+# Subtest: reentrant or throwing termination cannot underflow ownership or retain the source
+ok 5 - reentrant or throwing termination cannot underflow ownership or retain the source
+  ---
+  duration_ms: 2.112599
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 161.767864

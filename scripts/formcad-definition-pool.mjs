@@ -46,6 +46,7 @@ if (!isMainThread && workerData?.staticDir && process.env.DATUMLEAF_DEFINITION_H
 `);
 let active;
 let sequence = 0;
+const requestTimeoutMs = 60000;
 async function fresh({heartbeats = false, terminationDelayMs = 0} = {}) {
   await active?.close();
   const worker = new Worker(new URL('../.build/src/headless/kernel-thread.js', import.meta.url), {
@@ -76,7 +77,7 @@ async function fresh({heartbeats = false, terminationDelayMs = 0} = {}) {
   const client = {worker,messages,
     request(message) {
       const requestId = message.requestId || 'pool-test-'+ ++sequence;
-      return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(requestId);reject(new Error('Pool test request timeout'));},60000);
+      return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(requestId);reject(new Error('Pool test request timeout'));},requestTimeoutMs);
         pending.set(requestId,{resolve,reject,timer});worker.postMessage({...message,requestId});});
     },
     async close() {if(closing)return;closing=true;fail(new Error('Parent kernel terminated'));await worker.terminate();},
@@ -212,7 +213,11 @@ try {
     client=await fresh({terminationDelayMs:200});
     const obsoleteId='cleanup-obsolete-'+replacement;
     const pending=rebuild(client,large.project,1,{requestId:obsoleteId});pending.catch(()=>{});
-    await until(()=>client.messages.some(message=>message.kind==='definition-cleanup-observed'&&message.actualChildTerminated));
+    const cleanupBuildStarted = performance.now();
+    // This condition follows the entire real 50-definition build. Use its
+    // existing request deadline, not the short active-worker discovery wait.
+    await until(()=>client.messages.some(message=>message.kind==='definition-cleanup-observed'&&message.actualChildTerminated), requestTimeoutMs);
+    const cleanupBuildWaitMs = performance.now() - cleanupBuildStarted;
     const next=replacement==='release'
       ? client.request({kind:'release',requestId:'cleanup-release',projectId:large.project.projectId,revision:2})
       : rebuild(client,small.project,2,{requestId:'cleanup-new-project'});
@@ -228,6 +233,7 @@ try {
     assert(!client.messages.some(message=>message.kind==='rebuild-result'&&message.requestId===obsoleteId));
     report.checks[replacement==='release'?'cleanupWindowRelease':'cleanupWindowSupersede']={
       actualChildTerminationObserved:true,terminationAwaitDelayMs:200,obsoleteRequestCancelled:true,
+      cleanupBuildWaitMs,
       noObsoleteResult:true,currentRevision:2,finalMemory,
       ...(replacement==='rebuild'?{exactBodies:5,canonicalHash:result.effectiveDocumentHash}:{})};
   }

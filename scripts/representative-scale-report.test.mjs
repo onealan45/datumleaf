@@ -55,6 +55,20 @@ before(async () => {
 test('a complete synthetic contract fixture is accepted; it is not a performance measurement', async () => {
   assert.deepEqual(await representativeScaleEvidenceErrors(root, fixture, { htmlSha256 }), []);
 });
+test('baseline measurements require the same twenty selection observations as full runs', async () => {
+  const baseline = structuredClone(fixture);
+  baseline.mode = 'baseline';
+  baseline.cases = baseline.cases.slice(-1);
+  assert.deepEqual(await representativeScaleEvidenceErrors(root, baseline, { htmlSha256, requireFull: false }), []);
+  for (const key of ['tree', 'viewport']) for (const count of [3, 19]) {
+    const incomplete = structuredClone(baseline);
+    const selection = incomplete.cases[0].selectionLatency[key];
+    selection.samples = selection.samples.slice(0, count);
+    selection.p95Ms = count;
+    const errors = await representativeScaleEvidenceErrors(root, incomplete, { htmlSha256, requireFull: false });
+    assert.match(errors.join('\n'), new RegExp(key + ' selection samples are incomplete'));
+  }
+});
 for (const [name, mutate, reason] of [
   ['baseline substitution', r => { r.mode = 'baseline'; }, /baseline run/],
   ['stale artifact', r => { r.html.sha256 = hash('old HTML'); }, /different HTML/],

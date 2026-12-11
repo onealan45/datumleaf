@@ -28,11 +28,13 @@ export async function getHostIdentity({ platform = process.platform, run = execu
     let stdout;
     try {
       ({ stdout } = await run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', uuidCommand],
-        { encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 16384 }));
-    } catch {
+        { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 16384 }));
+    } catch (error) {
       // Child-process errors may include stdout/stderr. Do not expose a raw
       // hardware UUID through an error, its cause, or a failure report.
-      throw identityError('Windows SMBIOS UUID could not be read. Hardware identity is required; no fallback is permitted.');
+      const reason = error?.killed === true || error?.code === 'ETIMEDOUT' ? ' (query timeout after 30 seconds)'
+        : ['ENOENT', 'EACCES', 'EPERM'].includes(error?.code) ? ' (' + error.code + ')' : '';
+      throw identityError('Windows SMBIOS UUID could not be read' + reason + '. Hardware identity is required; no fallback is permitted.');
     }
     return { hostId: sha256(normalizeSmbiosUuid(stdout)), hostIdMethod: 'sha256-smbios-uuid-v1' };
   }

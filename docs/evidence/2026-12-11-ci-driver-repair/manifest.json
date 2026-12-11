@@ -1,0 +1,53 @@
+{
+  "schema": "datumleaf.ci-driver-repair-evidence/v1",
+  "html": {
+    "path": "dist/Datumleaf.html",
+    "bytes": 20498444,
+    "sha256": "153870b6d365176c1c41d17ae91186a2cebaf18b9073790db04f88eb2c7ca088"
+  },
+  "node": "v24.19.0",
+  "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "exitCodes": {
+    "assemblyRuntime": 0,
+    "advancedPatterns": 0
+  },
+  "sources": [
+    {
+      "path": "scripts/studio-assembly-runtime-smoke.ts",
+      "bytes": 59761,
+      "sha256": "d6428393f7d34c73261390694315e084a5a1c231006dc8432627a08ace062339"
+    },
+    {
+      "path": ".build/scripts/studio-assembly-runtime-smoke.js",
+      "bytes": 59301,
+      "sha256": "8e1ecb7ed2bf0a7f79ca5631442bf3543540f0d96f13e7e16a56469fbe9b0109"
+    },
+    {
+      "path": "scripts/studio-advanced-patterns-ui-smoke.ts",
+      "bytes": 45434,
+      "sha256": "7015798ce848b866b41ce459abcca187bbd1333df6e364dc18e9193af030a654"
+    },
+    {
+      "path": ".build/scripts/studio-advanced-patterns-ui-smoke.js",
+      "bytes": 46900,
+      "sha256": "e67d77150fa565bf735acc620e64064e34eb27e4121c0d2bd769186feb34cfe6"
+    }
+  ],
+  "logs": [
+    {
+      "path": "reports/completion-candidate3-ci-repair/assembly-runtime.log",
+      "bytes": 3756,
+      "sha256": "9c117b299963fc0bc4f21824f41d0cbc216d4b17f74fe7cc6aa4bc009baeb8e6",
+      "archivedRawGzip": "assembly-runtime.log.gz",
+      "utf8TextCopy": "assembly-runtime.log.txt"
+    },
+    {
+      "path": "reports/completion-candidate3-ci-repair/advanced-patterns.log",
+      "bytes": 2654,
+      "sha256": "593e1c37bc9cb912f5647bd9d6d96a13a16e4f0c3a48097b99bc85ec14242d86",
+      "archivedRawGzip": "advanced-patterns.log.gz",
+      "utf8TextCopy": "advanced-patterns.log.txt"
+    }
+  ],
+  "note": "Observed exit codes and native browser logs from actual Windows execution. These diagnostics do not replace the complete final CI run."
+}
