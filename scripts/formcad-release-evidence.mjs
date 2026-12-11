@@ -67,6 +67,7 @@ const kinds = {
     dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
     checks: ['actualSavedPreview', 'sameTabExactToPreview', 'staleRestartRefused', 'freshOfflineLightweightOpen',
       'visiblePreviewAndPointer', 'samePageWebGlLifetime', 'selectedPartHydration', 'scopedAuthorityInvalidatedByReopen',
+      'scopedInFlightCancel', 'scopedDelayedReopen',
       'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'normalizedCacheDiscard', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
@@ -274,6 +275,15 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       || ['sameCanonicalHash', 'nativeWorkerTerminated', 'noRetainedScope', 'noGlobalExactPromotion'].some(key => reopened?.[key] !== true)
       || check?.existingExactSettlementBarrier?.selectedScopeInsufficientForGlobalBarrier !== true) {
       errors.push('Selected native geometry must remain scoped, preserve the full exact barrier and lose authority on reopening.');
+    }
+    const cancelledScope = check?.scopedInFlightCancel, replacedScope = check?.scopedDelayedReopen;
+    if (cancelledScope?.phase !== 'real native terminal received; host delivery pending'
+      || cancelledScope.nativeTerminalObserved !== true || !isObject(cancelledScope.progress)
+      || cancelledScope.delayedDeliveryMs !== 5000 || !(cancelledScope.staleWindowMs >= 5500)
+      || ['workerTerminated', 'noPublishedScope', 'documentPreserved', 'appliedRevisionUnchanged', 'noAutomaticRestart'].some(key => cancelledScope[key] !== true)
+      || replacedScope?.nativeTerminalObserved !== true || replacedScope.delayedDeliveryMs !== 5000 || !(replacedScope.staleWindowMs >= 5500)
+      || ['sameCanonicalHash', 'newerRevisionPreserved', 'nativeWorkerTerminated', 'noLateScopePromotion', 'noPendingOperation', 'currentStatusPreserved'].some(key => replacedScope[key] !== true)) {
+      errors.push('An actual pending native scoped reply must be discarded after cancellation and same-document reopening.');
     }
     try {
       const saved = await readFile(evidencePath(root, path.join(directory, 'saved-preview.mcad')));

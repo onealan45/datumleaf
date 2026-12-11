@@ -192,6 +192,11 @@ test('lightweight release evidence requires separate exact authority and the act
         actualLocalVolumeMm3: 100, expectedLocalVolumeMm3: 100, nativeMemory: { retainedShapeEntries: 0, retainedHydratedVariants: 1 },
         onlySelectedDefinitionEvaluated: true, fullDocumentStillPreview: true, globalTopologyEmpty: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true },
       scopedAuthorityInvalidatedByReopen: { sameCanonicalHash: true, nativeWorkerTerminated: true, noRetainedScope: true, noGlobalExactPromotion: true },
+      scopedInFlightCancel: { phase: 'real native terminal received; host delivery pending', nativeTerminalObserved: true,
+        progress: { phase: 'definitions', completed: 1, total: 1 }, delayedDeliveryMs: 5000, staleWindowMs: 5500,
+        workerTerminated: true, noPublishedScope: true, documentPreserved: true, appliedRevisionUnchanged: true, noAutomaticRestart: true },
+      scopedDelayedReopen: { nativeTerminalObserved: true, delayedDeliveryMs: 5000, staleWindowMs: 5500,
+        sameCanonicalHash: true, newerRevisionPreserved: true, nativeWorkerTerminated: true, noLateScopePromotion: true, noPendingOperation: true, currentStatusPreserved: true },
       cancelExactUpgrade: { previewPreserved: true, documentPreserved: true, noFalseExactSettlement: true, noAutomaticRestart: true },
       exactUpgrade: { independentVolumeOracles: 10, exactBodies: 10, previewReleased: true },
       existingExactSettlementBarrier: { nativeUpgradeRequired: true, selectedScopeInsufficientForGlobalBarrier: true, exactGeometry: true },
@@ -236,6 +241,10 @@ test('lightweight release evidence requires separate exact authority and the act
     [value => { value.checks.selectedPartHydration.actualLocalVolumeMm3 = 99; }, /remain scoped/],
     [value => { value.checks.scopedAuthorityInvalidatedByReopen.nativeWorkerTerminated = false; }, /remain scoped/],
     [value => { value.checks.existingExactSettlementBarrier.selectedScopeInsufficientForGlobalBarrier = false; }, /remain scoped/],
+    [value => { value.checks.scopedInFlightCancel.nativeTerminalObserved = false; }, /pending native scoped reply/],
+    [value => { value.checks.scopedInFlightCancel.noAutomaticRestart = false; }, /pending native scoped reply/],
+    [value => { value.checks.scopedDelayedReopen.staleWindowMs = 1000; }, /pending native scoped reply/],
+    [value => { value.checks.scopedDelayedReopen.noLateScopePromotion = false; }, /pending native scoped reply/],
   ]) {
     const changed = structuredClone(report); change(changed);
     await f.write('reports/lightweight.json', changed);
