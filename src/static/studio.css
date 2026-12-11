@@ -802,15 +802,31 @@ body.cadstudio-route > main {
   pointer-events: none;
 }
 
-#bw-lightweight-status:not([hidden]) {
+/* Wrapped preview text and native progress must reserve separate space. */
+#bw-geometry-status {
   position: absolute;
   left: 12px;
+  right: 12px;
   bottom: 52px;
   z-index: 12;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+#bw-geometry-status > :not([hidden]) {
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+#bw-lightweight-status:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   padding: 9px 12px;
   border: 1px solid #bdcbd2;
   border-radius: 6px;
@@ -818,22 +834,28 @@ body.cadstudio-route > main {
   color: #203540;
   font-size: 12px;
 }
-#bw-lightweight-status button { flex-shrink: 0; padding: 5px 8px; font: inherit; cursor: pointer; }
-#bw-lightweight-status { flex-wrap: wrap; }
-#bw-lightweight-part-details:not([hidden]) { flex-basis: 100%; font-variant-numeric: tabular-nums; }
+#bw-lightweight-status button { flex-shrink: 0; max-width: 100%; padding: 5px 8px; font: inherit; cursor: pointer; }
+#bw-lightweight-message {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-height: 4.5em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+#bw-lightweight-part-details:not([hidden]) { flex-basis: 100%; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
-  #bw-lightweight-status:not([hidden]) { align-items: flex-start; flex-wrap: wrap; bottom: 42px; }
+  #bw-geometry-status { bottom: 42px; }
+  #bw-lightweight-status:not([hidden]) { align-items: flex-start; }
 }
 #bw-kernel-operation:not([hidden]) {
-  position: absolute;
-  left: 50%;
-  bottom: 54px;
-  transform: translateX(-50%);
-  z-index: 7;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   padding: 8px 12px;
   border: 1px solid #c8d5e2;
   border-radius: 5px;
@@ -841,7 +863,10 @@ body.cadstudio-route > main {
   color: #172b40;
   font-size: 13px;
 }
+#bw-kernel-operation-status { min-width: 0; overflow-wrap: anywhere; }
 #bw-kernel-operation button {
+  flex-shrink: 0;
+  max-width: 100%;
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -854,6 +879,11 @@ dialog #bw-kernel-operation:not([hidden]) {
 }
 body > #bw-kernel-operation:not([hidden]) {
   position: fixed;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  max-width: calc(100% - 32px);
 }
 
 .ws-agent-narration {

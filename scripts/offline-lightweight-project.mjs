@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
 import { createRepresentativeScaleProject } from '../tests/fixtures/representative-scale.mjs';
 import { canonicalStudioV5Project, createEmptyStudioV5RuntimePartProject, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
-import { decodeStudioProjectFile, STUDIO_PROJECT_FILE_FORMAT } from '../src/static/studio-project-file.js';
+import { decodeStudioProjectFile, encodeStudioProjectFile, STUDIO_PROJECT_FILE_FORMAT } from '../src/static/studio-project-file.js';
 
 const root = resolve(import.meta.dirname, '..'), options = {};
 for (let index = 2; index < process.argv.length; index += 2) {
@@ -52,6 +52,35 @@ async function exact() {
     assert(Math.abs(body.geometry.volume - expected) < 1e-5);
   }
   assert.deepEqual(await page.evaluate(() => window.__bwStudio.errors()), []);
+}
+async function cancelControlLayout() {
+  const layout = await page.evaluate(() => {
+    const control = document.getElementById('bw-kernel-operation-cancel');
+    const preview = document.getElementById('bw-lightweight-status');
+    const operation = document.getElementById('bw-kernel-operation');
+    const rect = element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
+    const button = rect(control), lightweightPanel = rect(preview), kernelPanel = rect(operation), workspace = rect(document.getElementById('bw-studio'));
+    const targets = [[.5, .5], [.15, .15], [.85, .15], [.15, .85], [.85, .85]].map(([x, y]) => {
+      const target = document.elementFromPoint(button.x + button.width * x, button.y + button.height * y);
+      return { x, y, ownPointerTarget: target === control || control.contains(target), hitId: target?.id || null };
+    });
+    return { viewport: { width: innerWidth, height: innerHeight }, lightweightPanel, kernelPanel, button, workspace, targets,
+      overlapArea: Math.max(0, Math.min(lightweightPanel.right, kernelPanel.right) - Math.max(lightweightPanel.x, kernelPanel.x))
+        * Math.max(0, Math.min(lightweightPanel.bottom, kernelPanel.bottom) - Math.max(lightweightPanel.y, kernelPanel.y)),
+      horizontalOverflow: Math.max(preview.scrollWidth - preview.clientWidth, operation.scrollWidth - operation.clientWidth),
+      enabled: !control.disabled && !control.hidden && !control.closest('[inert]'),
+      sameFlowHost: preview.parentNode === operation.parentNode && preview.parentNode.id === 'bw-geometry-status' };
+  });
+  assert.equal(layout.sameFlowHost, true);
+  assert.equal(layout.overlapArea, 0, 'The preview and native-operation panels must reserve separate layout space.');
+  assert.equal(layout.enabled, true);
+  assert(layout.button.width > 0 && layout.button.height > 0);
+  assert(layout.button.x >= Math.max(0, layout.workspace.x) && layout.button.y >= Math.max(0, layout.workspace.y)
+    && layout.button.right <= Math.min(layout.viewport.width, layout.workspace.right)
+    && layout.button.bottom <= Math.min(layout.viewport.height, layout.workspace.bottom), 'The entire cancellation control must remain inside the visible workspace.');
+  assert(layout.horizontalOverflow <= 1, 'A long body name must not expand a status panel outside its available width.');
+  assert(layout.targets.every(target => target.ownPointerTarget), 'The cancellation control must own its center and four inset pointer targets.');
+  return layout;
 }
 try {
   const executable = options.executable || (options.channel ? undefined : process.env.CHROME_PATH || puppeteer.executablePath());
@@ -139,6 +168,7 @@ try {
     return { pending: pending[0], state, hit };
   }
   const cancelPending = await holdRealScopedReply();
+  const desktopCancelLayout = await cancelControlLayout();
   await page.locator('#bw-kernel-operation-cancel').click();
   await page.waitForFunction(() => !window.__bwStudio.kernelWorkerActive() && !window.__bwStudio.geometryReadiness().hydrating);
   const cancelledScope = await snapshot();
@@ -169,6 +199,49 @@ try {
   report.checks.scopedDelayedReopen = { input: 'real pointer, Load selected part, file reopen', nativeTerminalObserved: true,
     delayedDeliveryMs: 5000, staleWindowMs: 5500, sameCanonicalHash: true, newerRevisionPreserved: true,
     nativeWorkerTerminated: true, noLateScopePromotion: true, noPendingOperation: true, currentStatusPreserved: true };
+
+  // Keep the geometry unchanged while giving the selected body's persisted
+  // name its full supported length. Decode a real project file; do not fake the
+  // banner text or bypass ordinary pointer hit testing.
+  const longBodyName = ('PrecisionEquipmentBody_超長設備零件名稱_').repeat(8).slice(0, 200);
+  assert.equal(longBodyName.length, 200);
+  const longDocument = structuredClone(decoded.document);
+  longDocument.projectId += '-long-body-name';
+  for (const part of longDocument.partDefinitions) for (const body of part.bodies) body.name = longBodyName;
+  const longPreview = { ...decoded.preview, documentHash: studioV5CanonicalHash(longDocument),
+    bodies: decoded.preview.bodies.map(body => ({ ...body, bodyName: longBodyName })) };
+  const longFile = await encodeStudioProjectFile(longDocument, { preview: longPreview });
+  assert.equal(longFile.previewIncluded, true); assert.deepEqual(longFile.warnings, []);
+  const decodedLongFile = await decodeStudioProjectFile(longFile.bytes);
+  assert.deepEqual(decodedLongFile.warnings, []);
+  assert(decodedLongFile.preview.bodies.every(body => body.bodyName === longBodyName));
+  const longPath = resolve(dirname(output), 'long-body-name-preview.mcad');
+  await writeFile(longPath, longFile.bytes);
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.locator('#bw-open-file').setInputFiles(longPath);
+  await page.waitForFunction(hash => window.__bwStudio.canonicalHash() === hash
+    && window.__bwStudio.geometryReadiness().mode === 'lightweight', longFile.documentHash);
+  const narrowPending = await holdRealScopedReply();
+  const narrowCancelLayout = await cancelControlLayout();
+  const persistedName = JSON.parse(narrowPending.state.document).partDefinitions
+    .find(part => part.id === narrowPending.hit.partId).bodies.find(body => body.id === decodedLongFile.preview.bodies.find(body => body.bodyId === narrowPending.hit.bodyId).sourceBodyId).name;
+  assert.equal(persistedName, longBodyName);
+  assert((await page.locator('#bw-lightweight-message').textContent()).includes(persistedName));
+  await page.screenshot({ path: resolve(dirname(output), 'narrow-cancel-controls.png') });
+  await page.locator('#bw-kernel-operation-cancel').click();
+  await page.waitForFunction(() => !window.__bwStudio.kernelWorkerActive() && !window.__bwStudio.geometryReadiness().hydrating);
+  const narrowCancelled = await snapshot();
+  assert.equal(narrowCancelled.document, narrowPending.state.document); assert.equal(narrowCancelled.applied, preview.applied);
+  assert.equal(narrowCancelled.readiness.selectedScope, null); assert.equal(narrowCancelled.exactBodies, 0);
+  assert.deepEqual(await page.evaluate(() => window.__bwStudio.scopedKernelPendingForTest()), []);
+  report.checks.cancelControlsReachable = { input: 'ordinary pointer click', nativeTerminalObserved: true,
+    desktop: desktopCancelLayout, narrow: narrowCancelLayout, persistedBodyNameLength: persistedName.length,
+    persistedNameVisible: true, longNameProject: { filename: 'long-body-name-preview.mcad', sha256: hash(longFile.bytes), bytes: longFile.bytes.length },
+    noForcedClick: true, narrowCancellationTerminatedWorker: true, documentPreserved: true, noPublishedScope: true };
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('#bw-open-file').setInputFiles(saved);
+  await page.waitForFunction(hash => window.__bwStudio.canonicalHash() === hash
+    && window.__bwStudio.geometryReadiness().mode === 'lightweight', preview.hash);
 
   const retryHit = await page.evaluate(id => window.__bwStudio.previewRenderedHitForTest(id), renderedHit.bodyId);
   assert(retryHit); await page.mouse.click(retryHit.x, retryHit.y);
