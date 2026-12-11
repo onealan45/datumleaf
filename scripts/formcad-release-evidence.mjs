@@ -67,7 +67,7 @@ const kinds = {
     dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
     checks: ['actualSavedPreview', 'sameTabExactToPreview', 'staleRestartRefused', 'freshOfflineLightweightOpen',
       'visiblePreviewAndPointer', 'samePageWebGlLifetime', 'selectedPartHydration', 'scopedAuthorityInvalidatedByReopen',
-      'scopedInFlightCancel', 'scopedDelayedReopen',
+      'scopedInFlightCancel', 'scopedDelayedReopen', 'cancelControlsReachable',
       'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'normalizedCacheDiscard', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
@@ -285,12 +285,32 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       || ['sameCanonicalHash', 'newerRevisionPreserved', 'nativeWorkerTerminated', 'noLateScopePromotion', 'noPendingOperation', 'currentStatusPreserved'].some(key => replacedScope[key] !== true)) {
       errors.push('An actual pending native scoped reply must be discarded after cancellation and same-document reopening.');
     }
+    const controls = check?.cancelControlsReachable;
+    const reachable = (layout, width, height) => layout?.viewport?.width === width && layout.viewport.height === height
+      && layout.enabled === true && layout.sameFlowHost === true && layout.overlapArea === 0 && layout.horizontalOverflow <= 1
+      && Array.isArray(layout.targets) && layout.targets.length === 5 && layout.targets.every(target => target.ownPointerTarget === true)
+      && layout.button?.width > 0 && layout.button.height > 0
+      && layout.button.x >= Math.max(0, layout.workspace?.x) && layout.button.y >= Math.max(0, layout.workspace?.y)
+      && layout.button.right <= Math.min(width, layout.workspace?.right) && layout.button.bottom <= Math.min(height, layout.workspace?.bottom);
+    if (controls?.input !== 'ordinary pointer click' || controls.nativeTerminalObserved !== true
+      || controls.persistedBodyNameLength !== 200 || controls.persistedNameVisible !== true
+      || ['noForcedClick', 'narrowCancellationTerminatedWorker', 'documentPreserved', 'noPublishedScope'].some(key => controls[key] !== true)
+      || !reachable(controls.desktop, 1440, 1000) || !reachable(controls.narrow, 640, 900)) {
+      errors.push('Actual cancellation controls must remain reachable in desktop and narrow layouts with a persisted long body name.');
+    }
     try {
       const saved = await readFile(evidencePath(root, path.join(directory, 'saved-preview.mcad')));
       if (saved.length !== check?.actualSavedPreview?.bytes || digest(saved) !== check?.actualSavedPreview?.sha256) {
         errors.push('The saved lightweight project bytes differ from the tested preview.');
       }
     } catch (error) { errors.push('The tested lightweight project file is unavailable: ' + error.message); }
+    try {
+      const saved = await readFile(evidencePath(root, path.join(directory, 'long-body-name-preview.mcad')));
+      if (controls?.longNameProject?.filename !== 'long-body-name-preview.mcad'
+        || saved.length !== controls.longNameProject.bytes || digest(saved) !== controls.longNameProject.sha256) {
+        errors.push('The saved long-name preview differs from the actual cancellation layout fixture.');
+      }
+    } catch (error) { errors.push('The tested long-name preview file is unavailable: ' + error.message); }
   }
   if (kind === 'output' && (env.headless !== false || report.checks?.nativePrintPreview?.cancelled !== true || report.checks?.unicodeNativePrintPreview?.cancelled !== true)) errors.push('Native print preview completion is absent');
   if (kind === 'tubeFrame' && report.profile?.area !== 304) errors.push('Hollow 40x40x2 section evidence is absent');

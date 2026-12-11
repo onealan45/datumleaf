@@ -173,7 +173,13 @@ test('lightweight release evidence requires separate exact authority and the act
     dependencies.push({ path: file, sha256: sha('fixture: ' + file) });
   }
   const saved = '{"fixture":"saved preview"}';
+  const longSaved = '{"fixture":"saved long-name preview"}';
   await f.write('reports/saved-preview.mcad', saved);
+  await f.write('reports/long-body-name-preview.mcad', longSaved);
+  const controlLayout = (width, height) => ({ viewport: { width, height }, enabled: true, sameFlowHost: true,
+    overlapArea: 0, horizontalOverflow: 0, targets: Array.from({ length: 5 }, () => ({ ownPointerTarget: true })),
+    button: { x: 10, y: height - 50, width: 150, height: 30, right: 160, bottom: height - 20 },
+    workspace: { x: 0, y: 100, right: width, bottom: height } });
   const report = { schema: 'datumleaf.offline-lightweight-project/v1', ok: true,
     htmlSha256: f.browser.html.sha256, environment: f.browser.environment, errors: [], networkRequests: [],
     verifier: { sha256: sha(verifier), dependencies }, checks: {
@@ -197,6 +203,10 @@ test('lightweight release evidence requires separate exact authority and the act
         workerTerminated: true, noPublishedScope: true, documentPreserved: true, appliedRevisionUnchanged: true, noAutomaticRestart: true },
       scopedDelayedReopen: { nativeTerminalObserved: true, delayedDeliveryMs: 5000, staleWindowMs: 5500,
         sameCanonicalHash: true, newerRevisionPreserved: true, nativeWorkerTerminated: true, noLateScopePromotion: true, noPendingOperation: true, currentStatusPreserved: true },
+      cancelControlsReachable: { input: 'ordinary pointer click', nativeTerminalObserved: true,
+        desktop: controlLayout(1440, 1000), narrow: controlLayout(640, 900), persistedBodyNameLength: 200,
+        persistedNameVisible: true, longNameProject: { filename: 'long-body-name-preview.mcad', bytes: Buffer.byteLength(longSaved), sha256: sha(longSaved) },
+        noForcedClick: true, narrowCancellationTerminatedWorker: true, documentPreserved: true, noPublishedScope: true },
       cancelExactUpgrade: { previewPreserved: true, documentPreserved: true, noFalseExactSettlement: true, noAutomaticRestart: true },
       exactUpgrade: { independentVolumeOracles: 10, exactBodies: 10, previewReleased: true },
       existingExactSettlementBarrier: { nativeUpgradeRequired: true, selectedScopeInsufficientForGlobalBarrier: true, exactGeometry: true },
@@ -245,6 +255,10 @@ test('lightweight release evidence requires separate exact authority and the act
     [value => { value.checks.scopedInFlightCancel.noAutomaticRestart = false; }, /pending native scoped reply/],
     [value => { value.checks.scopedDelayedReopen.staleWindowMs = 1000; }, /pending native scoped reply/],
     [value => { value.checks.scopedDelayedReopen.noLateScopePromotion = false; }, /pending native scoped reply/],
+    [value => { value.checks.cancelControlsReachable.narrow.overlapArea = 100; }, /cancellation controls must remain reachable/],
+    [value => { value.checks.cancelControlsReachable.narrow.targets[2].ownPointerTarget = false; }, /cancellation controls must remain reachable/],
+    [value => { value.checks.cancelControlsReachable.narrow.button.right = 700; }, /cancellation controls must remain reachable/],
+    [value => { value.checks.cancelControlsReachable.noForcedClick = false; }, /cancellation controls must remain reachable/],
   ]) {
     const changed = structuredClone(report); change(changed);
     await f.write('reports/lightweight.json', changed);
@@ -253,6 +267,9 @@ test('lightweight release evidence requires separate exact authority and the act
     assert.match(result.results.at(-1).reasons.join(), message);
   }
   await f.write('reports/lightweight.json', report);
+  await f.write('reports/long-body-name-preview.mcad', 'substituted long-name file');
+  assert.match((await f.external()).results.at(-1).reasons.join(), /saved long-name preview differs/);
+  await f.write('reports/long-body-name-preview.mcad', longSaved);
   await f.write('reports/saved-preview.mcad', 'substituted file');
   assert.match((await f.external()).results.at(-1).reasons.join(), /saved lightweight project bytes differ/);
 });
