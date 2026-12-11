@@ -71,8 +71,14 @@ async function progressiveRequest(message) {
           const now = performance.now();
           receipt.maximumProgressGapMs = Math.max(receipt.maximumProgressGapMs, now - lastProgressAt);
           lastProgressAt = now;
-          receipt.checkpoints.push({ sequence: message.sequence, phase: message.phase,
-            completed: message.completed, total: message.total, elapsedMs: now - started });
+          const previous = receipt.checkpoints.at(-1);
+          const checkpoint = { sequence: message.sequence, phase: message.phase,
+            completed: message.completed, total: message.total, elapsedMs: now - started };
+          receipt.checkpoints.push(checkpoint);
+          if (!previous || previous.phase !== message.phase || previous.total !== message.total ||
+              message.completed === message.total || message.sequence % 100 === 0) {
+            console.log(JSON.stringify({ requestId: request.requestId, ...checkpoint }));
+          }
         },
       });
       kernel.request(request, KERNEL_TOTAL_TIMEOUT_MS, message => {
@@ -128,7 +134,7 @@ async function writeJsonArtifact(name, value) {
   await writeFile(path, bytes);
   return { path, identity: { file: basename(path), bytes: Buffer.byteLength(bytes), sha256: sha256(bytes) } };
 }
-async function inspectDrawingOutput(drawing, finalBom) {
+async function writeDrawingOutput(drawing, finalBom) {
   const native = await writeJsonArtifact('equipment-native-projection.json', drawing);
   const expectedNames = new Map(Object.entries(sourceManifest.engineeringPartNumbers).map(([name, pn]) => [pn, name]));
   const projection = await writeJsonArtifact('equipment-sheet-projection.json', equipmentOutputProjection(drawing, project, revision,
@@ -146,9 +152,15 @@ async function inspectDrawingOutput(drawing, finalBom) {
   report.outputArtifacts = { native: native.identity, projection: projection.identity,
     svg: { file: basename(svgPath), bytes: Buffer.byteLength(sheet.svg), sha256: sha256(sheet.svg) },
     csv: { file: basename(csvPath), bytes: Buffer.byteLength(csv), sha256: sha256(csv) } };
+  return { svgSha256: report.outputArtifacts.svg.sha256, csvSha256: report.outputArtifacts.csv.sha256, exactSolidCount: expectedBodyCount,
+    views: drawing.views.map(view => view.view), sheet: sheet.manifest.sheet, bom: drawing.manifest.bom,
+    exactProjectionEvidence: sheet.manifest.exactProjectionEvidence };
+}
+async function inspectSavedDrawingOutput() {
+  const artifactPath = key => resolve(dirname(reportPath), report.outputArtifacts[key].file);
   const inspectionPath = resolve(dirname(reportPath), 'equipment-output-inspection.json');
   await promisify(execFile)(process.env.FORMCAD_PDF_PYTHON || 'python', [resolve(root, 'scripts/formcad-inspect-equipment-output.py'),
-    '--svg', svgPath, '--csv', csvPath, '--native', native.path, '--projection', projection.path, '--report', inspectionPath],
+    '--svg', artifactPath('svg'), '--csv', artifactPath('csv'), '--native', artifactPath('native'), '--projection', artifactPath('projection'), '--report', inspectionPath],
   { timeout: 240000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
   const inspectionBytes = await readFile(inspectionPath);
   const inspection = JSON.parse(inspectionBytes.toString('utf8'));
@@ -156,10 +168,7 @@ async function inspectDrawingOutput(drawing, finalBom) {
   assert.equal(inspection.svg.sha256, report.outputArtifacts.svg.sha256);
   assert.equal(inspection.csv.sha256, report.outputArtifacts.csv.sha256);
   assert.deepEqual(inspection.csvRows.rows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
-  return { svgSha256: inspection.svg.sha256, csvSha256: inspection.csv.sha256, exactSolidCount: expectedBodyCount,
-    views: drawing.views.map(view => view.view), sheet: sheet.manifest.sheet, bom: drawing.manifest.bom,
-    exactProjectionEvidence: sheet.manifest.exactProjectionEvidence,
-    outputInspection: { file: basename(inspectionPath), sha256: sha256(inspectionBytes), result: inspection } };
+  return { file: basename(inspectionPath), sha256: sha256(inspectionBytes), result: inspection };
 }
 
 try {
@@ -245,12 +254,14 @@ try {
   record('completeExactInspection');
   apply('drawing.book.initialize', { title: 'Equipment service drawing', templateId: 'iso-a3-landscape', name: 'Service revision A',
     scale: 'fit', views: ['front', 'top', 'right', 'iso'] });
-  const drawing = await progressiveRequest({ kind: 'drawing-v5', requestId: 'equipment-drawing-' + ++revision, projectId: project.projectId,
-    revision, document: project, views: ['front', 'top', 'right', 'iso'] });
-  assert.deepEqual(drawing.errors, []); assert.equal(drawing.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
-  assert.equal(drawing.manifest.hlrPerformance.placedCompoundEvidence.solidCount, expectedBodyCount);
-  assert.deepEqual(drawing.manifest.bom, finalBom.flatRows);
-  report.checks.drawingAndBom = await inspectDrawingOutput(drawing, finalBom);
+  {
+    const drawing = await progressiveRequest({ kind: 'drawing-v5', requestId: 'equipment-drawing-' + ++revision, projectId: project.projectId,
+      revision, document: project, views: ['front', 'top', 'right', 'iso'] });
+    assert.deepEqual(drawing.errors, []); assert.equal(drawing.manifest.exactProjectionEvidence.kind, 'occt-hlr-exact');
+    assert.equal(drawing.manifest.hlrPerformance.placedCompoundEvidence.solidCount, expectedBodyCount);
+    assert.deepEqual(drawing.manifest.bom, finalBom.flatRows);
+    report.checks.drawingAndBom = await writeDrawingOutput(drawing, finalBom);
+  }
   record('completeExactDrawing');
   const persisted = JSON.stringify(project);
   await writeFile(resolve(dirname(reportPath), 'equipment-complete.mcad'), persisted + '\n');
@@ -263,6 +274,9 @@ try {
   const restoredMeasurement = await inspect('measurements'); close(restoredMeasurement.measurementResults[0].value, Math.sqrt(674), 'Restored clearance');
   assert.equal(new Set(report.states.map(state => state.projectId)).size, 1);
   report.checks.reopen = { sameProjectThroughEveryStage: true, projectSha256: sha256(persisted), exactGeometryUnchanged: true, savedMeasurementMm: restoredMeasurement.measurementResults[0].value };
+  await kernel.dispose(); kernel = undefined;
+  report.checks.drawingAndBom.outputInspection = await inspectSavedDrawingOutput();
+  record('independentOutputReadback');
   report.ok = true;
 } catch (error) { report.failure = { message: String(error), stack: error?.stack }; }
 finally { await kernel?.dispose(); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }
