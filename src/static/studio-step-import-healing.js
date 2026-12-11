@@ -58,7 +58,6 @@ function exactBounds(oc, shape) {
 function edgeUseEvidence(oc, rc, shape) {
   const buckets = new Map();
   const retained = [];
-  const faceEnum = oc.TopAbs_ShapeEnum.TopAbs_FACE;
   const edgeEnum = oc.TopAbs_ShapeEnum.TopAbs_EDGE;
   const shapeEnum = oc.TopAbs_ShapeEnum.TopAbs_SHAPE;
   let faceCount = 0;

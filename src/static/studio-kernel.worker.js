@@ -51,7 +51,6 @@ import {
   STUDIO_V5_FEATURE_INPUT_ERROR_CODES,
   assertStudioV5FeatureContract,
   assertStudioV5FeatureStructure,
-  assertStudioV5FeatureType,
 } from '/static/studio-v5-feature-types.js';
 import { canonicalStudioBrepEvidence } from '/static/studio-brep-evidence.js';
 import { createStudioOffsetFeatureHistory } from '/static/studio-offset-feature-history.js';
@@ -1900,13 +1899,6 @@ function featureFailureCode(feature, error) {
     .toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'FEATURE';
   const raw = String(error?.message || error).trim();
   return /^\d+$/.test(raw) ? type + '_KERNEL_REJECTED' : type + '_REBUILD_FAILED';
-}
-
-function v5RootPart(document) {
-  if (document.rootDocument?.kind !== 'part') throw new Error('This worker request requires a schema-5 part document.');
-  const part = (document.partDefinitions || []).find((entry) => entry.id === document.rootDocument.partId);
-  if (!part) throw new Error('The schema-5 root part is missing.');
-  return part;
 }
 
 function stableSource(value) {
@@ -4565,86 +4557,11 @@ function pathWire3d(document, part, sketch, N, stack = []) {
   }
 }
 
-function sectionFrames(document, part, sectionSketches) {
-  const datums = resolveStudioV5Datums(document, part.id);
-  return sectionSketches.map((sketch) => datums.resolve(sketch.support.ownerId));
-}
-
-function requireGuideIntersections(document, part, guideSketch, frames, N) {
-  const points = evaluatedSketchPoints(guideSketch, N);
-  for (let index = 0; index < frames.length; index++) {
-    const frame = frames[index];
-    const intersects = points.some((point) => Math.abs(studioV5VectorMath.dot(studioV5VectorMath.subtract(point, frame.origin), frame.normal)) <= 1e-5);
-    if (!intersects) throw new Error('guide curve misses Loft section ' + (index + 1));
-  }
-}
-
 function loftContinuity(oc, feature) {
   const values = [feature.continuity?.start, feature.continuity?.end];
   if (values.includes('curvature')) return oc.GeomAbs_Shape.GeomAbs_C2;
   if (values.includes('tangent')) return oc.GeomAbs_Shape.GeomAbs_C1;
   return oc.GeomAbs_Shape.GeomAbs_C0;
-}
-
-function pipeShellFromProfiles(profileWires, spine, options = {}) {
-  const oc = rc.getOC();
-  const builder = new oc.BRepOffsetAPI_MakePipeShell(spine.wrapped);
-  const progress = new oc.Message_ProgressRange_1();
-  let law = null;
-  let trimmedLaw = null;
-  let step = 'initialization';
-  try {
-    const transition = {
-      transformed: oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_Transformed,
-      round: oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RoundCorner,
-      right: oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner,
-    }[options.transition || 'right'];
-    step = 'transition setup';
-    builder.SetTransitionMode(transition);
-    if (options.auxiliarySpine) {
-      step = 'guide setup';
-      builder.SetMode_5(options.auxiliarySpine.wrapped, false, oc.BRepFill_TypeOfContact.BRepFill_NoContact);
-    } else if (options.fixedDirection) {
-      step = 'fixed-direction setup';
-      const direction = rc.makeDirection(options.fixedDirection);
-      try { builder.SetMode_3(direction); } finally { direction.delete(); }
-    } else {
-      step = 'orientation setup';
-      builder.SetMode_1(options.frenet === true);
-    }
-    if (profileWires.length === 1 && options.scaleEnd != null && Math.abs(options.scaleEnd - 1) > 1e-9) {
-      law = new oc.Law_Linear();
-      law.Set(0, 1, spine.length, options.scaleEnd);
-      trimmedLaw = law.Trim(0, spine.length, 1e-6);
-      step = 'scale-law profile setup';
-      builder.SetLaw_1(profileWires[0].wrapped, trimmedLaw, false, true);
-    } else {
-      step = 'profile setup';
-      profileWires.forEach((wire) => builder.Add_1(wire.wrapped, false, true));
-    }
-    step = 'build';
-    builder.Build(progress);
-    if (options.solid !== false) { step = 'solid closure'; builder.MakeSolid(); }
-    step = 'shape extraction';
-    let shape;
-    try { shape = rc.cast(builder.Shape()); }
-    catch (error) { throw new Error('pipe-shell result unavailable: ' + String(error?.message || error)); }
-    if (!shape || shape.isNull) throw new Error('OpenCascade could not build the requested guided shape');
-    if (options.withBounds) {
-      const firstWire = rc.cast(builder.FirstShape());
-      const lastWire = rc.cast(builder.LastShape());
-      if (!rc.isWire(firstWire) || !rc.isWire(lastWire)) throw new Error('guided Loft did not retain usable end profiles');
-      return [shape, firstWire, lastWire];
-    }
-    return shape;
-  } catch (error) {
-    throw new Error('guided shape failed during ' + step + ': ' + String(error?.message || error));
-  } finally {
-    try { trimmedLaw?.delete(); } catch {}
-    try { law?.delete(); } catch {}
-    progress.delete();
-    builder.delete();
-  }
 }
 
 function generatedTwistGuide(path, twistAngle) {
@@ -6866,7 +6783,6 @@ async function buildV5Document(document, options = {}) {
   const featureById = new Map(part.features.map((feature) => [feature.id, feature]));
   const bodyById = new Map(part.bodies.map((body) => [body.id, body]));
   const cache = options.cache || new Map();
-  const previousCache = options.previousCache || new Map();
   const evaluating = new Set();
   const signatures = new Map();
   const signing = new Set();
@@ -7144,8 +7060,6 @@ async function buildV5Document(document, options = {}) {
     const preparedVariant = prepareStudioV5Project(variantDocument);
     const built = await buildV5Document(preparedVariant, {
       partId: part.id,
-      cache: new Map(),
-      previousCache: new Map(),
       skipBodyPatterns: true,
     });
     const seed = built.results.get(pattern.sourceBodyId);
@@ -8929,7 +8843,7 @@ async function snapshotIndependentDefinition(request) {
   let built = null;
   const transfer = [];
   try {
-    built = await buildV5Document(document, { partId: part.id, cache: new Map(), previousCache: new Map() });
+    built = await buildV5Document(document, { partId: part.id });
     const results = [...built.results].map(([id, entry]) => {
       let serialized = null;
       let serializationError = null;
@@ -9056,7 +8970,7 @@ async function buildV5Assembly(document, options = {}) {
   const canCreateWorker = typeof globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ === 'function'
     || typeof Worker === 'function';
   let parallelTasks = options.parallelDefinitions === true && canCreateWorker && definitionWorkerCount() > 1
-      && !(options.cache?.size || options.previousCache?.size) && !document.metadata?.editContext
+      && !options.cache?.size && !document.metadata?.editContext
     ? [...variantTasks.values()].filter((task) => independentDefinition(task.part)) : [];
   // Small edits and reused checkpoints keep their existing single-kernel path.
   // The pool is bounded by both this useful-work threshold and a four-worker
@@ -9072,7 +8986,6 @@ async function buildV5Assembly(document, options = {}) {
       const built = snapshot ? restoreDefinitionSnapshot(task, snapshot) : await buildV5Document(task.document, {
         ...options, partId: task.partId,
         cache: cacheView(options.cache, task.variantKey),
-        previousCache: cacheView(options.previousCache, task.variantKey),
       });
       if (snapshot) { parallelBuilds.push(built); snapshots.delete(task.variantKey); }
       built.variantKey = task.variantKey;
@@ -9334,11 +9247,7 @@ async function buildSmartFastenerCatalogSelection(selection) {
     if (!parameter) throw new Error('Smart Fastener canonical catalog parameter "' + name + '" is missing.');
     parameter.value = value;
   }
-  const built = await buildV5Document(document, {
-    partId: selection.partId,
-    cache: new Map(),
-    previousCache: new Map(),
-  });
+  const built = await buildV5Document(document, { partId: selection.partId });
   const result = built.results.get(selection.bodyId);
   if (built.errors.length || !result?.shape || result.error || result.lastValid
       || result.geometry?.valid !== true || result.geometry?.brepValid !== true || result.geometry?.solidCount !== 1) {
@@ -9463,7 +9372,6 @@ async function createSmartFastenerPlan(document, targetOccurrenceId) {
   try {
     built = await buildV5Assembly(document, {
       cache: new Map(),
-      previousCache: new Map(),
       previousSolutions: new Map(),
       skipSmartFastenerEvidence: true,
     });
@@ -10437,7 +10345,7 @@ async function hydratePartV5(request) {
   let retained = false;
   try {
     request.onProgress?.('definitions', 0, 1);
-    built = await buildV5Document(plan.document, { partId: plan.partId, cache: new Map(), previousCache: new Map(), onProgress: request.onProgress, assertCurrent: request.assertCurrent });
+    built = await buildV5Document(plan.document, { partId: plan.partId, onProgress: request.onProgress, assertCurrent: request.assertCurrent });
     if (built.errors.length) throw codedFeatureError('PART_HYDRATION_FAILED', built.errors[0].message, { diagnostics: built.errors });
     const localResults = [
       ...built.part.bodies.map(body => ({ body, result: built.results.get(body.id) })),
@@ -10501,7 +10409,7 @@ async function rebuildV5(request) {
     });
   }
   const previousCache = currentBodyCache;
-  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, previousCache, onProgress: request.onProgress, assertCurrent: request.assertCurrent });
+  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, onProgress: request.onProgress, assertCurrent: request.assertCurrent });
   const nextCache = new Map();
   const rejectedBuildResults = [];
   const serializationFailuresByBodyId = new Map();
@@ -10654,7 +10562,6 @@ async function rebuildV5Assembly(request) {
     assertCurrent: request.assertCurrent,
     onProgress: request.onProgress,
     cache: previousCache,
-    previousCache,
     previousSolutions: previousAssemblySolutionsFor(request.document),
   });
   const nextCache = new Map();
@@ -10769,7 +10676,7 @@ async function validateV5(request) {
   const context = effectiveConfiguredRootDocument(request.document);
   const preparedRequest = { ...request, document: context.authoredDocument };
   if (context.authoredDocument.rootDocument?.kind === 'assembly') return validateV5Assembly(preparedRequest);
-  const built = await buildV5Document(context.effectiveDocument, { cache: currentBodyCache, previousCache: currentBodyCache, onProgress: request.onProgress });
+  const built = await buildV5Document(context.effectiveDocument, { cache: currentBodyCache, onProgress: request.onProgress });
   const bodies = built.part.bodies.map((body) => {
     const result = built.results.get(body.id);
     return {
@@ -10810,7 +10717,6 @@ async function validateV5Assembly(request) {
   const built = await buildV5Assembly(request.document, {
     onProgress: request.onProgress,
     cache: currentBodyCache,
-    previousCache: currentBodyCache,
     previousSolutions: previousAssemblySolutionsFor(request.document),
   });
   const bodies = built.runtimeBodies.map((runtime) => ({
@@ -11021,7 +10927,6 @@ async function inspectV5(request) {
     built = await buildV5Assembly(request.document, {
       onProgress: request.onProgress,
       cache: currentBodyCache,
-      previousCache: currentBodyCache,
       previousSolutions: previousAssemblySolutionsFor(request.document),
     });
     runtimes = built.runtimeBodies;
@@ -11030,7 +10935,7 @@ async function inspectV5(request) {
     inspectedDocument = context.effectiveDocument;
     configuration = context.configuration;
     effectiveDocumentHash = context.effectiveDocumentHash;
-    built = await buildV5Document(inspectedDocument, { cache: currentBodyCache, previousCache: currentBodyCache, onProgress: request.onProgress });
+    built = await buildV5Document(inspectedDocument, { cache: currentBodyCache, onProgress: request.onProgress });
     runtimes = [
       ...built.part.bodies.map((body) => {
         const result = built.results.get(body.id);
@@ -13401,7 +13306,6 @@ async function drawingDocument(request) {
       const built = await buildV5Assembly(request.document, {
         onProgress: request.onProgress,
         cache: new Map(),
-        previousCache: new Map(),
         previousSolutions: new Map(),
       });
       const placed = [];
@@ -13516,7 +13420,7 @@ async function drawingDocument(request) {
       }
   } else {
       const context = effectiveConfiguredRootDocument(request.document);
-      const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map(), onProgress: request.onProgress });
+      const built = await buildV5Document(context.effectiveDocument, { onProgress: request.onProgress });
       const runtimeBodies = [
         ...built.part.bodies.map((body) => ({ body, result: built.results.get(body.id) })),
         ...[...built.patternResults.values()].map((result) => ({ body: result.body, result })),
@@ -14034,7 +13938,7 @@ function exportNativeSingleSolidBrep(shape) {
 async function exportV5Document(request) {
   if (request.document.rootDocument?.kind === 'assembly') return exportV5AssemblyDocument(request);
   const context = effectiveConfiguredRootDocument(request.document);
-  const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map(), onProgress: request.onProgress });
+  const built = await buildV5Document(context.effectiveDocument, { onProgress: request.onProgress });
   request.onProgress?.('export', 0, 1);
   const runtimeBodies = [
     ...built.part.bodies.map((body) => ({ body, result: built.results.get(body.id) })),
@@ -14115,7 +14019,7 @@ async function exportV5Document(request) {
 async function freezePatternOccurrences(request) {
   if (request.document?.rootDocument?.kind !== 'part') throw new Error('Pattern materialization requires a part document');
   const context = effectiveConfiguredRootDocument(request.document);
-  const built = await buildV5Document(context.effectiveDocument, { cache: new Map(), previousCache: new Map() });
+  const built = await buildV5Document(context.effectiveDocument);
   const requestedIds = new Set(request.bodyIds || []);
   const selected = [...built.patternResults.values()].filter((result) => requestedIds.has(result.body.id));
   const errors = [
@@ -14154,7 +14058,7 @@ async function freezePatternOccurrences(request) {
 }
 
 async function exportV5AssemblyDocument(request) {
-  const built = await buildV5Assembly(request.document, { cache: new Map(), previousCache: new Map(), previousSolutions: new Map(), onProgress: request.onProgress });
+  const built = await buildV5Assembly(request.document, { cache: new Map(), previousSolutions: new Map(), onProgress: request.onProgress });
   request.onProgress?.('export', 0, 1);
   try {
   const available = built.runtimeBodies.filter((runtime) => runtime.visible && !runtime.suppressed);

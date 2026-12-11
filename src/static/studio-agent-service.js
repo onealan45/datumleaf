@@ -128,10 +128,7 @@ import { STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM } from './studio-direct-edit.js';
 import { previewStudioAssemblyDrag } from './studio-assembly-drag.js';
 import { beginStudioSketchDrag, settleStudioSketchDrag } from './studio-sketch-drag.js';
 import { createStudioV5PierceResolver } from './studio-sketch-pierce.js';
-import {
-  hasStudioExactTangentFilletPolicy,
-  setStudioExactTangentFilletPolicy,
-} from './studio-kernel-robustness.js';
+import { setStudioExactTangentFilletPolicy } from './studio-kernel-robustness.js';
 import {
   STUDIO_THREAD_SCHEMA_V2,
   assertStudioThreadFeature,
