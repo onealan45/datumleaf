@@ -59,6 +59,7 @@ assert(subscribed.progress.some((entry) => entry.phase !== 'preparing'));
 assert.deepEqual(subscribed.geometry, plain.geometry, 'Progress must not alter exact geometry.');
 const hosted = await createHeadlessKernel({ staticDir: resolve('src/static') });
 try {
+  await hosted.waitForKernel();
   const result = await hosted.request({ kind: 'rebuild', requestId: 'hosted-progress', projectId: project.projectId, revision: 1, document: project, reportProgress: true });
   assert.deepEqual(verifyGeometry(result), plain.geometry, 'The headless host must await the terminal result instead of settling on progress.');
 } finally { await hosted.dispose(); }
