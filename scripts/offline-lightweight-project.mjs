@@ -124,6 +124,38 @@ try {
   report.checks.visiblePreviewAndPointer = { renderedHit, input: 'real pointer click', selectedBodyId: (await snapshot()).readiness.selectedPreviewBodyId,
     noExactPromotion: true, compactSaveIconVisible: true };
 
+  await page.locator('#bw-lightweight-load-part').click();
+  await page.waitForFunction(() => window.__bwStudio.geometryReadiness().selectedScope?.exactGeometry === true && !window.__bwStudio.geometryReadiness().hydrating);
+  const selected = await snapshot(), scope = selected.readiness.selectedScope;
+  assert.equal(scope.partId, renderedHit.partId); assert.equal(scope.documentHash, preview.hash);
+  assert(scope.occurrencePaths.some(path => JSON.stringify(path) === JSON.stringify(renderedHit.occurrencePath)));
+  assert.equal(selected.readiness.mode, 'lightweight'); assert.equal(selected.readiness.exactGeometry, false);
+  assert.equal(selected.applied, preview.applied); assert.equal(selected.hash, preview.hash); assert.equal(selected.exactBodies, 0);
+  assert.deepEqual(selected.readiness.evaluatedPartIds, [renderedHit.partId]);
+  const localVolume = scope.localBodies.reduce((sum, body) => sum + body.geometry.volume, 0);
+  const expectedVolume = manifest.definitions.find(entry => entry.partId === renderedHit.partId).expectedVolumeMm3;
+  assert(Math.abs(localVolume - expectedVolume) < 1e-5);
+  const scopedMemory = await page.evaluate(() => window.__bwStudio.kernelMemoryForTest());
+  assert.equal(scopedMemory.retainedShapeEntries, 0); assert.equal(scopedMemory.retainedHydratedVariants, 1);
+  assert.equal(await page.evaluate(() => window.__bwStudio.topologyInventoryForTest().length), 0);
+  assert(await page.evaluate(id => window.__bwStudio.previewRenderedHitForTest(id), renderedHit.bodyId));
+  await page.locator('#bw-lightweight-part-details').waitFor({ state: 'visible' });
+  await page.screenshot({ path: resolve(dirname(output), 'selected-exact-part.png') });
+  report.checks.selectedPartHydration = { input: 'real surface pointer and Load selected part button', partId: renderedHit.partId,
+    occurrencePath: renderedHit.occurrencePath, actualLocalVolumeMm3: localVolume, expectedLocalVolumeMm3: expectedVolume,
+    nativeMemory: scopedMemory, onlySelectedDefinitionEvaluated: true, fullDocumentStillPreview: true,
+    globalTopologyEmpty: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true };
+
+  // Reopening the same identity/hash is still a new live request lifetime.
+  // The previous scoped native owner and its authority must both disappear.
+  await page.locator('#bw-open-file').setInputFiles(saved);
+  await page.waitForFunction(revision => window.__bwStudio.documentRevision() > revision && window.__bwStudio.geometryReadiness().mode === 'lightweight', selected.revision);
+  const replacedScope = await snapshot();
+  assert.equal(replacedScope.worker, false); assert.equal(replacedScope.readiness.selectedScope, null);
+  assert.equal(replacedScope.readiness.retainedVariantCount, 0); assert.equal(replacedScope.applied, preview.applied);
+  report.checks.scopedAuthorityInvalidatedByReopen = { sameCanonicalHash: replacedScope.hash === selected.hash, nativeWorkerTerminated: true,
+    noRetainedScope: true, noGlobalExactPromotion: true };
+
   await page.evaluate(() => window.__bwStudio.delayNextKernelReply(5000));
   await page.locator('#bw-lightweight-load-exact').click();
   await page.locator('#bw-kernel-operation-cancel').waitFor({ state: 'visible' });
@@ -153,11 +185,18 @@ try {
   await freshPage();
   await page.locator('#bw-open-file').setInputFiles(saved);
   await page.waitForFunction(() => window.__bwStudio.geometryReadiness().mode === 'lightweight');
+  const barrierHit = await page.evaluate(() => window.__bwStudio.previewRenderedHitForTest());
+  assert(barrierHit); await page.mouse.click(barrierHit.x, barrierHit.y);
+  await page.waitForFunction(id => window.__bwStudio.geometryReadiness().selectedPreviewBodyId === id, barrierHit.bodyId);
+  await page.locator('#bw-lightweight-load-part').click();
+  await page.waitForFunction(() => window.__bwStudio.geometryReadiness().selectedScope?.exactGeometry === true && !window.__bwStudio.geometryReadiness().hydrating);
+  assert.equal((await snapshot()).readiness.exactGeometry, false);
   const settlement = await page.evaluate(() => window.__bwStudio.latestDocumentSettlementForTest());
   await exact();
   assert.equal(settlement.status, 'settled');
   assert.equal(settlement.kernel.exactGeometry, true);
-  report.checks.existingExactSettlementBarrier = { nativeUpgradeRequired: true, exactGeometry: true, canonicalHashUnchanged: (await snapshot()).hash === before.hash };
+  report.checks.existingExactSettlementBarrier = { nativeUpgradeRequired: true, selectedScopeInsufficientForGlobalBarrier: true,
+    exactGeometry: true, canonicalHashUnchanged: (await snapshot()).hash === before.hash };
 
   const damaged = structuredClone(envelope);
   damaged.preview.documentHash = '0'.repeat(64);

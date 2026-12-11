@@ -819,6 +819,8 @@ body.cadstudio-route > main {
   font-size: 12px;
 }
 #bw-lightweight-status button { flex-shrink: 0; padding: 5px 8px; font: inherit; cursor: pointer; }
+#bw-lightweight-status { flex-wrap: wrap; }
+#bw-lightweight-part-details:not([hidden]) { flex-basis: 100%; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
   #bw-lightweight-status:not([hidden]) { align-items: flex-start; flex-wrap: wrap; bottom: 42px; }
 }

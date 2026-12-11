@@ -991,6 +991,12 @@
   const KERNEL_COMPACTION_REBUILD_INTERVAL = 15;
   let lightweightProject = null;
 
+  function selectedHydratedScope() {
+    const body = lightweightProject?.selectedBodyId && lightweightRenderer.body(lightweightProject.selectedBodyId);
+    const scope = lightweightProject?.hydration?.scope;
+    return body && scope?.partId === body.partId && scope.occurrencePaths.some(path => JSON.stringify(path) === JSON.stringify(body.occurrencePath)) ? scope : null;
+  }
+
   function renderLightweightStatus() {
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const panel = $('bw-lightweight-status');
@@ -1000,12 +1006,24 @@
     $('bw-save-lightweight').title = chinese ? '儲存完整可編輯專案，並附上可快速開啟的顯示預覽' : 'Save the editable project with a lightweight display preview';
     if (!lightweightProject) return;
     const selected = lightweightProject.selectedBodyId && lightweightRenderer.body(lightweightProject.selectedBodyId);
+    const scope = selectedHydratedScope();
     $('bw-lightweight-message').textContent = (chinese
-      ? (lightweightProject.loading ? '正在載入精確模型；目前畫面仍為預覽。' : '輕量檢視 · 精確幾何尚未載入。')
-      : (lightweightProject.loading ? 'Loading exact geometry; the displayed model is still a preview.' : 'Lightweight view · exact geometry is not loaded.'))
+      ? (lightweightProject.hydrating ? '正在載入所選零件的精確幾何…' : lightweightProject.loading ? '正在載入精確模型；目前畫面仍為預覽。' : scope ? '所選零件已精確載入 · 其他零件維持輕量檢視。' : '輕量檢視 · 請選取零件以載入精確幾何。')
+      : (lightweightProject.hydrating ? 'Loading the selected exact part…' : lightweightProject.loading ? 'Loading exact geometry; the displayed model is still a preview.' : scope ? 'Selected part is exact · other parts remain lightweight.' : 'Lightweight view · select a part to load exact geometry.'))
       + (selected ? ' ' + selected.bodyName : '');
+    $('bw-lightweight-load-part').textContent = chinese ? '載入所選零件' : 'Load selected part';
+    $('bw-lightweight-load-part').disabled = !selected || Boolean(scope) || lightweightProject.loading || lightweightProject.hydrating;
     $('bw-lightweight-load-exact').textContent = chinese ? '載入完整精確模型' : 'Load exact model';
-    $('bw-lightweight-load-exact').disabled = lightweightProject.loading;
+    $('bw-lightweight-load-exact').disabled = lightweightProject.loading || lightweightProject.hydrating;
+    const details = $('bw-lightweight-part-details');
+    details.hidden = !scope;
+    if (scope) {
+      const bodies = scope.localBodies, volume = bodies.reduce((sum, body) => sum + Number(body.geometry.volume || 0), 0);
+      const faces = bodies.reduce((sum, body) => sum + Number(body.geometry.faceCount || 0), 0);
+      details.textContent = chinese
+        ? '精確零件定義：' + bodies.length + ' 個實體／曲面，' + faces + ' 個面，體積 ' + volume.toLocaleString('zh-TW', { maximumFractionDigits: 6 }) + ' mm³。'
+        : 'Exact part definition: ' + bodies.length + ' bodies, ' + faces + ' faces, volume ' + volume.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' mm³.';
+    }
   }
 
   function clearLightweightProject() {
@@ -1036,7 +1054,7 @@
     lastKernelErrors = [];
     lastKernelWarnings = [];
     buildErrors.clear(); bodyBuildErrors.clear(); buildNotices.clear();
-    lightweightProject = { preview, loading: false, selectedBodyId: null };
+    lightweightProject = { preview, loading: false, hydrating: false, hydration: null, hydrationPromise: null, selectedBodyId: null };
     lightweightRenderer.show(preview);
     setMode({ kind: 'idle' });
     renderLightweightStatus();
@@ -1049,7 +1067,9 @@
     const state = lightweightProject;
     const mutation = latestDocumentMutation;
     if (state.loading) return mutation.kernelPromise;
+    if (state.hydrating) throw new agentTools.CadAgentError('COMMAND_BLOCKED', 'Wait for or cancel the selected part load before loading the complete model.');
     assertCurrentDocumentTarget(mutation.target);
+    state.hydration = null;
     state.loading = true;
     mutation.lightweight = false;
     renderLightweightStatus();
@@ -1065,7 +1085,68 @@
   }
 
   $('bw-lightweight-load-exact').addEventListener('click', () => {
-    loadFullExactProject().catch(error => say(String(error?.message || error), true));
+    const state = lightweightProject;
+    loadFullExactProject().catch(error => { if (lightweightProject === state) say(String(error?.message || error), true); });
+  });
+  function loadSelectedExactPart() {
+    const state = lightweightProject;
+    const body = state?.selectedBodyId && lightweightRenderer.body(state.selectedBodyId);
+    if (!body || state.loading || state.hydrating) return Promise.reject(new Error('Select a lightweight part before loading its exact geometry.'));
+    const target = liveKernelDocumentTarget();
+    state.hydrating = true;
+    state.hydration = null;
+    renderLightweightStatus();
+    state.hydrationPromise = (async () => {
+      try {
+        const result = await kernelCall('hydrate-part-v5', target.revision, {
+          selection: { partId: body.partId, sourceBodyId: body.sourceBodyId, occurrencePath: body.occurrencePath },
+          documentHash: target.documentHash,
+        });
+        assertLiveKernelDocumentTarget(target);
+        if (lightweightProject !== state) throw staleIsolatedKernelError();
+        state.hydrating = false;
+        if (result.status === 'requires-full') {
+          say((offlineEdition && document.documentElement.lang !== 'en'
+            ? '此專案包含配合或組合加工相依性，正在改為載入完整精確模型。'
+            : 'This project has assembly dependencies. Loading the complete exact model.'));
+          return await loadFullExactProject();
+        }
+        if (result.kind !== 'part-hydration-result' || result.status !== 'exact' || result.documentHash !== target.documentHash
+            || result.scope?.exactGeometry !== true || result.scope.partId !== body.partId || !Array.isArray(result.bodies) || !result.bodies.length) {
+          throw new Error('The selected part did not return a current scoped exact result.');
+        }
+        const templates = new Map(state.preview.templates.map(template => [template.sourceKey, template]));
+        const replacementPaths = new Set(result.scope.occurrencePaths.map(path => JSON.stringify(path)));
+        const previousById = new Map(state.preview.bodies.map(entry => [entry.bodyId, entry]));
+        const bodies = state.preview.bodies.filter(entry => entry.partId !== body.partId || !replacementPaths.has(JSON.stringify(entry.occurrencePath)));
+        for (const exact of result.bodies) {
+          if (!exact.geometry?.valid || !exact.geometry?.brepValid || exact.error || exact.lastValid) throw new Error('A selected exact body failed validation.');
+          const sourceKey = projectFileTools.studioDisplaySourceKey(exact);
+          if (exact.mesh) templates.set(sourceKey, { sourceKey, vertices: exact.mesh.vertices, normals: exact.mesh.normals, triangles: new Uint32Array(exact.mesh.triangles) });
+          bodies.push({ bodyId: exact.bodyId, sourceKey, bodyName: exact.bodyName, partId: body.partId,
+            sourceBodyId: exact.sourceBodyId, occurrencePath: exact.occurrenceInstance.occurrencePath,
+            matrix: sceneMatrixToCad(exact.renderTransform), color: previousById.get(exact.bodyId)?.color ?? body.color,
+            visible: exact.visible !== false, suppressed: exact.suppressed === true });
+        }
+        const used = new Set(bodies.map(entry => entry.sourceKey));
+        state.preview = { ...state.preview, templates: [...templates.values()].filter(template => used.has(template.sourceKey)), bodies };
+        lightweightRenderer.show(state.preview);
+        lightweightRenderer.select(state.selectedBodyId);
+        // Only this explicit scope has native authority. Neither the global
+        // body registry nor the document's applied revision is changed.
+        state.hydration = result;
+        renderLightweightStatus();
+        requestSceneRender();
+        return result;
+      } finally {
+        if (lightweightProject === state) { state.hydrating = false; renderLightweightStatus(); }
+      }
+    })();
+    return state.hydrationPromise;
+  }
+  $('bw-lightweight-load-part').addEventListener('click', () => {
+    const state = lightweightProject;
+    loadSelectedExactPart().catch(error => { if (lightweightProject === state) say(String(error?.message || error), true); });
   });
   new MutationObserver(renderLightweightStatus).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   const kernelOperationHome = document.createComment('kernel operation controls');
@@ -1168,7 +1249,8 @@
   $('bw-kernel-operation-retry')?.addEventListener('click', () => {
     kernelRetryAvailable = false;
     renderKernelOperationStatus();
-    rebuild();
+    if (lightweightProject) loadFullExactProject().catch(error => say(String(error?.message || error), true));
+    else rebuild();
   });
 
   function kernelReplyError(message, fallback) {
@@ -1222,6 +1304,7 @@
 
   function handleKernelFailure(worker, error, restart = true) {
     if (worker && worker !== kernelWorker) return;
+    if (lightweightProject) { lightweightProject.hydration = null; restart = false; renderLightweightStatus(); }
     try {
       worker?.terminate();
     } catch {}
@@ -1235,7 +1318,7 @@
       scheduleKernelRestart();
     } else {
       kernelRestarting = false;
-      kernelRetryAvailable = true;
+      kernelRetryAvailable = !lightweightProject?.hydrating;
       renderKernelOperationStatus();
       say(String(error?.message || error), true);
     }
@@ -1311,6 +1394,8 @@
     if (options.filename) request.filename = String(options.filename);
     if (options.units) request.units = String(options.units);
     if (options.mode) request.mode = options.mode;
+    if (options.selection) request.selection = deepCopy(options.selection);
+    if (options.documentHash) request.documentHash = String(options.documentHash);
     if (options.targetOccurrenceId) request.targetOccurrenceId = String(options.targetOccurrenceId);
     if (options.freezePrefix) request.freezePrefix = String(options.freezePrefix);
     if (options.tolerance != null) request.tolerance = Number(options.tolerance);
@@ -1391,7 +1476,7 @@
   }
 
   async function kernelCall(kind, revision, options = {}) {
-    if (lightweightProject && !['rebuild', 'release', 'memory-stats', 'import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind)) {
+    if (lightweightProject && !['rebuild', 'hydrate-part-v5', 'release', 'memory-stats', 'import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind)) {
       throw new agentTools.CadAgentError('EXACT_GEOMETRY_NOT_LOADED',
         offlineEdition && document.documentElement.lang !== 'en'
           ? '目前為輕量預覽。請先載入精確模型，再執行量測、編輯或工程輸出。'
@@ -8522,9 +8607,16 @@
     barrier = 'commit',
   } = {}) {
     if (mutation?.lightweight) {
+      if (lightweightProject?.hydrating) await lightweightProject.hydrationPromise;
       assertCurrentDocumentTarget(mutation.target);
-      if (mutation !== latestDocumentMutation || !lightweightProject) throw new agentTools.CadAgentError('REVISION_CONFLICT', 'The lightweight document was superseded before exact loading.');
-      loadFullExactProject();
+      if (mutation !== latestDocumentMutation) throw new agentTools.CadAgentError('REVISION_CONFLICT', 'The lightweight document was superseded before exact loading.');
+      // A scoped request may have deliberately upgraded an unsupported closure
+      // to the complete build while this barrier was waiting. Keep its exact
+      // receipt; only an unresolved preview needs to start the full load.
+      if (mutation.lightweight) {
+        if (!lightweightProject) throw new agentTools.CadAgentError('REVISION_CONFLICT', 'The lightweight document no longer has its current display state.');
+        loadFullExactProject();
+      }
     }
     if (!mutation?.target || !mutation.kernelPromise || !mutation.persistencePromise) {
       throw new agentTools.CadAgentError('SETTLEMENT_TARGET_MISSING', 'The document mutation has no complete settlement target.');
@@ -23538,6 +23630,11 @@
         : (latestAppliedRevision === documentRevision && !lastKernelErrors.length ? 'exact' : 'incomplete'),
       exactGeometry: !lightweightProject && latestAppliedRevision === documentRevision && !lastKernelErrors.length,
       selectedPreviewBodyId: lightweightProject?.selectedBodyId || null,
+      selectedOccurrencePath: lightweightProject?.selectedBodyId ? [...(lightweightRenderer.body(lightweightProject.selectedBodyId)?.occurrencePath || [])] : null,
+      selectedScope: selectedHydratedScope() ? deepCopy(selectedHydratedScope()) : null,
+      evaluatedPartIds: [...(lightweightProject?.hydration?.evaluation?.evaluatedPartIds || [])],
+      retainedVariantCount: lightweightProject?.hydration ? 1 : 0,
+      hydrating: lightweightProject?.hydrating === true,
       preview: lightweightProject ? lightweightRenderer.stats() : null,
     }),
     previewHitPointForTest: (bodyId = null) => lightweightProject ? lightweightRenderer.hitPoint(camera, renderer.domElement.getBoundingClientRect(), bodyId) : null,

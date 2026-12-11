@@ -19,6 +19,9 @@ let currentBodyCache = new Map();
 let currentAssemblySolutions = new Map();
 let currentAssemblySolutionKey = null;
 let currentRevision = -1;
+// At most one selected part variant is retained by lightweight mode. Its
+// authority is local to that scope and never advances currentRevision.
+let currentPartHydration = null;
 
 import {
   resolveStudioV5Datums,
@@ -10010,6 +10013,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
 }
 
 async function rebuild(request) {
+  disposePartHydration();
   return rebuildV5(request);
 }
 
@@ -10099,6 +10103,120 @@ function effectiveConfiguredRootDocument(document) {
     configuration,
     effectiveDocumentHash: studioV5CanonicalHash(applied.project),
   };
+}
+
+function disposePartHydration() {
+  if (currentPartHydration) disposeUncachedV5Build(currentPartHydration.built);
+  currentPartHydration = null;
+}
+
+function independentPartHydrationPlan(context, selection) {
+  const document = context.authoredDocument;
+  if (!selection || typeof selection.partId !== 'string' || !Array.isArray(selection.occurrencePath)
+      || selection.occurrencePath.length > STUDIO_V5_PROJECT_LIMITS.assemblyDepth
+      || selection.occurrencePath.some(id => typeof id !== 'string' || !id.length || id.length > 200)) {
+    throw codedFeatureError('PART_HYDRATION_SELECTION_INVALID', 'Select a current part occurrence before loading exact geometry.');
+  }
+  const part = document.partDefinitions.find(entry => entry.id === selection.partId);
+  if (!part || !part.bodies.some(body => body.id === selection.sourceBodyId && !body.suppressed)) {
+    throw codedFeatureError('PART_HYDRATION_SELECTION_INVALID', 'The selected source body is missing or suppressed.');
+  }
+  // Local shapes do not prove assembly poses. The first scoped path accepts
+  // authored placements only; geometry-dependent mates, assembly cuts and
+  // generated fastening closures explicitly request the ordinary full build.
+  const activeAssemblyDependency = document.assemblyDefinitions.some(assembly =>
+    assembly.mates.some(mate => !mate.suppressed)
+    || (assembly.extensions?.assemblyFeatures?.features || []).some(feature => !feature.suppressed)
+    || (assembly.extensions?.smartFasteners?.groups || []).length);
+  if (document.metadata?.editContext || activeAssemblyDependency) {
+    return { requiresFull: true, reason: 'This project uses assembly placement or machining dependencies that require the complete exact assembly.' };
+  }
+  if (document.rootDocument.kind === 'part') {
+    if (selection.occurrencePath.length || part.id !== document.rootDocument.partId) throw codedFeatureError('PART_HYDRATION_SELECTION_INVALID', 'The selection does not belong to the current root part.');
+    return { document: context.effectiveDocument, partId: part.id, parameterOverrides: {},
+      occurrences: [{ id: null, occurrencePath: [], definition: { kind: 'part', partId: part.id }, transform: assemblyIdentityMatrix(), visible: true, suppressed: false }] };
+  }
+  const solution = solveStudioV5Assembly(document, document.rootDocument.assemblyId, { enumerateOnly: true, previousByAssembly: new Map() });
+  const path = JSON.stringify(selection.occurrencePath);
+  const selected = solution.leafOccurrences.filter(leaf => JSON.stringify(leaf.occurrencePath) === path);
+  if (selected.length !== 1 || selected[0].definition.partId !== part.id || selected[0].suppressed) throw codedFeatureError('PART_HYDRATION_SELECTION_INVALID', 'The selected occurrence no longer resolves to this unsuppressed part.');
+  const parameterOverrides = selected[0].parameterOverrides || {};
+  const variantKey = exactPartVariantKey(part.id, parameterOverrides);
+  const effectivePart = studioEffectivePartDefinition(document, part, parameterOverrides);
+  return {
+    // Keep every canonical definition and resource: external-sketch sources
+    // and parameter/configuration dependencies still resolve normally.
+    document: effectivePart === part ? document : { ...document, partDefinitions: document.partDefinitions.map(entry => entry.id === part.id ? effectivePart : entry) },
+    partId: part.id, parameterOverrides,
+    occurrences: solution.leafOccurrences.filter(leaf => !leaf.suppressed && exactPartVariantKey(leaf.definition.partId, leaf.parameterOverrides || {}) === variantKey),
+  };
+}
+
+async function hydratePartV5(request) {
+  const context = effectiveConfiguredRootDocument(request.document);
+  const documentHash = studioV5CanonicalHash(context.authoredDocument);
+  if (request.documentHash !== documentHash) throw codedFeatureError('REVISION_CONFLICT', 'The part hydration request does not match its canonical document hash.');
+  disposePartHydration();
+  const plan = independentPartHydrationPlan(context, request.selection);
+  const identity = { kind: 'part-hydration-result', requestId: request.requestId, projectId: request.projectId, revision: request.revision, documentHash };
+  if (plan.requiresFull) {
+    self.postMessage({ ...identity, status: 'requires-full', exactGeometry: false, reason: plan.reason, bodies: [], evaluation: { evaluatedPartIds: [] } });
+    return;
+  }
+  const variantKey = exactPartVariantKey(plan.partId, plan.parameterOverrides);
+  let built = null;
+  let retained = false;
+  try {
+    request.onProgress?.('definitions', 0, 1);
+    built = await buildV5Document(plan.document, { partId: plan.partId, cache: new Map(), previousCache: new Map(), onProgress: request.onProgress });
+    if (built.errors.length) throw codedFeatureError('PART_HYDRATION_FAILED', built.errors[0].message, { diagnostics: built.errors });
+    const localResults = [
+      ...built.part.bodies.map(body => ({ body, result: built.results.get(body.id) })),
+      ...[...built.patternResults.values()].map(result => ({ body: result.body, result })),
+    ].filter(({ body, result }) => !body.suppressed && !result?.body?.extensions?.consumedByFeatureId);
+    const templates = new Map(), transfer = [];
+    for (const { body, result } of localResults) {
+      if (!result?.shape || result.error || result.lastValid || !result.geometry?.valid || !result.geometry?.brepValid) {
+        throw codedFeatureError('PART_HYDRATION_FAILED', 'Selected part body "' + body.id + '" has no current exact valid geometry.');
+      }
+      const serialized = serializeShape(result.shape, result.names, { requirePersistentTopology: true, includeExactBrep: request.includeExactBrep === true });
+      templates.set(body.id, serialized);
+      transfer.push(...serialized.transfer);
+    }
+    request.onProgress?.('definitions', 1, 1);
+    const bodies = [], emitted = new Set();
+    for (const occurrence of plan.occurrences) for (const { body, result } of localResults) {
+      const sourceKey = variantKey + ':' + body.id;
+      const serialized = templates.get(body.id), first = !emitted.has(sourceKey);
+      emitted.add(sourceKey);
+      bodies.push({
+        bodyId: occurrence.id ? occurrence.id + ':' + body.id : body.id,
+        bodyName: occurrence.id ? occurrence.name + ' / ' + body.name : body.name,
+        sourceBodyId: body.patternInstance?.sourceBodyId || body.id,
+        localBodyId: body.id, sourceKey, renderSourceKey: sourceKey,
+        visible: occurrence.visible && body.visible, suppressed: false,
+        occurrenceInstance: { occurrenceId: occurrence.id, occurrencePath: occurrence.occurrencePath, definition: occurrence.definition,
+          parameterOverrides: plan.parameterOverrides, variantKey },
+        renderTransform: sceneRenderMatrix(occurrence.transform),
+        geometry: { ...result.geometry, bounds: studioV5TransformBounds(result.geometry.bounds, occurrence.transform),
+          centerOfMass: result.geometry.centerOfMass ? studioV5TransformPoint(occurrence.transform, result.geometry.centerOfMass) : null },
+        mesh: first ? serialized.mesh : null,
+        ...(first && serialized.exactBrep ? { exactBrep: serialized.exactBrep } : {}),
+        error: null, lastValid: false,
+      });
+    }
+    if (!localResults.length || !bodies.length) throw codedFeatureError('PART_HYDRATION_FAILED', 'The selected part has no unsuppressed exact geometry.');
+    const scope = { kind: 'part-variant', documentHash, partId: plan.partId, variantKey, parameterOverrides: structuredClone(plan.parameterOverrides),
+      occurrencePaths: plan.occurrences.map(occurrence => [...occurrence.occurrencePath]),
+      placementAuthority: 'authored-unmated-placement', exactGeometry: true,
+      localBodies: localResults.map(({ body, result }) => ({ bodyId: body.id, geometry: structuredClone(result.geometry) })) };
+    self.postMessage({ ...identity, status: 'exact', exactGeometry: true, scope, bodies,
+      evaluation: { ...built.trace, evaluatedPartIds: [plan.partId], evaluatedVariantKeys: [variantKey], retainedVariantCount: 1 } }, transfer);
+    currentPartHydration = { built, documentHash, scope };
+    retained = true;
+  } finally {
+    if (!retained && built) disposeUncachedV5Build(built);
+  }
 }
 
 async function rebuildV5(request) {
@@ -14393,6 +14511,7 @@ function queueBrepImport(request) {
 }
 
 function releaseShape(request) {
+  disposePartHydration();
   for (const entry of currentBodyCache.values()) { safeDelete(entry.shape); disposeCachedNameData(entry); }
   currentBodyCache = new Map();
   currentAssemblySolutions = new Map();
@@ -14416,6 +14535,8 @@ async function reportMemoryStats(request) {
       wasmHeapBytes: heapBuffer?.byteLength || 0,
       retainedShapeEntries: currentBodyCache.size,
       retainedAssemblySolutions: currentAssemblySolutions.size,
+      retainedHydratedVariants: currentPartHydration ? 1 : 0,
+      retainedHydratedBodies: currentPartHydration ? currentPartHydration.scope.localBodies.length : 0,
     },
   });
 }
@@ -14450,6 +14571,8 @@ self.addEventListener('message', (event) => {
     ? rebuild(request)
     : request.kind === 'validate-v5'
       ? validateV5(request)
+    : request.kind === 'hydrate-part-v5'
+      ? hydratePartV5(request)
     : request.kind === 'smart-fastener-plan-v5'
       ? planSmartFastenerV5(request)
     : ['export-step', 'export-brep', 'export-iges', 'export-stl', 'export-amf', 'export-3mf'].includes(request.kind)
