@@ -181,9 +181,20 @@ test('lightweight release evidence requires separate exact authority and the act
       sameTabExactToPreview: { priorTopologyCount: 100, actualTeardown: { topologyEntries: 0, selectionOverlays: 0, sectionCapObjects: 0, exactBodyMeshes: 0, exactEdgeLines: 0 } },
       staleRestartRefused: { actualWorkerFailureScheduled: true, staleTimerWindowMs: 5500, noNativeStartup: true, previewPreserved: true },
       freshOfflineLightweightOpen: { noKernelStarted: true, noExactBodiesOrTopology: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true },
+      visiblePreviewAndPointer: { input: 'real pointer click', noExactPromotion: true, compactSaveIconVisible: true, selectedBodyId: 'visible-body',
+        renderedHit: { bodyId: 'visible-body', partId: 'visible-part', ndc: [0.1, -0.2, 0.9], pixel: [128, 130, 140, 255], background: [0, 0, 0, 255], difference: 140 } },
+      samePageWebGlLifetime: { cycles: 20, baseline: { geometries: 4, textures: 0 }, actualRenderedWebGlResources: true,
+        nativeWorkerCyclesClaim: false, GPUByteBudgetClaim: false, noRetainedPreviewGeometry: true,
+        samples: Array.from({ length: 20 }, (_, index) => ({ cycle: index + 1,
+          opened: { geometries: 9, textures: 0, workerActive: false, topologyEntries: 0 },
+          cleared: { geometries: 4, textures: 0, workerActive: false, topologyEntries: 0 } })) },
+      selectedPartHydration: { input: 'real surface pointer and Load selected part button', partId: 'visible-part',
+        actualLocalVolumeMm3: 100, expectedLocalVolumeMm3: 100, nativeMemory: { retainedShapeEntries: 0, retainedHydratedVariants: 1 },
+        onlySelectedDefinitionEvaluated: true, fullDocumentStillPreview: true, globalTopologyEmpty: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true },
+      scopedAuthorityInvalidatedByReopen: { sameCanonicalHash: true, nativeWorkerTerminated: true, noRetainedScope: true, noGlobalExactPromotion: true },
       cancelExactUpgrade: { previewPreserved: true, documentPreserved: true, noFalseExactSettlement: true, noAutomaticRestart: true },
       exactUpgrade: { independentVolumeOracles: 10, exactBodies: 10, previewReleased: true },
-      existingExactSettlementBarrier: { nativeUpgradeRequired: true, exactGeometry: true },
+      existingExactSettlementBarrier: { nativeUpgradeRequired: true, selectedScopeInsufficientForGlobalBarrier: true, exactGeometry: true },
       invalidInputs: { staleCacheDiscardedAndExactRebuilt: true, invalidCanonicalRejectedBeforeMutation: true },
       normalizedCacheDiscard: { editableProjectActivated: true, activeBodyReconciled: true, stalePreviewDiscarded: true, exactBodyCount: 10 },
     } };
@@ -213,6 +224,24 @@ test('lightweight release evidence requires separate exact authority and the act
     const result = await f.external();
     assert.equal(result.accepted, false);
     assert.match(result.results.at(-1).reasons.join(), /topology teardown, stale restart refusal/);
+  }
+  for (const [change, message] of [
+    [value => { value.checks.visiblePreviewAndPointer.renderedHit.ndc[2] = 1.1; }, /visible framebuffer pixel/],
+    [value => { value.checks.visiblePreviewAndPointer.renderedHit.pixel = [0, 0, 0, 255]; }, /visible framebuffer pixel/],
+    [value => { value.checks.visiblePreviewAndPointer.selectedBodyId = 'different-body'; }, /actual pointer/],
+    [value => { value.checks.samePageWebGlLifetime.samples[19].cleared.geometries += 1; }, /WebGL preview cycles/],
+    [value => { value.checks.samePageWebGlLifetime.samples.pop(); }, /WebGL preview cycles/],
+    [value => { value.checks.samePageWebGlLifetime.nativeWorkerCyclesClaim = true; }, /WebGL preview cycles/],
+    [value => { value.checks.selectedPartHydration.nativeMemory.retainedShapeEntries = 5; }, /remain scoped/],
+    [value => { value.checks.selectedPartHydration.actualLocalVolumeMm3 = 99; }, /remain scoped/],
+    [value => { value.checks.scopedAuthorityInvalidatedByReopen.nativeWorkerTerminated = false; }, /remain scoped/],
+    [value => { value.checks.existingExactSettlementBarrier.selectedScopeInsufficientForGlobalBarrier = false; }, /remain scoped/],
+  ]) {
+    const changed = structuredClone(report); change(changed);
+    await f.write('reports/lightweight.json', changed);
+    const result = await f.external();
+    assert.equal(result.accepted, false);
+    assert.match(result.results.at(-1).reasons.join(), message);
   }
   await f.write('reports/lightweight.json', report);
   await f.write('reports/saved-preview.mcad', 'substituted file');

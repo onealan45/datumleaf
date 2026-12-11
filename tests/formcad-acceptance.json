@@ -57,7 +57,8 @@
         "offline-kernel-lifecycle",
         "formcad-project-file",
         "offline-lightweight-project",
-        "formcad-kernel-restart-target"
+        "formcad-kernel-restart-target",
+        "formcad-part-hydration"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -88,7 +89,8 @@
         "offline-kernel-lifecycle",
         "formcad-display-identity",
         "formcad-project-file",
-        "offline-lightweight-project"
+        "offline-lightweight-project",
+        "formcad-part-hydration"
       ],
       "sourceEvidence": [
         "src/static/studio.js"
@@ -289,7 +291,8 @@
         "formcad-external-hole-test",
         "formcad-display-identity",
         "formcad-project-file",
-        "offline-lightweight-project"
+        "offline-lightweight-project",
+        "formcad-part-hydration"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
@@ -2492,7 +2495,7 @@
       "source": "scripts/offline-lightweight-project.mjs",
       "entry": "scripts/offline-lightweight-project.mjs",
       "timeoutSeconds": 240,
-      "evidence": "Fresh offline saved-preview open without exact settlement; cancelled and explicit native upgrade, canonical preservation, old file compatibility and rejected cache/document cases."
+      "evidence": "Fresh offline saved preview: actual framebuffer visibility and pointer selection, twenty same-page WebGL teardown cycles, selected native scope without global settlement, cancellation/full upgrade, canonical preservation and rejected cache/document cases."
     },
     {
       "id": "drawing-output-limits",
@@ -2525,6 +2528,14 @@
       "entry": "scripts/formcad-kernel-restart-target.mjs",
       "timeoutSeconds": 30,
       "evidence": "Actual production timer callbacks reject cancelled/superseded document targets before and after async startup; this is a control-flow test, separate from actual offline browser acceptance."
+    },
+    {
+      "id": "formcad-part-hydration",
+      "suite": "kernel",
+      "source": "scripts/formcad-part-hydration.mjs",
+      "entry": "scripts/formcad-part-hydration.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Selected native part variants preserve canonical configuration, F09 references and exact placement; full-build BRep/topology oracle, explicit unsupported-closure fallback, stale/invalid requests and scoped ownership release."
     }
   ]
 }

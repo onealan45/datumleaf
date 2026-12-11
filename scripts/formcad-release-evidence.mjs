@@ -66,6 +66,7 @@ const kinds = {
   lightweight: { schema: 'datumleaf.offline-lightweight-project/v1', verifier: 'scripts/offline-lightweight-project.mjs',
     dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
     checks: ['actualSavedPreview', 'sameTabExactToPreview', 'staleRestartRefused', 'freshOfflineLightweightOpen',
+      'visiblePreviewAndPointer', 'samePageWebGlLifetime', 'selectedPartHydration', 'scopedAuthorityInvalidatedByReopen',
       'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'normalizedCacheDiscard', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
@@ -242,6 +243,37 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       || check?.normalizedCacheDiscard?.editableProjectActivated !== true || check.normalizedCacheDiscard.activeBodyReconciled !== true
       || check.normalizedCacheDiscard.stalePreviewDiscarded !== true || check.normalizedCacheDiscard.exactBodyCount !== 10) {
       errors.push('Same-page topology teardown, stale restart refusal and pre-activation normalization must be verified.');
+    }
+    const visible = check?.visiblePreviewAndPointer, hit = visible?.renderedHit;
+    const rgba = value => Array.isArray(value) && value.length === 4 && value.every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255);
+    if (visible?.input !== 'real pointer click' || visible.noExactPromotion !== true || visible.compactSaveIconVisible !== true
+      || typeof hit?.bodyId !== 'string' || !hit.bodyId || visible.selectedBodyId !== hit.bodyId
+      || !Array.isArray(hit.ndc) || hit.ndc.length !== 3 || hit.ndc.some(value => !Number.isFinite(value) || value < -1 || value > 1)
+      || !rgba(hit.pixel) || !rgba(hit.background) || !(hit.pixel[3] > 0) || !(hit.difference > 12)
+      || hit.difference !== Math.max(...hit.pixel.slice(0, 3).map((value, channel) => Math.abs(value - hit.background[channel])))) {
+      errors.push('The preview must occupy a visible framebuffer pixel inside the camera clipping volume and respond to an actual pointer.');
+    }
+    const lifetime = check?.samePageWebGlLifetime, baseline = lifetime?.baseline;
+    if (lifetime?.cycles !== 20 || lifetime.actualRenderedWebGlResources !== true || lifetime.noRetainedPreviewGeometry !== true
+      || lifetime.nativeWorkerCyclesClaim !== false || lifetime.GPUByteBudgetClaim !== false
+      || !Number.isInteger(baseline?.geometries) || baseline.geometries < 0 || !Number.isInteger(baseline?.textures) || baseline.textures < 0
+      || !Array.isArray(lifetime.samples) || lifetime.samples.length !== 20
+      || lifetime.samples.some((sample, index) => sample.cycle !== index + 1
+        || sample.opened?.workerActive !== false || sample.cleared?.workerActive !== false
+        || sample.opened?.topologyEntries !== 0 || sample.cleared?.topologyEntries !== 0
+        || !(sample.opened?.geometries >= baseline.geometries + 5)
+        || sample.cleared?.geometries !== baseline.geometries || sample.cleared?.textures !== baseline.textures)) {
+      errors.push('Twenty actual same-page WebGL preview cycles must return resources to the measured blank baseline.');
+    }
+    const scoped = check?.selectedPartHydration, reopened = check?.scopedAuthorityInvalidatedByReopen;
+    if (scoped?.input !== 'real surface pointer and Load selected part button' || scoped.partId !== hit?.partId
+      || !Number.isFinite(scoped.actualLocalVolumeMm3) || !(scoped.expectedLocalVolumeMm3 > 0)
+      || Math.abs(scoped.actualLocalVolumeMm3 - scoped.expectedLocalVolumeMm3) >= 1e-5
+      || scoped.nativeMemory?.retainedShapeEntries !== 0 || scoped.nativeMemory?.retainedHydratedVariants !== 1
+      || ['onlySelectedDefinitionEvaluated', 'fullDocumentStillPreview', 'globalTopologyEmpty', 'appliedRevisionUnchanged', 'canonicalHashUnchanged'].some(key => scoped[key] !== true)
+      || ['sameCanonicalHash', 'nativeWorkerTerminated', 'noRetainedScope', 'noGlobalExactPromotion'].some(key => reopened?.[key] !== true)
+      || check?.existingExactSettlementBarrier?.selectedScopeInsufficientForGlobalBarrier !== true) {
+      errors.push('Selected native geometry must remain scoped, preserve the full exact barrier and lose authority on reopening.');
     }
     try {
       const saved = await readFile(evidencePath(root, path.join(directory, 'saved-preview.mcad')));
