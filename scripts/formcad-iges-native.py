@@ -20,10 +20,13 @@ from OCP.Interface import Interface_Static
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("stage", choices=["fixtures", "readback"])
-parser.add_argument("--directory", type=Path, default=ROOT / "tests/fixtures/iges")
+parser.add_argument("--directory", type=Path,
+                    help="Fixture output directory, or exported IGES directory for readback (defaults beside the browser report).")
 parser.add_argument("--browser-report", type=Path, default=ROOT / "reports/offline-iges/report.json")
 parser.add_argument("--report", type=Path, default=ROOT / "reports/offline-iges/native-readback.json")
 args = parser.parse_args()
+if args.directory is None:
+    args.directory = ROOT / "tests/fixtures/iges" if args.stage == "fixtures" else args.browser_report.parent
 
 
 def digest(path):

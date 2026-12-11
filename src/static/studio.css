@@ -824,6 +824,15 @@ body.cadstudio-route > main {
   white-space: nowrap;
   cursor: pointer;
 }
+dialog #bw-kernel-operation:not([hidden]) {
+  position: static;
+  transform: none;
+  max-width: none;
+  margin-top: 12px;
+}
+body > #bw-kernel-operation:not([hidden]) {
+  position: fixed;
+}
 
 .ws-agent-narration {
   position: absolute;

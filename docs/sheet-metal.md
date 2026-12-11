@@ -1,6 +1,6 @@
 # Sheet metal
 
-PartMode sheet metal is the source-owned `partmode.sheet-metal/v1` feature
+Datumleaf retains PartMode's source-owned `partmode.sheet-metal/v1` feature
 family on the `sheet-metal-flange` schema-5 feature type. Four bounded kinds
 exist, all exact OCCT solids:
 
@@ -8,9 +8,9 @@ exist, all exact OCCT solids:
   extruded by a stored literal sheet thickness into one new exact body. The
   recipe stores the thickness, the neutral-axis K-factor, and the default
   bend radius for downstream flanges.
-- **Edge flange**: one exact 90-degree bend along one selected persistent
+- **Edge flange**: one exact bend from 1 to 179 degrees along one selected persistent
   straight edge of the base flange, fused onto the base body. The folded
-  increment is the exact quarter annulus between the inner bend radius `R`
+  increment is the exact annular sector between the inner bend radius `R`
   and `R + t` plus a flat wall of the authored flange length, swept along the
   full current edge (which corner reliefs may have shortened).
 - **Corner relief** (SM002 slice): one exact rectangular or circular cutout
@@ -27,12 +27,15 @@ The bend allowance along the neutral fiber is computed exactly as
 bendAllowance = (bendRadius + kFactor * thickness) * angleInRadians
 ```
 
-with the angle fixed at 90 degrees in this slice. The stored value in every
+with `angleInRadians = bendAngleDegrees * pi / 180`. An omitted angle uses
+90 degrees for existing projects. The stored value in every
 edge-flange recipe must equal this closed form exactly; any drift, including a
 base-thickness edit without recomputation, fails closed at the document
 boundary and in the production worker. Editing the base thickness through the
 typed lifecycle recomputes every dependent flange's stored allowance and every
-dependent relief's stored size.
+dependent relief's stored size. Editing a flange angle also recomputes its
+allowance and dependent flat pattern. Zero, 180 degrees, and non-finite
+angles are rejected; the base flange itself has no bend-angle field.
 
 A part may store one bend table (SM003 slice) at
 `part.extensions.sheetMetalBendTable`: 1 to 64 rows of literal
@@ -100,6 +103,14 @@ constraint-native sketch of fixed points, lines, and relief arcs, and the
 `flatFeatureId`) is wired across the studio artifact handler, agent capability
 manifest, relay permission map, and hosted MCP schema.
 
+The offline **展開／避讓** dialog exports that outline together with bend
+references through `createFlatPatternWithBendLines`. `FC-BEND-UP` and
+`FC-BEND-DOWN` contain the neutral-axis center lines; `FC-BEND-TANGENT`
+contains the two limits of each developed bend region. The center is at
+half the bend allowance. The base outline is the inside tangent boundary,
+and flange length is the straight leg after the bend. The drawing therefore
+does not interpret an outside overall dimension as a straight flange leg.
+
 ## Authoring boundary
 
 Create a datum plane and a closed polyline profile sketch, then choose
@@ -119,13 +130,15 @@ features. Kind, profile, base association, segment, side, corner, and style
 are immutable on edit; corner reliefs and flat patterns accept name edits
 only. Deleting a base flange requires deleting its dependent flanges,
 reliefs, and flat patterns first; deleting a body cascades its sheet-metal
-history. Corner reliefs and flat patterns have no visible ribbon dialog yet;
-they are typed-operation surfaces only.
+history. The offline **展開／避讓** ribbon dialog provides rectangular/circular
+corner relief, flat-pattern creation, folded/flat display, and DXF download.
+Create the base, then reliefs, then edge flanges, and finally the flat
+pattern. Bend-table mutation remains a typed-operation surface.
 
 Every accepted result is one valid exact solid with canonical B-rep bytes,
 complete unique face/edge/vertex names, zero topology diagnostics, and an
 exact analytic volume check: `profileArea * thickness` for the base,
-`(pi/4) * ((R + t)^2 - R^2) + flangeLength * t` per unit current edge length
+`(angleInRadians/2) * ((R + t)^2 - R^2) + flangeLength * t` per unit current edge length
 for each fused flange increment, the closed-form relief volume for each
 cutout, and `flatArea * thickness` for the flat body. A boolean that does not
 change exactly that volume publishes no geometry.
@@ -133,19 +146,18 @@ change exactly that volume publishes no geometry.
 ## Explicit exclusions in this slice
 
 - miter flange, hem, jog, and tab (the remainder of SM001);
-- partial-width and non-90-degree edge flanges;
+- partial-width edge flanges;
 - flanges chained onto flange walls (edge flanges attach to base flanges
   only);
 - closed corners and sketched bends (the remainder of SM002);
 - non-perpendicular corner reliefs and per-flange relief sizing overrides;
 - gauge tables and interpolated or unit-converted bend-table lookup (the
   remainder of SM003; lookup is exact equality only);
-- bend-line annotations, drawing flat-pattern views, and export scaling,
+- associative flat-pattern drawing-sheet views and export scaling,
   kerf, or nesting (the remainder of SM004);
 - convert solid to sheet metal, rip, unfold, fold (SM005);
 - forming tools, louvers, lances (SM006);
-- visible ribbon authoring for corner relief, bend tables, and flat patterns
-  (typed operations only); and
+- visible ribbon authoring for bend tables (typed operations only); and
 - manufacturing or standards certification of any kind.
 
 ## Acceptance gates
@@ -155,6 +167,9 @@ Run the focused exact gates after `npm run build`:
 ```text
 npm run smoke:sheet-metal
 npm run smoke:sheet-metal-flat
+npm run test:sheetmetal
+node scripts/offline-sheetmetal-ui-smoke.mjs --channel chrome
+node scripts/offline-sheetmetal-ui-smoke.mjs --channel msedge
 ```
 
 `smoke:sheet-metal` proves the closed-form bend-allowance, relief-size, and
@@ -165,7 +180,14 @@ fresh-worker determinism. `smoke:sheet-metal-flat` proves the derived flat
 pattern: closed-form developed lengths and flat volume, read-only lifecycle,
 four production rebuilds of the relieved four-flange enclosure (folded and
 flat), and the byte-deterministic `partmode.dxf/v1` flat-outline export
-re-parsed by an independent parser. `smoke:ui-foundation` covers the
-registered flange ribbon control; a dedicated real-Chrome sheet-metal
-lifecycle gate has not been written yet and no visible browser lifecycle
-claim is made for these slices.
+re-parsed by an independent parser. `test:sheetmetal` adds four relieved
+flanges, independently parsed DXF bend-line coordinates, analytic developed
+lengths, and 1/45/120/179-degree folded and flat solids. It checks angle edits,
+thickness dependencies, invalid angles, and canonical project reopen.
+
+The offline browser driver uses visible controls to create and edit a flange,
+undo/redo, reject an invalid angle without changing the project, generate a
+flat pattern, download and independently parse its DXF, and reopen the saved
+project in a fresh offline context. A driver being present does not establish
+that a particular release passed: final Chrome/Edge reports must identify
+the actual HTML and verifier SHA-256.

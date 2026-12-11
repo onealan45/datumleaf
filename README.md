@@ -101,7 +101,7 @@ npm run test:offline
 
 功能範圍、案例覆蓋與當次執行結果分開記錄。F13 的名稱、PN、工程屬性與BOM已有完整實作契約，仍須在最終HTML重跑。歷史報告保留原始 artifact 欄位，不以新版結果回填舊報告。
 
-格式交換已接入IGES精確幾何與STL／OBJ／自包含GLB／glTF參考網格。STEP組合階層、名稱、顏色與單位正在完成XCAF整合；native CadQuery回讀屬另一應用的驗證，但仍使用OCCT家族，不能當成所有CAD廠牌的認證。專有格式依PRD逐一評估讀取器、授權、離線打包與保真。
+格式交換已接入IGES精確幾何與STL／OBJ／自包含GLB／glTF參考網格。STEP的XCAF階層、共用定義、名稱、顏色及單位讀寫已整合，仍須在最終產物重新驗證；native CadQuery回讀屬另一應用的驗證，但仍使用OCCT家族，不能當成所有CAD廠牌的認證。專有格式依PRD逐一評估讀取器、授權、離線打包與保真。
 
 ## 專案結構
 
@@ -120,7 +120,7 @@ npm run test:offline
 
 ## 授權與來源
 
-基礎版本：BOMWiki/partmode，commit `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f`。完整原始 README 保留於 [README.upstream.md](README.upstream.md)，上游基準 commit、著作權及 [AGPL-3.0-only](LICENSE) 保留可追溯性。目前本地 clone 為 shallow，尚未取得完整上游 git 歷史。
+基礎版本：BOMWiki/partmode，commit `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f`。完整原始 README 保留於 [README.upstream.md](README.upstream.md)，上游基準 commit、著作權及 [AGPL-3.0-only](LICENSE) 保留可追溯性。
 
 本 fork 主要變更包括單一 HTML 包裝、設備元件、曲面操作、鈑金展開介面／DXF 折彎線、實例渲染、專案規模及測試。vendored Replicad 的STEP ownership、網格與拓樸物件釋放修補均保留可重現patch及測試；原著作權與修改聲明見vendor NOTICE。自訂核心必須附固定來源、重建配方與雙建置比較結果。
 

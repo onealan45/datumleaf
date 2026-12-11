@@ -11041,11 +11041,12 @@ function drawingPayloadFromDrawings(drawings, extraBoxes = []) {
   let viewBox = null;
   for (const key of DRAWING_EDGE_CLASSES) {
     const parts = drawingDrawingParts(drawings[key]);
-    paths[key] = parts.flatMap(drawingPaths);
+    const partPaths = parts.map(drawingPaths);
+    paths[key] = partPaths.flat();
     if (key === 'visible' || key === 'hidden') {
-      for (const part of parts) {
-        if (drawingPaths(part).length) viewBox = drawingUnionBox(viewBox, drawingParseBox(part.toSVGViewBox(0)));
-      }
+      parts.forEach((part, index) => {
+        if (partPaths[index].length) viewBox = drawingUnionBox(viewBox, drawingParseBox(part.toSVGViewBox(0)));
+      });
     }
   }
   for (const box of extraBoxes) viewBox = drawingUnionBox(viewBox, box);
@@ -11195,6 +11196,71 @@ function drawingAssemblyShapeEvidence(compound, placed, label) {
       uniqueSourceCount: new Set(placed.map(({ runtime }) => runtime.exactShape)).size,
     },
   };
+}
+
+function drawingGroupedAssemblyPayload(compound, assembly, camera, view) {
+  const oc = rc.getOC();
+  const vectors = [camera.xAxis, camera.yAxis, camera.position];
+  let axes, origin;
+  try { axes = vectors.slice(0, 2).map(vector => vector.toTuple()); origin = vectors[2].toTuple(); }
+  finally { for (const vector of vectors) safeDelete(vector); }
+  const boxes = assembly.placed.map((entry, index) => {
+    if (!entry.groupingBounds) {
+      const box = new oc.Bnd_Box_1();
+      try {
+        oc.BRepBndLib.AddOptimal(entry.shape.wrapped, box, false, true);
+        const values = Array.from({ length: 6 }, () => ({ current: 0 }));
+        box.Get(...values);
+        entry.groupingBounds = [values.slice(0, 3).map(value => value.current), values.slice(3).map(value => value.current)];
+      } finally { safeDelete(box); }
+    }
+    const corners = drawingBoundsCorners(entry.groupingBounds).map(point => vectorSubtract(point, origin));
+    if (corners.flat().some(value => !Number.isFinite(value))) throw new Error('Assembly projection bounds are non-finite.');
+    const ranges = axes.map(axis => corners.map(point => vectorDot(point, axis)));
+    const margin = Math.max(1e-7, 128 * Number.EPSILON * Math.max(1, ...corners.flat().map(Math.abs)));
+    return { index, x0: Math.min(...ranges[0]) - margin, x1: Math.max(...ranges[0]) + margin,
+      y0: Math.min(...ranges[1]) - margin, y1: Math.max(...ranges[1]) + margin };
+  }).sort((left, right) => left.x0 - right.x0 || left.index - right.index);
+  const parents = assembly.placed.map((_, index) => index);
+  const find = index => {
+    while (parents[index] !== index) { parents[index] = parents[parents[index]]; index = parents[index]; }
+    return index;
+  };
+  let active = [];
+  for (const box of boxes) {
+    active = active.filter(other => other.x1 >= box.x0);
+    for (const other of active) {
+      if (other.y1 < box.y0 || other.y0 > box.y1) continue;
+      parents[find(box.index)] = find(other.index);
+    }
+    active.push(box);
+  }
+  const groups = new Map();
+  assembly.placed.forEach((entry, index) => {
+    const parent = find(index);
+    if (!groups.has(parent)) groups.set(parent, []);
+    groups.get(parent).push(entry);
+  });
+  const performance = assembly.hlrPerformance;
+  performance.projectionGroups ||= [];
+  performance.projectionGroups.push({ view, method: 'native-placed-tolerance-bounds-camera-projection',
+    groupCount: groups.size, componentCount: assembly.placed.length,
+    maximumGroupBodyCount: [...groups.values()].reduce((maximum, group) => Math.max(maximum, group.length), 0),
+    groupMembershipFingerprint: stableHash([...groups.values()].map(group => group.map(entry => entry.runtime.bodyId))) });
+  performance.assemblyHlrPasses += groups.size;
+  if (groups.size === 1) return drawingProjectionPayload(compound, camera);
+  const merged = Object.fromEntries(DRAWING_EDGE_CLASSES.map(key => [key, []]));
+  let viewBox = null;
+  for (const group of groups.values()) {
+    const grouped = drawingPlacedCompound(group);
+    try {
+      const payload = drawingProjectionPayload(grouped, camera);
+      for (const key of DRAWING_EDGE_CLASSES) merged[key].push(...payload[key]);
+      viewBox = drawingUnionBox(viewBox, payload.viewBox);
+    } finally { safeDelete(grouped); }
+  }
+  if (!viewBox || !merged.visible.length) throw new Error('Assembly projection produced no visible exact curves.');
+  return { ...merged, viewBox, localBounds: [viewBox[0], -viewBox[1] - viewBox[3], viewBox[0] + viewBox[2], -viewBox[1]] };
 }
 
 function drawingBoundsCorners(bounds) {
@@ -12805,6 +12871,7 @@ async function drawingDocument(request) {
         names = [plan.assemblyName];
         assemblyDrawing = {
           plan,
+          placed,
           representativeShapes,
           hlrPerformance: {
             schema: DRAWING_HLR_PERFORMANCE_EVIDENCE_SCHEMA,
@@ -12963,9 +13030,11 @@ async function drawingDocument(request) {
               documentHash, sourceEvidence: exactSourceEvidence, partBodies: drawingPartBodies,
             })
           : null;
-        const payload = derived?.payload || drawingProjectionPayload(compound, camera);
+        const payload = derived?.payload || (assemblyDrawing
+          ? drawingGroupedAssemblyPayload(compound, assemblyDrawing, camera, view)
+          : drawingProjectionPayload(compound, camera));
         if (assemblyDrawing) {
-          assemblyDrawing.hlrPerformance.assemblyHlrPasses += 1;
+          if (derived) assemblyDrawing.hlrPerformance.assemblyHlrPasses += 1;
           const occurrences = [];
           const projectionRequest = assemblyDrawing.plan.projectionRequests.find((entry) => entry.view === view);
           if (!projectionRequest) throw new Error('Assembly drawing projection plan is missing view "' + view + '".');
@@ -13082,7 +13151,7 @@ async function drawingDocument(request) {
             avoidedOccurrenceHlrPasses: assemblyDrawing.hlrPerformance.visibleComponentCount
               * assemblyDrawing.hlrPerformance.requestedViewCount,
             annotationRepresentativeCount: assemblyDrawing.plan.annotationRepresentatives.length,
-            algorithm: 'one-assembly-hlr-per-view+exact-brep-support-per-bom-representative',
+            algorithm: 'projected-overlap-groups+exact-brep-support-per-bom-representative',
             viewPathEvidence: views.map((entry) => ({ view: entry.view, ...drawingPathEvidence(entry) })),
             occurrenceBoundsEvidence: exactAssemblyViews.map((entry) => ({
               view: entry.view,

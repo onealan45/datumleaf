@@ -983,6 +983,8 @@
   let isolatedKernelPendingCount = 0;
   let successfulV5Rebuilds = 0;
   const KERNEL_COMPACTION_REBUILD_INTERVAL = 15;
+  const kernelOperationHome = document.createComment('kernel operation controls');
+  $('bw-kernel-operation')?.before(kernelOperationHome);
 
   function renderKernelOperationStatus() {
     const panel = $('bw-kernel-operation');
@@ -990,6 +992,14 @@
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const operation = [...kernelOperations.values()].filter((entry) => entry.request.projectId === projectId).at(-1);
     panel.hidden = !operation && !kernelRetryAvailable;
+    // A modal dialog makes its background inert. Keep the same cancellation
+    // control in the active modal, or outside an agent settlement's app lock.
+    const modal = panel.hidden ? null : document.activeElement?.closest?.('dialog:modal')
+      || [...document.querySelectorAll('dialog:modal')].at(-1);
+    const host = modal || (!panel.hidden && appEl?.inert ? document.body : kernelOperationHome.parentNode);
+    if (host === kernelOperationHome.parentNode) {
+      if (panel.previousSibling !== kernelOperationHome) kernelOperationHome.after(panel);
+    } else if (host && panel.parentNode !== host) host.appendChild(panel);
     $('bw-kernel-operation-cancel').hidden = !operation;
     $('bw-kernel-operation-retry').hidden = Boolean(operation) || !kernelRetryAvailable;
     if (!operation) {
@@ -1005,15 +1015,19 @@
       + (progress && progress.phase !== 'preparing' ? ` · ${progress.completed} / ${progress.total}` : '…');
   }
 
-  function trackKernelOperation(request, cancel) {
+  function trackKernelOperation(request, cancel, liveTarget = null) {
     kernelRetryAvailable = false;
-    kernelOperations.set(request.requestId, { request, cancel, progress: null });
+    kernelOperations.set(request.requestId, { request, cancel, progress: null, liveTarget, terminalReceived: false });
     renderKernelOperationStatus();
     return {
       progress(message) {
         const entry = kernelOperations.get(request.requestId);
         if (entry) entry.progress = message;
         renderKernelOperationStatus();
+      },
+      terminalReceived() {
+        const entry = kernelOperations.get(request.requestId);
+        if (entry) entry.terminalReceived = true;
       },
       finish() {
         kernelOperations.delete(request.requestId);
@@ -1029,7 +1043,40 @@
     return error;
   }
 
-  new MutationObserver(renderKernelOperationStatus).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  function liveKernelDocumentTarget() {
+    return { projectId, revision: documentRevision, documentHash: currentDocumentHash() };
+  }
+
+  function kernelDocumentTargetMatches(expected, actual = liveKernelDocumentTarget()) {
+    return expected.projectId === actual.projectId && expected.revision === actual.revision
+      && expected.documentHash === actual.documentHash;
+  }
+
+  function staleIsolatedKernelError() {
+    const error = new Error('The project changed while exact work was running. The outdated result was discarded.');
+    error.code = 'REVISION_CONFLICT';
+    return error;
+  }
+
+  function assertLiveKernelDocumentTarget(target) {
+    if (!kernelDocumentTargetMatches(target)) throw staleIsolatedKernelError();
+  }
+
+  function cancelStaleIsolatedKernelOperations() {
+    const isolated = [...kernelOperations.values()].filter((entry) => entry.liveTarget);
+    if (!isolated.length) return;
+    const target = liveKernelDocumentTarget();
+    for (const entry of isolated) {
+      if (!kernelDocumentTargetMatches(entry.liveTarget, target)) entry.cancel(staleIsolatedKernelError());
+    }
+  }
+
+  new MutationObserver((records) => {
+    if (records.some(({ target, attributeName }) =>
+      (attributeName === 'lang' && target === document.documentElement)
+      || (attributeName === 'open' && target.tagName === 'DIALOG')
+      || (attributeName === 'inert' && target === appEl))) renderKernelOperationStatus();
+  }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['lang', 'open', 'inert'] });
   $('bw-kernel-operation-cancel')?.addEventListener('click', () => {
     [...kernelOperations.values()].filter((entry) => entry.request.projectId === projectId).at(-1)?.cancel();
   });
@@ -1172,21 +1219,26 @@
   function isolatedKernelCall(kind, revision, options = {}) {
     // Some exact work (STEP/STL writing and detached preview meshing) must not
     // mutate the authoritative worker's retained committed-project cache.
+    // A detached preview may intentionally carry a different document. Its
+    // lifetime belongs to the live host state that started it, not its candidate.
+    const liveTarget = liveKernelDocumentTarget();
     const request = makeKernelRequest(kind, revision, options);
-    if (nextIsolatedKernelReplyDelay) {
-      request.delayMs = nextIsolatedKernelReplyDelay;
-      nextIsolatedKernelReplyDelay = 0;
-    }
+    const terminalDelayMs = nextIsolatedKernelReplyDelay || request.delayMs || 0;
+    nextIsolatedKernelReplyDelay = 0;
+    delete request.delayMs;
     return new Promise((resolve, reject) => {
       const worker = new Worker('/static/studio-kernel.worker.js', { type: 'module' });
       isolatedKernelPendingCount++;
       let posted = false;
       let settled = false;
-      const operation = trackKernelOperation(request, () => finish(reject, kernelCancellationError()));
+      let terminalTimer = null;
+      let terminalReceived = false;
+      const operation = trackKernelOperation(request, (error = kernelCancellationError()) => finish(reject, error), liveTarget);
       const watch = watchKernelRequest(request, (error) => finish(reject, error), { onProgress: operation.progress });
       const finish = (callback, value) => {
         if (settled) return;
         settled = true;
+        clearTimeout(terminalTimer);
         isolatedKernelPendingCount = Math.max(0, isolatedKernelPendingCount - 1);
         watch.finish();
         operation.finish();
@@ -1194,6 +1246,7 @@
         callback(value);
       };
       worker.addEventListener('message', (event) => {
+        if (settled || terminalReceived) return;
         const message = event.data;
         if (message?.kind === 'kernel-status') {
           if (message.status === 'ready' && !posted) {
@@ -1210,8 +1263,20 @@
           watch.progress(message);
           return;
         }
-        if (message.kind === 'kernel-error') finish(reject, kernelReplyError(message, 'The isolated CAD operation failed.'));
-        else finish(resolve, message);
+        if (message.kind === 'kernel-error') return finish(reject, kernelReplyError(message, 'The isolated CAD operation failed.'));
+        if (message.projectId !== request.projectId || message.revision !== request.revision) {
+          return finish(reject, new Error('The isolated CAD result does not match its request.'));
+        }
+        terminalReceived = true;
+        operation.terminalReceived();
+        const deliver = () => {
+          if (!kernelDocumentTargetMatches(liveTarget)) return finish(reject, staleIsolatedKernelError());
+          finish(resolve, message);
+        };
+        // This existing test hook delays delivery only after real native work.
+        // Cancellation must clear the timer and release the retained response.
+        if (terminalDelayMs) terminalTimer = setTimeout(deliver, terminalDelayMs);
+        else deliver();
       });
       worker.addEventListener('error', (event) => {
         finish(reject, new Error(event.message || 'The isolated CAD worker stopped.'));
@@ -9358,6 +9423,7 @@
   // Shared post-change pipeline: prune dead selection, persist, re-render,
   // rebuild. Used by commit() and replaceDocument().
   function afterDocumentChange(recoveryLabel = null) {
+    cancelStaleIsolatedKernelOperations();
     lastInspection = null;
     resetAgentFlightRecorderForProject();
     renderAgentFlightRecorder();
@@ -14035,6 +14101,7 @@
     kernelRetryAvailable = false;
     renderKernelOperationStatus();
     const revision = ++documentRevision;
+    cancelStaleIsolatedKernelOperations();
     const strict = options.strict === true;
     const target = options.target || {
       projectId,
@@ -18230,11 +18297,13 @@
       ? lastBodyResults.some((body) => body.visible !== false && !body.suppressed && body.geometry?.valid)
       : Boolean(partFeatures().length);
     if (!hasExportableBodies) return say('Add a feature or visible component body first.');
+    const target = liveKernelDocumentTarget();
     let response;
     try {
       response = await kernelCall(kernelKind, documentRevision, {
         bodyIds: selectedExportBodyIds(),
       });
+      assertLiveKernelDocumentTarget(target);
     } catch (error) {
       return say('Export failed: ' + String(error?.message || error));
     }
@@ -18319,9 +18388,11 @@
     if (!hasBodies) {
       return reportDrawingFailure('Add a feature or visible body first — the drawing needs geometry.', { pdfOutput });
     }
+    const target = liveKernelDocumentTarget();
     let response;
     try {
       response = await kernelCall('drawing-v5', documentRevision, views?.length ? { views } : {});
+      assertLiveKernelDocumentTarget(target);
     } catch (error) {
       return reportDrawingFailure('Drawing failed: ' + String(error?.message || error), { pdfOutput });
     }
@@ -23271,6 +23342,8 @@
       nextIsolatedKernelReplyDelay = Math.max(0, Math.min(5000, Number(milliseconds) || 0));
     },
     isolatedKernelPendingForTest: () => isolatedKernelPendingCount,
+    isolatedKernelTerminalPendingForTest: () => [...kernelOperations.values()]
+      .filter((entry) => entry.liveTarget && entry.terminalReceived).length,
     delayNextStorageWrite: (milliseconds) => {
       nextStorageWriteDelay = Math.max(0, Math.min(5000, Number(milliseconds) || 0));
     },
