@@ -43,8 +43,10 @@ jobs:
       - name: Prepare independent SVG and PDF readback
         run: |
           python3 -m venv "$RUNNER_TEMP/formcad-pdf"
-          "$RUNNER_TEMP/formcad-pdf/bin/python" -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0
+          "$RUNNER_TEMP/formcad-pdf/bin/python" -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
           echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-pdf/bin/python" >> "$GITHUB_ENV"
+      - name: Verify independent equipment output rejection controls
+        run: '"$FORMCAD_PDF_PYTHON" scripts/formcad-inspect-equipment-output.test.py'
       - name: Run exact worker and document regressions
         run: node scripts/formcad-ci.mjs --suite document,kernel --require-stable
       - name: Save regression evidence and candidate HTML
@@ -132,7 +134,7 @@ jobs:
       - name: Prepare independent CAD and PDF inspection tools
         run: |
           python3 -m venv "$RUNNER_TEMP/formcad-native"
-          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0
+          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
           echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-native/bin/python" >> "$GITHUB_ENV"
       - name: Provide system CJK fonts in the Linux test image
         run: |
@@ -233,7 +235,7 @@ jobs:
           python -m venv "$env:RUNNER_TEMP\formcad-pdf"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $pdfPython = "$env:RUNNER_TEMP\formcad-pdf\Scripts\python.exe"
-          & $pdfPython -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0
+          & $pdfPython -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "FORMCAD_PDF_PYTHON=$pdfPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Verify offline drawing output
