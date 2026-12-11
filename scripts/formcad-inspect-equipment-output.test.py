@@ -81,6 +81,28 @@ class ActualOutputTests(unittest.TestCase):
         self.assertEqual(sum(kind == 'c' for kind, _ in primitives), 4)
         self.assertEqual(sum(kind == 'l' for kind, _ in primitives), 0)
 
+    def test_degenerate_native_arcs_keep_their_actual_anchors_and_multiplicity(self):
+        parsed = inspector.path_primitives('M 4 5 A 2 1.1547 300 0 1 4 5 A 2 1.1547 300 0 1 4 5', (1, 0, 0, 1, 0, 0))
+        self.assertEqual(parsed, [('l', (4, 5, 4, 5)), ('l', (4, 5, 4, 5))])
+        line = inspector.path_primitives('M 4 5 A 0 2 0 0 1 8 9', (1, 0, 0, 1, 0, 0))
+        self.assertEqual(line, [('l', (4, 5, 8, 9))])
+
+    def test_degenerate_native_path_is_matched_and_cannot_be_removed_or_displaced(self):
+        for alteration in ('none', 'remove', 'displace'):
+            root, projection = fixture()
+            projection['views'][0]['hidden'].append('M 4 5 A 2 1 300 0 1 4 5 A 2 1 300 0 1 4 5')
+            if alteration != 'remove':
+                path = 'M 4 5 L 4 5 L 4 5' if alteration == 'none' else 'M 8 9 L 8 9 L 8 9'
+                ET.SubElement(root[0], 'path', {'d': path, 'fill': 'none', 'stroke': '#000', 'stroke-width': '0.35'})
+            if alteration == 'none':
+                result = inspector.inspect_svg(ET.tostring(root), projection)
+                self.assertEqual(result['views'][0]['matchedPathCount'], 3)
+                self.assertEqual(result['views'][0]['nativeZeroExtentPathCount'], 1)
+                self.assertEqual(result['views'][0]['serializedZeroExtentPathCount'], 1)
+            else:
+                with self.assertRaisesRegex(AssertionError, 'lost or displaced'):
+                    inspector.inspect_svg(ET.tostring(root), projection)
+
     def test_matching_endpoints_cannot_hide_a_missing_middle_segment(self):
         identity = (1, 0, 0, 1, 0, 0)
         expected = inspector.path_primitives('M 0 0 L 30 0', identity)

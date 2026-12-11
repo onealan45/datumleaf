@@ -44,6 +44,14 @@ dimensions, complete four-view set, path extents, and physical sheet containment
 are also checked. This is a drawing-output tolerance and does not change CAD
 geometry, modeling, or native-volume tolerances.
 
+An arc whose start and end are exactly equal has no arc span. The independent
+recorder retains that position as a zero-length segment when matching the
+writer's serialized commands. Zero-radius arcs keep their line-segment meaning;
+ordinary arcs still use fontTools. A degenerate native path consumes a distinct
+delivered path at the same paper position. Removing it or moving its anchor
+fails. Reports separately count native and serialized zero-extent paths; small
+nonzero paths can also collapse under the writer's existing coordinate rounding.
+
 MuPDF then renders the actual SVG and an independent native-path reference at
 144 dpi. The expected visible model ink must remain visible, with less than 1%
 missing after one raster pixel of alignment allowance. This catches hidden or

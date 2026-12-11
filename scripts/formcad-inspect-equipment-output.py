@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 import fitz
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.svgLib.path import parse_path
+from fontTools.svgLib.path.arc import EllipticalArc
 
 MM_PER_PT = 25.4 / 72
 VECTOR_TOLERANCE_MM = 0.003  # The writer rounds paper coordinates to 0.001 pt.
@@ -56,10 +57,32 @@ def svg_page(data):
         return fitz.open(stream=svg.convert_to_pdf(), filetype='pdf')
 
 
+class RecordedEllipticalArc(EllipticalArc):
+    """Keep degenerate arc anchors that a drawing converter may serialize.
+
+    Equal start/end coordinates describe no arc span, not a full ellipse.
+    fontTools correctly emits no curve for that case. Recording a zero-length
+    segment also preserves its actual position and command multiplicity, so
+    the output matcher cannot silently discard the complete native path.
+    Zero-radius arcs retain their SVG line-segment meaning. Other arcs use the
+    independent fontTools conversion without changing its geometry.
+    """
+    def __init__(self, current, rx, ry, rotation, large, sweep, end):
+        self.degenerate_target = end if current == end or not rx or not ry else None
+        if self.degenerate_target is None:
+            super().__init__(current, rx, ry, rotation, large, sweep, end)
+
+    def draw(self, pen):
+        if self.degenerate_target is not None:
+            pen.lineTo((self.degenerate_target.real, self.degenerate_target.imag))
+        else:
+            super().draw(pen)
+
+
 def path_primitives(source, matrix):
     """Parse paths with fontTools, independently of the application writer."""
     pen = RecordingPen()
-    parse_path(source, pen)
+    parse_path(source, pen, arc_class=RecordedEllipticalArc)
     result, position, start = [], None, None
 
     def point(pair):
@@ -217,6 +240,13 @@ def path_geometry(items):
     xs = [value for segment in segments for value in (segment[0], segment[2])]
     ys = [value for segment in segments for value in (segment[1], segment[3])]
     return {'segments': segments, 'bounds': (min(xs), min(ys), max(xs), max(ys))}
+
+
+def zero_extent_path(items):
+    """A retained point path still has a position and consumes one output path."""
+    x, y = items[0][1][:2]
+    return all(values[index] == x and values[index + 1] == y
+        for _, values in items for index in range(0, len(values), 2))
 
 
 def segment_covered(segment, others, depth=0):
@@ -377,6 +407,8 @@ def inspect_svg(data, projection):
             assert missing < 0.01, f'SVG {view["view"]} model paths exist but are not visibly rendered: {missing}'
             observations.append({'view': view['view'], 'nativePathCount': len(view['visible']) + len(view['hidden']) + len(view.get('tangent', [])),
                 'expectedPathCount': len(expected_paths), 'matchedPathCount': len(matched),
+                'nativeZeroExtentPathCount': sum(map(zero_extent_path, expected_paths)),
+                'serializedZeroExtentPathCount': sum(map(zero_extent_path, matched)),
                 'nativePrimitiveCount': sum(map(len, expected_paths)), 'serializedPrimitiveCount': sum(map(len, matched)),
                 'nativeBoundsMm': expected_bounds, 'actualBoundsMm': actual_bounds,
                 'nativeVisibleInkPixels': pixels, 'missingVisibleInkFraction': missing})
