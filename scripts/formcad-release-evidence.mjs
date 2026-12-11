@@ -63,6 +63,9 @@ async function readEvidence(root, file) {
 }
 
 const kinds = {
+  lightweight: { schema: 'datumleaf.offline-lightweight-project/v1', verifier: 'scripts/offline-lightweight-project.mjs',
+    dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
+    checks: ['actualSavedPreview', 'freshOfflineLightweightOpen', 'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     checks: ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
       'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
@@ -133,6 +136,8 @@ for (const count of [1000, 10000]) {
       'clearanceAndInterference', 'drawingAndBom', 'reopen'] };
 }
 const contracts = {
+  'windows-chrome-offline-lightweight': ['lightweight', 'win32', 'chrome'],
+  'windows-edge-offline-lightweight': ['lightweight', 'win32', 'msedge'],
   'linux-offline-mesh-ui': ['meshUi', 'linux'],
   'windows-chrome-offline-mesh-ui': ['meshUi', 'win32', 'chrome'],
   'windows-edge-offline-mesh-ui': ['meshUi', 'win32', 'msedge'],
@@ -214,6 +219,27 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
+  if (kind === 'lightweight') {
+    const check = report.checks;
+    if (check?.actualSavedPreview?.sourceTemplates !== 5 || check.actualSavedPreview.runtimeBodies !== 10
+      || check.actualSavedPreview.canonicalHashUnchanged !== true || check.actualSavedPreview.independentExactVolumes !== 10
+      || !/^[a-f0-9]{64}$/.test(check.actualSavedPreview.sha256 || '')
+      || check?.freshOfflineLightweightOpen?.noKernelStarted !== true || check.freshOfflineLightweightOpen.noExactBodiesOrTopology !== true
+      || check.freshOfflineLightweightOpen.appliedRevisionUnchanged !== true || check.freshOfflineLightweightOpen.canonicalHashUnchanged !== true
+      || check?.cancelExactUpgrade?.previewPreserved !== true || check.cancelExactUpgrade.documentPreserved !== true
+      || check.cancelExactUpgrade.noFalseExactSettlement !== true || check.cancelExactUpgrade.noAutomaticRestart !== true
+      || check?.exactUpgrade?.independentVolumeOracles !== 10 || check.exactUpgrade.exactBodies !== 10 || check.exactUpgrade.previewReleased !== true
+      || check?.existingExactSettlementBarrier?.nativeUpgradeRequired !== true || check.existingExactSettlementBarrier.exactGeometry !== true
+      || check?.invalidInputs?.staleCacheDiscardedAndExactRebuilt !== true || check.invalidInputs.invalidCanonicalRejectedBeforeMutation !== true) {
+      errors.push('Lightweight preview must preserve canonical data and remain separate from verified exact geometry.');
+    }
+    try {
+      const saved = await readFile(evidencePath(root, path.join(directory, 'saved-preview.mcad')));
+      if (saved.length !== check?.actualSavedPreview?.bytes || digest(saved) !== check?.actualSavedPreview?.sha256) {
+        errors.push('The saved lightweight project bytes differ from the tested preview.');
+      }
+    } catch (error) { errors.push('The tested lightweight project file is unavailable: ' + error.message); }
+  }
   if (kind === 'output' && (env.headless !== false || report.checks?.nativePrintPreview?.cancelled !== true || report.checks?.unicodeNativePrintPreview?.cancelled !== true)) errors.push('Native print preview completion is absent');
   if (kind === 'tubeFrame' && report.profile?.area !== 304) errors.push('Hollow 40x40x2 section evidence is absent');
   if (kind === 'frame' && report.profile?.area === 304) errors.push('Tube evidence cannot replace the slotted frame gate');

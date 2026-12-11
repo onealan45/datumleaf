@@ -162,6 +162,49 @@ test('rejects a report path outside the repository', async t => {
   assert.match(result.results[0].reasons.join(), /inside the repository/);
 });
 
+test('lightweight release evidence requires separate exact authority and the actual saved project', async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.root, 'tests/fixtures'), { recursive: true });
+  const verifier = 'synthetic lightweight report contract; not an executed browser run';
+  await f.write('scripts/offline-lightweight-project.mjs', verifier);
+  const dependencies = [];
+  for (const file of ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js']) {
+    await f.write(file, 'fixture: ' + file);
+    dependencies.push({ path: file, sha256: sha('fixture: ' + file) });
+  }
+  const saved = '{"fixture":"saved preview"}';
+  await f.write('reports/saved-preview.mcad', saved);
+  const report = { schema: 'datumleaf.offline-lightweight-project/v1', ok: true,
+    htmlSha256: f.browser.html.sha256, environment: f.browser.environment, errors: [], networkRequests: [],
+    verifier: { sha256: sha(verifier), dependencies }, checks: {
+      actualSavedPreview: { bytes: Buffer.byteLength(saved), sha256: sha(saved), sourceTemplates: 5, runtimeBodies: 10, canonicalHashUnchanged: true, independentExactVolumes: 10 },
+      freshOfflineLightweightOpen: { noKernelStarted: true, noExactBodiesOrTopology: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true },
+      cancelExactUpgrade: { previewPreserved: true, documentPreserved: true, noFalseExactSettlement: true, noAutomaticRestart: true },
+      exactUpgrade: { independentVolumeOracles: 10, exactBodies: 10, previewReleased: true },
+      existingExactSettlementBarrier: { nativeUpgradeRequired: true, exactGeometry: true },
+      invalidInputs: { staleCacheDiscardedAndExactRebuilt: true, invalidCanonicalRejectedBeforeMutation: true },
+    } };
+  f.matrix.externalGates.push({ id: 'windows-chrome-offline-lightweight' });
+  f.inventory.reports['windows-chrome-offline-lightweight'] = { path: 'reports/lightweight.json' };
+  await f.write('reports/evidence.json', f.inventory);
+  await f.write('reports/lightweight.json', report);
+  assert.equal((await f.external()).accepted, true);
+  for (const [group, field] of [
+    ['freshOfflineLightweightOpen', 'appliedRevisionUnchanged'], ['freshOfflineLightweightOpen', 'noExactBodiesOrTopology'],
+    ['cancelExactUpgrade', 'noFalseExactSettlement'], ['exactUpgrade', 'independentVolumeOracles'],
+    ['existingExactSettlementBarrier', 'nativeUpgradeRequired'], ['invalidInputs', 'invalidCanonicalRejectedBeforeMutation'],
+  ]) {
+    const changed = structuredClone(report); changed.checks[group][field] = false;
+    await f.write('reports/lightweight.json', changed);
+    const result = await f.external();
+    assert.equal(result.accepted, false, group + '.' + field);
+    assert.match(result.results.at(-1).reasons.join(), /separate from verified exact geometry/);
+  }
+  await f.write('reports/lightweight.json', report);
+  await f.write('reports/saved-preview.mcad', 'substituted file');
+  assert.match((await f.external()).results.at(-1).reasons.join(), /saved lightweight project bytes differ/);
+});
+
 test('native CAD evidence must link to the exact STEP exported by this HTML', async t => {
   const f = await fixture(t);
   f.matrix.externalGates.push({ id: 'independent-step-cad', status: 'verified' });

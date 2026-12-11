@@ -54,7 +54,9 @@
         "studio-serialization-failclosed-smoke",
         "studio-kernel-request-lifecycle",
         "formcad-kernel-progress",
-        "offline-kernel-lifecycle"
+        "offline-kernel-lifecycle",
+        "formcad-project-file",
+        "offline-lightweight-project"
       ],
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
@@ -83,7 +85,9 @@
         "studio-kernel-request-lifecycle",
         "formcad-kernel-progress",
         "offline-kernel-lifecycle",
-        "formcad-display-identity"
+        "formcad-display-identity",
+        "formcad-project-file",
+        "offline-lightweight-project"
       ],
       "sourceEvidence": [
         "src/static/studio.js"
@@ -282,7 +286,9 @@
         "formcad-assembly-scale",
         "formcad-assembly-identity",
         "formcad-external-hole-test",
-        "formcad-display-identity"
+        "formcad-display-identity",
+        "formcad-project-file",
+        "offline-lightweight-project"
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
@@ -660,7 +666,10 @@
     {
       "id": "T14",
       "coverageStatus": "partial",
-      "supportingTests": [],
+      "supportingTests": [
+        "formcad-project-file",
+        "offline-lightweight-project"
+      ],
       "remainingAcceptance": [
         "最終 HTML 在 Windows Chrome/Edge 全新設定檔離線驗證，並將實際保存專案搬移到另一個符合所需瀏覽器 API 的獨立 Windows 環境重開；記錄實際來源與目標環境。"
       ]
@@ -672,7 +681,9 @@
         "studio-project-bundle-smoke",
         "studio-serialization-failclosed-smoke",
         "studio-kernel-robustness-smoke",
-        "studio-feature-diagnostics-smoke"
+        "studio-feature-diagnostics-smoke",
+        "formcad-project-file",
+        "offline-lightweight-project"
       ],
       "remainingAcceptance": [
         "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
@@ -1237,6 +1248,24 @@
       ],
       "status": "requires-run",
       "command": "node scripts/offline-equipment-workflow.mjs --source tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step --executable <browser> --report <report.json>"
+    },
+    {
+      "id": "windows-chrome-offline-lightweight",
+      "command": "node scripts/offline-lightweight-project.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T14",
+        "T15"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-lightweight",
+      "command": "node scripts/offline-lightweight-project.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
+      "requiredFor": [
+        "T14",
+        "T15"
+      ],
+      "status": "requires-run"
     }
   ],
   "testRegistry": [
@@ -2443,6 +2472,22 @@
       "entry": "scripts/drawing-scale.test.mjs",
       "timeoutSeconds": 30,
       "evidence": "Shared standard scales cover large equipment; automatic and explicit scale retain paper bounds or refuse overflow instead of clipping."
+    },
+    {
+      "id": "formcad-project-file",
+      "suite": "kernel",
+      "source": "scripts/formcad-project-file.mjs",
+      "entry": "scripts/formcad-project-file.mjs",
+      "timeoutSeconds": 180,
+      "evidence": "Actual native five-family source geometry, bounded optional display cache, unchanged canonical documents, malformed-cache refusal and display-resource disposal."
+    },
+    {
+      "id": "offline-lightweight-project",
+      "suite": "browser",
+      "source": "scripts/offline-lightweight-project.mjs",
+      "entry": "scripts/offline-lightweight-project.mjs",
+      "timeoutSeconds": 240,
+      "evidence": "Fresh offline saved-preview open without exact settlement; cancelled and explicit native upgrade, canonical preservation, old file compatibility and rejected cache/document cases."
     }
   ]
 }

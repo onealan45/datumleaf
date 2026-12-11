@@ -222,6 +222,13 @@ jobs:
         run: |
           node scripts/offline-kernel-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/kernel-lifecycle-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify lightweight project readiness and exact upgrade offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-lightweight-project.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/lightweight-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify offline occurrence placement and pointer selection
         shell: pwsh
         env:
