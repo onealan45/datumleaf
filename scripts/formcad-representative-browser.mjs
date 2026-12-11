@@ -306,7 +306,40 @@ try {
     browser.on('disconnected', () => { if (!closing) { report.crashes.push({ case: activeCase?.id, kind: 'browser-disconnected' }); fatal(new Error('Browser disconnected before verification completed.')); } });
     const context = await browser.newContext({ viewport: report.environment.viewport, offline: true, acceptDownloads: true });
     context.on('request', (request) => { if (/^https?:/i.test(request.url())) report.httpRequests.push({ case: entry.id, url: request.url() }); });
+    activeCase.nativeReceipts = [];
+    const receiptCase = activeCase;
+    await context.exposeBinding('__representativeNativeReceipt', async (_source, receipt) => {
+      // Persist small observations before expensive main-thread projection.
+      // This listener does not alter requests, responses or CAD readiness.
+      receiptCase.nativeReceipts.push({ ...receipt, observedAt: new Date().toISOString() });
+      if (receiptCase.nativeReceipts.length > 128) receiptCase.nativeReceipts.shift();
+      await save();
+    });
     await context.addInitScript(() => {
+      const NativeWorker = window.Worker;
+      window.Worker = class extends NativeWorker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', event => {
+            const value = event.data;
+            if (value?.kind !== 'rebuild-result') return;
+            const requestId = value.requestId;
+            const receipt = { phase: 'native-result-before-product-listener', elapsedMs: performance.now(),
+              requestId: value.requestId, projectId: value.projectId, revision: value.revision,
+              bodyCount: value.bodies?.length ?? 0, sourceMeshCount: value.bodies?.filter(body => body.mesh).length ?? 0,
+              errorCount: value.errors?.length ?? 0,
+              invalidBodies: value.bodies?.filter(body => body.error || body.lastValid || !body.geometry?.valid || !body.geometry?.brepValid).length ?? 0 };
+            window.__representativeNativeReceipt(receipt).catch(() => {});
+            setTimeout(() => {
+              const studio = window.__bwStudio;
+              window.__representativeNativeReceipt({ phase: 'next-main-thread-task', elapsedMs: performance.now(),
+                requestId, projectId: studio?.projectId(), revision: studio?.documentRevision(),
+                appliedRevision: studio?.appliedRevision(), renderedBodies: studio?.renderBodyCount(),
+                kernelGeneration: studio?.kernelGeneration() }).catch(() => {});
+            }, 0);
+          });
+        }
+      };
       for (const type of ['pointerdown', 'pointermove', 'pointerup']) document.addEventListener(type, (event) => { const audit = window.__representativeInputs; if (audit && event.isTrusted) { const now = performance.now(); audit.pointerEvents++; audit.maximumGap = Math.max(audit.maximumGap, now - audit.lastTime); audit.lastTime = now; } }, { capture: true, passive: true });
       window.__representativeMessages = [];
       document.addEventListener('DOMContentLoaded', () => {
