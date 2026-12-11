@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
 import { createRepresentativeScaleProject, REPRESENTATIVE_SCALE_CASES } from '../tests/fixtures/representative-scale.mjs';
-import { representativeScaleVerifiers, representativeScaleEvidenceErrors } from './representative-scale-report.mjs';
+import { representativeScaleVerifiers, representativeScaleEvidenceErrors, representativeMemoryAssessment } from './representative-scale-report.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -82,7 +82,7 @@ async function windowsHardware() {
   const { stdout } = await runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { timeout: 15000 });
   return JSON.parse(stdout.trim());
 }
-async function processMemory() {
+async function processMemory(attempt = 0) {
   const { processInfo } = await timeout(browserCdp.send('SystemInfo.getProcessInfo'), 5000);
   const ids = processInfo.map((entry) => Number(entry.id)).filter((id) => Number.isInteger(id) && id > 0);
   let processes = [];
@@ -97,9 +97,16 @@ async function processMemory() {
       catch (error) { processes.push({ id: Number(entry.id), type: entry.type, error: String(error) }); }
     }
   }
-  const missingPids = ids.filter((id) => !processes.some((entry) => entry.id === id && !entry.error));
+  // A process can exit between CDP enumeration and the OS query. Require a
+  // measurement for every process that is still live; never silently omit it.
+  const current = await timeout(browserCdp.send('SystemInfo.getProcessInfo'), 5000);
+  const liveIds = current.processInfo.map(entry => Number(entry.id));
+  const missingPids = liveIds.filter(id => !processes.some(entry => entry.id === id && !entry.error));
+  if (missingPids.length && attempt === 0) return processMemory(1);
+  assert.equal(missingPids.length, 0, 'A live browser process has no measured memory row.');
   assert(processes.some((entry) => entry.type === 'browser' && entry.privateBytes > 0) && processes.some((entry) => entry.type === 'renderer' && entry.privateBytes > 0), 'Memory sample lost the browser or every renderer process.');
-  return { processes, missingPids, privateBytes: processes.reduce((sum, entry) => sum + (entry.privateBytes || 0), 0), workingSetBytes: processes.reduce((sum, entry) => sum + (entry.workingSetBytes || 0), 0) };
+  processes = processes.filter(entry => !entry.error);
+  return { processes, missingPids, privateBytes: processes.reduce((sum, entry) => sum + entry.privateBytes, 0), workingSetBytes: processes.reduce((sum, entry) => sum + entry.workingSetBytes, 0) };
 }
 
 async function memorySnapshot(page, label) {
@@ -340,6 +347,7 @@ try {
       activeCase.documentIntegrity.finalCanonicalSha256 = await canonicalHash(page); assert.equal(activeCase.documentIntegrity.finalCanonicalSha256, expectedHash);
       await step('final-memory-and-data'); await memorySnapshot(page, 'final-open-project');
       activeCase.final = await inspectGeometry(page, manifest); assert.deepEqual(activeCase.final.geometryErrors, []); assert.equal(activeCase.final.bodyCount, entry.occurrences);
+      activeCase.memory.assessment = representativeMemoryAssessment(activeCase);
       activeCase.status = 'completed'; activeCase.elapsedMs = performance.now() - activeCase.started;
       await save();
     } catch (error) {

@@ -74,12 +74,20 @@ export function equipmentEvidenceErrors(report, oracle, expectedInstances) {
     errors.push('G7 B requires the exact native source and instance count for this gate');
   }
   const imported = checks.import, bodies = entries(imported?.bodies);
+  const nativeLeaves = new Map(leaves.map(leaf => [JSON.stringify(leaf.path), leaf]));
   if (imported?.parts !== 8 || imported.assemblies !== 4 || bodies.length !== expectedInstances
       || imported.everyNativeInstanceBoundsAndVolumeMatched !== true || bodies.some(body => body.geometry?.valid !== true
         || body.geometry.brepValid !== true || body.geometry.solidCount !== 1 || !(body.geometry.volume > 0)
         || entries(body.geometry.bounds).length !== 2 || body.geometry.bounds.some(point => entries(point).length !== 3 || !point.every(Number.isFinite)))) {
     errors.push('G7 B requires native-oracle geometry for every imported assembly instance');
   }
+  if (nativeLeaves.size !== leaves.length || new Set(bodies.map(body => JSON.stringify(body.nativePath))).size !== leaves.length
+      || bodies.some(body => {
+        const expected = nativeLeaves.get(JSON.stringify(body.nativePath))?.geometry;
+        return !expected || !near(body.geometry?.volume, expected.volume)
+          || entries(body.geometry?.bounds).flat().length !== 6
+          || !body.geometry.bounds.flat().every((value, index) => near(value, expected.bounds?.flat()[index]));
+      })) errors.push('G7 B native hierarchy paths, actual bounds and volumes must match the independent source one-to-one');
   const required = ['nativeStepImport', 'authorPNsAndSearch', 'scopedSection', 'directEditSharedImportedPart',
     'replaceComponent', 'drawingAndBomExport', 'freshContextReopen'];
   if (!same(states.map(state => state.label), required) || states.some(state => state.projectId !== imported?.projectId
@@ -117,6 +125,25 @@ export function equipmentEvidenceErrors(report, oracle, expectedInstances) {
       || drawing.exactProjectionEvidence?.kind !== 'occt-hlr-exact'
       || !same(entries(drawing.exactProjectionEvidence?.views).slice().sort(), ['front', 'iso', 'right', 'top'])
       || !bomMatches(drawing.quantities)) errors.push('G7 B requires the actual four-view exact drawing and complete BOM exports');
+  const inspected = drawing?.outputInspection, output = inspected?.result;
+  if (!hash(inspected?.sha256) || !inspected.file || output?.schema !== 'datumleaf.equipment-output-inspection/v1'
+      || output.ok !== true || output.failure || output.svg?.sha256 !== drawing?.svgSha256 || output.csv?.sha256 !== drawing?.csvSha256
+      || !hash(output.native?.sha256) || !hash(output.projection?.sha256) || !hash(output.verifier?.sha256)
+      || !output.engines?.PyMuPDF || !output.engines?.fontTools || !bomMatches(output.csvRows?.rows) || output.csvRows?.includedQuantity !== expectedInstances) {
+    errors.push('G7 B needs the independent inspection of actual downloaded CSV rows and native-bound SVG bytes');
+  }
+  const vectorViews = entries(output?.drawing?.views);
+  if (!same(vectorViews.map(view => view.view).sort(), ['front', 'iso', 'right', 'top'])
+      || output?.drawing?.vectorToleranceMm !== 0.003 || output?.drawing?.curveFlatnessBoundMm !== 0.00025 || !(output?.drawing?.renderedInkPixels > 0)
+      || !hash(output?.drawing?.renderedInkSha256)
+      || vectorViews.some(view => !(view.nativePathCount > 0) || view.expectedPathCount !== view.nativePathCount
+        || view.matchedPathCount !== view.expectedPathCount || !(view.nativePrimitiveCount > 0) || !(view.serializedPrimitiveCount > 0)
+        || !(view.nativeVisibleInkPixels > 0)
+        || !Number.isFinite(view.missingVisibleInkFraction) || view.missingVisibleInkFraction < 0 || view.missingVisibleInkFraction >= 0.01
+        || entries(view.nativeBoundsMm).length !== 4 || entries(view.actualBoundsMm).length !== 4
+        || !view.actualBoundsMm.every((value, index) => near(value, view.nativeBoundsMm[index], 0.003)))) {
+    errors.push('G7 B must independently read and render every native view path at its actual paper bounds');
+  }
   const reopened = checks.reopen;
   if (reopened?.sameProjectThroughEveryStage !== true || reopened.exactGeometryUnchanged !== true || !hash(reopened.projectSha256)
       || reopened.restoredMeasurement?.valid !== true || !near(reopened.restoredMeasurement?.value, Math.sqrt(674))

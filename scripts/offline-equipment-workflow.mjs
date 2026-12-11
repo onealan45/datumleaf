@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
 import { createStudioBom } from '../src/static/studio-bom.js';
+import { EQUIPMENT_OUTPUT_DEPENDENCIES, equipmentOutputProjection } from './equipment-output-projection.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -41,6 +44,7 @@ const report = { schema: 'datumleaf.offline-equipment-workflow/v1', ok: false,
     dependencies: [
       { path: relative(root, sourcePath).replaceAll('\\', '/'), sha256: sourceSha256 },
       { path: relative(root, manifestPath).replaceAll('\\', '/'), sha256: sha256(manifestBytes) },
+      ...await Promise.all(EQUIPMENT_OUTPUT_DEPENDENCIES.map(async path => ({ path, sha256: sha256(await readFile(resolve(root, path))) }))),
     ] },
   htmlSha256: sha256(await readFile(htmlPath)), sourceSha256, exactInstances: expectedBodyCount,
   environment: { platform: process.platform, node: process.version, browserExecutable, browserChannel,
@@ -54,6 +58,29 @@ const close = (actual, expected, label) => assert(Number.isFinite(actual) && Mat
 let browser, page;
 async function newPage() {
   const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
+  await context.addInitScript(() => {
+    // Observe the actual response used by the visible download. This neither
+    // replaces messages nor asks the kernel to regenerate a different drawing.
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', event => {
+          const result = event.data;
+          if (result?.kind !== 'drawing-result') return;
+          const performance = result.manifest?.hlrPerformance;
+          window.__equipmentDrawingObservation = {
+            kind: result.kind, requestId: result.requestId, projectId: result.projectId,
+            revision: result.revision, errors: result.errors, views: result.views,
+            manifest: { exactProjectionEvidence: result.manifest?.exactProjectionEvidence,
+              hlrPerformance: performance && Object.fromEntries(['exactBodyInstanceCount', 'visibleComponentCount',
+                'placedCompoundEvidence', 'viewPathEvidence', 'projectionGroups', 'placementLedgerFingerprint']
+                .map(key => [key, performance[key]])) },
+          };
+        });
+      }
+    };
+  });
   context.on('request', request => { if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url()); });
   const result = await context.newPage(); result.setDefaultTimeout(45000);
   result.on('pageerror', error => report.errors.push(String(error)));
@@ -136,12 +163,16 @@ try {
   volumes(imported, red.id, 6000, redQuantity); volumes(imported, blue.id, 1536, blueQuantity); volumes(imported, green.id, 225 * Math.PI, 1);
   const nativeOccurrences = new Map(imported.project.assemblyDefinitions.flatMap(assembly => assembly.occurrences).map(item => [item.id, item.name]));
   const nativeLeaves = new Map(sourceOracle.graph.leaves.map(item => [JSON.stringify(item.path), item]));
+  const matchedNativePaths = new Set();
   for (const body of imported.bodies) {
     const expected = nativeLeaves.get(JSON.stringify(body.occurrenceInstance.occurrencePath.map(id => nativeOccurrences.get(id))));
     assert(expected, 'Every rendered body must map to its native hierarchy path');
+    assert(!matchedNativePaths.has(JSON.stringify(expected.path)), 'An imported native occurrence was duplicated');
+    matchedNativePaths.add(JSON.stringify(expected.path)); body.nativePath = expected.path;
     close(body.geometry.volume, expected.geometry.volume, body.bodyId + ' native volume');
     body.geometry.bounds.flat().forEach((value, index) => close(value, expected.geometry.bounds.flat()[index], body.bodyId + ' native bounds'));
   }
+  assert.equal(matchedNativePaths.size, sourceOracle.graph.leaves.length);
   report.checks.import = { projectId: imported.project.projectId, parts: imported.project.partDefinitions.length,
     assemblies: imported.project.assemblyDefinitions.length, bodies: imported.bodies, everyNativeInstanceBoundsAndVolumeMatched: true };
 
@@ -243,7 +274,19 @@ try {
   await page.locator('#bw-drawing-sheet-template').selectOption('iso-a3-landscape');
   await page.locator('#bw-drawing-sheet-apply').click(); await settled();
   await page.locator('#bw-drawing-pdf-close').click();
+  await page.evaluate(() => { window.__equipmentDrawingObservation = null; });
   const svg = await download('[data-command-target="bw-export-drawing"]:visible', 'equipment-service.svg');
+  const observed = await page.evaluate(() => ({ native: window.__equipmentDrawingObservation,
+    project: JSON.parse(window.__bwStudio.docJson()), revision: window.__bwStudio.documentRevision() }));
+  assert(observed.native, 'Visible SVG download must receive an actual native drawing-result');
+  const nativePath = resolve(dirname(reportPath), 'equipment-native-projection.json');
+  const nativeBytes = JSON.stringify(observed.native, null, 2) + '\n'; await writeFile(nativePath, nativeBytes);
+  const nativeIdentity = { file: basename(nativePath), bytes: Buffer.byteLength(nativeBytes), sha256: sha256(nativeBytes) };
+  const expectedNames = new Map(Object.entries(sourceManifest.engineeringPartNumbers).map(([name, pn]) => [pn, name]));
+  const projection = equipmentOutputProjection(observed.native, observed.project, observed.revision, expectedBodyCount,
+    expectedFinalBom.map(([partNumber, quantity]) => ({ partNumber, quantity, name: expectedNames.get(partNumber) })), nativeIdentity);
+  const projectionPath = resolve(dirname(reportPath), 'equipment-sheet-projection.json');
+  await writeFile(projectionPath, JSON.stringify(projection, null, 2) + '\n');
   const svgText = svg.bytes.toString();
   for (const [pn] of expectedFinalBom) assert(svgText.includes(pn));
   const sheet = await page.evaluate(text => {
@@ -259,11 +302,19 @@ try {
   await page.locator('#bw-bom-open').click();
   assert.equal(await page.locator('#bw-bom-table tbody tr').count(), expectedFinalBom.length);
   const csv = await download('#bw-bom-csv', 'equipment-bom.csv');
-  for (const [pn] of expectedFinalBom) assert(csv.bytes.toString().includes(pn));
+  const inspectionPath = resolve(dirname(reportPath), 'equipment-output-inspection.json');
+  await promisify(execFile)(process.env.FORMCAD_PDF_PYTHON || 'python', [resolve(root, 'scripts/formcad-inspect-equipment-output.py'),
+    '--svg', svg.path, '--csv', csv.path, '--native', nativePath, '--projection', projectionPath, '--report', inspectionPath],
+  { timeout: 240000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
+  const inspectionBytes = await readFile(inspectionPath);
+  const inspection = JSON.parse(inspectionBytes.toString('utf8')); assert.equal(inspection.ok, true, inspection.failure);
+  assert.equal(inspection.svg.sha256, svg.sha256); assert.equal(inspection.csv.sha256, csv.sha256);
+  assert.deepEqual(inspection.csvRows.rows.map(row => [row.partNumber, row.quantity]).sort(), expectedFinalBom);
   await page.locator('#bw-bom-close').click();
   report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, sheet: sheet.sheet,
     exactProjectionEvidence: sheet.exactProjectionEvidence,
-    unicodeNamesPreserved: true, quantities: finalBom.flatRows };
+    unicodeNamesPreserved: true, quantities: finalBom.flatRows,
+    outputInspection: { file: basename(inspectionPath), sha256: sha256(inspectionBytes), result: inspection } };
   const finalState = await snapshot('drawingAndBomExport');
   const exact = await page.evaluate(() => window.__bwStudio.exactBodyResultsForTest()); assert.deepEqual(exact.errors, []);
   const saved = await download('#bw-save-file', 'equipment-complete.mcad');

@@ -4,12 +4,61 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease } from './formcad-release-evidence.mjs';
+import { fingerprintInputs, htmlArtifact, validateExternalEvidence, checkRelease, equipmentOutputArtifactErrors } from './formcad-release-evidence.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const browserChecks = ['brand', 'startup', 'template', 'plate100', 'plate150', 'projectDownload', 'stepDownload',
   'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
   'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'];
+
+async function equipmentArtifactFixture(t) {
+  const root = await mkdtemp(path.join(tmpdir(), 'datumleaf-equipment-artifacts-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, 'scripts'));
+  await mkdir(path.join(root, 'reports'));
+  const verifier = '# Synthetic artifact-contract fixture; not an executed inspection.';
+  await writeFile(path.join(root, 'scripts/formcad-inspect-equipment-output.py'), verifier);
+  const child = { schema: 'datumleaf.equipment-output-inspection/v1', ok: true,
+    verifier: { sha256: sha(verifier) } };
+  for (const [key, file, bytes] of [['svg', 'drawing.svg', '<svg/>'], ['csv', 'bom.csv', 'PN,Quantity\nPN-1,2\n'],
+    ['native', 'native.json', '{"fixture":"native"}'], ['projection', 'projection.json', '{"fixture":"layout"}']]) {
+    await writeFile(path.join(root, 'reports', file), bytes);
+    child[key] = { file, bytes: Buffer.byteLength(bytes), sha256: sha(bytes) };
+  }
+  const childBytes = JSON.stringify(child);
+  await writeFile(path.join(root, 'reports/inspection.json'), childBytes);
+  const report = { checks: { drawingAndBom: { outputInspection: { file: 'inspection.json', sha256: sha(childBytes), result: child } } } };
+  return { root, report, child, check: () => equipmentOutputArtifactErrors(root, report, 'reports') };
+}
+
+test('equipment artifact contract reads all actual files, not only claimed hashes', async t => {
+  const f = await equipmentArtifactFixture(t);
+  assert.deepEqual(await f.check(), []);
+});
+
+for (const key of ['svg', 'csv', 'native', 'projection']) {
+  test('equipment gate rejects substituted ' + key + ' bytes with the same claimed passed report', async t => {
+    const f = await equipmentArtifactFixture(t);
+    await writeFile(path.join(f.root, 'reports', f.child[key].file), 'substituted bytes');
+    assert.match((await f.check()).join('\n'), /actual.*bytes differ/);
+  });
+}
+
+test('equipment gate rejects replaced or missing independent reports and stale verifier source', async t => {
+  const f = await equipmentArtifactFixture(t);
+  await writeFile(path.join(f.root, 'scripts/formcad-inspect-equipment-output.py'), '# changed verifier');
+  assert.match((await f.check()).join('\n'), /verifier/);
+  await writeFile(path.join(f.root, 'reports/inspection.json'), '{"ok":true}');
+  assert.match((await f.check()).join('\n'), /was replaced/);
+  await rm(path.join(f.root, 'reports/inspection.json'));
+  assert((await f.check()).length > 0);
+});
+
+test('equipment gate rejects an inspection filename escaping its artifact directory', async t => {
+  const f = await equipmentArtifactFixture(t);
+  f.report.checks.drawingAndBom.outputInspection.file = '../inspection.json';
+  assert.match((await f.check()).join('\n'), /local filename/);
+});
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'datumleaf-evidence-test-'));

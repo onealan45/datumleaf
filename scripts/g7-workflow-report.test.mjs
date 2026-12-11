@@ -36,7 +36,8 @@ function automation() {
 }
 function equipment() {
   const count = 1000;
-  const leaves = [...Array.from({ length: 998 }, () => ({ name: 'Red block 紅色塊' })), { name: 'Blue bracket 藍支座' }, { name: 'Green pin 綠插銷' }];
+  const leaves = [...Array.from({ length: 998 }, () => ({ name: 'Red block 紅色塊' })), { name: 'Blue bracket 藍支座' }, { name: 'Green pin 綠插銷' }]
+    .map((leaf, index) => ({ ...leaf, path: ['native-instance-' + index], geometry: { volume: 6000, bounds: [[0, 0, 0], [10, 20, 30]] } }));
   const oracle = { cases: [{ source: { sha256: hash }, graph: { leaves } }], engineeringPartNumbers: {
     'Red block 紅色塊': 'EQ-BLK-101', 'Blue bracket 藍支座': 'EQ-BKT-202', 'Green pin 綠插銷': 'EQ-PIN-303',
   } };
@@ -46,7 +47,7 @@ function equipment() {
       'drawingAndBomExport', 'freshContextReopen'].map(label => ({ label, projectId: 'same-project', canonicalHash: hash, bodyCount: count })),
     checks: {
       import: { parts: 8, assemblies: 4, projectId: 'same-project', everyNativeInstanceBoundsAndVolumeMatched: true,
-        bodies: Array.from({ length: count }, (_, index) => ({ bodyId: String(index), geometry: { valid: true, brepValid: true, solidCount: 1,
+        bodies: Array.from({ length: count }, (_, index) => ({ bodyId: String(index), nativePath: leaves[index].path, geometry: { valid: true, brepValid: true, solidCount: 1,
           volume: 6000, bounds: [[0, 0, 0], [10, 20, 30]] } })) },
       pnSearch: { query: 'EQ-BLK-101' }, isolation: { renderedBodyIds: ['a', 'b'], restoredBodies: count, projectUnchanged: true },
       sectionAndMeasurement: { scopedBodies: 2, geometryUnchanged: true, result: { valid: true, value: Math.sqrt(674) } },
@@ -54,7 +55,17 @@ function equipment() {
       replace: { occurrenceIdPreserved: true, placementPreserved: true, bom },
       clearanceAndInterference: { allBodies: count, noInterference: true, clearance: { minimumClearanceMm: Math.sqrt(674) }, exactPairs: [] },
       drawingAndBom: { svgSha256: hash, csvSha256: hash, unicodeNamesPreserved: true, sheet: { format: { widthMm: 420, heightMm: 297 } },
-        exactProjectionEvidence: { kind: 'occt-hlr-exact', views: ['front', 'iso', 'right', 'top'] }, quantities: structuredClone(bom) },
+        exactProjectionEvidence: { kind: 'occt-hlr-exact', views: ['front', 'iso', 'right', 'top'] }, quantities: structuredClone(bom),
+        outputInspection: { file: 'inspection.json', sha256: hash, result: {
+          schema: 'datumleaf.equipment-output-inspection/v1', ok: true, verifier: { sha256: hash }, engines: { PyMuPDF: 'unit-test fixture', fontTools: 'unit-test fixture' },
+          svg: { sha256: hash }, csv: { sha256: hash }, native: { sha256: hash }, projection: { sha256: hash },
+          csvRows: { rows: structuredClone(bom), includedQuantity: count },
+          drawing: { vectorToleranceMm: 0.003, curveFlatnessBoundMm: 0.00025, renderedInkPixels: 100, renderedInkSha256: hash,
+            views: ['front', 'iso', 'right', 'top'].map(view => ({ view, nativePathCount: 4, expectedPathCount: 4,
+              matchedPathCount: 4, nativePrimitiveCount: 4, serializedPrimitiveCount: 4,
+              nativeBoundsMm: [0, 0, 10, 20], actualBoundsMm: [0, 0, 10, 20],
+              nativeVisibleInkPixels: 100, missingVisibleInkFraction: 0 })) },
+        } } },
       reopen: { sameProjectThroughEveryStage: true, exactGeometryUnchanged: true, projectSha256: hash,
         restoredMeasurement: { valid: true, value: Math.sqrt(674) }, sectionBodies: 2 },
     } };
@@ -92,6 +103,13 @@ for (const [name, mutate] of [
   ['incomplete drawing views', report => report.checks.drawingAndBom.exactProjectionEvidence.views.pop()],
   ['substituted BOM quantity', report => { report.checks.drawingAndBom.quantities[0].quantity -= 1; }],
   ['unlinked reopened project', report => { delete report.checks.reopen.projectSha256; }],
+  ['forged native matching flag with wrong volume', report => { report.checks.import.bodies[500].geometry.volume = 7000; }],
+  ['duplicated native occurrence', report => { report.checks.import.bodies[500].nativePath = report.checks.import.bodies[499].nativePath; }],
+  ['SVG metadata without independently inspected output', report => { delete report.checks.drawingAndBom.outputInspection; }],
+  ['wrong actual downloaded CSV quantity', report => { report.checks.drawingAndBom.outputInspection.result.csvRows.rows[0].quantity--; }],
+  ['missing actual native drawing path', report => { report.checks.drawingAndBom.outputInspection.result.drawing.views[0].matchedPathCount--; }],
+  ['wrong actual paper-space vector extent', report => { report.checks.drawingAndBom.outputInspection.result.drawing.views[0].actualBoundsMm[2] += 1; }],
+  ['invisible native model paths', report => { report.checks.drawingAndBom.outputInspection.result.drawing.views[0].missingVisibleInkFraction = 1; }],
 ]) test('G7 B rejects ' + name, () => {
   const f = equipment(); mutate(f.report); assert(equipmentEvidenceErrors(f.report, f.oracle, f.count).length > 0);
 });

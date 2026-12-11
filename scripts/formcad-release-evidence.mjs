@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { representativeScaleEvidenceErrors } from './representative-scale-report.mjs';
 import { automationEvidenceErrors, equipmentEvidenceErrors } from './g7-workflow-report.mjs';
+import { EQUIPMENT_OUTPUT_DEPENDENCIES } from './equipment-output-projection.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalized = value => value.split(path.sep).join('/');
@@ -124,7 +125,7 @@ for (const count of [1000, 10000]) {
   const directory = 'tests/fixtures/equipment-workflow' + (count === 10000 ? '-10000' : '');
   kinds['equipment' + count] = { schema: 'datumleaf.offline-equipment-workflow/v1',
     verifier: 'scripts/offline-equipment-workflow.mjs', expectedInstances: count,
-    dependencies: [directory + '/equipment-ap242-mm.step', directory + '/fixtures.json'],
+    dependencies: [directory + '/equipment-ap242-mm.step', directory + '/fixtures.json', ...EQUIPMENT_OUTPUT_DEPENDENCIES],
     checks: ['import', 'pnSearch', 'isolation', 'sectionAndMeasurement', 'directEdit', 'replace',
       'clearanceAndInterference', 'drawingAndBom', 'reopen'] };
 }
@@ -173,7 +174,27 @@ async function verifierErrors(root, report, file, dependencies = []) {
   return errors;
 }
 
-async function offlineErrors(root, report, kind, htmlSha256, platform, channel) {
+export async function equipmentOutputArtifactErrors(root, report, directory) {
+  const errors = [];
+  try {
+    const inspection = report.checks?.drawingAndBom?.outputInspection;
+    const safeFile = name => {
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9_.-]+$/.test(name) || name === '.' || name === '..') throw new Error('Output artifact needs a local filename');
+      return path.join(directory, name);
+    };
+    const actual = await readEvidence(root, safeFile(inspection?.file));
+    if (actual.sha256 !== inspection.sha256 || JSON.stringify(actual.report) !== JSON.stringify(inspection.result)) throw new Error('Equipment output inspection file was replaced');
+    errors.push(...await verifierErrors(root, actual.report, 'scripts/formcad-inspect-equipment-output.py'));
+    for (const key of ['svg', 'csv', 'native', 'projection']) {
+      const file = actual.report[key];
+      const bytes = await readFile(evidencePath(root, safeFile(file?.file)));
+      if (bytes.length !== file.bytes || digest(bytes) !== file.sha256) throw new Error('Equipment actual ' + key + ' bytes differ from the independently inspected download');
+    }
+  } catch (error) { errors.push(error.message); }
+  return errors;
+}
+
+async function offlineErrors(root, report, kind, htmlSha256, platform, channel, directory) {
   const contract = kinds[kind];
   const errors = await verifierErrors(root, report, contract.verifier, contract.dependencies);
   if (report.schema !== contract.schema) errors.push('Wrong report schema');
@@ -210,6 +231,7 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel) 
   if (kind === 'equipment1000' || kind === 'equipment10000') {
     const oracle = JSON.parse(await readFile(path.join(root, contract.dependencies[1]), 'utf8'));
     errors.push(...equipmentEvidenceErrors(report, oracle, contract.expectedInstances));
+    errors.push(...await equipmentOutputArtifactErrors(root, report, directory));
   }
   if (kind === 'stepXcaf') {
     const fixtures = JSON.parse(await readFile(path.join(root, 'tests/fixtures/step-xcaf/fixtures.json'), 'utf8'));
@@ -296,7 +318,15 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
               || !Array.isArray(checked?.nativeGeometry) || checked.nativeGeometry.length !== (id === 'mixed-mm' ? 2 : 1)) result.reasons.push('IGES native geometry and export digest differ: ' + id);
         }
       } else if (gate.id === 'windows-representative-scale') {
-        result.reasons.push(...await representativeScaleEvidenceErrors(root, report, { requireFull: true, htmlSha256 }));
+        let acceptanceReview;
+        if (entry.review) {
+          const reviewed = await readEvidence(root, entry.review);
+          acceptanceReview = reviewed.report;
+          result.review = reviewed.path;
+          result.reviewSha256 = reviewed.sha256;
+        }
+        result.reasons.push(...await representativeScaleEvidenceErrors(root, report,
+          { requireFull: true, htmlSha256, requireAcceptanceReview: true, acceptanceReview, reportSha256: loaded.sha256 }));
       } else if (gate.id === 'windows-cross-machine-portability') {
         result.reasons.push(...await offlineErrors(root, report, 'transfer', htmlSha256, 'win32'));
         const source = await readEvidence(root, entry.sourceReport);
@@ -345,7 +375,7 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
       } else {
         const contract = contracts[gate.id];
         if (!contract) throw new Error('No acceptance validator for this gate; it remains incomplete');
-        result.reasons.push(...await offlineErrors(root, report, contract[0], htmlSha256, contract[1], contract[2]));
+        result.reasons.push(...await offlineErrors(root, report, contract[0], htmlSha256, contract[1], contract[2], path.dirname(loaded.path)));
       }
       if (result.reasons.length === 0) result.status = 'verified';
     } catch (error) { result.reasons.push(error.message); }
