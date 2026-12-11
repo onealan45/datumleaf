@@ -2,7 +2,7 @@
 
 原始目標仍是機械零件、自動化設備及大型製程設備用的完整工程 CAD：Windows、單一 HTML、首次啟動完全離線、每台設備獨立專案、Hybrid 設計、1,000～10,000 個實例。本次引入的實作基礎為 [PartMode](https://github.com/BOMWiki/partmode) `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f`，採 AGPL-3.0-only；原始授權與著作權聲明須保留。
 
-**目前相對完整 PRD 的狀態是 `partial`。** 測試通過代表那些案例中的斷言通過。它不會自動補足逐格式交換、跨零件關聯參照、完整設備流程或代表萬件場景的缺口。可執行的真實 B-rep 建模、未覆蓋需求與尚未取得的平台證據分開記錄。
+目前的產品驗收狀態為 `partial`。功能實作、測試覆蓋與每次執行結果分開記錄。正式發布前，需用同一個 HTML 驗證各種檔案交換、跨零件參照、完整設備流程與代表性萬件組合件。
 
 機器可讀契約是 [formcad-acceptance.json](../tests/formcad-acceptance.json)。對應原始 `MCAD-PRD-v1.0.md` 的 SHA-256 為 `19604268ed2a04c5dcb25de7e250ca721870c11465845388098e449a193c17d8`。矩陣保留原始 F01–F15 與 T01–T16，沒有以實作現況改寫需求。
 
@@ -21,7 +21,7 @@
 | PDF／SVG／BOM／多頁／中文與符號列印回讀 | `reports/delivery-offline-output/report.json` |
 | 非對稱三軸位置、旋轉、精確 bounds 與實際 pointer 選取 | `reports/delivery-coordinates/report.json` |
 
-T01、T06、T07、T11 的指定有界情境覆蓋為 `complete`，其斷言在本次已通過；**F01–F15 的整體功能狀態仍全部是 `partial`**。上述為原 FORMCAD 驗收時的狀態；Datumleaf 品牌版的 Windows Chrome 離線測試見 [本版驗證](../verification/2026-12-10-datumleaf-brand/README.md)，本次專案保護、原生列印及跨平台結果見 [可靠性驗證](../verification/2026-12-10-datumleaf-reliability/README.md)。本次大型組裝瀏覽器量測由 [驗證總表](FORMCAD-VERIFICATION-2026-12-10.md) 另列，本文件不預先宣告其結果。
+T01、T06、T07、T11 的指定有界情境覆蓋為 `complete`，其斷言在本次已通過；**F01–F15 的整體功能狀態仍全部是 `partial`**。上述為原 FORMCAD 驗收時的狀態；Datumleaf 品牌版的 Windows Chrome 離線測試見 [本版驗證](../verification/2026-12-10-datumleaf-brand/README.md)。本次大型組裝瀏覽器量測由 [驗證總表](FORMCAD-VERIFICATION-2026-12-10.md) 另列，本文件不預先宣告其結果。
 
 ## 1. 狀態與證據
 
@@ -49,7 +49,7 @@ node scripts/formcad-ci.mjs --suite document,kernel --require-stable
 
 `npm run build` 編譯 TypeScript 並產生原始應用。`build-offline.mjs` 產生 `dist/Datumleaf.html`。runner 不重建或清除 `.build`，避免把正在執行的編譯輸出刪掉。程式來源修改後應重新編譯再測。
 
-工程圖核心回讀另需 Python、`PyMuPDF==1.26.6`、`ezdxf==1.4.5` 與 `Pillow==11.3.0`；可使用虛擬環境，並設定 `FORMCAD_PDF_PYTHON` 指向其 Python。這是測試依賴，不是執行 HTML 的需求。
+工程圖核心回讀另需 Python、`PyMuPDF==1.26.6`、`ezdxf==1.4.5`、`Pillow==11.3.0` 與 `fonttools==4.61.1`；可使用虛擬環境，並設定 `FORMCAD_PDF_PYTHON` 指向其 Python。這是測試依賴，不是執行 HTML 的需求。
 
 需要瀏覽器回歸時：
 
@@ -95,7 +95,7 @@ Linux 軟體繪圖環境的輸出不能拿來宣稱 Windows 實體工作站的�
 
 ## 4. 單一 HTML 的 Windows 離線驗證
 
-[formcad-verify.yml](../.github/workflows/formcad-verify.yml) 分成三種工作：
+[formcad-verify.yml](../.github/workflows/formcad-verify.yml) 涵蓋以下四類工作。
 
 1. Linux 執行編譯、靜態資產完整性、離線打包及 document／exact kernel 測試。
 2. Linux 執行 upstream browser 回歸與離線 PDF／SVG 輸出案例。
@@ -140,7 +140,7 @@ CI 上傳的 `Datumleaf.html` 是該次 commit 的候選檔案。工作流程名
 | F15 格式交換 | STEP XCAF 階層／名稱／顏色／單位；IGES／單體 BREP；STL／OBJ／自包含 GLB／glTF；DXF 子集 | 最終同版 native 回讀；採用核心的雙建置、來源與重連結證據已記錄 |
 
 
-T01、T06、T07、T11 的有界情境完整並已當次通過，不能因此將對應 F 功能集合標成完整。T04 的單件回讀及 T16 的簡單固定塊 1,000 定義／10,000 實例 exact worker、BOM 數量與 Three.js instance 的 CPU 變換／raycast／顏色均有證據；完整裝配交換、代表設備、Windows GPU 與長時間操作仍缺，因此 T04／T16 保持 `partial`。其他案例詳見 JSON 的 `scenarios`。
+驗收矩陣將 T01、T06、T07、T11 和 T13 的指定案例列為完整覆蓋，執行結果需另查當次報告。T04 的單件回讀及 T16 的簡單固定塊 1,000 定義／10,000 實例 exact worker、BOM 數量與 Three.js instance 的 CPU 變換／raycast／顏色均有證據；完整裝配交換、代表設備、Windows GPU 與長時間操作仍缺，因此 T04／T16 保持 `partial`。其他案例詳見 JSON 的 `scenarios`。
 
 原 PRD 對專有 CAD 原生格式要求逐一驗證讀取器可取得性、授權、離線打包與保真；未通過者使用已驗收的中立格式，未確認的擴充不阻擋其他已確認功能。IGES／OBJ／GLB 等既定 F15 項目仍須逐格式完成應用端及當次產物驗收。
 
@@ -196,7 +196,7 @@ npm run release:check -- \
 
 上述只示範兩項 entry；通過完整檢查仍須提供矩陣列出的全部外部 gate。驗證器會檢查測試腳本版本、平台、瀏覽器、真正離線環境、必要檢查及 HTTP／瀏覽器錯誤。獨立 CAD 報告另須連結該 HTML 實際匯出 STEP／IGES 的 SHA-256；IGES 四組輸出分別核對。工程圖報告也綁定 Python 檢查器與 fixture 的來源雜湊，SVG 比例與剖面須連結對應 PDF／瀏覽器渲染。手動改 `status` 無法補足缺失證據。
 
-目前完整功能與部分 T 案例仍待整合／最終重跑，Windows 代表規模 gate 亦須具備完整證據，因此此命令仍應拒絕正式發布。它是可重現的完成判斷，不是把現有受限功能重新定義為完整首版。
+若完整功能、測試案例或 Windows 代表性設備的實測報告尚未齊備，發布檢查會失敗。
 
 原生列印驗證在沒有桌面的 Linux 上使用以下命令；開發測試需要 `xvfb` 與 `xauth`，執行下載的 HTML 不需要這些套件。
 

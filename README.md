@@ -1,69 +1,51 @@
-# Datumleaf — 單檔離線機械 CAD
+# Datumleaf 單檔離線機械 CAD
 
-**One file. No installation. No cloud.**
+Datumleaf 原名 FORMCAD，沿用既有的 `.mcad` 格式和內部識別碼。在 Windows 用 Chrome 或 Edge 開啟 `Datumleaf.html`，就能畫零件、組裝設備、量測和出圖。這個檔案包含 OpenCascade 幾何核心、介面和授權文字。首次使用也能離線操作，無須安裝或登入。
 
-Datumleaf（原 FORMCAD）是開放原始碼的自包含式機械 CAD。既有 `.mcad` 專案格式、內部相容性識別碼與歷史發布紀錄維持不變；不需要網站或網域即可離線使用。
+| 使用目的 | 版本與文件 |
+| --- | --- |
+| 試用已發布的工程版 | [v0.1.0-engineering.2](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.2) 提供程式、範例、操作指南和該版驗證報告。 |
+| 測試本分支 | `0.1.0-engineering.3` 仍在開發，尚未通過完整驗收。下列功能與[操作指南](docs/FORMCAD-USER-GUIDE.md)以這個版本為準。 |
 
-以 [PartMode](https://github.com/BOMWiki/partmode) 的真實 OpenCascade B-rep 建模核心為基礎，製作以 Windows Chrome／Edge 直接開啟為目標的離線機械設計工具；**Windows Chrome 已實測離線建模、專案保護及原生列印預覽**。程式、幾何核心、Worker、樣式、圖示與授權文字全部內嵌在 `Datumleaf.html`；每台設備保存為獨立的 `.mcad` 專案。
+## 第一次使用
 
-**目前為工程驗收版本 `0.1.0-engineering.3`，完整產品驗收尚未通過。** 原始需求保持完整，見 [MCAD-PRD-v1.0](docs/MCAD-PRD-v1.0.md)。此專案不宣稱與 SolidWorks 等效，不把選單或網格畫面當成精確幾何的完成證據。當次測試結果與尚未完成項目分別記錄。
+1. 從[發布頁面](https://github.com/onealan45/datumleaf/releases)取得同一版本的 `Datumleaf.html` 和操作指南。如果工作環境只允許複製程式文字，先看[如何複製並核對離線檔](docs/OFFLINE-COPY.md)。
+2. 用瀏覽器開啟電腦上的 `Datumleaf.html`。網址應以 `file:///` 開頭。
+3. 在「零件庫」選四孔安裝板 **Four-hole mounting plate**。把 `width` 改為 `100`，確認重建成功。若重建失敗，畫面可能保留上一次的形狀。
+4. 按「儲存專案」。確認資料夾裡有 `.mcad` 檔，再用「開啟」讀回，核對板寬。
 
-本分支正在整合正式版候選。已發布的工程版與各自附件請從 [Releases](https://github.com/onealan45/datumleaf/releases) 取得；開發中的版本號不代表已發布。歷史報告只適用其中記錄的來源與 HTML SHA-256，不能套用到後續修改。
+**程式和設計分開保存。** 每台設備各存一份 `.mcad`。若瀏覽器禁止儲存專案檔，先向資訊部門確認可用的存檔方式。清除瀏覽器資料可能一併清除復原副本。
 
-目前新增的可重現檢查包含草圖約束、樣條／橢圓精確輪廓、圓柱面改徑、曲面修剪／延伸、1°～179°鈑金翻邊、40×40鋁擠型與空心管框架、共享／獨立零件、受限滑台，以及工程圖關聯尺寸、公差、A0–A4、完整 SVG／DXF 圖紙與 STEP XCAF 階層交換。Windows Chrome／Edge 的逐項結果必須與最終整合產物重新核對。
+## 開發版功能與限制
 
-STEP XCAF 與跨零件關聯孔位已整合；正式放行仍需核對最終同版的兩套設備端到端流程、跨 Windows 環境搬移，以及代表性千件／萬件場景與長時間操作。發布驗證會拒絕缺少、過期、平台不符或未綁定目前來源與產物的證據。進度以 [驗收矩陣](tests/formcad-acceptance.json) 為準。
+| 工作 | 可以做什麼 | 需要注意 |
+| --- | --- | --- |
+| 參數建模 | 用約束草圖、樣條或橢圓建立輪廓，編輯尺寸、公式與特徵歷程。支援伸長、除料、旋轉、掃掠、疊層、孔、圓角、倒角、布林和多實體。 | 量測和輸出依據精確幾何。畫面網格用於顯示和選取。 |
+| 匯入與修改 | 用 STEP XCAF 交換階層、共用定義、名稱、顏色與單位。可推拉、取代面、刪面修補、修改完整圓柱孔半徑或對平面拔模。 | 操作受面型和相鄰幾何限制。STEP 無法還原原始特徵樹。IGES、單一實體 BREP 和參考網格的用途見[格式交換](docs/FORMCAD-LIMITATIONS.md#8-格式交換)。 |
+| 曲面 | 建立平面、邊界面、疊層與掃掠曲面，進行修剪、延伸、縫合、偏移、加厚或封閉成實體。 | 邊界面限 3～32 點的封閉直線輪廓。修剪與延伸限平面或圓柱面的矩形參數區域。 |
+| 鈑金與結構 | 設定等厚基板、直邊 1°～179° 翻邊、角落避讓和展開補償。輸出含折彎線的 DXF。用 T 槽鋁擠型或空心方管建框架，處理接角、焊道與切割清單。 | 連續翻邊與任意自由造型展開尚未驗證。 |
+| 設備組裝 | 編輯共用或獨立零件、子組合件及跨零件關聯孔位。設定配合與行程，檢查間隙、干涉。依實例計算[物料清單](docs/BOM.md)。 | 共用定義的變更會套用到每個實例。BOM 不含成本管理。 |
+| 工程圖 | 建立 A0 至 A4 圖紙、隱藏線投影、衍生視圖、關聯尺寸、四種公差與 BOM。可輸出 PDF、單張 SVG 或[圖紙 DXF](docs/drawing-dxf.md)。 | 圖名、料號或註記含中文時，用瀏覽器「列印」再選「另存為 PDF」。 |
 
-## 開始使用
+[設備零件庫與範例](docs/FORMCAD-EQUIPMENT.md)提供鋁擠型、滑軌、氣缸、馬達、軸承、螺桿、感測器與腳座。這些通用模型未經原廠認證。[範例專案](examples/)使用虛構設備，可直接修改參數。
 
-1. 到 [發布頁面](https://github.com/onealan45/datumleaf/releases) 選擇實際已發布版本，取得該版完整 `Datumleaf.html`，再從本機用 Chrome 或 Edge 開啟。若環境僅允許複製 GitHub 程式文字，使用該版本完整 HTML 原始碼頁的 **Copy raw file**，貼到純文字編輯器，以 UTF-8 儲存為 `Datumleaf.html`；不要只複製頁面顯示的片段。可下載的環境也可直接取得發布附件。使用與該版本相符的指南、範例和驗證檔。
-2. 從「零件庫與範例」選擇範例，或建立空白零件。設備分類提供通用設備元件與設備組合件。
-3. 編輯草圖、尺寸與特徵；以組合件管理多個零件定義和實例，設定配合、自由度和行程。
-4. 選「儲存專案」下載 `.mcad` 檔。**確認下載檔案存在後再關閉。** 瀏覽器的復原副本不能替代專案檔。
-5. 「輸出」工作區提供精確幾何、工程圖與網格等個別格式的輸出。實際格式範圍見下方文件。
-
-執行 Datumleaf.html 不需要 npm、伺服器、帳號、連線或額外 WASM 檔。第一次使用也不需要先在線上載入。HTML 是程式；`.mcad` 是設備資料，兩者分開保存。
-
-主操作列有繁中與英文切換，部分進階命令仍保留英文。視窗以模型為中心，提供設計樹、情境命令、工程檢查與工程圖工作區。操作說明及第三方授權可由右上角「說明」開啟。
-
-候選版另提供「儲存含預覽專案」，保留完整設計並支援下次離線輕量開啟。可先點選並載入所選零件的精確幾何，再視需要載入完整設備。畫面會區分預覽、所選零件與完整精確模型；操作方式見指南的「大型專案的輕量開啟」。
-
-初次使用可依 [繁體中文操作指南](docs/FORMCAD-USER-GUIDE.md) 完成修改零件、儲存設備專案和輸出工程圖。中文圖名、料號與註記請使用「列印」→「另存為 PDF」；內建直接 PDF 下載遇到無法編碼的文字會明確提示，不會把原文換成問號。
-
-## 已接入的工程流程
-
-- **參數化精確建模：** 草圖與約束、伸長／除料、旋轉、掃掠、放樣、孔、圓角、倒角、布林、多實體、參數公式與特徵歷程。幾何由 OCCT 計算，顯示網格只用於渲染和選取映射。
-- **匯入改造：** STEP／單一實體 BREP 精確幾何及有條件的推拉、刪面修補、替換面等直接編輯。外來無歷史 STEP 已通過平面推拉、追加貫穿切除、有條件刪面修補、重開及 native CAD 回讀；另支援有條件的完整圓柱孔改徑；以中性平面為基準的平面傾斜使用 Draft。各操作須符合面型與拓樸條件。不恢復原 CAD 的原始特徵樹。
-- **曲面：** 矩形／圓形平面、放樣、折線路徑掃掠、縫合、偏移、加厚、封閉成實體。開放曲面顯示面積且體積為空值；只有有效封閉實體具有實體體積。另支援3～32點直線封閉輪廓的邊界面，以及平面／圓柱面矩形參數區域的修剪、延伸。
-- **鈑金：** 等厚基板、基板直邊 1°～179° 翻邊、角落避讓、K-factor 展開，以及帶外框／折彎中心線／彎曲區邊界的 DXF。支援角度修改與補償長度重算；鍊式翻邊和一般自由造型展開不在已驗證範圍。
-- **結構與組合：** T槽鋁擠型、40×40×2空心方管、端部修剪／延伸／封蓋、接角、焊道與關聯切割清單；階層組合、配合、情境內編輯、運動行程、間隙與干涉。
-- **名稱、PN、BOM：** 零件定義與實例分開管理；BOM 由實際專案計算。不包含成本管理。
-- **設備零件庫：** 通用鋁擠型、滑軌、氣缸、馬達、軸承、螺桿、感測器及腳座。通用尺寸模型不是原廠認證型號，不具備未建模的製造細節或性能資料。
-- **工程圖：** 精確隱藏線投影、基本／衍生視圖、關聯尺寸與四種公差、A0–A4、表格與BOM。PDF與完整單張SVG共用圖紙版面；DXF支援範圍另列於格式契約。
-
-特徵失敗會保留診斷，某些情況顯示最後有效幾何。檢查狀態與文件版本，不能只根據螢幕上的形狀判斷修改成功。
-
-## 範例
-
-`examples/` 中的 `.mcad` 都是可編輯設計資料，含原始參數、特徵、定義及實例。自動化設備與製程設備範例使用虛構通用元件，沒有使用公司的設備檔或機密資料。鈑金外罩範例可用來檢查避讓、翻邊與展開。
-
-大型組立的測試另在 `tests/formcad-scale-*.partmode.json`。這些簡單方塊資料用於驗證資料結構、共用幾何與實例渲染，不能代表任意 10,000 件實際製程設備的效能。
+大型專案可選「儲存含預覽專案」，下次先檢視設備，再載入個別零件。完整量測、編輯與輸出需要完整精確模型。萬件方塊或重複模組的測試結果無法預測實際設備在特定電腦上的效能。
 
 ## 建置
 
-開發環境需要 Node.js 22.13 以上及 npm；依賴以 lockfile 固定。這些是開發需求，不是使用者執行 HTML 的需求。
+自行建置時，請安裝 Node.js 22.13 以上版本及 npm。在專案根目錄執行下列指令。
 
 ```sh
 npm ci
 npm run build:offline
 ```
 
-結果：
+建置結果會放在 `dist/`。
 
 - `dist/Datumleaf.html`：可獨立使用的程式。
 - `dist/offline-build.json`：HTML、WASM、完整來源輸入的 SHA-256、正規化路徑及包裝紀錄。
 
-已安裝 Chrome／Edge 而不需下載 Puppeteer 瀏覽器時，可在 npm ci 前設定 `PUPPETEER_SKIP_DOWNLOAD=true`。Windows PowerShell：
+若要使用電腦上現有的 Chrome，可在 Windows PowerShell 執行下列指令。請依安裝位置調整路徑。
 
 ```powershell
 $env:PUPPETEER_SKIP_DOWNLOAD = 'true'
@@ -72,9 +54,11 @@ npm run build:offline
 node scripts/offline-browser-smoke.mjs --executable 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 ```
 
-`npm run build` 會清除 `.build` 與 `dist`；不要在正在執行測試時重建。單獨執行 `node scripts/build-offline.mjs` 可從來源重包裝離線 HTML。
+測試期間請勿重建。`npm run build` 會先清除 `.build` 與 `dist`。若只要重新打包 HTML，可執行 `node scripts/build-offline.mjs`。
 
-## 測試與完成判定
+## 測試與驗收
+
+建置後依需求選用下列指令。工程圖與 CAD 回讀需要額外的 Python 套件，版本見[驗收規格](docs/FORMCAD-ACCEPTANCE.md)和 [CI 設定](.github/workflows/formcad-verify.yml)。
 
 ```sh
 npm run typecheck
@@ -89,21 +73,12 @@ npm run test:instancing
 npm run test:offline
 ```
 
-工程圖獨立回讀測試需要Python與PyMuPDF 1.26.6，可由`FORMCAD_PDF_PYTHON`指定；native CAD回讀另使用CadQuery／OCP。這些只屬開發驗證依賴。儲存庫以`.gitattributes`固定LF換行，供Windows／Linux重建比對。
+瀏覽器測試可設定 `PUPPETEER_EXECUTABLE_PATH`，或依腳本指定 `--executable`。同一次執行只選 `--channel chrome` 或 `--executable` 其中一種。
 
-瀏覽器測試可用 `PUPPETEER_EXECUTABLE_PATH` 或個別腳本的 `--executable` 指向安裝的瀏覽器。`--channel chrome` 和 `--executable` 二擇一。
+[驗收矩陣](tests/formcad-acceptance.json)分別記錄功能實作與案例覆蓋。每份測試報告只適用於該次的來源和產物。正式發布前須以相同 HTML 驗證兩套設備流程、跨 Windows 電腦搬移，以及[代表性設備的長時間操作](docs/FORMCAD-SCALE.md)。
 
-- [驗收規格與重現步驟](docs/FORMCAD-ACCEPTANCE.md)
-- [完整功能限制](docs/FORMCAD-LIMITATIONS.md)
-- [大型組立資料與核心量測](docs/FORMCAD-SCALE.md)
-- [機器可讀的 F01–F15／T01–T16 矩陣](tests/formcad-acceptance.json)
-- [固定來源的 CI 工作流程](.github/workflows/formcad-verify.yml)
-
-`npm run test:prd` 要求完整 PRD。`npm run release:check` 另核對當次完整回歸、HTML、來源 fingerprint 與外部報告。未完成、缺證據或 hash 不符都會以非零狀態結束；手動將矩陣標為 `verified` 不會通過。命令及證據 inventory 格式見 [發布檢查](docs/FORMCAD-ACCEPTANCE.md#7-正式發布證據檢查)。
-
-功能範圍、案例覆蓋與當次執行結果分開記錄。F13 的名稱、PN、工程屬性與BOM已有完整實作契約，仍須在最終HTML重跑。歷史報告保留原始 artifact 欄位，不以新版結果回填舊報告。
-
-格式交換已接入IGES精確幾何與STL／OBJ／自包含GLB／glTF參考網格。STEP的XCAF階層、共用定義、名稱、顏色及單位讀寫已整合，仍須在最終產物重新驗證；native CadQuery回讀屬另一應用的驗證，但仍使用OCCT家族，不能當成所有CAD廠牌的認證。專有格式依PRD逐一評估讀取器、授權、離線打包與保真。
+- `npm run test:prd` 依[原始需求](docs/MCAD-PRD-v1.0.md)檢查完整驗收條件。
+- `npm run release:check` 核對來源、HTML 雜湊、回歸與外部報告。缺少證據或版本不符時會失敗。參數見[發布檢查](docs/FORMCAD-ACCEPTANCE.md#7-正式發布證據檢查)。
 
 ## 專案結構
 
@@ -115,10 +90,10 @@ npm run test:offline
 | `src/static/formcad-*.js` | 離線介面、曲面、鈑金、設備庫、實例渲染 |
 | `src/static/vendor/` | 幾何與渲染依賴、WASM、授權文字 |
 | `scripts/build-offline.mjs` | 單檔包裝與內容雜湊 |
-| `scripts/formcad-*.mjs`, `scripts/offline-*.mjs` | 本 fork 的數值、流程及離線測試 |
+| `scripts/formcad-*.mjs`, `scripts/offline-*.mjs` | 數值、流程及離線測試 |
 | `docs/`, `tests/`, `examples/` | 契約、限制、測試資料與可編輯範例 |
 
-上游的伺服器、帳號及 agent 支援保留在來源以便追蹤差異；離線產物不啟用帳號、雲端連線或本機配對。離線 HTML 以 CSP 禁止網路連線；明示的來源文件超連結需要使用者自行開啟。
+原始碼保留上游的伺服器、帳號及代理程式。離線 HTML 停用帳號、雲端連線和本機配對，並以 CSP 限制網路連線。手動開啟外部文件連結時才需要網路。
 
 ## 授權與來源
 
