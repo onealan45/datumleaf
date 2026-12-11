@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import puppeteer from 'puppeteer';
 import { createRepresentativeScaleProject } from '../tests/fixtures/representative-scale.mjs';
-import { canonicalStudioV5Project, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
+import { canonicalStudioV5Project, createEmptyStudioV5RuntimePartProject, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
 import { decodeStudioProjectFile, STUDIO_PROJECT_FILE_FORMAT } from '../src/static/studio-project-file.js';
 
 const root = resolve(import.meta.dirname, '..'), options = {};
@@ -64,6 +64,8 @@ try {
   await page.locator('#bw-open-file').setInputFiles(fixture);
   await exact();
   const before = await snapshot();
+  assert(await page.locator('#bw-save-lightweight svg').isVisible(), 'The compact save-with-preview control needs a visible icon.');
+  assert(await page.locator('#bw-save-lightweight').getAttribute('aria-label'));
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#bw-save-lightweight').click()]);
   const saved = resolve(dirname(output), 'saved-preview.mcad');
   await download.saveAs(saved);
@@ -110,8 +112,17 @@ try {
   assert.equal(preview.exactBodies, 0);
   assert.equal(preview.readiness.exactGeometry, false);
   assert.deepEqual(preview.readiness.preview, { bodies: 10, templates: 5, drawObjects: 5, exactTopologyEntries: 0 });
+  const renderedHit = await page.evaluate(() => window.__bwStudio.previewRenderedHitForTest());
+  assert(renderedHit, 'A real visible native-mesh surface must occupy a non-background framebuffer pixel.');
+  assert(renderedHit.ndc.every(value => value >= -1 && value <= 1), 'The actual ray intersection must lie inside all three clipping dimensions.');
+  assert(renderedHit.difference > 12 && renderedHit.pixel[3] > 0);
+  await page.mouse.click(renderedHit.x, renderedHit.y);
+  await page.waitForFunction(id => window.__bwStudio.geometryReadiness().selectedPreviewBodyId === id, renderedHit.bodyId);
+  assert.equal((await snapshot()).applied, preview.applied);
   await page.screenshot({ path: resolve(dirname(output), 'lightweight-preview.png') });
   report.checks.freshOfflineLightweightOpen = { noKernelStarted: true, noExactBodiesOrTopology: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true };
+  report.checks.visiblePreviewAndPointer = { renderedHit, input: 'real pointer click', selectedBodyId: (await snapshot()).readiness.selectedPreviewBodyId,
+    noExactPromotion: true, compactSaveIconVisible: true };
 
   await page.evaluate(() => window.__bwStudio.delayNextKernelReply(5000));
   await page.locator('#bw-lightweight-load-exact').click();
@@ -181,6 +192,37 @@ try {
   await page.waitForFunction(() => document.getElementById('bw-studio-msg').textContent.includes('Could not open project'));
   assert.deepEqual(await snapshot(), stable);
   report.checks.invalidInputs = { staleCacheDiscardedAndExactRebuilt: true, invalidCanonicalRejectedBeforeMutation: true };
+  const emptyProject = canonicalStudioV5Project(createEmptyStudioV5RuntimePartProject({ projectId: 'preview-clear-cycle', name: 'Empty preview lifecycle state' }));
+  const emptyPath = resolve(dirname(output), 'empty-cycle.mcad');
+  await writeFile(emptyPath, JSON.stringify(emptyProject));
+  const gpuState = () => page.evaluate(() => { window.__bwStudio.framePresentationForTest(); const s = window.__bwStudio.sceneInstancingState();
+    return { geometries: s.geometries, textures: s.textures, framebufferTriangles: s.renderedTriangles,
+      workerActive: window.__bwStudio.kernelWorkerActive(), topologyEntries: window.__bwStudio.topologyInventoryForTest().length }; });
+  async function openPreviewCycle() {
+    await page.locator('#bw-open-file').setInputFiles(saved);
+    await page.waitForFunction(id => window.__bwStudio.projectId() === id && window.__bwStudio.geometryReadiness().mode === 'lightweight', project.projectId);
+    assert(await page.evaluate(() => window.__bwStudio.previewRenderedHitForTest()));
+    return gpuState();
+  }
+  async function clearPreviewCycle() {
+    await page.locator('#bw-open-file').setInputFiles(emptyPath);
+    await page.waitForFunction(id => window.__bwStudio.projectId() === id && window.__bwStudio.geometryReadiness().mode === 'exact'
+      && window.__bwStudio.bodyResults().length === 0, emptyProject.projectId);
+    return gpuState();
+  }
+  // Warm the blank document's grid/environment once before counting real
+  // WebGL renderer resources through twenty same-page open/clear cycles.
+  await openPreviewCycle(); const baseline = await clearPreviewCycle(), samples = [];
+  for (let cycle = 1; cycle <= 20; cycle++) {
+    const opened = await openPreviewCycle(), cleared = await clearPreviewCycle();
+    assert.equal(opened.workerActive, false); assert.equal(cleared.workerActive, false);
+    assert.equal(opened.topologyEntries, 0); assert.equal(cleared.topologyEntries, 0);
+    assert(opened.geometries >= baseline.geometries + 5);
+    assert.equal(cleared.geometries, baseline.geometries); assert.equal(cleared.textures, baseline.textures);
+    samples.push({ cycle, opened, cleared });
+  }
+  report.checks.samePageWebGlLifetime = { cycles: 20, baseline, samples, actualRenderedWebGlResources: true,
+    nativeWorkerCyclesClaim: false, GPUByteBudgetClaim: false, noRetainedPreviewGeometry: true };
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.networkRequests, []);
   report.ok = true;

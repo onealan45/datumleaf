@@ -8,7 +8,7 @@ import { canonicalStudioV5Project, studioV5CanonicalHash } from '../src/static/s
 import { studioV5MultiplyMatrices } from '../src/static/studio-v5-assembly.js';
 import { STUDIO_V5_PROJECT_LIMITS } from '../src/static/studio-project-v5.js';
 import { STUDIO_DISPLAY_PREVIEW_SCHEMA, STUDIO_DISPLAY_PREVIEW_LIMITS, encodeStudioProjectFile, decodeStudioProjectFile, decodeStudioDisplayPreview, studioDisplaySourceKey } from '../src/static/studio-project-file.js';
-import { createStudioLightweightPreview } from '../src/static/studio-lightweight-preview.js';
+import { createStudioLightweightPreview, fitStudioCameraClipping } from '../src/static/studio-lightweight-preview.js';
 import * as THREE from '../src/static/vendor/three.module.min.js';
 
 const root = resolve(import.meta.dirname, '..');
@@ -131,6 +131,21 @@ try {
   const parent = new THREE.Group();
   parent.rotation.x = -Math.PI / 2;
   const renderer = createStudioLightweightPreview(THREE, parent);
+  renderer.show(reopened.preview);
+  const bounds = renderer.bounds(), center = bounds.getCenter(new THREE.Vector3()), radius = bounds.getSize(new THREE.Vector3()).length() * 1.05;
+  const camera = new THREE.PerspectiveCamera(45, 1.4, 0.5, 8000);
+  const direction = new THREE.Vector3(90, 65, 130).normalize();
+  camera.position.copy(center.clone().add(direction.multiplyScalar(radius * 1.4))); camera.lookAt(center); camera.updateMatrixWorld(true);
+  const viewport = { left: 0, top: 0, width: 1400, height: 1000 };
+  const oldFarPlane = camera.far;
+  assert.equal(renderer.hitPoint(camera, viewport), null, 'The old fixed far plane must reproduce the real large-layout clipping failure.');
+  fitStudioCameraClipping(camera, center, radius);
+  const projected = renderer.hitPoint(camera, viewport);
+  assert(projected && projected.ndc.every(value => value >= -1 && value <= 1));
+  assert(camera.far > oldFarPlane);
+  report.checks.push({ name: 'large-layout camera depth range', oldFarPlane, correctedFarPlane: camera.far,
+    fittedDistance: camera.position.distanceTo(center), realNativeTriangleHit: projected, noFramebufferClaim: true });
+  renderer.clear();
   for (let cycle = 0; cycle < 20; cycle++) {
     renderer.show(reopened.preview);
     assert.deepEqual(renderer.stats(), { bodies: 10, templates: 5, drawObjects: 5, exactTopologyEntries: 0 });

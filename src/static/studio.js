@@ -995,7 +995,8 @@
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const panel = $('bw-lightweight-status');
     panel.hidden = !lightweightProject;
-    $('bw-save-lightweight').querySelector('span').textContent = chinese ? '儲存含預覽專案' : 'Save with preview';
+    $('bw-save-lightweight-label').textContent = chinese ? '儲存含預覽專案' : 'Save with preview';
+    $('bw-save-lightweight').setAttribute('aria-label', $('bw-save-lightweight-label').textContent);
     $('bw-save-lightweight').title = chinese ? '儲存完整可編輯專案，並附上可快速開啟的顯示預覽' : 'Save the editable project with a lightweight display preview';
     if (!lightweightProject) return;
     const selected = lightweightProject.selectedBodyId && lightweightRenderer.body(lightweightProject.selectedBodyId);
@@ -4722,6 +4723,7 @@
     const startUp = camera.up.clone();
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     const duration = transition === 'animate' && !reducedMotion ? (mode === 'recording' ? 700 : 260) : 0;
+    const clippingRadius = next.boundsRadius || partView().r;
     if (duration) {
       const started = performance.now();
       await new Promise((resolve, reject) => {
@@ -4735,7 +4737,7 @@
           camera.position.lerpVectors(startPosition, next.position, eased);
           orbit.target.lerpVectors(startTarget, next.target, eased);
           camera.up.lerpVectors(startUp, next.up, eased).normalize();
-          camera.updateProjectionMatrix();
+          lightweightPreviewTools.fitStudioCameraClipping(camera, orbit.target, clippingRadius);
           orbit.update();
           requestSceneRender();
           if (fraction < 1) scheduleV6PresentationFrame(frame);
@@ -4747,7 +4749,7 @@
       camera.position.copy(next.position);
       orbit.target.copy(next.target);
       camera.up.copy(next.up).normalize();
-      camera.updateProjectionMatrix();
+      lightweightPreviewTools.fitStudioCameraClipping(camera, orbit.target, clippingRadius);
       orbit.update();
       requestSceneRender();
     }
@@ -4825,6 +4827,7 @@
       position: center.clone().add(direction.multiplyScalar(distance)),
       target: center,
       up: camera.up.clone(),
+      boundsRadius: radius,
     }, context);
     return {
       min: bounds.min.toArray(),
@@ -23537,6 +23540,27 @@
       selectedPreviewBodyId: lightweightProject?.selectedBodyId || null,
       preview: lightweightProject ? lightweightRenderer.stats() : null,
     }),
+    previewHitPointForTest: (bodyId = null) => lightweightProject ? lightweightRenderer.hitPoint(camera, renderer.domElement.getBoundingClientRect(), bodyId) : null,
+    previewRenderedHitForTest: (bodyId = null) => {
+      if (!lightweightProject) return null;
+      orbit.update(); renderScene();
+      const gl = renderer.getContext(), width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.finish(); gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const rect = renderer.domElement.getBoundingClientRect(), background = [...pixels.slice(0, 4)];
+      let evidence;
+      const hit = lightweightRenderer.hitPoint(camera, rect, bodyId, point => {
+        const x = Math.max(0, Math.min(width - 1, Math.floor((point.x - rect.left) / rect.width * width)));
+        const y = Math.max(0, Math.min(height - 1, Math.floor((rect.bottom - point.y) / rect.height * height)));
+        const offset = (y * width + x) * 4, pixel = [...pixels.slice(offset, offset + 4)];
+        const difference = Math.max(...pixel.slice(0, 3).map((value, channel) => Math.abs(value - background[channel])));
+        if (!pixel[3] || difference <= 12) return false;
+        evidence = { pixel, background, difference, bufferCoordinate: [x, y] };
+        return true;
+      });
+      return hit ? { ...hit, ...evidence, clipPlanes: { near: camera.near, far: camera.far },
+        framebuffer: { width, height, renderCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles } } : null;
+    },
     projectId: () => projectId,
     kernelWorkerActive: () => Boolean(kernelWorker),
     kernelGeneration: () => kernelGeneration,
@@ -24368,6 +24392,7 @@
       const dir = camera.position.clone().sub(orbit.target).normalize();
       orbit.target.copy(c);
       camera.position.copy(c.clone().add(dir.multiplyScalar(r * 1.4)));
+      lightweightPreviewTools.fitStudioCameraClipping(camera, c, r);
       orbit.update();
       activeViewName = 'fit';
       noteV6HostUiChange('ui.changed', { viewport: { viewId: activeViewName } });
@@ -24378,6 +24403,7 @@
     const v = new THREE.Vector3(d[0], d[1], d[2]).normalize().multiplyScalar(r * 1.6);
     camera.position.copy(c.clone().add(v));
     orbit.target.copy(c);
+    lightweightPreviewTools.fitStudioCameraClipping(camera, c, r);
     orbit.update();
     activeViewName = name;
     syncViewPressed(name);
