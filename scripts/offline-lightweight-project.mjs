@@ -77,6 +77,14 @@ try {
   assert.deepEqual(canonicalStudioV5Project(decoded.document), canonicalStudioV5Project(project));
   report.checks.actualSavedPreview = { bytes: savedBytes.length, sha256: hash(savedBytes), sourceTemplates: 5, runtimeBodies: 10, canonicalHashUnchanged: true, independentExactVolumes: 10 };
 
+  const priorTopologyCount = await page.evaluate(() => window.__bwStudio.topologyInventoryForTest().length);
+  assert(priorTopologyCount > 0, 'Prime the actual topology cache in the exact document.');
+  await page.locator('#bw-open-file').setInputFiles(saved);
+  await page.waitForFunction(() => window.__bwStudio.geometryReadiness().mode === 'lightweight');
+  const sameTabTeardown = await page.evaluate(() => window.__bwStudio.meshTeardownStateForTest());
+  assert.deepEqual(sameTabTeardown, { topologyEntries: 0, selectionOverlays: 0, sectionCapObjects: 0, exactBodyMeshes: 0, exactEdgeLines: 0 });
+  report.checks.sameTabExactToPreview = { priorTopologyCount, actualTeardown: sameTabTeardown };
+
   await freshPage();
   const fresh = await snapshot();
   await page.locator('#bw-open-file').setInputFiles(saved);

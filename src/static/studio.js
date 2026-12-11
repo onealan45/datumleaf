@@ -14948,6 +14948,11 @@
   }
 
   function setMeshData(mesh) {
+    // Both exact and display-only document replacement must release semantic
+    // references before their backing GPU objects are discarded.
+    v6TopologyCache = null;
+    clearV6SelectionOverlays();
+    clearSectionCaps();
     clearLightweightProject();
     // A document rebuild can finish while a new Press / Pull draft is already
     // visible. Replace only committed geometry so that late kernel output does
@@ -23757,6 +23762,9 @@
       } : null;
     },
     topologyInventoryForTest: () => v6PublicTopologyInventory(),
+    meshTeardownStateForTest: () => ({ topologyEntries: v6PublicTopologyInventory().length,
+      selectionOverlays: v6SelectionOverlayObjects.length, sectionCapObjects: sectionCapObjects.length,
+      exactBodyMeshes: bodyMeshes.size, exactEdgeLines: edgeLines.length }),
     topologyBodyIds: () => ({
       edges: [...new Set(edgeLines.map((line) => line.userData.bodyId).filter(Boolean))],
       faces: [...new Set([...faceByHash.values()].map((face) => face.bodyId).filter(Boolean))],
