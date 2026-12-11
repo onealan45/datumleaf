@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 
@@ -31,10 +32,6 @@ function rootAssembly(document: JsonRecord): JsonRecord {
   );
   assert.ok(assembly, 'browser document has no active root assembly');
   return assembly;
-}
-
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
 }
 
 async function waitForSettlement(page: Page): Promise<void> {
@@ -406,7 +403,7 @@ try {
   await waitForSettlement(page);
 
   const registry = await page.evaluate(async () => {
-    const script = [...document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
+    const script = [...globalThis.document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
     if (!script) throw new Error('cannot locate built Studio module');
     const module = await import(new URL('studio-v6-ui-registry.js', script.src).href);
     return module.cadUiCommandDefinition('assembly.feature');

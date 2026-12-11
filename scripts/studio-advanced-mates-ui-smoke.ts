@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 type AdvancedMateFamily =
@@ -134,10 +135,6 @@ function rootAssembly(document: JsonRecord): JsonRecord {
   );
   assert.ok(assembly, 'browser document has no active assembly definition');
   return assembly;
-}
-
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
 }
 
 async function projectState(page: Page): Promise<JsonRecord> {
