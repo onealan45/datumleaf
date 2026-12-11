@@ -2499,6 +2499,14 @@
       "entry": "scripts/drawing-output-limits.test.mjs",
       "timeoutSeconds": 30,
       "evidence": "Measured large-equipment path support remains bounded by aggregate path count, actual UTF-8 bytes, per-path size and serialized vector output; oversize input is explicitly refused."
+    },
+    {
+      "id": "measurement-deadline",
+      "suite": "document",
+      "source": "scripts/measurement-deadline.test.mjs",
+      "entry": "scripts/measurement-deadline.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Host-side deadlines refuse unresponsive measurements without changing successful results; late rejection remains observed."
     }
   ]
 }

@@ -6,6 +6,7 @@ import { createRepresentativeScaleProject, REPRESENTATIVE_SCALE_CASES } from '..
 export const REPRESENTATIVE_SCALE_VERIFIERS = Object.freeze([
   'scripts/formcad-representative-browser.mjs',
   'scripts/representative-scale-report.mjs',
+  'scripts/measurement-deadline.mjs',
   'tests/fixtures/representative-scale.mjs',
   'src/static/formcad-equipment.js',
 ]);
@@ -118,6 +119,7 @@ export async function representativeScaleEvidenceErrors(root, report, { requireF
   const expectedVerifiers = await representativeScaleVerifiers(root);
   check(JSON.stringify(report.verifiers) === JSON.stringify(expectedVerifiers), 'Verifier, fixture generator, or equipment source differs from the recorded source.');
   for (const field of ['pageErrors', 'consoleErrors', 'httpRequests', 'crashes']) check(Array.isArray(report[field]) && report[field].length === 0, field + ' must be present and empty.');
+  check(!report.cleanupErrors?.length, 'Browser cleanup failed; the measurement lifecycle did not finish.');
   const required = requireFull ? REPRESENTATIVE_SCALE_CASES.filter((entry) => entry.required) : REPRESENTATIVE_SCALE_CASES.filter((entry) => report.cases?.some((item) => item.id === entry.id));
   check(Array.isArray(report.cases) && report.cases.length === required.length && required.length > 0, 'The required representative cases are missing or duplicated.');
   for (const expected of required) {

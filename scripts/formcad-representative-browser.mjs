@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
 import { createRepresentativeScaleProject, REPRESENTATIVE_SCALE_CASES } from '../tests/fixtures/representative-scale.mjs';
 import { representativeScaleVerifiers, representativeScaleEvidenceErrors, representativeMemoryAssessment } from './representative-scale-report.mjs';
+import { measurementDeadline } from './measurement-deadline.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = {};
@@ -74,7 +75,7 @@ let saving = Promise.resolve();
 const save = () => { const bytes = JSON.stringify(report, null, 2) + '\n'; saving = saving.then(() => writeFile(reportPath, bytes)); return saving; };
 const step = async (name) => { activeCase.step = name; console.log(JSON.stringify({ case: activeCase.id, step: name, at: new Date().toISOString() })); await save(); };
 const guard = (promise) => Promise.race([promise, fatalPromise]);
-function fatal(error) { if (!report.failure) { report.failure = { case: activeCase?.id, message: String(error) }; fatalReject(error); } }
+function fatal(error) { if (!report.failure) { report.failure = { case: activeCase?.id, message: String(error) }; save().catch(() => {}); fatalReject(error); } }
 async function timeout(promise, ms) { let timer; try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Measurement response timeout')), ms); })]); } finally { clearTimeout(timer); } }
 
 async function windowsHardware() {
@@ -112,10 +113,10 @@ async function processMemory(attempt = 0) {
 async function memorySnapshot(page, label) {
   const browserProcesses = await processMemory();
   let heap;
-  const cdp = await page.context().newCDPSession(page);
+  const cdp = await measurementDeadline(page.context().newCDPSession(page), 5000, 'Memory CDP session');
   try { const result = await timeout(cdp.send('Runtime.getHeapUsage'), 5000); heap = { usedBytes: result.usedSize, totalBytes: result.totalSize, backingStorageBytes: result.backingStorageSize ?? null }; }
-  finally { await cdp.detach().catch(() => {}); }
-  const application = await timeout(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000);
+  finally { await measurementDeadline(cdp.detach(), 5000, 'Memory CDP detach').catch(() => {}); }
+  const application = await timeout(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), kernelActive: studio.kernelWorkerActive(), operation: document.getElementById('bw-kernel-operation-status')?.textContent, message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000);
   const sample = { elapsedMs: performance.now() - activeCase.started, label, node: process.memoryUsage(), pageHeap: heap, browserProcesses, application, freeHostMemoryBytes: freemem() };
   activeCase.memory.samples.push(sample);
   if (activeCase.memory.samples.length % 6 === 0) await save();
@@ -125,11 +126,16 @@ async function memorySnapshot(page, label) {
 function memoryMonitor(page) {
   let stopped = false;
   let pending = null;
+  let consecutiveErrors = 0;
   const timer = setInterval(() => {
     if (stopped || pending) return;
-    pending = memorySnapshot(page, activeCase.step).catch((error) => { activeCase.memory.samplingErrors.push(String(error)); }).finally(() => { pending = null; });
+    pending = memorySnapshot(page, activeCase.step).then(() => { consecutiveErrors = 0; }).catch(async (error) => {
+      activeCase.memory.samplingErrors.push(String(error));
+      await save();
+      if (++consecutiveErrors >= 3) fatal(new Error('Three consecutive browser memory measurements failed; the run cannot establish the memory budget.'));
+    }).finally(() => { pending = null; });
   }, 5000);
-  return async () => { stopped = true; clearInterval(timer); if (pending) await pending; };
+  return async () => { stopped = true; clearInterval(timer); if (pending) await measurementDeadline(pending, 30_000, 'Memory monitor shutdown').catch(error => { activeCase.memory.samplingErrors.push(String(error)); }); };
 }
 async function settle(page, projectId, previous = -1, empty = false) {
   await guard(page.waitForFunction(({ id, prior, empty }) => {
@@ -226,7 +232,13 @@ async function orbitMeasure(page, duration = 4000) {
 }
 
 async function capture(page, name) { const path = resolve(artifacts, name + '.png'); await page.screenshot({ path, timeout: 60000 }); return path; }
-async function openProject(page, path, project) { const revision = await page.evaluate(() => window.__bwStudio.documentRevision()); await page.locator('#bw-open-file').setInputFiles(path); await settle(page, project.projectId, revision); }
+async function openProject(page, path, project) {
+  await guard(measurementDeadline((async () => {
+    const revision = await page.evaluate(() => window.__bwStudio.documentRevision());
+    await page.locator('#bw-open-file').setInputFiles(path);
+    await settle(page, project.projectId, revision);
+  })(), loadTimeout, 'Complete project open'));
+}
 async function soak(page, durationMs) {
   const begin = performance.now(); const samples = [];
   const result = activeCase.soak = { durationMs: 0, activeOrbitMs: 0, trustedPointerEvents: 0, maximumTrustedInputGapMs: 0, samples };
@@ -303,6 +315,7 @@ try {
     page.on('pageerror', (error) => report.pageErrors.push({ case: entry.id, message: String(error) }));
     page.on('console', (message) => { if (message.type() === 'error') report.consoleErrors.push({ case: entry.id, message: message.text() }); });
     page.on('crash', () => { report.crashes.push({ case: entry.id, kind: 'page-crash' }); fatal(new Error('CAD page crashed.')); });
+    page.on('close', () => { if (!closing) { report.crashes.push({ case: entry.id, kind: 'page-closed-before-completion' }); fatal(new Error('CAD page closed before verification completed.')); } });
     page.on('dialog', async (dialog) => { report.pageErrors.push({ case: entry.id, message: 'Unexpected dialog: ' + dialog.message() }); await dialog.dismiss(); });
     const stopMonitor = memoryMonitor(page);
     try {
@@ -354,7 +367,14 @@ try {
       activeCase.failure = { message: String(error), live: await timeout(page.evaluate(() => ({ mode: window.__bwStudio?.mode(), message: document.getElementById('bw-studio-msg')?.textContent, projectId: window.__bwStudio?.projectId(), renderedBodies: window.__bwStudio?.renderBodyCount(), kernelRestartCount: window.__bwStudio?.kernelRestartCount(), messages: window.__representativeMessages })), 5000).catch(() => null) };
       activeCase.failure.screenshot = await capture(page, 'failure-' + entry.id).catch(() => null);
       throw error;
-    } finally { await stopMonitor(); await context.close(); activePage = null; closing = true; await browser.close(); }
+    } finally {
+      await save();
+      await stopMonitor();
+      closing = true;
+      await measurementDeadline(context.close(), 10_000, 'Browser context cleanup').catch(error => { report.cleanupErrors ||= []; report.cleanupErrors.push(String(error)); });
+      activePage = null;
+      await measurementDeadline(browser.close(), 10_000, 'Browser cleanup').catch(error => { report.cleanupErrors ||= []; report.cleanupErrors.push(String(error)); });
+    }
   }
   assert.deepEqual(report.httpRequests, []); assert.deepEqual(report.pageErrors, []); assert.deepEqual(report.consoleErrors, []); assert.deepEqual(report.crashes, []);
   report.status = 'completed'; report.ok = true;
@@ -365,7 +385,10 @@ try {
   if (activeCase) activeCase.status = 'failed';
   if (activePage) report.failure.screenshot = await capture(activePage, 'failure').catch(() => null);
 } finally {
-  closing = true; await browser?.close(); report.finishedAt = new Date().toISOString(); await save();
+  closing = true;
+  if (browser) await measurementDeadline(browser.close(), 10_000, 'Final browser cleanup').catch(error => { report.cleanupErrors ||= []; report.cleanupErrors.push(String(error)); });
+  if (report.cleanupErrors?.length) { report.ok = false; report.status = 'failed'; }
+  report.finishedAt = new Date().toISOString(); await save();
 }
 console.log(JSON.stringify({ ok: report.ok, mode, report: reportPath, cases: report.cases.map(({ id, status }) => ({ id, status })), failure: report.failure?.message }));
 if (!report.ok) process.exitCode = 1;
