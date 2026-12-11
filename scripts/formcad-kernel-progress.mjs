@@ -19,9 +19,19 @@ function verifyGeometry(result) {
   }
   return result.bodies.map((body) => ({ bodyId: body.bodyId, geometry: body.geometry }));
 }
-async function rawRequest(reportProgress) {
+function verifyInspection(result) {
+  assert.equal(result.kind, 'inspection-result');
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.inspection.bodyCount, 10);
+  assert.equal(result.inspection.aggregate.valid, true);
+  const totalVolume = [...expected.values()].reduce((sum, volume) => sum + volume * 2, 0);
+  assert(Math.abs(result.inspection.aggregate.volumeMm3 - totalVolume) < 1e-5);
+  assert.deepEqual(result.inspection.pairs, [], 'The separated exact equipment bodies must not interfere.');
+  return result.inspection;
+}
+async function rawRequest(reportProgress, kind = 'rebuild') {
   const worker = new Worker(resolve('.build/src/headless/kernel-thread.js'), { workerData: { staticDir: resolve('src/static') } });
-  const request = { kind: 'rebuild', requestId: 'progress-protocol', projectId: project.projectId, revision: 1, document: project, reportProgress };
+  const request = { kind, mode: 'interference', requestId: 'progress-protocol', projectId: project.projectId, revision: 1, document: project, reportProgress };
   const progress = [];
   let watch;
   try {
@@ -44,7 +54,7 @@ async function rawRequest(reportProgress) {
         else resolveResult(message);
       });
     });
-    return { geometry: verifyGeometry(result), progress };
+    return { geometry: kind === 'inspect-v5' ? verifyInspection(result) : verifyGeometry(result), progress };
   } finally {
     watch?.finish();
     await worker.terminate();
@@ -63,4 +73,11 @@ try {
   const result = await hosted.request({ kind: 'rebuild', requestId: 'hosted-progress', projectId: project.projectId, revision: 1, document: project, reportProgress: true });
   assert.deepEqual(verifyGeometry(result), plain.geometry, 'The headless host must await the terminal result instead of settling on progress.');
 } finally { await hosted.dispose(); }
-console.log(JSON.stringify({ ok: true, checks: ['terminal-only compatibility', 'request-bound native progress', 'exact geometry unchanged', 'headless terminal settlement'], checkpointCount: subscribed.progress.length, phases: [...new Set(subscribed.progress.map((entry) => entry.phase))], bodyCount: 10 }));
+const plainInspection = await rawRequest(false, 'inspect-v5');
+const subscribedInspection = await rawRequest(true, 'inspect-v5');
+assert.deepEqual(plainInspection.progress, []);
+assert.deepEqual(subscribedInspection.geometry, plainInspection.geometry, 'Inspection progress must not change exact physical or interference results.');
+for (const phase of ['inspection', 'interference']) {
+  assert(subscribedInspection.progress.some((entry) => entry.phase === phase && entry.completed === 10 && entry.total === 10), phase + ' must report actual completed work.');
+}
+console.log(JSON.stringify({ ok: true, checks: ['terminal-only compatibility', 'request-bound native progress', 'exact geometry unchanged', 'headless terminal settlement', 'inspection and interference progress'], checkpointCount: subscribed.progress.length, phases: [...new Set(subscribed.progress.map((entry) => entry.phase))], inspectionPhases: [...new Set(subscribedInspection.progress.map((entry) => entry.phase))], bodyCount: 10 }));

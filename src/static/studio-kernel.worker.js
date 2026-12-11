@@ -10548,6 +10548,7 @@ async function inspectV5(request) {
         'Mass, inertia and volumetric inspection require closed solid bodies. The selection includes a surface; its exact area is available in body properties. Thicken or solidify it before solid inspection.',
       );
     }
+    request.onProgress?.('inspection', 0, Math.max(1, selected.length));
     for (const runtime of selected) {
       let shape = applyRigidMatrix(runtime.exactShape, runtime.exactPlacement || assemblyIdentityMatrix());
       if (request.mode === 'clearance') {
@@ -10604,6 +10605,7 @@ async function inspectV5(request) {
           bounds: shape.boundingBox?.bounds || null,
         },
       });
+      request.onProgress?.('inspection', placed.length, Math.max(1, selected.length));
     }
     const properties = placed.map((entry) => entry.properties);
     const totalVolumeMm3 = properties.reduce((total, entry) => total + entry.volumeMm3, 0);
@@ -10640,6 +10642,7 @@ async function inspectV5(request) {
     const broadPhaseClassKeys = new Set();
     if (request.mode === 'interference' || request.mode === 'clearance') {
       const pairFilter = Array.isArray(request.pairBodyIds) && request.pairBodyIds.length === 2 ? new Set(request.pairBodyIds) : null;
+      request.onProgress?.('interference', 0, Math.max(1, placed.length));
       for (let leftIndex = 0; leftIndex < placed.length; leftIndex++) {
         const left = placed[leftIndex];
         const candidates = [];
@@ -10688,7 +10691,10 @@ async function inspectV5(request) {
           }
           if (request.mode === 'clearance' && !overlaps) candidates.push({ index: rightIndex, entry: right, equivalenceKey: null });
         }
-        if (request.mode === 'interference') continue;
+        if (request.mode === 'interference') {
+          request.onProgress?.('interference', leftIndex + 1, Math.max(1, placed.length));
+          continue;
+        }
         const distanceQuery = new rc.DistanceQuery(left.shape);
         try {
           for (const candidate of candidates) {
@@ -10707,6 +10713,7 @@ async function inspectV5(request) {
         } finally {
           distanceQuery.delete();
         }
+        request.onProgress?.('interference', leftIndex + 1, Math.max(1, placed.length));
       }
     }
     const measurementResults = [];
@@ -14284,10 +14291,17 @@ function createKernelProgress(request) {
   if (request.reportProgress !== true) return undefined;
   let sequence = 0;
   let lastPostedAt = -Infinity;
+  let lastPhase = null;
+  let lastCompleted = null;
+  let lastTotal = null;
   return (phase, completed, total) => {
     const now = performance.now();
-    if (now - lastPostedAt < 250) return;
+    if (phase === lastPhase && completed === lastCompleted && total === lastTotal) return;
+    if (phase === lastPhase && completed !== total && now - lastPostedAt < 250) return;
     lastPostedAt = now;
+    lastPhase = phase;
+    lastCompleted = completed;
+    lastTotal = total;
     self.postMessage({
       kind: 'kernel-progress', requestId: request.requestId, projectId: request.projectId,
       revision: request.revision, sequence: ++sequence, phase, completed, total,

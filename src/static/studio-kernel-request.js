@@ -3,7 +3,7 @@
 export const KERNEL_IDLE_TIMEOUT_MS = 90_000;
 export const KERNEL_TOTAL_TIMEOUT_MS = 900_000;
 
-const phases = new Set(['preparing', 'features', 'definitions', 'placements', 'meshes', 'views', 'projection-groups', 'export']);
+const phases = new Set(['preparing', 'features', 'definitions', 'placements', 'meshes', 'views', 'projection-groups', 'inspection', 'interference', 'export']);
 
 export function watchKernelRequest(request, onTimeout, options = {}) {
   const timers = options.timers || globalThis;
