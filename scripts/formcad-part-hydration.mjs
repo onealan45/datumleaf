@@ -154,23 +154,33 @@ try {
   assert.equal(closure.status, 'requires-full'); assert.equal(closure.exactGeometry, false); assert.deepEqual(closure.bodies, []); assert.deepEqual(closure.evaluation.evaluatedPartIds, []);
   report.checks.unsupportedClosure = { actualMateDependency: true, nativePartNotEvaluated: true, explicitFullUpgrade: true, reason: closure.reason };
 
-  const failures = [];
-  async function reject(name, project, chosen, extra = {}) {
-    await assert.rejects(request('hydrate-part-v5', project, { selection: chosen, documentHash: extra.documentHash || studioV5CanonicalHash(project), ...extra })); failures.push(name);
+  const failures = [], rejectionDetails = [];
+  async function reject(name, project, chosen, code, extra = {}) {
+    await assert.rejects(request('hydrate-part-v5', project, { selection: chosen, documentHash: extra.documentHash || studioV5CanonicalHash(project), ...extra }), error => {
+      assert.equal(error.code, code, name + ' must reject for the intended reason.');
+      rejectionDetails.push({ name, code: error.code, message: error.message, details: error.details });
+      return true;
+    }); failures.push(name);
   }
-  await reject('selected native part failure cannot publish last-valid geometry', accepted, selection(accepted, accepted.partDefinitions[1].id));
-  await reject('stale document hash', small.project, chosen, { documentHash: '0'.repeat(64) });
-  await reject('missing occurrence', small.project, { ...chosen, occurrencePath: ['missing'] });
-  await reject('wrong part for occurrence', small.project, { ...selection(small.project, small.project.partDefinitions[1].id), occurrencePath: chosen.occurrencePath });
-  await reject('missing source body', small.project, { ...chosen, sourceBodyId: 'missing-body' });
+  await reject('selected native part failure cannot publish last-valid geometry', accepted, selection(accepted, accepted.partDefinitions[1].id), 'PART_HYDRATION_FAILED');
+  await reject('stale document hash', small.project, chosen, 'REVISION_CONFLICT', { documentHash: '0'.repeat(64) });
+  await reject('missing occurrence', small.project, { ...chosen, occurrencePath: ['missing'] }, 'PART_HYDRATION_SELECTION_INVALID');
+  await reject('wrong part for occurrence', small.project, { ...selection(small.project, small.project.partDefinitions[1].id), occurrencePath: chosen.occurrencePath }, 'PART_HYDRATION_SELECTION_INVALID');
+  await reject('missing source body', small.project, { ...chosen, sourceBodyId: 'missing-body' }, 'PART_HYDRATION_SELECTION_INVALID');
   const suppressed = structuredClone(small.project); suppressed.assemblyDefinitions[0].occurrences[0].suppressed = true;
-  await reject('suppressed occurrence', canonicalStudioV5Project(suppressed), chosen);
+  await reject('suppressed occurrence', canonicalStudioV5Project(suppressed), chosen, 'PART_HYDRATION_SELECTION_INVALID');
   const missingSource = structuredClone(linked); missingSource.partDefinitions.find(part => part.id === ids.sourcePart).features.find(feature => feature.id === ids.sourceFeature).suppressed = true;
-  await reject('suppressed external source feature', missingSource, linkedSelection, { documentHash: studioV5CanonicalHash(linked) });
+  // The starting representation is canonical. Hash the exact edited document
+  // bytes: invoking canonicalization itself would already reject the invalid
+  // dependency on the host, before the production worker sees this fixture.
+  assert.equal(digest(JSON.stringify(linked)), studioV5CanonicalHash(linked));
+  const suppressedDocumentHash = digest(JSON.stringify(missingSource));
+  assert.notEqual(suppressedDocumentHash, studioV5CanonicalHash(linked));
+  await reject('suppressed external source feature', missingSource, linkedSelection, 'EXTERNAL_REFERENCE_SUPPRESSED', { documentHash: suppressedDocumentHash });
   await request('release', small.project);
   const released = (await request('memory-stats', small.project)).memory;
   assert.equal(released.retainedHydratedVariants, 0); assert.equal(released.retainedHydratedBodies, 0); assert.equal(released.retainedShapeEntries, 0);
-  report.checks.failureBoundaries = { rejected: failures, retainedAfterRelease: released, lastValidGeometryNeverAccepted: true };
+  report.checks.failureBoundaries = { rejected: failures, rejectionDetails, suppressedDocumentHash, retainedAfterRelease: released, lastValidGeometryNeverAccepted: true };
   report.ok = true;
 } catch (error) { report.errors.push({ message: String(error?.message || error), stack: error?.stack }); process.exitCode = 1; }
 finally { await kernel?.dispose(); await writeFile(resolve(output, 'report.json'), JSON.stringify(report, null, 2) + '\n'); }

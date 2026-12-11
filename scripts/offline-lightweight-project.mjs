@@ -124,6 +124,56 @@ try {
   report.checks.visiblePreviewAndPointer = { renderedHit, input: 'real pointer click', selectedBodyId: (await snapshot()).readiness.selectedPreviewBodyId,
     noExactPromotion: true, compactSaveIconVisible: true };
 
+  async function holdRealScopedReply() {
+    const hit = await page.evaluate(() => window.__bwStudio.previewRenderedHitForTest());
+    assert(hit); await page.mouse.click(hit.x, hit.y);
+    await page.waitForFunction(id => window.__bwStudio.geometryReadiness().selectedPreviewBodyId === id, hit.bodyId);
+    await page.evaluate(() => window.__bwStudio.delayNextKernelReply(5000));
+    await page.locator('#bw-lightweight-load-part').click();
+    await page.waitForFunction(() => window.__bwStudio.scopedKernelPendingForTest().some(entry => entry.terminalReceived));
+    const pending = await page.evaluate(() => window.__bwStudio.scopedKernelPendingForTest());
+    assert.equal(pending.length, 1); assert(pending[0].progress && pending[0].terminalReceived);
+    const state = await snapshot();
+    assert.equal(state.readiness.hydrating, true); assert.equal(state.readiness.selectedScope, null);
+    assert.equal(state.readiness.exactGeometry, false); assert.equal(state.applied, preview.applied);
+    return { pending: pending[0], state, hit };
+  }
+  const cancelPending = await holdRealScopedReply();
+  await page.locator('#bw-kernel-operation-cancel').click();
+  await page.waitForFunction(() => !window.__bwStudio.kernelWorkerActive() && !window.__bwStudio.geometryReadiness().hydrating);
+  const cancelledScope = await snapshot();
+  assert.equal(cancelledScope.document, preview.document); assert.equal(cancelledScope.applied, preview.applied);
+  assert.equal(cancelledScope.readiness.selectedScope, null); assert.equal(cancelledScope.exactBodies, 0);
+  await page.waitForTimeout(5500);
+  const afterScopedCancel = await snapshot();
+  assert.equal(afterScopedCancel.worker, false); assert.equal(afterScopedCancel.generation, cancelledScope.generation);
+  assert.equal(afterScopedCancel.applied, preview.applied); assert.equal(afterScopedCancel.readiness.selectedScope, null);
+  assert.equal(afterScopedCancel.readiness.mode, 'lightweight');
+  assert.deepEqual(await page.evaluate(() => window.__bwStudio.scopedKernelPendingForTest()), []);
+  report.checks.scopedInFlightCancel = { input: 'real pointer, Load selected part, Cancel', phase: 'real native terminal received; host delivery pending',
+    nativeTerminalObserved: true, progress: cancelPending.pending.progress, delayedDeliveryMs: 5000, staleWindowMs: 5500,
+    workerTerminated: true, noPublishedScope: true, documentPreserved: true, appliedRevisionUnchanged: true, noAutomaticRestart: true };
+
+  const reopenPending = await holdRealScopedReply();
+  await page.locator('#bw-open-file').setInputFiles(saved);
+  await page.waitForFunction(revision => window.__bwStudio.documentRevision() > revision && window.__bwStudio.geometryReadiness().mode === 'lightweight', reopenPending.state.revision);
+  const replacement = await snapshot();
+  const replacementStatus = await page.locator('#bw-studio-msg').textContent();
+  assert.equal(replacement.worker, false); assert.equal(replacement.readiness.selectedScope, null);
+  assert.equal(replacement.hash, preview.hash); assert.equal(replacement.applied, preview.applied);
+  await page.waitForTimeout(5500);
+  const afterScopedReopen = await snapshot();
+  assert.deepEqual(afterScopedReopen, replacement);
+  assert.equal(await page.locator('#bw-studio-msg').textContent(), replacementStatus);
+  assert.deepEqual(await page.evaluate(() => window.__bwStudio.scopedKernelPendingForTest()), []);
+  report.checks.scopedDelayedReopen = { input: 'real pointer, Load selected part, file reopen', nativeTerminalObserved: true,
+    delayedDeliveryMs: 5000, staleWindowMs: 5500, sameCanonicalHash: true, newerRevisionPreserved: true,
+    nativeWorkerTerminated: true, noLateScopePromotion: true, noPendingOperation: true, currentStatusPreserved: true };
+
+  const retryHit = await page.evaluate(id => window.__bwStudio.previewRenderedHitForTest(id), renderedHit.bodyId);
+  assert(retryHit); await page.mouse.click(retryHit.x, retryHit.y);
+  await page.waitForFunction(id => window.__bwStudio.geometryReadiness().selectedPreviewBodyId === id, renderedHit.bodyId);
+
   await page.locator('#bw-lightweight-load-part').click();
   await page.waitForFunction(() => window.__bwStudio.geometryReadiness().selectedScope?.exactGeometry === true && !window.__bwStudio.geometryReadiness().hydrating);
   const selected = await snapshot(), scope = selected.readiness.selectedScope;

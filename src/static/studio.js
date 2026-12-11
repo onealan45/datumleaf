@@ -1357,12 +1357,27 @@
         const pending = kernelPending.get(message?.requestId);
         if (!pending) return;
         if (message.kind === 'kernel-progress') {
-          pending.watch.progress(message);
+          if (!pending.terminalReceived) pending.watch.progress(message);
           return;
         }
-        kernelPending.delete(message.requestId);
-        if (message.kind === 'kernel-error') pending.reject(kernelReplyError(message, 'Kernel request failed.'));
-        else pending.resolve(message);
+        if (pending.terminalReceived) return;
+        if (message.kind === 'kernel-error') {
+          kernelPending.delete(message.requestId);
+          pending.reject(kernelReplyError(message, 'Kernel request failed.'));
+          return;
+        }
+        pending.terminalReceived = true;
+        pending.operation.terminalReceived();
+        const deliver = () => {
+          if (kernelPending.get(message.requestId) !== pending) return;
+          kernelPending.delete(message.requestId);
+          if (worker !== kernelWorker || (pending.liveTarget && !kernelDocumentTargetMatches(pending.liveTarget))) pending.reject(staleIsolatedKernelError());
+          else pending.resolve(message);
+        };
+        // A bounded test hook holds an already computed scoped reply on the
+        // host. Native evaluation never yields merely to simulate a delay.
+        if (pending.terminalDelayMs) pending.terminalTimer = setTimeout(deliver, pending.terminalDelayMs);
+        else deliver();
       });
       worker.addEventListener('error', (event) => {
         clearTimeout(loadTimer);
@@ -1476,6 +1491,7 @@
   }
 
   async function kernelCall(kind, revision, options = {}) {
+    const scopedLiveTarget = kind === 'hydrate-part-v5' ? liveKernelDocumentTarget() : null;
     if (lightweightProject && !['rebuild', 'hydrate-part-v5', 'release', 'memory-stats', 'import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind)) {
       throw new agentTools.CadAgentError('EXACT_GEOMETRY_NOT_LOADED',
         offlineEdition && document.documentElement.lang !== 'en'
@@ -1502,18 +1518,26 @@
       rejectKernelPending(new Error('The CAD kernel reset because the active project changed.'));
     }
     const worker = await loadKernel();
+    if (scopedLiveTarget) assertLiveKernelDocumentTarget(scopedLiveTarget);
     kernelWorkerProjectId = projectId;
     const request = makeKernelRequest(kind, revision, options);
+    const terminalDelayMs = scopedLiveTarget ? Number(request.delayMs || 0) : 0;
+    if (scopedLiveTarget) delete request.delayMs;
     const requestId = request.requestId;
     const response = new Promise((resolve, reject) => {
-      const operation = trackKernelOperation(request, () => handleKernelFailure(worker, kernelCancellationError(), false));
+      const operation = trackKernelOperation(request, (error = kernelCancellationError()) => handleKernelFailure(worker, error, false), scopedLiveTarget);
       const watch = watchKernelRequest(request, (error) => handleKernelFailure(worker, error, false), { onProgress: operation.progress });
+      let pending;
       const finish = (callback, value) => {
+        clearTimeout(pending?.terminalTimer);
+        if (pending) pending.terminalTimer = null;
         watch.finish();
         operation.finish();
         callback(value);
       };
-      kernelPending.set(requestId, { resolve: (value) => finish(resolve, value), reject: (error) => finish(reject, error), watch });
+      pending = { resolve: (value) => finish(resolve, value), reject: (error) => finish(reject, error), watch, operation,
+        liveTarget: scopedLiveTarget, terminalDelayMs, terminalTimer: null, terminalReceived: false };
+      kernelPending.set(requestId, pending);
     });
     try {
       worker.postMessage(request);
@@ -23608,6 +23632,8 @@
       preview: lightweightProject ? lightweightRenderer.stats() : null,
     }),
     previewHitPointForTest: (bodyId = null) => lightweightProject ? lightweightRenderer.hitPoint(camera, renderer.domElement.getBoundingClientRect(), bodyId) : null,
+    scopedKernelPendingForTest: () => [...kernelOperations.values()].filter(entry => entry.request.kind === 'hydrate-part-v5')
+      .map(entry => ({ requestId: entry.request.requestId, terminalReceived: entry.terminalReceived, progress: deepCopy(entry.progress), liveTarget: deepCopy(entry.liveTarget) })),
     previewRenderedHitForTest: (bodyId = null) => {
       if (!lightweightProject) return null;
       orbit.update(); renderScene();
