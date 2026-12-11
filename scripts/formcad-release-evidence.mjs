@@ -15,6 +15,9 @@ export async function fingerprintInputs(root, includeFiles = false) {
   async function walk(directory) {
     for (const entry of await readdir(path.join(root, directory), { withFileTypes: true })) {
       const file = path.posix.join(directory, entry.name);
+      // Importing an independent Python reader may create platform-specific
+      // bytecode. It is generated output, not an input to the offline build.
+      if (entry.isDirectory() && entry.name === '__pycache__') continue;
       if (entry.isDirectory()) await walk(file);
       else if (entry.isFile()) files.push(file);
     }
