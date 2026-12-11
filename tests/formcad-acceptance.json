@@ -90,7 +90,8 @@
         "formcad-display-identity",
         "formcad-project-file",
         "offline-lightweight-project",
-        "formcad-part-hydration"
+        "formcad-part-hydration",
+        "render-edge-buffers"
       ],
       "sourceEvidence": [
         "src/static/studio.js"
@@ -2536,6 +2537,14 @@
       "entry": "scripts/formcad-part-hydration.mjs",
       "timeoutSeconds": 180,
       "evidence": "Selected native part variants preserve canonical configuration, F09 references and exact placement; full-build BRep/topology oracle, explicit unsupported-closure fallback, stale/invalid requests and scoped ownership release."
+    },
+    {
+      "id": "render-edge-buffers",
+      "suite": "document",
+      "source": "scripts/render-edge-buffers.test.mjs",
+      "entry": "scripts/render-edge-buffers.test.mjs",
+      "timeoutSeconds": 30,
+      "evidence": "Exact edge coordinates, ordering, ownership and picked colors match the previous writer with preallocated typed buffers; actual empty/whole-body selection callbacks avoid unnecessary topology expansion."
     }
   ]
 }
