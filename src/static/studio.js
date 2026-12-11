@@ -79,6 +79,8 @@
   const drawingTableTools = await import('/static/studio-drawing-tables.js');
   const expressionTools = await import('/static/studio-expression.js');
   const projectBundleTools = await import('/static/studio-project-bundle.js');
+  const projectFileTools = await import('/static/studio-project-file.js');
+  const lightweightPreviewTools = await import('/static/studio-lightweight-preview.js');
   const assemblyEditContextTools = await import('/static/studio-assembly-edit-context.js');
   const assemblyDragTools = await import('/static/studio-assembly-drag.js');
   const sketchDragTools = await import('/static/studio-sketch-drag.js');
@@ -795,6 +797,7 @@
   // Kernel space is Z-up (CAD convention); three is Y-up.
   partGroup.rotation.x = -Math.PI / 2;
   scene.add(partGroup);
+  const lightweightRenderer = lightweightPreviewTools.createStudioLightweightPreview(THREE, partGroup);
   const MAT = new THREE.MeshStandardMaterial({ color: 0xa7b8c9, metalness: 0.16, roughness: 0.56, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x30475c });
   let sceneBatchObjects = [];
@@ -983,6 +986,83 @@
   let isolatedKernelPendingCount = 0;
   let successfulV5Rebuilds = 0;
   const KERNEL_COMPACTION_REBUILD_INTERVAL = 15;
+  let lightweightProject = null;
+
+  function renderLightweightStatus() {
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    const panel = $('bw-lightweight-status');
+    panel.hidden = !lightweightProject;
+    $('bw-save-lightweight').querySelector('span').textContent = chinese ? '儲存含預覽專案' : 'Save with preview';
+    $('bw-save-lightweight').title = chinese ? '儲存完整可編輯專案，並附上可快速開啟的顯示預覽' : 'Save the editable project with a lightweight display preview';
+    if (!lightweightProject) return;
+    const selected = lightweightProject.selectedBodyId && lightweightRenderer.body(lightweightProject.selectedBodyId);
+    $('bw-lightweight-message').textContent = (chinese
+      ? (lightweightProject.loading ? '正在載入精確模型；目前畫面仍為預覽。' : '輕量檢視 · 精確幾何尚未載入。')
+      : (lightweightProject.loading ? 'Loading exact geometry; the displayed model is still a preview.' : 'Lightweight view · exact geometry is not loaded.'))
+      + (selected ? ' ' + selected.bodyName : '');
+    $('bw-lightweight-load-exact').textContent = chinese ? '載入完整精確模型' : 'Load exact model';
+    $('bw-lightweight-load-exact').disabled = lightweightProject.loading;
+  }
+
+  function clearLightweightProject() {
+    lightweightRenderer.clear();
+    lightweightProject = null;
+    renderLightweightStatus();
+  }
+
+  function beginLightweightProject(preview) {
+    if (preview.documentHash !== currentDocumentHash()) throw new Error('The display preview no longer matches the active project.');
+    // Invalidate the previous request before rejecting it. Its completion may
+    // neither apply to this document nor turn preview data into an exact result.
+    latestRequestedRevision = ++documentRevision;
+    cancelStaleIsolatedKernelOperations();
+    try { kernelWorker?.terminate(); } catch {}
+    kernelWorker = null;
+    kernelReady = null;
+    kernelWorkerProjectId = null;
+    successfulV5Rebuilds = 0;
+    kernelRestarting = false;
+    kernelRetryAvailable = false;
+    rejectKernelPending(staleIsolatedKernelError());
+    setMeshData(null);
+    lastBodyResults = [];
+    lastEvaluationTrace = null;
+    latestProjectionTarget = null;
+    lastKernelErrors = [];
+    lastKernelWarnings = [];
+    buildErrors.clear(); bodyBuildErrors.clear(); buildNotices.clear();
+    lightweightProject = { preview, loading: false, selectedBodyId: null };
+    lightweightRenderer.show(preview);
+    setMode({ kind: 'idle' });
+    renderLightweightStatus();
+    renderKernelOperationStatus();
+    requestSceneRender();
+  }
+
+  function loadFullExactProject() {
+    if (!lightweightProject) return latestDocumentMutation?.kernelPromise || Promise.resolve(null);
+    const state = lightweightProject;
+    const mutation = latestDocumentMutation;
+    if (state.loading) return mutation.kernelPromise;
+    assertCurrentDocumentTarget(mutation.target);
+    state.loading = true;
+    mutation.lightweight = false;
+    renderLightweightStatus();
+    mutation.kernelPromise = rebuild({ strict: true, target: mutation.target });
+    mutation.target.kernelRevision = documentRevision;
+    mutation.kernelPromise.catch(() => {
+      if (lightweightProject !== state) return;
+      state.loading = false;
+      mutation.lightweight = true;
+      renderLightweightStatus();
+    });
+    return mutation.kernelPromise;
+  }
+
+  $('bw-lightweight-load-exact').addEventListener('click', () => {
+    loadFullExactProject().catch(error => say(String(error?.message || error), true));
+  });
+  new MutationObserver(renderLightweightStatus).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   const kernelOperationHome = document.createComment('kernel operation controls');
   $('bw-kernel-operation')?.before(kernelOperationHome);
 
@@ -1289,6 +1369,13 @@
   }
 
   async function kernelCall(kind, revision, options = {}) {
+    if (lightweightProject && !['rebuild', 'release', 'memory-stats', 'import-step-v5', 'import-brep-v5', 'import-iges-v5'].includes(kind)) {
+      throw new agentTools.CadAgentError('EXACT_GEOMETRY_NOT_LOADED',
+        offlineEdition && document.documentElement.lang !== 'en'
+          ? '目前為輕量預覽。請先載入精確模型，再執行量測、編輯或工程輸出。'
+          : 'The model is a lightweight preview. Load exact geometry before measurement, editing or engineering output.',
+        { geometryReadiness: 'preview', requiredScope: 'document' });
+    }
     if (Object.values(CAD_EXPORT_KERNEL_KINDS).includes(kind) || kind === 'drawing-v5') {
       return isolatedKernelCall(kind, revision, options);
     }
@@ -7658,7 +7745,7 @@
         return { viewId: activeViewName };
       }
       if (action.kind === 'viewport.fitAll') {
-        const bounds = new THREE.Box3();
+        const bounds = lightweightProject ? lightweightRenderer.bounds() : new THREE.Box3();
         partGroup.updateMatrixWorld(true);
         for (const mesh of bodyMeshes.values()) if (mesh.visible) bounds.expandByObject(mesh);
         if (bounds.isEmpty()) throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'There is no visible model to fit.');
@@ -8305,7 +8392,7 @@
   async function waitForV6UiSettlement(_action, { targetUiRevision, timeoutMs = 10_000 } = {}) {
     const started = performance.now();
     const deadline = started + timeoutMs;
-    while (latestRequestedRevision > latestAppliedRevision) {
+    while (!lightweightProject && latestRequestedRevision > latestAppliedRevision) {
       if (performance.now() >= deadline) {
         throw new v6InteractionTools.CadUiError('RENDER_SETTLEMENT_TIMEOUT', 'The CAD kernel did not reach the requested renderer revision before settlement.', {
           latestRequestedRevision,
@@ -8325,6 +8412,7 @@
       renderedKernelRevision: lastRenderedKernelRevision,
       renderedUiRevision: lastRenderedUiRevision,
       renderState: 'idle',
+      exactGeometry: !lightweightProject && latestRequestedRevision === latestAppliedRevision && !lastKernelErrors.length,
       elapsedMs: Math.round((performance.now() - started) * 100) / 100,
     };
   }
@@ -8409,6 +8497,11 @@
     timeoutMs = 90_000,
     barrier = 'commit',
   } = {}) {
+    if (mutation?.lightweight) {
+      assertCurrentDocumentTarget(mutation.target);
+      if (mutation !== latestDocumentMutation || !lightweightProject) throw new agentTools.CadAgentError('REVISION_CONFLICT', 'The lightweight document was superseded before exact loading.');
+      loadFullExactProject();
+    }
     if (!mutation?.target || !mutation.kernelPromise || !mutation.persistencePromise) {
       throw new agentTools.CadAgentError('SETTLEMENT_TARGET_MISSING', 'The document mutation has no complete settlement target.');
     }
@@ -9426,7 +9519,9 @@
 
   // Shared post-change pipeline: prune dead selection, persist, re-render,
   // rebuild. Used by commit() and replaceDocument().
-  function afterDocumentChange(recoveryLabel = null) {
+  function afterDocumentChange(recoveryLabel = null, { preview = null } = {}) {
+    if (preview) beginLightweightProject(preview);
+    else clearLightweightProject();
     cancelStaleIsolatedKernelOperations();
     lastInspection = null;
     resetAgentFlightRecorderForProject();
@@ -9505,18 +9600,19 @@
     renderContext();
     syncHistoryActions();
     studioBomUi?.refresh();
-    const kernelPromise = rebuild({ treePreRendered: true, strict: true, target });
+    const kernelPromise = preview ? null : rebuild({ treePreRendered: true, strict: true, target });
     target.kernelRevision = documentRevision;
     const mutation = {
       target,
       persistencePromise,
       kernelPromise,
+      lightweight: Boolean(preview),
     };
     latestDocumentMutation = mutation;
     // Normal interactive edits remain fire-and-forget, while agent/recovery
     // callers retain the original rejecting promises as explicit barriers.
     persistencePromise.catch(() => {});
-    kernelPromise.catch(() => {});
+    kernelPromise?.catch(() => {});
     return mutation;
   }
 
@@ -14851,6 +14947,7 @@
   }
 
   function setMeshData(mesh) {
+    clearLightweightProject();
     // A document rebuild can finish while a new Press / Pull draft is already
     // visible. Replace only committed geometry so that late kernel output does
     // not erase the live draft preview underneath the user's pointer.
@@ -15365,6 +15462,7 @@
   }
 
   function setBodyMeshData(bodies) {
+    clearLightweightProject();
     clearV6SelectionOverlays();
     clearCosmeticThreadLines();
     v6TopologyCache = null;
@@ -18090,6 +18188,63 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     if (offlineEdition) say('已建立專案下載。請確認 .mcad 檔已存入你的設備專案資料夾。');
   });
+  function currentLightweightPreview() {
+    const documentHash = currentDocumentHash();
+    if (lightweightProject?.preview.documentHash === documentHash) return lightweightProject.preview;
+    if (!latestProjectionTarget || latestProjectionTarget.projectId !== projectId
+      || latestProjectionTarget.documentHash !== documentHash || latestProjectionTarget.commandRevision !== commandRevision
+      || latestProjectionTarget.kernelRevision !== documentRevision || latestAppliedRevision !== documentRevision
+      || lastKernelErrors.length || !lastBodyResults.length
+      || lastBodyResults.some(body => body.error || body.lastValid || (!body.suppressed && !body.geometry?.valid))) return null;
+    const templates = new Map();
+    const bodies = [];
+    for (const body of lastBodyResults) {
+      const mesh = bodyMeshes.get(body.bodyId);
+      // Suppressed geometry can be absent; it must not be replaced with a
+      // synthetic bounding box or promoted from a previous successful result.
+      if (!mesh) { if (body.suppressed) continue; return null; }
+      const sourceKey = body.sourceKey || body.sourceBodyId || body.bodyId;
+      if (!templates.has(sourceKey)) {
+        const geometry = mesh.geometry;
+        if (!geometry.index || !geometry.getAttribute('position') || !geometry.getAttribute('normal')) return null;
+        templates.set(sourceKey, { sourceKey,
+          vertices: new Float32Array(geometry.getAttribute('position').array),
+          normals: new Float32Array(geometry.getAttribute('normal').array),
+          triangles: new Uint32Array(geometry.index.array) });
+      }
+      bodies.push({ bodyId: body.bodyId, sourceKey, bodyName: body.bodyName,
+        partId: body.occurrenceInstance?.definition?.partId || doc.rootDocument?.partId,
+        sourceBodyId: body.sourceBodyId || body.bodyId,
+        occurrencePath: body.occurrenceInstance?.occurrencePath || [],
+        matrix: mesh.matrix.toArray(), color: mesh.material.color.getHex(),
+        visible: body.visible !== false, suppressed: body.suppressed === true });
+    }
+    return { schema: projectFileTools.STUDIO_DISPLAY_PREVIEW_SCHEMA, coordinateSpace: 'cad-mm-column-major',
+      documentHash, producer: 'Datumleaf display cache v1', authoritative: false,
+      templates: [...templates.values()], bodies };
+  }
+  $('bw-save-lightweight').addEventListener('click', async () => {
+    const button = $('bw-save-lightweight');
+    button.disabled = true;
+    try {
+      // Snapshot both sides before asynchronous hashing. Subsequent edits can
+      // never combine a newer document with this older display projection.
+      const snapshot = v5RuntimeTools.canonicalStudioV5Project(doc);
+      const preview = currentLightweightPreview();
+      const result = await projectFileTools.encodeStudioProjectFile(snapshot, { preview });
+      const blob = new Blob([result.bytes], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (snapshot.name || 'equipment').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) + '.mcad';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      const chinese = offlineEdition && document.documentElement.lang !== 'en';
+      say(result.previewIncluded
+        ? (chinese ? '已下載完整專案與輕量預覽；下次開啟可先瀏覽，再載入精確模型。' : 'Downloaded the editable project with a lightweight preview. Exact geometry loads on request.')
+        : (chinese ? '已下載完整專案；目前沒有符合版本或大小限制的預覽，因此未附預覽。' : 'Downloaded the editable project without a preview; no current display cache fits the file limits.'));
+    } catch (error) { say(String(error?.message || error), true); }
+    finally { button.disabled = false; }
+  });
   $('bw-open-btn')?.addEventListener('click', () => $('bw-open-file').click());
   async function prepareImportedProject(bytes, format, filename) {
     if (!(bytes instanceof Uint8Array) || !bytes.byteLength) throw new Error('The selected artifact is empty.');
@@ -18109,10 +18264,7 @@
         manifest: response.manifest,
       };
     }
-    return {
-      document: v5RuntimeTools.parseStudioV5RuntimeProject(new TextDecoder().decode(bytes)),
-      manifest: null,
-    };
+    return { ...await projectFileTools.decodeStudioProjectFile(bytes), manifest: null };
   }
 
   function importedProjectMessage(importManifest) {
@@ -18173,8 +18325,13 @@
     setFlag(SEEDED);
     setFlag(WELCOME);
     hideWelcome();
-    const mutation = afterDocumentChange('Opened ' + filename);
-    const message = importedProjectMessage(imported.manifest);
+    const mutation = afterDocumentChange('Opened ' + filename, { preview: imported.preview || null });
+    if (imported.preview) setView('fit');
+    const message = imported.preview
+      ? (offlineEdition && document.documentElement.lang !== 'en' ? '已開啟輕量預覽；精確幾何會依需求載入。' : 'Opened the lightweight preview; exact geometry loads on request.')
+      : imported.warnings?.length
+        ? (offlineEdition && document.documentElement.lang !== 'en' ? '預覽未通過驗證，已忽略；正在從完整專案建立精確模型。' : 'The optional preview was rejected. Rebuilding the editable project with the exact kernel.')
+        : importedProjectMessage(imported.manifest);
     say(message);
     let settledUiRevision = null;
     let settlement = null;
@@ -18214,6 +18371,7 @@
       title: doc.name,
       documentHash: v5RuntimeTools.studioV5CanonicalHash(doc),
       importManifest: deepCopy(imported.manifest),
+      geometryReadiness: lightweightProject ? 'preview' : (latestAppliedRevision === documentRevision && !lastKernelErrors.length ? 'exact' : 'pending'),
       message,
       ...(settlement === null ? {} : { settlement }),
       ...(settledUiRevision === null ? {} : { uiRevision: settledUiRevision }),
@@ -23339,6 +23497,13 @@
     documentRevision: () => documentRevision,
     appliedRevision: () => latestAppliedRevision,
     appliedRevisionLog: () => [...appliedRevisionLog],
+    geometryReadiness: () => ({
+      mode: lightweightProject ? (lightweightProject.loading ? 'loading-exact' : 'lightweight')
+        : (latestAppliedRevision === documentRevision && !lastKernelErrors.length ? 'exact' : 'incomplete'),
+      exactGeometry: !lightweightProject && latestAppliedRevision === documentRevision && !lastKernelErrors.length,
+      selectedPreviewBodyId: lightweightProject?.selectedBodyId || null,
+      preview: lightweightProject ? lightweightRenderer.stats() : null,
+    }),
     projectId: () => projectId,
     kernelWorkerActive: () => Boolean(kernelWorker),
     kernelGeneration: () => kernelGeneration,
@@ -24101,6 +24266,10 @@
   // the real part bounds — partGroup rotates -90° about X, so a CAD-space
   // bounding-sphere centre (x,y,z) sits at world (x, z, -y).
   function partView() {
+    if (lightweightProject) {
+      const box = lightweightRenderer.bounds();
+      if (!box.isEmpty()) return { c: box.getCenter(new THREE.Vector3()), r: Math.max(10, box.getSize(new THREE.Vector3()).length() * 1.05) };
+    }
     const aggregate = bodyMeshes.size && boundsPair(meshBounds);
     if (aggregate) {
       const center = [0, 1, 2].map((axis) => (aggregate[0][axis] + aggregate[1][axis]) / 2);
@@ -24125,6 +24294,23 @@
   function partRadius() {
     return partView().r;
   }
+  let lightweightPointerStart = null;
+  renderer.domElement.addEventListener('pointerdown', (event) => {
+    lightweightPointerStart = lightweightProject && event.button === 0 ? [event.clientX, event.clientY] : null;
+  }, { capture: true });
+  renderer.domElement.addEventListener('pointerup', (event) => {
+    const start = lightweightPointerStart;
+    lightweightPointerStart = null;
+    if (!lightweightProject || !start || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2), camera);
+    const body = lightweightRenderer.pick(raycaster);
+    lightweightProject.selectedBodyId = body?.bodyId || null;
+    lightweightRenderer.select(body?.bodyId);
+    renderLightweightStatus();
+    requestSceneRender();
+  });
   const VIEW_DIRS = {
     top: [0, 1, 0.0001],
     front: [0, 0.0001, 1],

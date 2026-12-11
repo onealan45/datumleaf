@@ -802,6 +802,26 @@ body.cadstudio-route > main {
   pointer-events: none;
 }
 
+#bw-lightweight-status:not([hidden]) {
+  position: absolute;
+  left: 12px;
+  bottom: 52px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 9px 12px;
+  border: 1px solid #bdcbd2;
+  border-radius: 6px;
+  background: rgba(250, 253, 255, .97);
+  color: #203540;
+  font-size: 12px;
+}
+#bw-lightweight-status button { flex-shrink: 0; padding: 5px 8px; font: inherit; cursor: pointer; }
+@media (max-width: 700px) {
+  #bw-lightweight-status:not([hidden]) { align-items: flex-start; flex-wrap: wrap; bottom: 42px; }
+}
 #bw-kernel-operation:not([hidden]) {
   position: absolute;
   left: 50%;

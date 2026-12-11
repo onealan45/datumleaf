@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import puppeteer from 'puppeteer';
+import { createRepresentativeScaleProject } from '../tests/fixtures/representative-scale.mjs';
+import { canonicalStudioV5Project, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
+import { decodeStudioProjectFile, STUDIO_PROJECT_FILE_FORMAT } from '../src/static/studio-project-file.js';
+
+const root = resolve(import.meta.dirname, '..'), options = {};
+for (let index = 2; index < process.argv.length; index += 2) {
+  assert(['--html', '--report', '--channel', '--executable'].includes(process.argv[index]));
+  assert(process.argv[index + 1]); options[process.argv[index].slice(2)] = process.argv[index + 1];
+}
+const html = resolve(root, options.html || 'dist/Datumleaf.html');
+const output = resolve(root, options.report || 'reports/offline-lightweight-project/report.json');
+await mkdir(dirname(output), { recursive: true });
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const { project, manifest } = createRepresentativeScaleProject(5, 10);
+const fixture = resolve(dirname(output), 'legacy-source.mcad');
+await writeFile(fixture, JSON.stringify(project));
+const sourcePaths = ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'];
+const report = { schema: 'datumleaf.offline-lightweight-project/v1', ok: false,
+  htmlSha256: hash(await readFile(html)), verifier: { path: 'scripts/offline-lightweight-project.mjs', sha256: hash(await readFile(import.meta.filename)), dependencies: [] },
+  fixtureSha256: hash(await readFile(fixture)), environment: { platform: process.platform, protocol: 'file:', offline: true, freshContext: true, headless: true },
+  checks: {}, errors: [], networkRequests: [] };
+for (const path of sourcePaths) report.verifier.dependencies.push({ path, sha256: hash(await readFile(resolve(root, path))) });
+let browser, context, page;
+const snapshot = () => page.evaluate(() => ({ readiness: window.__bwStudio.geometryReadiness(),
+  projectId: window.__bwStudio.projectId(), hash: window.__bwStudio.canonicalHash(), document: window.__bwStudio.docJson(),
+  revision: window.__bwStudio.documentRevision(), applied: window.__bwStudio.appliedRevision(),
+  worker: window.__bwStudio.kernelWorkerActive(), generation: window.__bwStudio.kernelGeneration(), mode: window.__bwStudio.mode().kind,
+  exactBodies: window.__bwStudio.bodyResults().length, errors: window.__bwStudio.errors() }));
+async function freshPage() {
+  await context?.close();
+  context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1440, height: 1000 } });
+  context.on('request', request => { if (/^https?:/i.test(request.url())) report.networkRequests.push(request.url()); });
+  page = await context.newPage(); page.setDefaultTimeout(60_000);
+  page.on('pageerror', error => report.errors.push(String(error)));
+  await page.goto(pathToFileURL(html).href, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle');
+  return page;
+}
+async function exact() {
+  await page.waitForFunction(() => window.__bwStudio.geometryReadiness().mode === 'exact' && window.__bwStudio.bodyResults().length === 10);
+  const bodies = await page.evaluate(() => window.__bwStudio.bodyResults());
+  for (const body of bodies) {
+    const expected = manifest.definitions.find(entry => entry.partId === body.occurrenceInstance.definition.partId).expectedVolumeMm3;
+    assert(body.geometry.valid && body.geometry.brepValid && !body.error && !body.lastValid);
+    assert(Math.abs(body.geometry.volume - expected) < 1e-5);
+  }
+  assert.deepEqual(await page.evaluate(() => window.__bwStudio.errors()), []);
+}
+try {
+  const executable = options.executable || (options.channel ? undefined : process.env.CHROME_PATH || puppeteer.executablePath());
+  browser = await chromium.launch({ headless: true, ...(executable ? { executablePath: executable } : { channel: options.channel }) });
+  report.environment.browserChannel = options.channel || 'explicit-executable';
+  report.environment.browserExecutable = executable || options.channel;
+  report.environment.browser = browser.version();
+  await freshPage();
+  report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
+  await page.locator('#bw-open-file').setInputFiles(fixture);
+  await exact();
+  const before = await snapshot();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#bw-save-lightweight').click()]);
+  const saved = resolve(dirname(output), 'saved-preview.mcad');
+  await download.saveAs(saved);
+  const savedBytes = await readFile(saved);
+  const envelope = JSON.parse(savedBytes.toString('utf8'));
+  assert.equal(envelope.format, STUDIO_PROJECT_FILE_FORMAT);
+  const decoded = await decodeStudioProjectFile(new Uint8Array(savedBytes));
+  assert.equal(decoded.preview.templates.length, 5);
+  assert.equal(decoded.preview.bodies.length, 10);
+  assert.equal(studioV5CanonicalHash(decoded.document), before.hash);
+  assert.deepEqual(canonicalStudioV5Project(decoded.document), canonicalStudioV5Project(project));
+  report.checks.actualSavedPreview = { bytes: savedBytes.length, sha256: hash(savedBytes), sourceTemplates: 5, runtimeBodies: 10, canonicalHashUnchanged: true, independentExactVolumes: 10 };
+
+  await freshPage();
+  const fresh = await snapshot();
+  await page.locator('#bw-open-file').setInputFiles(saved);
+  await page.waitForFunction(id => window.__bwStudio.projectId() === id && window.__bwStudio.geometryReadiness().mode === 'lightweight', project.projectId);
+  await page.locator('#bw-lightweight-status').waitFor({ state: 'visible' });
+  const preview = await snapshot();
+  assert.equal(preview.hash, before.hash);
+  assert.equal(preview.applied, fresh.applied, 'Preview must not advance an exact applied revision.');
+  assert(preview.applied < preview.revision);
+  assert.equal(preview.worker, false, 'Lightweight open must not start a full native rebuild.');
+  assert.equal(preview.exactBodies, 0);
+  assert.equal(preview.readiness.exactGeometry, false);
+  assert.deepEqual(preview.readiness.preview, { bodies: 10, templates: 5, drawObjects: 5, exactTopologyEntries: 0 });
+  await page.screenshot({ path: resolve(dirname(output), 'lightweight-preview.png') });
+  report.checks.freshOfflineLightweightOpen = { noKernelStarted: true, noExactBodiesOrTopology: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true };
+
+  await page.evaluate(() => window.__bwStudio.delayNextKernelReply(5000));
+  await page.locator('#bw-lightweight-load-exact').click();
+  await page.locator('#bw-kernel-operation-cancel').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.getElementById('bw-kernel-operation-status').textContent.includes(' / '));
+  await page.locator('#bw-kernel-operation-cancel').click();
+  await page.waitForFunction(() => !window.__bwStudio.kernelWorkerActive() && window.__bwStudio.geometryReadiness().mode === 'lightweight');
+  const cancelled = await snapshot();
+  assert.equal(cancelled.document, preview.document);
+  assert.equal(cancelled.applied, preview.applied);
+  assert.equal(cancelled.exactBodies, 0);
+  assert.equal(cancelled.readiness.preview.bodies, 10);
+  await page.waitForTimeout(5500);
+  const delayed = await snapshot();
+  assert.equal(delayed.document, cancelled.document);
+  assert.equal(delayed.applied, cancelled.applied);
+  assert.equal(delayed.worker, false);
+  assert.equal(delayed.generation, cancelled.generation);
+  report.checks.cancelExactUpgrade = { previewPreserved: true, documentPreserved: true, noFalseExactSettlement: true, staleReplyWindowMs: 5500, noAutomaticRestart: true };
+  await page.locator('#bw-lightweight-load-exact').click();
+  await exact();
+  const upgraded = await snapshot();
+  assert.equal(upgraded.hash, preview.hash);
+  assert.equal(upgraded.readiness.preview, null);
+  assert.equal(upgraded.applied, upgraded.revision);
+  report.checks.exactUpgrade = { independentVolumeOracles: 10, exactBodies: 10, previewReleased: true, documentPreserved: true };
+
+  await freshPage();
+  await page.locator('#bw-open-file').setInputFiles(saved);
+  await page.waitForFunction(() => window.__bwStudio.geometryReadiness().mode === 'lightweight');
+  const settlement = await page.evaluate(() => window.__bwStudio.latestDocumentSettlementForTest());
+  await exact();
+  assert.equal(settlement.status, 'settled');
+  assert.equal(settlement.kernel.exactGeometry, true);
+  report.checks.existingExactSettlementBarrier = { nativeUpgradeRequired: true, exactGeometry: true, canonicalHashUnchanged: (await snapshot()).hash === before.hash };
+
+  const damaged = structuredClone(envelope);
+  damaged.preview.documentHash = '0'.repeat(64);
+  const damagedPath = resolve(dirname(output), 'stale-preview.mcad');
+  await writeFile(damagedPath, JSON.stringify(damaged));
+  const beforeDamagedRevision = (await snapshot()).revision;
+  await page.locator('#bw-open-file').setInputFiles(damagedPath);
+  await page.waitForFunction(revision => window.__bwStudio.documentRevision() > revision, beforeDamagedRevision);
+  await exact();
+  assert.equal((await snapshot()).hash, before.hash);
+  const invalid = structuredClone(envelope); invalid.document.partDefinitions = [];
+  const invalidPath = resolve(dirname(output), 'invalid-document.mcad');
+  await writeFile(invalidPath, JSON.stringify(invalid));
+  const stable = await snapshot();
+  await page.locator('#bw-open-file').setInputFiles(invalidPath);
+  await page.waitForFunction(() => document.getElementById('bw-studio-msg').textContent.includes('Could not open project'));
+  assert.deepEqual(await snapshot(), stable);
+  report.checks.invalidInputs = { staleCacheDiscardedAndExactRebuilt: true, invalidCanonicalRejectedBeforeMutation: true };
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.networkRequests, []);
+  report.ok = true;
+} catch (error) {
+  report.failure = { message: String(error?.message || error), stack: error?.stack };
+  if (page) { report.failure.snapshot = await snapshot().catch(() => null); await page.screenshot({ path: resolve(dirname(output), 'failure.png') }).catch(() => {}); }
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  await writeFile(output, JSON.stringify(report, null, 2) + '\n');
+  console.log(JSON.stringify({ ok: report.ok, checks: Object.keys(report.checks), failure: report.failure?.message, report: output }));
+}

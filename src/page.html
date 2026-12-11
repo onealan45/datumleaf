@@ -52,6 +52,7 @@
             <span id="bw-configurations-reason" class="ws-visually-hidden">Manage part configurations and design table.</span>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-file" title="Download project file"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h9l3 3V20H6z"/><path d="M9 3.5v5h6v-4M12 11v6m0 0-2.3-2.3M12 17l2.3-2.3"/></svg></span><span>Save</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-open-btn" title="Open project file"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3.5 7.5h6l2-2h9v12.8H3.5z"/><path d="M3.5 10h17M12 12v5m0-5-2 2m2-2 2 2"/></svg></span><span>Open</span></button>
+            <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-lightweight" title="Save the editable project with a lightweight display preview"><span>Save with preview</span></button>
             <input type="file" id="bw-open-file" accept=".mcad,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-recover-open" title="Recover a local project state"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="recover" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 6v5h5"/><path d="M6.3 10.2A7 7 0 1 1 5.7 16"/><path d="M12 8v4l2.8 1.8"/></svg></span><span>Recover</span></button>
             <button type="button" class="ws-quick-btn" id="bw-clear" title="Clear part" aria-label="Clear part"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 5h12M9 5V3.5h6V5M7.5 8v11.5h9V8"/><path d="m10 11 4 4m0-4-4 4"/></svg></span><span class="ws-clear-label">Clear</span></button>
@@ -580,6 +581,10 @@
           </div>
           <p id="bw-agent-narration-live" class="ws-visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
           <p id="bw-studio-msg" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+          <div id="bw-lightweight-status" hidden>
+            <span id="bw-lightweight-message" role="status" aria-live="polite"></span>
+            <button type="button" id="bw-lightweight-load-exact">Load exact model</button>
+          </div>
           <div id="bw-kernel-operation" hidden>
             <span id="bw-kernel-operation-status" role="status" aria-live="polite" aria-atomic="true"></span>
             <button type="button" id="bw-kernel-operation-cancel">Cancel operation</button>

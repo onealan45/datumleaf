@@ -85,6 +85,8 @@ const STATIC_FILES = Object.freeze([
   'studio-profile-feature-history.js',
   'studio-project-v5.js',
   'studio-project-bundle.js',
+  'studio-project-file.js',
+  'studio-lightweight-preview.js',
   'studio-selection-tools.js',
   'studio-scene-settings.js',
   'formcad-render-batches.js',
