@@ -80,15 +80,15 @@
     {
       "id": "F02",
       "name": "視窗與選取",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "標準視圖、選取、隱藏、剖切與場景狀態控制",
-        "可收合及搜尋的設計樹；大型組合件採實際視窗列渲染，保留實例身分、鍵盤瀏覽、選取與輸出狀態"
+        "可收合及搜尋的設計樹；大型組合件採實際視窗列渲染，保留實例身分、鍵盤瀏覽、選取與輸出狀態",
+        "用實際操作核對正交、透視、標準視圖、平移、縮放、Fit、框選、幾何過濾與半透明顯示。設計樹、視窗和 BOM 可互相定位。"
       ],
       "remainingAcceptance": [
-        "1,000～10,000 實例的互動 p95、記憶體與長時間穩定性未由小型測試證明",
-        "全部工具的最終單檔 Windows 操作路徑仍須驗收"
+        "每版以相同的 Windows Chrome、Edge 離線 HTML 重驗視窗與選取。千件、萬件 p95、冷啟動、記憶體與長時間穩定性必須另過 T16。"
       ],
       "supportingTests": [
         "studio-selection-tools-smoke",
@@ -111,7 +111,9 @@
       ],
       "sourceEvidence": [
         "src/static/studio.js",
-        "src/static/studio-model-tree.js"
+        "src/static/studio-model-tree.js",
+        "scripts/offline-model-tree-smoke.mjs",
+        "scripts/offline-equipment-workflow.mjs"
       ]
     },
     {
@@ -310,17 +312,17 @@
     {
       "id": "F09",
       "name": "Hybrid 組合件",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "共享零件定義與實例、階層組合、配合與情境內編輯",
         "共享定義修改可傳播至多個實例，保有幾何共用",
         "簡單固定塊測試具備 1,000 定義／10,000 實例 exact worker 與 BOM 數量證據；不是實際製程設備效能",
-        "組合內跨零件圓孔投影：穩定來源參照、巢狀實例變換、參數連動、重開後再編輯、解除連結與循環拒絕"
+        "組合內跨零件圓孔投影：穩定來源參照、巢狀實例變換、參數連動、重開後再編輯、解除連結與循環拒絕",
+        "自含 STEP 階層的千件與萬件案例涵蓋隔離模組、局部剖切、量測、修改共用零件、替換與全新環境重開。跨零件參照測試會建立反向投影，驗證循環遭拒。"
       ],
       "remainingAcceptance": [
-        "Windows代表設備的1,000～10,000實例p95、GPU與長時間驗收尚缺。",
-        "T09共享定義／獨立複本、名稱／PN／尺寸、替換與BOM已有串接案例；最終HTML仍須通過當次Windows操作及跨零件循環相依拒絕證據。"
+        "逐版重跑共享與獨立修改、名稱與 PN、BOM、更換、循環相依及階層操作。代表設備的完整效能與硬體驗收仍須通過 T16。"
       ],
       "supportingTests": [
         "studio-assembly-features-smoke",
@@ -338,7 +340,11 @@
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-edit-context.js",
-        "scripts/studio-assembly-edit-context-smoke.ts"
+        "scripts/studio-assembly-edit-context-smoke.ts",
+        "scripts/offline-subassembly-edit-smoke.mjs",
+        "scripts/formcad-external-hole-test.mjs",
+        "scripts/offline-equipment-workflow.mjs",
+        "scripts/formcad-representative-browser.mjs"
       ]
     },
     {
@@ -841,6 +847,8 @@
     {
       "id": "windows-representative-scale",
       "requiredFor": [
+        "F02",
+        "F09",
         "T16"
       ],
       "status": "requires-run"

@@ -34,7 +34,7 @@ const offlinePlugin = {
       if (path === resolve(staticRoot, 'studio-kernel.worker.js')) {
         const factory = "const OC = await ocFactory.default({\n      locateFile: () => '/static/vendor/replicad_single.wasm',\n    });";
         if (!contents.includes(factory)) throw new Error('Kernel factory initialization changed; update offline transform.');
-        contents = contents.replace(factory, `const wasmModule = await WebAssembly.compile(Uint8Array.from(atob(${JSON.stringify(wasmBase64)}), (character) => character.charCodeAt(0)));\n    const OC = await ocFactory.default({\n      instantiateWasm(imports, receiveInstance) {\n        const instance = new WebAssembly.Instance(wasmModule, imports);\n        receiveInstance(instance, wasmModule);\n        return instance.exports;\n      },\n    });`);
+        contents = contents.replace(factory, `const encoded = ${JSON.stringify(wasmBase64)}; const wasmModule = await WebAssembly.compile(Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded) : Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)));\n    const OC = await ocFactory.default({\n      instantiateWasm(imports, receiveInstance) {\n        const instance = new WebAssembly.Instance(wasmModule, imports);\n        receiveInstance(instance, wasmModule);\n        return instance.exports;\n      },\n    });`);
         transforms.push({ file: 'studio-kernel.worker.js', operation: 'embedded-wasm-instantiation', count: 1 });
       }
       return { contents, loader: 'js', resolveDir: dirname(path) };

@@ -248,11 +248,26 @@ try {
   assert(!client.messages.some(message=>message.kind==='rebuild-result' && ['obsolete-release','overtaken-rebuild'].includes(message.requestId)));
   report.checks.cancelSupersede={maximumObservedWorkers:during.activeDefinitionWorkers,afterRelease:released,afterNewDocument:retained,noObsoleteResult:true,currentRevision:4};
 
+  const precision = createRepresentativeScaleProject(35,35).project;
+  const bearing = precision.partDefinitions.find(part => part.metadata.classification === 'bearing');
+  bearing.parameters.find(p => p.name === 'width').value = 10 + 164 * 0.05;
+  bearing.parameters.find(p => p.name === 'outer_dia').value = 30 + 164 * 0.1;
+  client = await fresh({cpus: 2});
+  const serial = await rebuild(client, precision, 1, {includeExactBrep:true});
+  client = await fresh();
+  const concurrent = await rebuild(client, precision, 1, {includeExactBrep:true});
+  const serialHash = exactEvidence(serial);
+  assert.equal(exactEvidence(concurrent), serialHash);
+  assert.deepEqual(concurrent.bodies.map(body => body.geometry), serial.bodies.map(body => body.geometry));
+  report.checks.precision = { definitions: precision.partDefinitions.length, exactEvidenceSha256: serialHash };
+
   const many=createRepresentativeScaleProject(300,300);
+  const dense=createRepresentativeScaleProject(400,400);
   report.checks.poolLimits=[];
   for (const [fixture,cpus,memoryGiB,expected] of [
     [large,16,8,4], [many,16,undefined,4], [many,16,4,4],
     [many,12,8,6], [many,14,8,7], [many,16,8,7], [many,32,8,7],
+    [dense,16,8,10], [dense,32,8,10], [dense,16,4,4],
   ]) {
     client=await fresh({cpus,memoryGiB});
     const pending=rebuild(client,fixture.project,1);

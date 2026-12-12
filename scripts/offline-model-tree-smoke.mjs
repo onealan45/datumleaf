@@ -216,6 +216,20 @@ try {
   assert.equal(afterHash, beforeHash);
   report.checks.assemblyDocumentUnchanged = { beforeHash, afterHash };
 
+  await page.locator('[data-workspace="assembly"]').click();
+  const setDisplay = async mode => {
+    await page.locator('[data-display-mode="' + mode + '"]:visible').click();
+    await page.waitForFunction(({ bodyId, mode }) => {
+      const s = window.__bwStudio;
+      return s.mode().kind === 'idle' && s.appliedRevision() === s.documentRevision()
+        && s.bodyDisplayState(bodyId)?.displayMode === mode;
+    }, { bodyId: first.bodyId, mode }, { timeout: 90000 });
+    return page.evaluate(id => window.__bwStudio.bodyDisplayState(id), first.bodyId);
+  };
+  const ghost = await setDisplay('ghost');
+  assert(ghost.transparent && ghost.opacity > 0 && ghost.opacity < 1);
+  assert.equal((await setDisplay('shaded-edges')).transparent, false);
+
   await open(partPath, partProject.projectId, 1);
   const partHash = await page.evaluate(() => window.__bwStudio.canonicalHash());
   const partQueries = [
@@ -243,6 +257,58 @@ try {
   await page.screenshot({ path: resolve(directory, 'tree-mobile-part.png') });
   assert.equal(await page.evaluate(() => window.__bwStudio.canonicalHash()), partHash);
   report.checks.mobilePartSearch = { width: 390, height: 844, documentUnchanged: true, label: mobileLabel };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await search().fill('');
+  await page.locator('[data-workspace="view"]').click();
+  const model = page.locator('#bw-studio > canvas');
+  const drag = async (left, top, right, bottom) => {
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(right, bottom, { steps: 6 });
+    await page.mouse.up();
+  };
+  const projection = page.locator('#bw-camera-projection');
+  const lenses = [];
+  for (const lens of ['orthographic', 'perspective']) {
+    await projection.selectOption(lens);
+    lenses.push((await cameraSnapshot()).projection);
+    assert.equal(lenses.at(-1), lens);
+  }
+  const directions = [];
+  for (const view of ['front', 'top', 'right', 'iso']) {
+    await page.locator('[data-view="' + view + '"]:visible').first().click();
+    const current = await cameraSnapshot();
+    assert.equal(current.viewId, view);
+    directions.push(await page.evaluate(() => window.__bwStudio.cameraDir()));
+  }
+  assert.equal(new Set(directions.map(direction => JSON.stringify(direction))).size, 4);
+  const rect = await model.boundingBox();
+  const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+  await page.locator('[data-nav-mode="pan"]:visible').first().click();
+  const original = await cameraSnapshot();
+  await drag(cx, cy, cx + 40, cy + 25);
+  const moved = await cameraSnapshot();
+  assert.notDeepEqual(moved.target, original.target);
+  await page.mouse.wheel(0, -200);
+  await page.waitForFunction(position => window.__bwStudio.viewportCameraForTest().position.some((v, i) =>
+    Math.abs(v - position[i]) > 1e-5), moved.position);
+  const zoomed = await cameraSnapshot();
+  await page.locator('[data-view="fit"]:visible').first().click();
+  const centered = await page.evaluate(() => window.__bwStudio.ndcOfBodyCenter('body-base-block'));
+  assert(centered.every(n => Math.abs(n) < 0.01));
+  const filters = ['component', 'face', 'edge', 'vertex', 'body'];
+  for (const filter of filters) {
+    await page.locator('#bw-selection-filter').selectOption(filter);
+    assert.equal(await page.evaluate(() => window.__bwStudio.selectionFilter()), filter);
+  }
+  await page.locator('#bw-box-select').click();
+  await drag(rect.x + 12, rect.y + 45, rect.x + rect.width - 12, rect.y + rect.height - 45);
+  const boxSelected = await page.evaluate(() => window.__bwStudio.selectedBodyId());
+  assert.equal(boxSelected, 'body-base-block');
+  assert.match(await page.locator('#bw-studio-msg').textContent(), /Window selected 1 item/);
+  report.checks.viewportTools = { lenses, directions, filters, centered, transparentOpacity: ghost.opacity, boxSelected,
+    originalTarget: original.target, movedTarget: moved.target, beforeZoom: moved.position, afterZoom: zoomed.position };
 
   let manualCamera;
   await open(assemblyPath, fixture.project.projectId, 1000, async () => {

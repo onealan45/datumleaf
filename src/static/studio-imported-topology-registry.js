@@ -159,7 +159,7 @@ export function importedTopologyFeatureReference(registry) {
   });
 }
 
-export function createStudioImportedTopologyRegistry(rc) {
+export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new WeakMap()) {
   const oc = rc.getOC();
   const safeDelete = (value) => { try { value?.delete?.(); } catch {} };
   const disposeWrappers = (values) => { for (const value of values || []) safeDelete(value); };
@@ -237,7 +237,9 @@ export function createStudioImportedTopologyRegistry(rc) {
     }
   }
 
-  function canonicalBrep(shape) {
+  const freshlyCaptured = new WeakMap();
+
+  function canonicalBrep(shape, verifiedBrep) {
     if (!shape?.wrapped || typeof shape.serialize !== 'function') {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -246,6 +248,7 @@ export function createStudioImportedTopologyRegistry(rc) {
       );
     }
     let current = normalizeBrepAnalyticFrameNoise(shape.serialize());
+    if (current === verifiedBrep) return current;
     const seen = new Map([[current, 0]]);
     let lastDifference = null;
     for (let pass = 1; pass <= MAX_CANONICAL_BREP_REOPEN_PASSES; pass++) {
@@ -343,7 +346,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     return Object.keys(persistentRootKinds).find((kind) => persistentRootKinds[kind] === shapeType) || null;
   }
 
-  function validateOneSolidRoot(shape, context) {
+  function validateOneSolidRoot(shape, context, checkedShape = null) {
     const rootKind = persistentRootKind(shape);
     if (!rootKind) {
       fail(
@@ -364,17 +367,19 @@ export function createStudioImportedTopologyRegistry(rc) {
     } finally {
       disposeWrappers(solids);
     }
-    const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
-    try {
-      if (!analyzer.IsValid_2()) {
-        fail(
-          IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.unsupportedShape,
-          'Persistent topology checkpoints require a valid OCCT one-solid root.',
-          { reason: 'invalid-checkpoint-root', context },
-        );
+    if (checkedShape !== shape) {
+      const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
+      try {
+        if (!analyzer.IsValid_2()) {
+          fail(
+            IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.unsupportedShape,
+            'Persistent topology checkpoints require a valid OCCT one-solid root.',
+            { reason: 'invalid-checkpoint-root', context },
+          );
+        }
+      } finally {
+        safeDelete(analyzer);
       }
-    } finally {
-      safeDelete(analyzer);
     }
     const faces = exactSubshapes(shape, 'face');
     try {
@@ -722,7 +727,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     }
   }
 
-  function captureNamed({ shape, registryId, names }) {
+  function captureNamed({ shape, registryId, names }, { geometry, validateOnly = false } = {}) {
     if (!validRegistryId(registryId) || !names || typeof names !== 'object') {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -730,7 +735,9 @@ export function createStudioImportedTopologyRegistry(rc) {
         { reason: 'invalid-named-capture-metadata' },
       );
     }
-    validateOneSolidRoot(shape, 'named-capture');
+    const checkedShape = checkedFeatures.get(geometry);
+    checkedFeatures.delete(geometry);
+    validateOneSolidRoot(shape, 'named-capture', checkedShape);
     let sourceRootKind = null;
     let identity = null;
     let copier = null;
@@ -799,6 +806,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         }
       }
 
+      if (validateOnly) return;
       identity = new rc.Transformation();
       copier = new oc.BRepBuilderAPI_Transform_2(shape.wrapped, identity.wrapped, true);
       if (!copier.IsDone()) {
@@ -812,8 +820,8 @@ export function createStudioImportedTopologyRegistry(rc) {
       source = rc.cast(rawSource);
       safeDelete(rawSource);
       rawSource = null;
-      sourceRootKind = validateOneSolidRoot(source, 'named-capture-copy');
-      if (sourceRootKind !== 'solid') {
+      sourceRootKind = persistentRootKind(source);
+      if (sourceRootKind && sourceRootKind !== 'solid') {
         const copiedSolids = exactSubshapes(source, 'solid');
         try {
           if (copiedSolids.length !== 1) {
@@ -829,8 +837,8 @@ export function createStudioImportedTopologyRegistry(rc) {
         } finally {
           disposeWrappers(copiedSolids);
         }
-        validateOneSolidRoot(source, 'normalized-named-capture-copy');
       }
+      validateOneSolidRoot(source, 'named-capture-copy');
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
         sourceTables[info.tableKey] = exactSubshapes(source, kind);
@@ -943,6 +951,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         entries,
       };
       validateRegistry(registry);
+      freshlyCaptured.set(registry, sourceBrep);
       return {
         sourceBrep,
         registry,
@@ -1072,7 +1081,8 @@ export function createStudioImportedTopologyRegistry(rc) {
       body = bodyFromCarrier(carrier, registry);
       if ((registry.nameMode || 'opaque-import-v1') === 'opaque-import-v1') validateSolid(body, 'restore');
       else validateOneSolidRoot(body, 'restore');
-      const restoredEvidence = canonicalBrep(body);
+      const restoredEvidence = canonicalBrep(body, freshlyCaptured.get(registry));
+      freshlyCaptured.delete(registry);
       if (restoredEvidence !== sourceBrep) {
         const firstDifference = firstBrepDifference(sourceBrep, restoredEvidence);
         fail(
@@ -1258,7 +1268,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     capture,
     captureNamed,
     restore,
-    canonicalBrep,
+    canonicalBrep: (shape) => canonicalBrep(shape),
     exactFaces: (shape) => exactSubshapes(shape, 'face'),
     exactEdges: (shape) => exactSubshapes(shape, 'edge'),
     exactVertices: (shape) => exactSubshapes(shape, 'vertex'),

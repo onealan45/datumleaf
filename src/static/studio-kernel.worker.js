@@ -4,6 +4,7 @@ let offsetFeatureHistory = null;
 let profileFeatureHistory = null;
 let patternFeatureHistory = null;
 let importedTopologyRegistry = null;
+const checkedFeatures = new WeakMap();
 let stepImportHealing = null;
 let kernelRobustness = null;
 let stepImportQueue = Promise.resolve();
@@ -133,7 +134,7 @@ function loadKernel() {
     offsetFeatureHistory = createStudioOffsetFeatureHistory(replicad);
     profileFeatureHistory = createStudioProfileFeatureHistory(replicad);
     patternFeatureHistory = createStudioPatternFeatureHistory(replicad);
-    importedTopologyRegistry = createStudioImportedTopologyRegistry(replicad);
+    importedTopologyRegistry = createStudioImportedTopologyRegistry(replicad, checkedFeatures);
     stepImportHealing = createStudioStepImportHealing(replicad);
     kernelRobustness = createStudioKernelRobustness(replicad);
     self.postMessage({ kind: 'kernel-status', status: 'ready' });
@@ -1607,8 +1608,8 @@ function createFeatureCheckpoint(
   signature,
   shape,
   names,
-  kernelRobustnessEvidence = [],
-  threadEvidence = [],
+  geometry,
+  { kernelRobustnessEvidence = [], threadEvidence = [], validateOnly = false } = {},
 ) {
   if (!topo || !importedTopologyRegistry) {
     throw new Error('authoritative feature checkpoint topology is unavailable');
@@ -1676,7 +1677,8 @@ function createFeatureCheckpoint(
         edges: serializedNames.edgeTable,
         vertices: vertexTable,
       },
-    });
+    }, { geometry, validateOnly });
+    if (validateOnly) return;
     const explicitTopologyNames = {
       edges: Object.prototype.hasOwnProperty.call(names || [], 'explicitEdgeTable')
         ? names.explicitEdgeTable.map((entry) => entry.name)
@@ -2055,12 +2057,15 @@ function shapePhysicalProperties(shape, { includeInertia = false } = {}) {
   }
 }
 
-function solidValidity(shape, solids, volume) {
+function solidValidity(shape, solids, volume, checkedShape = null) {
   let brepValid = false;
   let brepError = null;
   try {
-    const analyzer = new (rc.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
-    try { brepValid = analyzer.IsValid_2(); } finally { analyzer.delete(); }
+    if (shape === checkedShape) brepValid = true;
+    else {
+      const analyzer = new (rc.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
+      try { brepValid = analyzer.IsValid_2(); } finally { analyzer.delete(); }
+    }
   } catch (error) { brepError = String(error?.message || error); }
   return {
     brepValid,
@@ -2076,10 +2081,12 @@ function featureVolume(shape) {
 function checkFeatureSolid(shape) {
   const solids = solidCount(shape);
   const volume = featureVolume(shape);
-  return { solidCount: solids, volume, ...solidValidity(shape, solids, volume) };
+  const geometry = { solidCount: solids, volume, ...solidValidity(shape, solids, volume) };
+  if (geometry.valid) checkedFeatures.set(geometry, shape);
+  return geometry;
 }
 
-function bodyGeometry(shape, kind = 'solid') {
+function bodyGeometry(shape, kind = 'solid', checkedShape = null) {
   if (kind === 'surface') return formcadSurfaceGeometry(rc, shape);
   const solids = solidCount(shape);
   const physical = shapePhysicalProperties(shape);
@@ -2095,7 +2102,7 @@ function bodyGeometry(shape, kind = 'solid') {
     edgeCount: topologyCount(shape, 'edge'),
     vertexCount: topologyCount(shape, 'vertex'),
     bounds,
-    ...solidValidity(shape, solids, volume),
+    ...solidValidity(shape, solids, volume, checkedShape),
   };
 }
 
@@ -6937,6 +6944,7 @@ async function buildV5Document(document, options = {}) {
     let shape = null;
     let names = [];
     let featureCheckpoints = [];
+    let restoredSolid = null;
     let kernelRobustnessEvidence = [];
     let threadEvidence = [];
     if (rebuildPlan.restoreCheckpoint) {
@@ -6954,6 +6962,15 @@ async function buildV5Document(document, options = {}) {
     reusedFeatureIds.push(...rebuildPlan.reusedFeatureIds);
     let failure = null;
     let currentFeature = null;
+    const deferIntermediateStorage = options.independentSnapshot && body.kind === 'solid'
+      && activeFeatures.length > 1 && activeFeatures.every(item =>
+        (item.type === 'extrude' || item.type === 'cut') && !item.onFace && !item.profileSketchId
+        && (!item.plane || item.plane.kind === 'base'))
+      && [...effectiveParameterByName.values()].every(({ parameter }) => {
+        const value = NS(parameter.value, NaN);
+        return Number.isFinite(value) && Number(value.toPrecision(15)) === value;
+      });
+    let previousSolid = null;
     const finishFeature = (feature, descriptor, checkedResult = null) => {
       if (!shape) throw new Error('the feature produced no geometry');
       const geometry = checkedResult?.shape === shape
@@ -6963,6 +6980,11 @@ async function buildV5Document(document, options = {}) {
         throw new Error(body.kind === 'surface'
           ? 'feature result is not one valid connected surface without solids'
           : 'feature result is not exactly one valid solid (solids ' + geometry.solidCount + ', volume ' + geometry.volume + (geometry.brepError ? ', check ' + geometry.brepError : '') + ')');
+      }
+      if (deferIntermediateStorage && feature !== activeFeatures.at(-1)) {
+        createFeatureCheckpoint(feature.id, descriptor.signature, shape, names, geometry, { validateOnly: true });
+        previousSolid = { shape, volume: geometry.volume };
+        return;
       }
       const currentThreadEntry = threadEvidence.find((entry) => entry.featureId === feature.id);
       const cosmeticThreadNoOp = currentThreadEntry?.mode === 'cosmetic';
@@ -7001,13 +7023,14 @@ async function buildV5Document(document, options = {}) {
             descriptor.signature,
             shape,
             names,
-            kernelRobustnessEvidence,
-            threadEvidence,
+            geometry,
+            { kernelRobustnessEvidence, threadEvidence },
           );
       const canonical = restoreFeatureCheckpoint(checkpoint);
       safeDelete(shape);
       disposeNameTable(names);
       shape = canonical.shape;
+      restoredSolid = body.kind === 'solid' ? shape : null;
       names = canonical.names;
       if (kernelRobustnessEvidence.some((entry) => entry.featureId === feature.id)) {
         kernelRobustnessEvidence = cloneKernelRobustnessEvidence(
@@ -7268,7 +7291,8 @@ async function buildV5Document(document, options = {}) {
             }
           }
           disposeNameTable(toolNames);
-          const beforeVolume = policy.kind === 'subtract' ? featureVolume(shape) : null;
+          const beforeVolume = policy.kind !== 'subtract' ? null
+            : previousSolid?.shape === shape ? previousSolid.volume : featureVolume(shape);
           const after = checkFeatureSolid(next);
           checkedResult = { shape: next, geometry: after };
           const rejectBoolean = (message) => {
@@ -7338,7 +7362,7 @@ async function buildV5Document(document, options = {}) {
     const entry = {
       signature,
       shape,
-      geometry: bodyGeometry(shape, body.kind),
+      geometry: bodyGeometry(shape, body.kind, restoredSolid),
       body,
       error: null,
       reused: false,
@@ -8482,9 +8506,10 @@ const DEFINITION_BATCH_SIZE = 32;
 function definitionWorkerCount(taskCount) {
   if (taskCount < DEFINITION_BATCH_SIZE) return 0;
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
-  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 7 : 4;
-  const usefulWorkers = Math.max(4, Math.floor(taskCount / DEFINITION_BATCH_SIZE));
-  return Math.min(maxWorkers, usefulWorkers, Math.floor(capacity / 2));
+  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 10 : 4;
+  const usefulWorkers = Math.max(4, Math.floor(taskCount / 40));
+  const cpuBudget = capacity >= 16 ? capacity - 4 : Math.floor(capacity / 2);
+  return Math.min(maxWorkers, usefulWorkers, cpuBudget);
 }
 
 function createDefinitionWorker() {
@@ -8630,7 +8655,7 @@ async function snapshotIndependentDefinition(request) {
   let built = null;
   const transfer = [];
   try {
-    built = await buildV5Document(document, { partId: part.id });
+    built = await buildV5Document(document, { partId: part.id, independentSnapshot: true });
     const results = [...built.results].map(([id, entry]) => {
       let serialized = null;
       let serializationError = null;
@@ -8756,6 +8781,7 @@ async function buildV5Assembly(document, options = {}) {
       const parallelBuild = parallelBuilds.get(task.variantKey);
       const built = parallelBuild ?? await buildV5Document(task.document, {
         ...options, partId: task.partId,
+        independentSnapshot: independentDefinition(task.part) && !document.metadata?.editContext,
         cache: cacheView(options.cache, task.variantKey),
       });
       built.variantKey = task.variantKey;

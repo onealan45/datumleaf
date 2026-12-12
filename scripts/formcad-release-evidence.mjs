@@ -76,7 +76,7 @@ const kinds = {
   modelTree: { schema: 'datumleaf.offline-model-tree/v1', verifier: 'scripts/offline-model-tree-smoke.mjs',
     dependencies: ['tests/fixtures/representative-scale.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json', 'src/static/studio-model-tree.js', 'src/static/studio-view-states.js'],
     checks: ['firstOpenFraming', 'initialWindow', 'searchCollapsedAndExport', 'keyboardAcrossWindows', 'bomReveal', 'viewportReveal',
-      'selectionRetainsRows', 'assemblyDocumentUnchanged', 'partFeatureBodySketchDatumSearch', 'mobilePartSearch', 'manualViewPreserved', 'savedViewPreserved'] },
+      'selectionRetainsRows', 'assemblyDocumentUnchanged', 'partFeatureBodySketchDatumSearch', 'mobilePartSearch', 'viewportTools', 'manualViewPreserved', 'savedViewPreserved'] },
   projectUnits: { schema: 'datumleaf.offline-project-units/v1', verifier: 'scripts/offline-project-units-smoke.mjs',
     dependencies: ['tests/fixtures/project-units.mjs', 'tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json',
       'src/static/studio-bom.js', 'src/static/studio-v5-runtime-document.js', 'src/static/studio-v5-inspection.js'],
@@ -639,6 +639,17 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
     const checks = report.checks ?? {};
     const framed = checks.firstOpenFraming, camera = framed?.camera;
     const finiteArray = (value, count) => Array.isArray(value) && value.length === count && value.every(Number.isFinite);
+    const tools = checks.viewportTools;
+    const changed = (a, b) => finiteArray(a, 3) && finiteArray(b, 3) && a.some((value, i) => Math.abs(value - b[i]) > 1e-5);
+    if (tools?.boxSelected !== 'body-base-block' || tools.filters?.join(',') !== 'component,face,edge,vertex,body'
+        || tools.lenses?.join(',') !== 'orthographic,perspective' || !finiteArray(tools.centered, 2)
+        || tools.centered.some(n => Math.abs(n) >= 0.01) || !(tools.transparentOpacity > 0 && tools.transparentOpacity < 1)
+        || !changed(tools.beforeZoom, tools.afterZoom) || !changed(tools.originalTarget, tools.movedTarget)
+        || !Array.isArray(tools.directions) || tools.directions.length !== 4
+        || !tools.directions.every(axis => finiteArray(axis, 3))
+        || new Set(tools.directions.map(axis => JSON.stringify(axis))).size !== 4) {
+      errors.push('Viewport projection, navigation, transparency or selection evidence is incomplete.');
+    }
     if (camera?.viewId !== 'fit' || !Array.isArray(camera?.bounds) || camera.bounds.length !== 2
       || !camera.bounds.every(point => finiteArray(point, 3))
       || !finiteArray(camera?.viewMatrix, 16) || !finiteArray(camera?.projectionMatrix, 16)
