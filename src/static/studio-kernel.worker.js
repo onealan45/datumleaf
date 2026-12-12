@@ -8716,12 +8716,16 @@ function independentDefinition(part) {
     && !part.features.some((feature) => ['imported-step', 'imported-iges'].includes(feature.type));
 }
 
+const DEFINITION_BATCH_SIZE = 32;
+
 function definitionWorkerCount(taskCount) {
+  if (taskCount < DEFINITION_BATCH_SIZE) return 0;
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
   // Each child has its own OCCT heap. Keep the small pool on devices that
   // report little or no memory, and amortize each extra heap over a full batch.
   const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 8 : 4;
-  return Math.min(maxWorkers, Math.max(4, Math.floor(taskCount / 32)), Math.max(1, Math.floor(capacity / 2)));
+  const usefulWorkers = Math.max(4, Math.floor(taskCount / DEFINITION_BATCH_SIZE));
+  return Math.min(maxWorkers, usefulWorkers, Math.floor(capacity / 2));
 }
 
 function createDefinitionWorker() {
@@ -8795,10 +8799,10 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
   const workers = [];
   const poolId = ++definitionPoolSequence;
   let nextTask = 0;
-  let completed = 0;
   activeDefinitionPools.add(controller);
   try {
-    for (let index = 0; index < definitionWorkerCount(tasks.length); index++) {
+    const count = definitionWorkerCount(tasks.length);
+    for (let index = 0; index < count; index++) {
       const worker = createDefinitionWorker();
       workers.push(worker);
       activeDefinitionWorkers.add(worker);
@@ -8839,7 +8843,8 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
         pending = dispatch(worker);
         try {
           builds.set(task.variantKey, restoreDefinitionSnapshot(task, snapshot));
-          options.onProgress?.('definitions', ++completed, totalWork);
+          // Count both the child build and the parent restore as soon as they finish.
+          options.onProgress?.('definitions', 2 * builds.size, totalWork);
         } catch (error) {
           // The pool will abort the prefetched request. Preserve the restore error.
           pending?.reply.catch(() => {});
@@ -8966,8 +8971,6 @@ async function buildV5Assembly(document, options = {}) {
   const partBuilds = new Map();
   const variantTasks = new Map();
   const publicVariantSources = new Map();
-  const variantCount = new Set(provisionalSolution.leafOccurrences.map((occurrence) =>
-    exactPartVariantKey(occurrence.definition.partId, occurrence.parameterOverrides || {}))).size;
   const cacheView = (cache, variantKey) => {
     const view = new Map();
     const prefix = variantKey + ':';
@@ -9006,14 +9009,16 @@ async function buildV5Assembly(document, options = {}) {
       && !options.cache?.size && !document.metadata?.editContext
     ? [...variantTasks.values()].filter((task) => independentDefinition(task.part)) : [];
   // Small edits and reused checkpoints keep their existing single-kernel path.
-  if (parallelTasks.length < 32 || definitionWorkerCount(parallelTasks.length) < 2) parallelTasks = [];
-  const totalDefinitionWork = Math.max(1, variantCount + parallelTasks.length);
+  if (definitionWorkerCount(parallelTasks.length) < 2) parallelTasks = [];
+  const totalDefinitionWork = Math.max(1, variantTasks.size + parallelTasks.length);
   options.onProgress?.('definitions', 0, totalDefinitionWork);
   const parallelBuilds = new Map();
   try {
     await buildParallelDefinitions(document, parallelTasks, options, effectiveDocumentHash, totalDefinitionWork, parallelBuilds);
+    let completed = 2 * parallelBuilds.size;
     for (const task of variantTasks.values()) {
-      const built = parallelBuilds.get(task.variantKey) ?? await buildV5Document(task.document, {
+      const parallelBuild = parallelBuilds.get(task.variantKey);
+      const built = parallelBuild ?? await buildV5Document(task.document, {
         ...options, partId: task.partId,
         cache: cacheView(options.cache, task.variantKey),
       });
@@ -9022,7 +9027,7 @@ async function buildV5Assembly(document, options = {}) {
       built.sourcePartId = task.partId;
       built.parameterOverrides = structuredClone(task.parameterOverrides);
       partBuilds.set(task.variantKey, built);
-      options.onProgress?.('definitions', parallelTasks.length + partBuilds.size, totalDefinitionWork);
+      if (!parallelBuild) options.onProgress?.('definitions', ++completed, totalDefinitionWork);
     }
   // This is the only authoritative assembly solve. Every persistent named
   // body reference is re-resolved one-to-one against the just-built variant's

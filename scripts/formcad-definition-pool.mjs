@@ -28,7 +28,10 @@ const instrumentation = resolve(scratch, 'heartbeat.mjs');
 await writeFile(instrumentation, `import {isMainThread,threadId,workerData,parentPort} from 'node:worker_threads';
 import {writeFileSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
-if (!isMainThread && workerData?.staticDir) Object.defineProperty(globalThis.navigator,'hardwareConcurrency',{value:8,configurable:true});
+if (!isMainThread && workerData?.staticDir) {
+  Object.defineProperty(globalThis.navigator,'hardwareConcurrency',{value:workerData.cpus,configurable:true});
+  Object.defineProperty(globalThis.navigator,'deviceMemory',{value:workerData.memoryGiB,configurable:true});
+}
 if (!isMainThread && (workerData?.definitionTerminationDelayMs || workerData?.failSecondRestore)) {
   let create, requests=0, replies=0;
   const handles=[];
@@ -76,10 +79,10 @@ if (!isMainThread && workerData?.staticDir && process.env.DATUMLEAF_DEFINITION_H
 let active;
 let sequence = 0;
 const requestTimeoutMs = 60000;
-async function fresh({heartbeats = false, terminationDelayMs = 0, failSecondRestore = false} = {}) {
+async function fresh({heartbeats = false, terminationDelayMs = 0, failSecondRestore = false, cpus = 8, memoryGiB} = {}) {
   await active?.close();
   const worker = new Worker(new URL('../.build/src/headless/kernel-thread.js', import.meta.url), {
-    workerData: {staticDir: resolve(root,'src/static'), definitionTerminationDelayMs: terminationDelayMs, failSecondRestore},
+    workerData: {staticDir: resolve(root,'src/static'), definitionTerminationDelayMs: terminationDelayMs, failSecondRestore, cpus, memoryGiB},
     execArgv: ['--import',pathToFileURL(instrumentation).href],
     ...(heartbeats ? {
       env: {...process.env, DATUMLEAF_DEFINITION_HEARTBEATS:scratch}} : {}),
@@ -247,6 +250,25 @@ try {
   const retained=(await memory(client)).memory; assert.equal(retained.retainedShapeEntries,5);assert.equal(retained.activeDefinitionWorkers,0);
   assert(!client.messages.some(message=>message.kind==='rebuild-result' && ['obsolete-release','overtaken-rebuild'].includes(message.requestId)));
   report.checks.cancelSupersede={maximumObservedWorkers:during.activeDefinitionWorkers,afterRelease:released,afterNewDocument:retained,noObsoleteResult:true,currentRevision:4};
+
+  // Count real nested workers, then cancel before doing the full heavy build.
+  const many=createRepresentativeScaleProject(260,260);
+  report.checks.poolLimits=[];
+  for (const [fixture,cpus,memoryGiB,expected] of [
+    [large,16,8,4], [many,16,undefined,4], [many,16,4,4], [many,12,8,6], [many,32,8,8],
+  ]) {
+    client=await fresh({cpus,memoryGiB});
+    const pending=rebuild(client,fixture.project,1);
+    pending.catch(()=>{});
+    const observed=await until(async()=>(await memory(client)).memory.activeDefinitionWorkers);
+    assert.equal(observed,expected);
+    await client.request({kind:'release',projectId:fixture.project.projectId,revision:2});
+    await assert.rejects(pending,error=>error.code==='KERNEL_REQUEST_CANCELLED');
+    const after=(await memory(client)).memory;
+    assert.equal(after.activeDefinitionWorkers,0);
+    assert.equal(after.retainedShapeEntries,0);
+    report.checks.poolLimits.push({definitions:fixture.project.partDefinitions.length,cpus,memoryGiB:memoryGiB??null,observed});
+  }
 
   // A pool's snapshots can be complete while its real child threads are still
   // terminating. Widen only the await after actual termination to deterministically
