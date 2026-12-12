@@ -256,7 +256,8 @@ try {
   const many=createRepresentativeScaleProject(300,300);
   report.checks.poolLimits=[];
   for (const [fixture,cpus,memoryGiB,expected] of [
-    [large,16,8,4], [many,16,undefined,4], [many,16,4,4], [many,12,8,6], [many,32,8,8],
+    [large,16,8,4], [many,16,undefined,4], [many,16,4,4],
+    [many,12,8,6], [many,14,8,7], [many,16,8,7], [many,32,8,7],
   ]) {
     client=await fresh({cpus,memoryGiB});
     const pending=rebuild(client,fixture.project,1);
