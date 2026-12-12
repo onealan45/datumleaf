@@ -6628,6 +6628,8 @@ async function buildV5Document(document, options = {}) {
   if (!part) throw new Error('The requested schema-5 part definition is missing.');
   for (const feature of part.features || []) assertStudioV5FeatureStructure(feature);
   const { strict: N, safe: NS } = evaluator(document, part);
+  const independentAssemblyPart = options.independentSnapshot || (document.rootDocument?.kind === 'assembly'
+    && !document.metadata?.editContext && independentDefinition(part));
   const featureById = new Map(part.features.map((feature) => [feature.id, feature]));
   const bodyById = new Map(part.bodies.map((body) => [body.id, body]));
   const cache = options.cache || new Map();
@@ -6962,7 +6964,7 @@ async function buildV5Document(document, options = {}) {
     reusedFeatureIds.push(...rebuildPlan.reusedFeatureIds);
     let failure = null;
     let currentFeature = null;
-    const deferIntermediateStorage = options.independentSnapshot && body.kind === 'solid'
+    const deferIntermediateStorage = independentAssemblyPart && body.kind === 'solid'
       && activeFeatures.length > 1 && activeFeatures.every(item =>
         (item.type === 'extrude' || item.type === 'cut') && !item.onFace && !item.profileSketchId
         && (!item.plane || item.plane.kind === 'base'))
@@ -8781,7 +8783,6 @@ async function buildV5Assembly(document, options = {}) {
       const parallelBuild = parallelBuilds.get(task.variantKey);
       const built = parallelBuild ?? await buildV5Document(task.document, {
         ...options, partId: task.partId,
-        independentSnapshot: independentDefinition(task.part) && !document.metadata?.editContext,
         cache: cacheView(options.cache, task.variantKey),
       });
       built.variantKey = task.variantKey;
