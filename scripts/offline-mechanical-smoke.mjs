@@ -84,6 +84,62 @@ async function transform(station, accepted = true) {
     assert.deepEqual(await document(), before); await page.locator('#bw-v5-command-cancel').click();
   }
 }
+async function inspectPair(mode, hash) {
+  await page.locator('[data-inspection-command="' + mode + '"]:visible').click();
+  await page.waitForFunction(({ mode, hash }) => {
+    const result = window.__bwStudio.inspectionResult();
+    return result?.mode === mode && result.effectiveDocumentHash === hash;
+  }, { mode, hash });
+  const result = await page.evaluate(() => window.__bwStudio.inspectionResult());
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.bodyCount, 2);
+  assert.equal(result.aggregate.valid, true);
+  assert.equal(await page.evaluate(() => window.__bwStudio.canonicalHash()), hash);
+  return result.pairs;
+}
+
+async function inspectStation(station) {
+  const { bodies } = await volumes([['ground', 1600], ['moving', 1344]]);
+  for (const body of bodies) assert(Math.abs(body.bounds[0][2] - (body.id === 'moving' ? station : 50)) < 1e-5);
+  assert.equal(await page.evaluate(() => window.__bwStudio.evaluationTrace().degreesOfFreedom.moving), 1);
+  const hash = await page.evaluate(() => window.__bwStudio.canonicalHash());
+  await page.locator('[data-workspace="assembly"]').click();
+  for (const id of ['ground', 'moving']) await page.locator('[data-occurrence-export="' + id + '"]').check();
+  const clearance = await inspectPair('clearance', hash);
+  assert.equal(clearance.length, 1);
+  const pairs = await inspectPair('interference', hash);
+  assert(pairs.length <= 1);
+  const gapMm = clearance[0].minimumClearanceMm;
+  const overlapMm3 = pairs.reduce((sum, pair) => sum + pair.interferenceVolumeMm3, 0);
+  // The 12 x 8 carriage spans [station, station + 14]. The stop spans [50, 58].
+  assert(Math.abs(gapMm - Math.max(0, 36 - station, station - 58)) < 1e-6);
+  assert(Math.abs(overlapMm3 - 96 * Math.max(0, Math.min(station + 14, 58) - Math.max(station, 50))) < 1e-6);
+  await page.locator('[data-inspection-context="clear"]').click();
+  return { station, hash, gapMm, overlapMm3 };
+}
+
+async function midstroke(slider) {
+  const model = structuredClone(slider);
+  model.projectId = 'datumleaf-midstroke';
+  model.name = '滑台 0–100 mm 行程檢查';
+  rootAssembly(model).occurrences.find(item => item.id === 'ground').baseTransform[14] = 50;
+  model.partDefinitions[0].referenceGeometry.find(datum => datum.id === 'base-station').definition.origin[2] = -50;
+  const source = resolve(dirname(output), 'Travel.mcad');
+  await writeFile(source, JSON.stringify(canonicalStudioV5Project(model)) + '\n');
+  await openFile(source);
+  const samples = [await inspectStation(0)];
+  for (const station of [35, 36, 37, 50, 57, 58, 59, 100, 50]) {
+    await transform(station);
+    samples.push(await inspectStation(station));
+  }
+  const saved = await save('Travel-50mm.mcad');
+  await openFile(saved);
+  assert.deepEqual(await inspectStation(50), samples.at(-1));
+  await transform(0);
+  assert.deepEqual(await inspectStation(0), samples[0]);
+  return { samples, savedSha256: sha256(await readFile(saved)), reopenedAndReturned: true };
+}
+
 function ownedIds(value, ids = new Set()) {
   if (Array.isArray(value)) value.forEach((entry) => ownedIds(entry, ids));
   else if (value && typeof value === 'object') for (const [key, entry] of Object.entries(value)) { if (key === 'id') ids.add(entry); else ownedIds(entry, ids); }
@@ -175,6 +231,7 @@ try {
   const sliderSaved = await save('slider-ui.mcad'); await openFile(sliderSaved); await volumes([['ground', 1600], ['moving', 1344]]);
   assert.equal(await page.evaluate(() => window.__bwStudio.evaluationTrace().degreesOfFreedom.moving), 1); report.checks.sliderReopen = { remainingDof: 1 };
   await page.screenshot({ path: resolve(dirname(output), 'slider-ui.png') });
+  report.checks.midstroke = await midstroke(slider);
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {
   report.failure = { message: String(error), stack: error?.stack };

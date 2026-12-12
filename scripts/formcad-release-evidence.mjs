@@ -162,7 +162,7 @@ const kinds = {
   tubeFrame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs', dependencies: ['scripts/formcad-inspect-print.py'],
     checks: ['visibleCatalogCreation', 'importedFrame', 'frame_width', 'frame_height', 'actualPdfDownload', 'freshContextReopen'] },
   mechanical: { schema: 'datumleaf.offline-mechanical/v1', verifier: 'scripts/offline-mechanical-smoke.mjs',
-    checks: ['sharedEdit', 'independentEdit', 'independentReopen', 'replacement', 'pointerInwardFromStop', 'limitedStationControls', 'sliderReopen'] },
+    checks: ['sharedEdit', 'independentEdit', 'independentReopen', 'replacement', 'pointerInwardFromStop', 'limitedStationControls', 'sliderReopen', 'midstroke'] },
   drawingT12: { schema: 'formcad.offline-drawing-t12/v1', verifier: 'scripts/formcad-drawing-t12.mjs',
     dependencies: ['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
       'scripts/formcad-inspect-drawing-dxf.py', 'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'],
@@ -948,7 +948,24 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   if (['surfaceUi', 'sheetmetalUi', 'frame', 'tubeFrame'].includes(kind)) {
     errors.push(...await fabricationErrors(root, directory, kind, report));
   }
-  if (kind === 'mechanical' && (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1)) errors.push('Slider travel and reopen freedom evidence is absent');
+  if (kind === 'mechanical') {
+    if (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1) {
+      errors.push('Slider travel and reopen freedom evidence is absent');
+    }
+    const travel = report.checks?.midstroke;
+    const expected = [[0, 36, 0], [35, 1, 0], [36, 0, 0], [37, 0, 96], [50, 0, 768],
+      [57, 0, 96], [58, 0, 0], [59, 1, 0], [100, 42, 0], [50, 0, 768]];
+    if (travel?.reopenedAndReturned !== true || !Array.isArray(travel.samples) || travel.samples.length !== expected.length
+      || !expected.every(([station, gap, overlap], index) => {
+        const sample = travel.samples[index];
+        return sample?.station === station && Number.isFinite(sample.gapMm) && Math.abs(sample.gapMm - gap) < 1e-6
+          && Number.isFinite(sample.overlapMm3) && Math.abs(sample.overlapMm3 - overlap) < 1e-6;
+      })) errors.push('Missing or incorrect slider clearance, contact and interference samples.');
+    try {
+      const saved = await readFile(evidencePath(root, path.join(directory, 'Travel-50mm.mcad')));
+      if (digest(saved) !== travel?.savedSha256) errors.push('The saved midstroke project differs from the reopened file.');
+    } catch (error) { errors.push('The tested midstroke project is unavailable: ' + error.message); }
+  }
   if (kind === 'cylinderRadius') {
     try {
       const cumulative = report.checks?.cumulative;
