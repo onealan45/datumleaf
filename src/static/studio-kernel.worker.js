@@ -1962,8 +1962,8 @@ function exactVolumeProperties(shape, { includeCenterOfMass = false, includeIner
   }
 }
 
-function shapeVolume(shape) {
-  const properties = exactVolumeProperties(shape);
+function shapeVolume(shape, options) {
+  const properties = exactVolumeProperties(shape, options);
   try {
     return properties.volume;
   } finally {
@@ -2120,18 +2120,38 @@ function shapePhysicalProperties(shape, { includeInertia = false } = {}) {
   }
 }
 
-function bodyGeometry(shape, kind = 'solid') {
-  if (kind === 'surface') return formcadSurfaceGeometry(rc, shape);
-  const solids = solidCount(shape);
-  const physical = shapePhysicalProperties(shape);
-  const volume = physical.volume;
-  const bounds = optimalShapeBounds(shape, 'Body');
+function solidValidity(shape, solids, volume) {
   let brepValid = false;
   let brepError = null;
   try {
     const analyzer = new (rc.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
     try { brepValid = analyzer.IsValid_2(); } finally { analyzer.delete(); }
   } catch (error) { brepError = String(error?.message || error); }
+  return {
+    brepValid,
+    ...(brepError ? { brepError } : {}),
+    valid: solids === 1 && brepValid && Number.isFinite(volume) && volume > 1e-8,
+  };
+}
+
+// Intermediate features need validity and volume only. Keep the same
+// integration settings as the final measurement, including trimmed surfaces.
+function featureVolume(shape) {
+  return shapeVolume(shape, { includeCenterOfMass: true });
+}
+
+function checkFeatureSolid(shape) {
+  const solids = solidCount(shape);
+  const volume = featureVolume(shape);
+  return { solidCount: solids, volume, ...solidValidity(shape, solids, volume) };
+}
+
+function bodyGeometry(shape, kind = 'solid') {
+  if (kind === 'surface') return formcadSurfaceGeometry(rc, shape);
+  const solids = solidCount(shape);
+  const physical = shapePhysicalProperties(shape);
+  const volume = physical.volume;
+  const bounds = optimalShapeBounds(shape, 'Body');
   return {
     solidCount: solids,
     volume,
@@ -2142,9 +2162,7 @@ function bodyGeometry(shape, kind = 'solid') {
     edgeCount: topologyCount(shape, 'edge'),
     vertexCount: topologyCount(shape, 'vertex'),
     bounds,
-    brepValid,
-    ...(brepError ? { brepError } : {}),
-    valid: solids === 1 && brepValid && Number.isFinite(volume) && volume > 1e-8,
+    ...solidValidity(shape, solids, volume),
   };
 }
 
@@ -7131,7 +7149,7 @@ async function buildV5Document(document, options = {}) {
       // evidence across assignment; a different shape still gets a full check.
       const geometry = checkedResult?.shape === shape
         ? checkedResult.geometry
-        : bodyGeometry(shape, body.kind);
+        : body.kind === 'surface' ? formcadSurfaceGeometry(rc, shape) : checkFeatureSolid(shape);
       if (!geometry.valid) {
         throw new Error(body.kind === 'surface'
           ? 'feature result is not one valid connected surface without solids'
@@ -7335,7 +7353,7 @@ async function buildV5Document(document, options = {}) {
           if (!shape) throw new Error('the Boolean target has no valid solid');
           let next = shape;
           let nextNames = names;
-          const before = bodyGeometry(shape);
+          const beforeVolume = policy.kind === 'add' ? null : featureVolume(shape);
           for (const toolBodyId of feature.toolBodyIds || []) {
             const tool = evaluateBody(toolBodyId);
             if (!tool.shape || tool.error) throw new Error('tool body "' + toolBodyId + '" has no valid solid');
@@ -7371,7 +7389,7 @@ async function buildV5Document(document, options = {}) {
             next = operated;
             nextNames = operatedNames;
           }
-          const after = bodyGeometry(next);
+          const after = checkFeatureSolid(next);
           checkedResult = { shape: next, geometry: after };
           const abandonBoolean = () => {
             if (next !== shape) safeDelete(next);
@@ -7381,11 +7399,11 @@ async function buildV5Document(document, options = {}) {
             abandonBoolean();
             throw new Error('the Boolean did not produce exactly one valid solid');
           }
-          if (policy.kind === 'subtract' && before.volume - after.volume <= Math.max(1e-7, before.volume * 1e-9)) {
+          if (policy.kind === 'subtract' && beforeVolume - after.volume <= Math.max(1e-7, beforeVolume * 1e-9)) {
             abandonBoolean();
             throw new Error('the selected tool does not intersect the target body');
           }
-          if (policy.kind === 'intersect' && after.volume >= before.volume - Math.max(1e-7, before.volume * 1e-9)) {
+          if (policy.kind === 'intersect' && after.volume >= beforeVolume - Math.max(1e-7, beforeVolume * 1e-9)) {
             abandonBoolean();
             throw new Error('the intersection did not isolate shared material');
           }
@@ -7397,7 +7415,7 @@ async function buildV5Document(document, options = {}) {
           if (!shape) throw new Error('target body has no solid before ' + feature.name);
           if (feature.type === 'transform') {
             const transformed = applyStudioV5Transform(document, part, feature, shape, names);
-            const geometry = bodyGeometry(transformed.shape);
+            const geometry = checkFeatureSolid(transformed.shape);
             if (!geometry.valid) {
               safeDelete(transformed.shape);
               disposeNameTable(transformed.names);
@@ -7407,7 +7425,7 @@ async function buildV5Document(document, options = {}) {
             disposeNameTable(names);
             names = transformed.names;
             shape = transformed.shape;
-            finishFeature(feature, descriptor);
+            finishFeature(feature, descriptor, { shape, geometry });
             continue;
           }
           const modified = applyBodyModifier(document, part, feature, shape, N, names, evaluateBody);
@@ -7461,8 +7479,8 @@ async function buildV5Document(document, options = {}) {
             }
           }
           disposeNameTable(toolNames);
-          const before = bodyGeometry(shape);
-          const after = bodyGeometry(next);
+          const beforeVolume = policy.kind === 'subtract' ? featureVolume(shape) : null;
+          const after = checkFeatureSolid(next);
           checkedResult = { shape: next, geometry: after };
           // The tool solid stays alive until the checks below have run: when one
           // fails it is the only thing that can explain why.
@@ -7474,14 +7492,14 @@ async function buildV5Document(document, options = {}) {
           };
           if (!after.valid) rejectBoolean('the ' + policy.kind + ' result is not exactly one valid solid');
           if (policy.kind === 'add' && after.solidCount !== 1) rejectBoolean('disconnected additive geometry must use New body');
-          if (policy.kind === 'subtract' && before.volume - after.volume <= Math.max(1e-7, before.volume * 1e-9)) {
+          if (policy.kind === 'subtract' && beforeVolume - after.volume <= Math.max(1e-7, beforeVolume * 1e-9)) {
             rejectBoolean(subtractFailureMessage(tool));
           }
           safeDelete(tool);
           // A patterned cut can succeed overall while single instances land
           // entirely outside the body — the classic silent no-op. Flag them.
           if (policy.kind === 'subtract' && feature.pattern && !feature.onFace) {
-            const { missed, count } = patternInstanceMisses(feature, before.bounds, N, NS);
+            const { missed, count } = patternInstanceMisses(feature, optimalShapeBounds(shape, 'Body'), N, NS);
             if (missed > 0) {
               warnings.push({
                 severity: 'warning',
