@@ -647,9 +647,17 @@ export function createStudioOffsetFeatureHistory(rc) {
       }
     }
 
+    // A Boolean can wrap a single solid in a compound. Offsetting that
+    // container yields a shell, even when its boundaries are closed.
+    const root = shape.wrapped;
+    const compound = root.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_COMPOUND;
+    const solids = compound ? [...rc.iterTopo(root, 'solid')] : [];
     try {
+      if (compound && (solids.length !== 1 || root.NbChildren() !== 1)) {
+        fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'A local offset needs one solid without other geometry.');
+      }
       builder = new oc.BRepOffset_MakeOffset();
-      builder.Initialize(shape.wrapped, 0, 1e-6, oc.BRepOffset_Mode.BRepOffset_Skin,
+      builder.Initialize(solids[0] ?? root, 0, 1e-6, oc.BRepOffset_Mode.BRepOffset_Skin,
         false, false, oc.GeomAbs_JoinType.GeomAbs_Intersection, false, true);
       builder.SetOffsetOnFace(targetFace.wrapped, distance);
       progress = new oc.Message_ProgressRange_1();
@@ -674,6 +682,7 @@ export function createStudioOffsetFeatureHistory(rc) {
       safeDelete(rawResult);
       safeDelete(progress);
       safeDelete(builder);
+      disposeWrappers(solids);
     }
   }
 

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
@@ -22,7 +23,9 @@ const browserExecutable = options.channel || options.executable || puppeteer.exe
 const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
 const report = {
   schema: 'datumleaf.offline-cylinder-radius/v1', ok: false,
-  verifier: { path: 'scripts/offline-cylinder-radius-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/offline-cylinder-radius-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: await Promise.all(['tests/fixtures/external-boss-plate.step', 'scripts/formcad-external-direct-edit.mjs']
+      .map(async path => ({ path, sha256: sha256(await readFile(resolve(root, path))) }))) },
   environment: { browserExecutable, browserChannel, platform: process.platform, headless: true, protocol: 'file:', freshContext: true, offline: true },
   htmlSha256: sha256(await readFile(htmlPath)), checks: {}, errors: [], networkRequests: [],
 };
@@ -146,6 +149,27 @@ try {
   page = await createPage(); await page.locator('#bw-open-file').setInputFiles(stepPath);
   report.checks.browserStepReadback = await exact(4);
   report.checks.savedArtifacts = { projectSha256: sha256(await readFile(projectPath)), stepSha256: sha256(await readFile(stepPath)) };
+  // Replay all four edits in the single-file kernel, then export from the UI.
+  const directory = dirname(reportPath);
+  execFileSync(process.execPath, [resolve(root, 'scripts/formcad-external-direct-edit.mjs'),
+    '--report', resolve(directory, 'history.json')], { timeout: 180_000 });
+  const history = resolve(directory, 'external-edited.mcad');
+  page = await createPage();
+  await page.locator('#bw-open-file').setInputFiles(history);
+  const expected = 105 * 60 * 8 - Math.PI * (3 * 3 ** 2 + 4 ** 2) * 8 - 20 * 6 * 8;
+  await page.waitForFunction(value => {
+    const s = window.__bwStudio;
+    return s.mode().kind === 'idle' && s.appliedRevision() === s.documentRevision()
+      && Math.abs(s.bodyResults()[0]?.geometry?.volume - value) < 2e-5;
+  }, expected, { timeout: 90000 });
+  const bodies = await page.evaluate(() => window.__bwStudio.bodyResults());
+  assert.equal(bodies.length, 1);
+  const [{ geometry, error, lastValid }] = bodies;
+  assert(!error && !lastValid && geometry.brepValid && geometry.valid && geometry.solidCount === 1);
+  assert.deepEqual((await documentState()).document, JSON.parse(await readFile(history)));
+  await page.locator('[data-workspace="output"]').click();
+  const finalStep = await download('[data-command-target="bw-export-step"]:visible', 'cumulative.step');
+  report.checks.cumulative = { geometry, historySha256: sha256(await readFile(history)), stepSha256: sha256(await readFile(finalStep)) };
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []);
   report.ok = true;
 } catch (error) {

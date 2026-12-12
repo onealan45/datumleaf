@@ -35,7 +35,7 @@ const report = {
   limitations: [
     'This is a production-kernel/API workflow test, not a browser pointer interaction test.',
     'CadQuery and the product both derive from OCCT; this is not a different-vendor reader certification.',
-    'Cylindrical face push/pull is unsupported and is tested as an explicit refusal. Hole enlargement below is an added cylindrical cut, not a direct radius-face edit.',
+    'Cylindrical face push/pull is unsupported and is tested as an explicit refusal. The radius edit and the added cylindrical cut are verified separately.',
     'Face rotation, general multi-face delete/heal and arbitrary imported-part topology are not certified by this case.',
     'The added cuts are through-all. An exploratory coplanar blind-cut variant was refused with TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX; it is not claimed as supported by this passing case.',
   ],
@@ -179,10 +179,20 @@ try {
   body = await exact(project, 'planarSidePush', baseVolume + 5 * 60 * 8, [[-50, -30, 0], [55, 30, 12]]);
   await cylindersFromBrep(body, 'planarSidePush');
 
-  project = cut(project, bodyId, 'external-enlarge-hole-by-cut', { kind: 'circle', x: 40, y: 20, r: 4 });
+  const alternate = cut(project, bodyId, 'external-enlarge-hole-by-cut', { kind: 'circle', x: 40, y: 20, r: 4 });
   const enlargedVolume = baseVolume + 5 * 60 * 8 - Math.PI * (4 ** 2 - 3 ** 2) * 8;
-  body = await exact(project, 'holeEnlargementByAddedCut', enlargedVolume, [[-50, -30, 0], [55, 30, 12]]);
-  await cylindersFromBrep(body, 'holeEnlargementByAddedCut', true);
+  const alternateBody = await exact(alternate, 'holeEnlargementByAddedCut', enlargedVolume, [[-50, -30, 0], [55, 30, 12]]);
+  await cylindersFromBrep(alternateBody, 'holeEnlargementByAddedCut', true);
+
+  const holes = body.mesh.topologyFaces.filter(face => face.sig.topologyKind === 'cylindrical-face'
+    && Math.abs(face.sig.a[0] - 40) < 1e-5 && Math.abs(face.sig.a[1] - 20) < 1e-5);
+  assert.equal(holes.length, 1, 'The moved plate must retain the target hole');
+  project = apply(project, 'Enlarge the original hole to diameter 8 mm', {
+    id: 'external-change-radius', name: 'Hole R4', operation: 'change-radius', targetBodyId: bodyId,
+    targetFace: { name: holes[0].name, sig: structuredClone(holes[0].sig) }, radius: 4,
+  });
+  body = await exact(project, 'directHoleRadius', enlargedVolume, [[-50, -30, 0], [55, 30, 12]]);
+  await cylindersFromBrep(body, 'directHoleRadius', true);
 
   project = cut(project, bodyId, 'external-rectangular-through-cut', { kind: 'rect', x: 0, y: -20, w: 20, h: 6 });
   const cutVolume = enlargedVolume - 20 * 6 * 8;
@@ -215,31 +225,7 @@ try {
   if (options.python) {
     // Independent native importer; all expected values come from the fixture
     // dimensions and authored operations, never from the worker's answer.
-    const nativeScript = String.raw`
-import sys, json, math, cadquery as cq, OCP
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.GeomAbs import GeomAbs_Cylinder
-shape = cq.importers.importStep(sys.argv[1]).val()
-assert shape.isValid() and len(shape.Solids()) == 1
-bounds = shape.BoundingBox()
-actual = [bounds.xmin,bounds.ymin,bounds.zmin,bounds.xmax,bounds.ymax,bounds.zmax]
-expected = [-50,-30,0,55,30,8]
-for a, e in zip(actual,expected,strict=True): assert abs(a-e) < 2e-5, (a,e)
-volume = 105*60*8 - math.pi*(3*3**2 + 4**2)*8 - 20*6*8
-assert abs(shape.Volume()-volume) < 2e-5
-cylinders = []
-for face in shape.Faces():
-    surface = BRepAdaptor_Surface(face.wrapped, True)
-    if surface.GetType() != GeomAbs_Cylinder: continue
-    cylinder = surface.Cylinder(); point = cylinder.Axis().Location(); direction = cylinder.Axis().Direction()
-    cylinders.append({'radius':cylinder.Radius(),'axis':[point.X(),point.Y(),point.Z()],'direction':[direction.X(),direction.Y(),direction.Z()]})
-assert len(cylinders) == 4
-for x,y,r in [(-40,-20,3),(-40,20,3),(40,-20,3),(40,20,4)]:
-    found = [c for c in cylinders if abs(c['axis'][0]-x)<2e-5 and abs(c['axis'][1]-y)<2e-5]
-    assert len(found)==1 and abs(found[0]['radius']-r)<2e-5 and abs(abs(found[0]['direction'][2])-1)<2e-5
-print(json.dumps({'ok':True,'cadquery':cq.__version__,'nativeOCP':OCP.__version__,'validSingleSolid':True,'volumeMm3':shape.Volume(),'expectedVolumeMm3':volume,'boundsMm':[actual[:3],actual[3:]],'cylinders':cylinders}))
-`;
-    const native = JSON.parse(execFileSync(options.python, ['-c', nativeScript, exportedPath], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1_000_000 }));
+    const native = JSON.parse(execFileSync(options.python, [resolve(root, 'scripts/formcad-direct-edit-native.py'), exportedPath], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1_000_000 }));
     assert.equal(native.ok, true);
     report.checks.nativeStepReadback = { ...native, stepSha256: digest(finalStep) };
   }
