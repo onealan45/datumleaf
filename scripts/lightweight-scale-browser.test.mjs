@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import { containedArtifact, parseOptions, validateColdState, validateMemory, validateProducer, validateSelectedState } from './formcad-lightweight-scale-browser.mjs';
 
@@ -45,7 +46,7 @@ test('CLI permits source checks without permitting a headless/software browser m
 });
 
 test('artifact references cannot escape the immutable fixture directory', () => {
-  assert(containedArtifact('/tmp/fixture', artifact).endsWith('/fixture.mcad'));
+  assert.equal(containedArtifact('/tmp/fixture', artifact), resolve('/tmp/fixture/fixture.mcad'));
   for (const path of ['../fixture.mcad', '/fixture.mcad', 'C:\\fixture.mcad', 'sub/../fixture.mcad', './fixture.mcad', 'sub//fixture.mcad']) {
     assert.throws(() => containedArtifact('/tmp/fixture', { ...artifact, path }));
   }
