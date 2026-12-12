@@ -8766,9 +8766,8 @@ function definitionSnapshotRequest(worker, request, signal) {
   });
 }
 
-async function buildDefinitionSnapshots(document, tasks, options, effectiveDocumentHash, totalWork) {
-  const snapshots = new Map();
-  if (!tasks.length) return snapshots;
+async function buildParallelDefinitions(document, tasks, options, effectiveDocumentHash, totalWork, builds) {
+  if (!tasks.length) return;
   const controller = new AbortController();
   let finishPool;
   controller.finished = new Promise((resolve) => { finishPool = resolve; });
@@ -8783,37 +8782,50 @@ async function buildDefinitionSnapshots(document, tasks, options, effectiveDocum
       workers.push(worker);
       activeDefinitionWorkers.add(worker);
     }
+    function dispatch(worker) {
+      if (controller.signal.aborted) throw codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was cancelled.');
+      const index = nextTask++;
+      const task = tasks[index];
+      if (!task) return;
+      // This document is an exact-definition input, not a project clone.
+      // Whole-project display references (for example imported meshes) own
+      // resources intentionally absent from this independent geometry task.
+      // Carrying those references without their resources makes a valid
+      // assembly fail schema validation inside its child worker.
+      const definitionDocument = {
+        schemaVersion: document.schemaVersion, projectId: document.projectId,
+        name: document.name, units: document.units,
+        parameters: document.parameters, materials: document.materials,
+        partDefinitions: [task.part], assemblyDefinitions: [], partConfigurationSets: [],
+        resources: [], metadata: {}, rootDocument: { kind: 'part', partId: task.partId },
+      };
+      const reply = definitionSnapshotRequest(worker, {
+        kind: 'definition-snapshot-v5', requestId: 'definition-' + poolId + '-' + index,
+        projectId: document.projectId, revision: options.revision,
+        parentRequestId: options.requestId, parentDocumentHash: effectiveDocumentHash,
+        definitionHash: studioV5CanonicalHash(definitionDocument),
+        document: definitionDocument, partId: task.partId,
+      }, controller.signal);
+      return { task, reply };
+    }
     await Promise.all(workers.map(async (worker) => {
-      for (;;) {
-        if (controller.signal.aborted) throw codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was cancelled.');
-        const index = nextTask++;
-        const task = tasks[index];
-        if (!task) return;
-        // This document is an exact-definition input, not a project clone.
-        // Whole-project display references (for example imported meshes) own
-        // resources intentionally absent from this independent geometry task.
-        // Carrying those references without their resources makes a valid
-        // assembly fail schema validation inside its child worker.
-        const definitionDocument = {
-          schemaVersion: document.schemaVersion, projectId: document.projectId,
-          name: document.name, units: document.units,
-          parameters: document.parameters, materials: document.materials,
-          partDefinitions: [task.part], assemblyDefinitions: [], partConfigurationSets: [],
-          resources: [], metadata: {}, rootDocument: { kind: 'part', partId: task.partId },
-        };
-        const snapshot = await definitionSnapshotRequest(worker, {
-          kind: 'definition-snapshot-v5', requestId: 'definition-' + poolId + '-' + index,
-          projectId: document.projectId, revision: options.revision,
-          parentRequestId: options.requestId, parentDocumentHash: effectiveDocumentHash,
-          definitionHash: studioV5CanonicalHash(definitionDocument),
-          document: definitionDocument, partId: task.partId,
-        }, controller.signal);
+      let pending = dispatch(worker);
+      while (pending) {
+        const { task, reply } = pending;
+        const snapshot = await reply;
         options.assertCurrent?.();
-        snapshots.set(task.variantKey, snapshot);
-        options.onProgress?.('definitions', ++completed, totalWork);
+        // Keep one request in flight while the parent restores this exact graph.
+        pending = dispatch(worker);
+        try {
+          builds.set(task.variantKey, restoreDefinitionSnapshot(task, snapshot));
+          options.onProgress?.('definitions', ++completed, totalWork);
+        } catch (error) {
+          // The pool will abort the prefetched request. Preserve the restore error.
+          pending?.reply.catch(() => {});
+          throw error;
+        }
       }
     }));
-    return snapshots;
   } finally {
     controller.abort();
     await Promise.allSettled(workers.map(async (worker) => {
@@ -8978,16 +8990,14 @@ async function buildV5Assembly(document, options = {}) {
   if (parallelTasks.length < 32) parallelTasks = [];
   const totalDefinitionWork = Math.max(1, variantCount + parallelTasks.length);
   options.onProgress?.('definitions', 0, totalDefinitionWork);
-  const snapshots = await buildDefinitionSnapshots(document, parallelTasks, options, effectiveDocumentHash, totalDefinitionWork);
-  const parallelBuilds = [];
+  const parallelBuilds = new Map();
   try {
+    await buildParallelDefinitions(document, parallelTasks, options, effectiveDocumentHash, totalDefinitionWork, parallelBuilds);
     for (const task of variantTasks.values()) {
-      const snapshot = snapshots.get(task.variantKey);
-      const built = snapshot ? restoreDefinitionSnapshot(task, snapshot) : await buildV5Document(task.document, {
+      const built = parallelBuilds.get(task.variantKey) ?? await buildV5Document(task.document, {
         ...options, partId: task.partId,
         cache: cacheView(options.cache, task.variantKey),
       });
-      if (snapshot) { parallelBuilds.push(built); snapshots.delete(task.variantKey); }
       built.variantKey = task.variantKey;
       built.variantId = task.variantId;
       built.sourcePartId = task.partId;
@@ -9180,7 +9190,7 @@ async function buildV5Assembly(document, options = {}) {
     trace,
   };
   } catch (error) {
-    for (const built of parallelBuilds) disposeUncachedV5Build(built);
+    for (const built of parallelBuilds.values()) disposeUncachedV5Build(built);
     throw error;
   }
 }
