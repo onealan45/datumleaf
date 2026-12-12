@@ -258,6 +258,17 @@ export async function equipmentOutputArtifactErrors(root, report, directory) {
   return errors;
 }
 
+// The DXF reader records pdfSha256. SVG uses a different comparison schema.
+// Check the actual two downloads, even when the report hashes agree with each other.
+async function cleanDrawingPair(root, directory, stem, check) {
+  const dxf = check?.dxf;
+  if (!dxf || dxf.pdfComparison?.pdfSha256 !== check.sha256
+      || !Array.isArray(dxf.audit?.errors) || dxf.audit.errors.length
+      || !Array.isArray(dxf.audit?.fixes) || dxf.audit.fixes.length) return false;
+  const hashFile = async extension => digest(await readFile(evidencePath(root, path.join(directory, stem + extension))));
+  return await hashFile('.pdf') === check.sha256 && await hashFile('.dxf') === dxf.sha256;
+}
+
 async function offlineErrors(root, report, kind, htmlSha256, platform, channel, directory) {
   const contract = kinds[kind];
   const errors = await verifierErrors(root, report, contract.verifier, contract.dependencies);
@@ -879,20 +890,19 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
     if (report.checks?.tolerances?.cases?.length !== 4) errors.push('All four tolerance cases are required');
     if (JSON.stringify(report.checks?.isoPaperSizes?.cases?.map(entry => entry.size).sort()) !== JSON.stringify(['a0', 'a1', 'a2', 'a3', 'a4'])) errors.push('A0-A4 physical paper readback is incomplete');
     if (report.checks?.initial?.modelMm !== 100 || report.checks?.initial?.paperMm !== 50 || report.checks?.edit?.modelMm !== 150 || report.checks?.edit?.paperMm !== 75) errors.push('Associative model-to-paper scale evidence is absent');
-    for (const [key, length] of [['initial', 50], ['edit', 75]]) {
+    for (const [key, length, stem] of [['initial', 50, 'initial-100'], ['edit', 75, 'changed-150']]) {
       const check = report.checks?.[key];
       if (!check?.svg?.matchingVectorLengthsMm?.some(value => Number.isFinite(value) && Math.abs(value - length) < 0.02)
           || check.svg.pdfComparison?.sha256 !== check.sha256) errors.push('SVG scale is not linked to its corresponding PDF: ' + key);
       if (!check?.dxf?.matchingVectorLengthsMm?.some(value => Number.isFinite(value) && Math.abs(value - length) < 0.02)
-          || check.dxf.pdfComparison?.sha256 !== check.sha256 || check.dxf.audit?.errors?.length !== 0
-          || check.dxf.audit?.fixes?.length !== 0) errors.push('DXF scale and clean native readback are not linked to the corresponding PDF: ' + key);
+          || !await cleanDrawingPair(root, directory, stem, check)) errors.push('DXF scale and clean native readback are not linked to the corresponding PDF: ' + key);
     }
     const section = report.checks?.sectionSvgClipping;
     if (!(section?.svg?.clipCount >= 3) || !/^[a-f0-9]{64}$/.test(section.svg.browserRaster?.sha256 || '')
         || section.svg.pdfComparison?.sha256 !== section.sha256) errors.push('Browser-rendered SVG section clipping evidence is absent');
     const hollow = report.checks?.hollowSection;
-    if (!(hollow?.dxf?.sectionContourCounts?.some(count => count >= 2)) || hollow.dxf.pdfComparison?.sha256 !== hollow.sha256
-        || hollow.dxf.audit?.errors?.length !== 0 || hollow.dxf.audit?.fixes?.length !== 0) errors.push('DXF hollow-section inner boundaries and clean native readback are absent');
+    if (!(hollow?.dxf?.sectionContourCounts?.some(count => count >= 2))
+        || !await cleanDrawingPair(root, directory, 'hollow-section', hollow)) errors.push('DXF hollow-section inner boundaries and clean native readback are absent');
     if (report.checks?.staleReference?.rejected !== true || !report.checks.staleReference.dxfMessage
         || report.checks.staleReference.downloads?.length !== 0) errors.push('Stale drawing references must refuse DXF export');
   }

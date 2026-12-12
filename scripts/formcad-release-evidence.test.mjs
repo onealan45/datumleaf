@@ -889,18 +889,34 @@ test('drawing T12 requires both scale states, four tolerance cases and all five 
     await mkdir(path.dirname(path.join(f.root, file)), { recursive: true });
     await f.write(file, 'fixture dependency ' + file);
   }
-  const linkedSvg = length => ({ sha256: sha('PDF ' + length), svg: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) } },
-    dxf: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) }, audit: { errors: [], fixes: [] } } });
+  for (const [stem, pdf] of [['initial-100', 'PDF 50'], ['changed-150', 'PDF 75'], ['hollow-section', 'hollow PDF']]) {
+    await f.write('reports/' + stem + '.pdf', pdf);
+    await f.write('reports/' + stem + '.dxf', 'DXF ' + pdf);
+  }
+  const drawingPair = length => ({ sha256: sha('PDF ' + length), svg: { matchingVectorLengthsMm: [length], pdfComparison: { sha256: sha('PDF ' + length) } },
+    dxf: { sha256: sha('DXF PDF ' + length), matchingVectorLengthsMm: [length], pdfComparison: { pdfSha256: sha('PDF ' + length) }, audit: { errors: [], fixes: [] } } });
   const report = { ...f.browser, schema: 'formcad.offline-drawing-t12/v1',
     verifier: { sha256: sha('fixture T12 verifier'), dependencies: dependencies.map(file => ({ path: file, sha256: sha('fixture dependency ' + file) })) },
-    checks: { initial: { modelMm: 100, paperMm: 50, ...linkedSvg(50) }, edit: { modelMm: 150, paperMm: 75, ...linkedSvg(75) },
+    checks: { initial: { modelMm: 100, paperMm: 50, ...drawingPair(50) }, edit: { modelMm: 150, paperMm: 75, ...drawingPair(75) },
       tolerances: { cases: [{}, {}, {}, {}] }, isoPaperSizes: { cases: ['a0', 'a1', 'a2', 'a3', 'a4'].map(size => ({ size })) },
       manufacturingSymbols: {}, activeSvgSheet: {}, freshReopen: {}, staleReference: { rejected: true, dxfMessage: 'Persistent topology is stale', downloads: [] }, repairedReference: {},
-      activeDxfSheet: {}, outputControls: {}, hollowSection: { sha256: sha('hollow PDF'), dxf: { sectionContourCounts: [2], pdfComparison: { sha256: sha('hollow PDF') }, audit: { errors: [], fixes: [] } } },
+      activeDxfSheet: {}, outputControls: {}, hollowSection: { sha256: sha('hollow PDF'), dxf: { sha256: sha('DXF hollow PDF'), sectionContourCounts: [2], pdfComparison: { pdfSha256: sha('hollow PDF') }, audit: { errors: [], fixes: [] } } },
       sectionSvgClipping: { sha256: sha('PDF section'), svg: { clipCount: 3, browserRaster: { sha256: sha('browser PNG') }, pdfComparison: { sha256: sha('PDF section') } } } } };
   f.matrix.externalGates = [{ id: 'windows-chrome-offline-drawing-t12' }];
   f.inventory.reports = { 'windows-chrome-offline-drawing-t12': { path: 'reports/t12.json' } };
   await f.write('reports/evidence.json', f.inventory); await f.write('reports/t12.json', report);
+  assert.equal((await f.external()).accepted, true);
+  const comparison = report.checks.initial.dxf.pdfComparison;
+  report.checks.initial.dxf.pdfComparison = { sha256: report.checks.initial.sha256 };
+  await f.write('reports/t12.json', report);
+  assert.match((await f.external()).results[0].reasons.join(), /DXF scale/);
+  report.checks.initial.dxf.pdfComparison = comparison;
+  await f.write('reports/t12.json', report);
+  for (const [file, original] of [['changed-150.pdf', 'PDF 75'], ['hollow-section.dxf', 'DXF hollow PDF']]) {
+    await f.write('reports/' + file, 'replaced');
+    assert.equal((await f.external()).accepted, false);
+    await f.write('reports/' + file, original);
+  }
   assert.equal((await f.external()).accepted, true);
   const removed = report.checks.isoPaperSizes.cases.pop(); await f.write('reports/t12.json', report);
   assert.equal((await f.external()).accepted, false);
