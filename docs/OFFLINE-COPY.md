@@ -7,7 +7,7 @@
 | 原始碼 | 適合用途 | 原檔大小 |
 | --- | --- | ---: |
 | [engineering.2](https://raw.githubusercontent.com/onealan45/datumleaf/c52de73f65559000fe5833d52e9e6b297b53c5b6/Datumleaf.html) | 試用已發布的工程版 | 18,806,558 位元組 |
-| [engineering.3 大型組合件候選版](https://raw.githubusercontent.com/onealan45/datumleaf/3d393901f3cebce44ee8740d92ee8eeacde30e57/Datumleaf.html) | 測試大型組合件載入、草圖延伸、搜尋和工程圖 | 20,501,652 位元組 |
+| [engineering.3 組合件記憶體修正版](https://raw.githubusercontent.com/onealan45/datumleaf/178835082a01781f9e2373daea5dc9b69763a54c/Datumleaf.html) | 測試組合件重開、移面後修改孔徑及離線出圖 | 20,502,805 位元組 |
 
 兩版都是完整程式，只需複製一份。候選版仍在驗收，請保留原專案副本。
 
@@ -37,5 +37,6 @@
 | 版本 | 原檔 SHA-256 |
 | --- | --- |
 | [engineering.2 發布檔](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.2) | `f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f` |
+| [engineering.3 組合件記憶體修正版](https://github.com/onealan45/datumleaf/tree/293dd1bce65836b96ee36bb43799d65c02bcc50a) | `30b1a68364d0d1af5cda7d1a13d60fb78e7d54c317a44b0c018afe6442974c5a` |
 | [engineering.3 大型組合件候選版](https://github.com/onealan45/datumleaf/tree/4f93ce6f6a3d5134a6ce29aa0d30622928693753) | `cbcb9ee0a2f4cbeb161039dfeff9970e060f9e9c823b982f83aa2e23ed9de446` |
 | [engineering.3 前一版原始碼](https://github.com/onealan45/datumleaf/tree/ae03eeaaf9daba5574449e7298d697e880e8b886) | `282d78e66dd7e1a6d3970da6bd58f3eeae0bdecd99ab6411dc8c29c9e50afdba` |
