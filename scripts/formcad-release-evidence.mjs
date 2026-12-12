@@ -87,7 +87,7 @@ const kinds = {
     dependencies: ['tests/fixtures/exploded-drawing.mjs', 'tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json'],
     checks: ['visibleSavedExplodedView', 'exactExplodedOutput', 'undoRedo', 'upstreamAssociation', 'freshContextReopen', 'deletedReferenceRefused', 'explicitAssembledRepair'] },
   definitionPool: { schema: 'datumleaf.offline-definition-pool/v1', verifier: 'scripts/offline-definition-pool.mjs',
-    dependencies: ['tests/fixtures/representative-scale.mjs'], checks: ['parentCancellation', 'retry', 'projectReplacement'] },
+    dependencies: ['tests/fixtures/representative-scale.mjs'], checks: ['parentCancellation', 'retry', 'projectReplacement', 'clearUndo'] },
   measurement: { schema: 'datumleaf.offline-measurement/v1', verifier: 'scripts/offline-measurement-smoke.mjs',
     dependencies: ['tests/fixtures/measurement-ui.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json', 'src/static/formcad-equipment.js',
       'src/static/studio-v5-runtime-document.js', 'src/static/studio-v5-inspection.js'],
@@ -655,7 +655,7 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
     }
   }
   if (kind === 'definitionPool') {
-    const { parentCancellation: cancelled, retry, projectReplacement: replacement } = report.checks ?? {};
+    const { parentCancellation: cancelled, retry, projectReplacement: replacement, clearUndo } = report.checks ?? {};
     const expectedChildren = Math.min(4, Math.max(1, Math.floor(env.hardwareConcurrency / 2)));
     const observed = cancelled?.observedParentAndChildren;
     if (!(expectedChildren >= 2) || cancelled?.nestedChildren !== expectedChildren
@@ -665,6 +665,8 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
       || cancelled?.remainingWorkerTargets !== 0 || !(cancelled?.noLateSettlementMs >= 1500)
       || retry?.exactBodies !== 50 || retry?.allAnalyticVolumes !== true || retry?.remainingWorkerTargets !== 1
       || !retry?.parentTargetId || !/^[a-f0-9]{64}$/.test(retry?.canonicalHash || '')
+      || clearUndo?.remainingAfterClear !== 0 || clearUndo.documentRestored !== true || clearUndo.exactBodies !== 5
+      || !clearUndo.priorWorker || !clearUndo.undoWorker || clearUndo.priorWorker === clearUndo.undoWorker
       || replacement?.oldParentRemoved !== true || replacement?.newExactBodies !== 5
       || replacement?.remainingWorkerTargets !== 1 || replacement?.allAnalyticVolumes !== true) {
       errors.push('Actual embedded parent/child targets must terminate on cancellation and replacement, with exact retry geometry.');

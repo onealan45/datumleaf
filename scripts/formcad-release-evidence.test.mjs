@@ -403,6 +403,7 @@ test('definition pool evidence requires actual nested targets, complete cancella
       parentCancellation: { observedParentAndChildren: Array.from({ length: 5 }, (_, index) => ({ targetId: 'target-' + index, url: 'blob:embedded-kernel' })),
         nestedChildren: 4, remainingWorkerTargets: 0, noLateSettlementMs: 1500 },
       retry: { exactBodies: 50, allAnalyticVolumes: true, remainingWorkerTargets: 1, parentTargetId: 'retry-parent', canonicalHash: sha('actual fixture') },
+      clearUndo: { remainingAfterClear: 0, priorWorker: 'before', undoWorker: 'after', documentRestored: true, exactBodies: 5 },
       projectReplacement: { oldParentRemoved: true, newExactBodies: 5, remainingWorkerTargets: 1, allAnalyticVolumes: true },
     } };
   f.matrix.externalGates = [{ id: 'windows-chrome-offline-definition-pool' }];
@@ -416,6 +417,8 @@ test('definition pool evidence requires actual nested targets, complete cancella
     r => { r.checks.parentCancellation.observedParentAndChildren[1].url = 'https://external/worker.js'; },
     r => { r.checks.retry.allAnalyticVolumes = false; },
     r => { r.checks.projectReplacement.oldParentRemoved = false; },
+    r => { r.checks.clearUndo.remainingAfterClear = 1; },
+    r => { r.checks.clearUndo.undoWorker = r.checks.clearUndo.priorWorker; },
   ]) {
     const changed = structuredClone(report); change(changed); await f.write('reports/pool.json', changed);
     assert.equal((await f.external()).accepted, false);

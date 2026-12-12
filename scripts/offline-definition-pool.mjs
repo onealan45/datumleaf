@@ -135,6 +135,29 @@ try{
   const replaced=await targets();assert.equal(replaced.length,1);assert.notEqual(replaced[0].targetId,retained[0].targetId);
   assert.equal((await snapshot()).hash,studioV5CanonicalHash(small.project));
   report.checks.projectReplacement={oldParentRemoved:true,newExactBodies:5,remainingWorkerTargets:1,allAnalyticVolumes:true};
+
+  const beforeClear = await snapshot();
+  await page.locator('#bw-clear').click();
+  await page.locator('#bw-clear-confirm').click();
+  await page.waitForFunction(() => {
+    const s = window.__bwStudio;
+    return !s.kernelWorkerActive() && s.mode().kind === 'idle' && s.renderBodyCount() === 0;
+  }, null, { timeout: 10000 });
+  await until('clear releases the parent heap', async () => !(await targets()).length);
+  assert.equal((await snapshot()).projectId, beforeClear.projectId);
+  await page.locator('#bw-undo').click();
+  await page.waitForFunction(hash => {
+    const s = window.__bwStudio;
+    return s.kernelWorkerActive() && s.mode().kind === 'idle' && s.appliedRevision() === s.documentRevision()
+      && s.canonicalHash() === hash && s.renderBodyCount() === 5;
+  }, beforeClear.hash);
+  const restored = await targets();
+  assert.equal(restored.length, 1);
+  assert.notEqual(restored[0].targetId, replaced[0].targetId);
+  assert.equal((await snapshot()).document, beforeClear.document);
+  verifyVolumes(await page.evaluate(() => window.__bwStudio.bodyResults()), small);
+  report.checks.clearUndo = { remainingAfterClear: 0, priorWorker: replaced[0].targetId,
+    undoWorker: restored[0].targetId, documentRestored: true, exactBodies: 5 };
   assert.deepEqual(report.networkRequests,[]);assert.deepEqual(report.errors,[]);report.ok=true;
 }catch(error){report.failure=String(error.stack||error);process.exitCode=1;}
 finally{if(page&&cdp)await observe('final state').catch(()=>{});await browser?.close();await writeFile(output,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));}
