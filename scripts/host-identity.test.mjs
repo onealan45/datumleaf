@@ -83,3 +83,26 @@ test('ordinary Linux reports retain hostname identity while hardware-required ca
   await assert.rejects(getHostIdentity({ ...options, requireWindowsHardware: true }), unavailable);
   assert.equal(commands, 0); assert.equal(hostnameReads, 1);
 });
+
+test('a cold CIM timeout permits one bounded retry of the same hardware query', async () => {
+  const calls = [];
+  const result = await getHostIdentity({ platform: 'win32', requireWindowsHardware: true, run: async (...args) => {
+    calls.push(args);
+    if (calls.length === 1) throw Object.assign(new Error(uuid), { killed: true, signal: 'SIGTERM' });
+    return { stdout: otherUuid };
+  } });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], calls[0]);
+  assert.deepEqual(result, { hostId: sha(otherUuid), hostIdMethod: 'sha256-smbios-uuid-v1' });
+});
+
+test('persistent timeout stops after two attempts and access refusals stop immediately', async () => {
+  for (const [code, attempts] of [['ETIMEDOUT', 2], ['EACCES', 1], ['EPERM', 1], ['ENOENT', 1]]) {
+    let calls = 0;
+    await assert.rejects(getHostIdentity({ platform: 'win32', run: async () => {
+      calls++;
+      throw Object.assign(new Error(uuid), { code });
+    } }), error => unavailable(error) && !String(error).includes(uuid));
+    assert.equal(calls, attempts);
+  }
+});

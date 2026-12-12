@@ -26,15 +26,20 @@ export async function getHostIdentity({ platform = process.platform, run = execu
   getHostname = hostname, requireWindowsHardware = false } = {}) {
   if (platform === 'win32') {
     let stdout;
-    try {
-      ({ stdout } = await run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', uuidCommand],
-        { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 16384 }));
-    } catch (error) {
-      // Child-process errors may include stdout/stderr. Do not expose a raw
-      // hardware UUID through an error, its cause, or a failure report.
-      const reason = error?.killed === true || error?.code === 'ETIMEDOUT' ? ' (query timeout after 30 seconds)'
-        : ['ENOENT', 'EACCES', 'EPERM'].includes(error?.code) ? ' (' + error.code + ')' : '';
-      throw identityError('Windows SMBIOS UUID could not be read' + reason + '. Hardware identity is required; no fallback is permitted.');
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        ({ stdout } = await run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', uuidCommand],
+          { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 16384 }));
+        break;
+      } catch (error) {
+        // A cold CIM provider can time out on a new runner. Never retry an
+        // access refusal or include subprocess output in the identity error.
+        const timeout = error?.code === 'ETIMEDOUT' || (error?.killed === true && typeof error?.code !== 'string');
+        if (timeout && attempt === 1) continue;
+        const reason = timeout ? ' (two 30-second query timeouts)'
+          : ['ENOENT', 'EACCES', 'EPERM'].includes(error?.code) ? ' (' + error.code + ')' : '';
+        throw identityError('Windows SMBIOS UUID could not be read' + reason + '. Hardware identity is required; no fallback is permitted.');
+      }
     }
     return { hostId: sha256(normalizeSmbiosUuid(stdout)), hostIdMethod: 'sha256-smbios-uuid-v1' };
   }
