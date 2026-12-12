@@ -361,6 +361,7 @@
               <button type="button" class="wsr-btn is-large" data-command-target="bw-templates-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 5.5h6v6H4zM14 5.5h6v6h-6zM4 15.5h6v4H4zM14 15.5h6v4h-6z"/><path d="M7 8.5h.01M17 8.5h.01M7 17.5h.01M17 17.5h.01"/></svg></span><span class="wsr-label">Template library</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-configurations-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="configurations" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M3.5 9h17M9 4.5v15M15 4.5v15"/></svg></span><span class="wsr-label">Configurations</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-save-file"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h9l3 3V20H6z"/><path d="M9 3.5v5h6v-4M12 11v6m0 0-2.3-2.3M12 17l2.3-2.3"/></svg></span><span class="wsr-label">Save</span></button>
+              <button type="button" class="wsr-btn is-large" id="bw-save-copy" hidden><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2M11 14.5h7M14.5 11v7"/></svg></span><span class="wsr-label">Save a copy</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-open-btn"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3.5 7.5h6l2-2h9v12.8H3.5z"/><path d="M3.5 10h17M12 12v5m0-5-2 2m2-2 2 2"/></svg></span><span class="wsr-label">Open</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-recover-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="recover" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 6v5h5"/><path d="M6.3 10.2A7 7 0 1 1 5.7 16"/><path d="M12 8v4l2.8 1.8"/></svg></span><span class="wsr-label">Recover</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-addins-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="addins" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M8 3.5v4M16 3.5v4M6 7.5h12v4a6 6 0 0 1-12 0zM12 17.5v3"/><path d="M9.5 11h5"/></svg></span><span class="wsr-label">Add-ins</span></button>
@@ -880,6 +881,15 @@
         <p id="bw-command-search-count" role="status"></p>
         <ul id="bw-command-search-results" aria-label="Matching commands"></ul>
         <footer><button type="button" id="bw-command-search-close">Close</button></footer>
+      </dialog>
+      <dialog id="bw-copy-dialog" class="ws-v5-command" aria-labelledby="bw-copy-title">
+        <form id="bw-copy-form">
+          <header><span>MCAD</span><h2 id="bw-copy-title">Save a copy</h2></header>
+          <div class="ws-v5-command-fields"><label class="is-wide">File name (.mcad)<input id="bw-copy-name" required maxlength="140" autocomplete="off" /></label></div>
+          <p>Only the file name changes. Project name and part numbers stay the same.</p>
+          <p id="bw-copy-error" class="ws-v5-command-error" role="alert"></p>
+          <footer><button type="button" id="bw-copy-cancel">Cancel</button><button type="submit" class="ws-primary" id="bw-copy-download">Save a copy</button></footer>
+        </form>
       </dialog>
       <dialog id="bw-project-rename" class="ws-v5-command" aria-labelledby="bw-project-rename-title">
         <form id="bw-project-rename-form">

@@ -38,15 +38,16 @@
     {
       "id": "F01",
       "name": "專案",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "獨立專案的名稱、單位、幾何資源與設計資料序列化",
-        "文件歷程、Undo/Redo 與復原模型"
+        "文件歷程、Undo/Redo 與復原模型",
+        "獨立 .mcad 備份可自訂檔名，不變更專案名稱、料號或設計。一般儲存與另存備份共用 160 MiB 上限。",
+        "拒絕損壞、未知版本與缺零件定義的專案，保留正在編輯的文件及精確幾何。"
       ],
       "remainingAcceptance": [
-        "完整 Windows 新設定檔離線保存、搬移、重開仍須對最終 HTML 執行",
-        "瀏覽器儲存不可當作唯一專案備份；損壞與未知版本需逐項驗證"
+        "各版須重新核對 Windows Chrome 與 Edge 的實際儲存及備份檔、全新環境重建及獨立機器搬移。瀏覽器建立下載不保證作業系統已寫入檔案。"
       ],
       "supportingTests": [
         "studio-project-bundle-smoke",
@@ -68,7 +69,12 @@
       "sourceEvidence": [
         "src/static/studio-project-bundle.js",
         "src/static/studio-storage.js",
-        "src/static/studio-project-v5.js"
+        "src/static/studio-project-v5.js",
+        "src/static/studio.js",
+        "scripts/offline-browser-smoke.mjs",
+        "scripts/offline-transfer-smoke.mjs",
+        "scripts/offline-status-smoke.mjs",
+        "scripts/offline-project-units-smoke.mjs"
       ]
     },
     {
@@ -784,6 +790,7 @@
       "id": "windows-chrome-offline",
       "command": "node scripts/offline-browser-smoke.mjs --executable <chrome.exe> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F01",
         "T14"
       ],
       "status": "requires-run"
@@ -792,6 +799,7 @@
       "id": "windows-edge-offline",
       "command": "node scripts/offline-browser-smoke.mjs --executable <msedge.exe> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F01",
         "T14"
       ],
       "status": "requires-run"

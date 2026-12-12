@@ -289,6 +289,48 @@ try {
   const saved = JSON.parse(await readFile(projectDownload.path, 'utf8'));
   assert.deepEqual(saved, JSON.parse(documentBeforeSave), 'The downloaded project differs from the live canonical document.');
   report.checks.projectDownload = { ...projectDownload, schemaVersion: saved.schemaVersion };
+  await activePage.locator('[data-workspace="manage"]').click();
+  const copy = activePage.locator('#bw-save-copy');
+  const copyName = activePage.locator('#bw-copy-name');
+  await copy.click();
+  assert.equal(await activePage.locator('#bw-copy-title').textContent(), '另存備份');
+  assert.match(await copyName.inputValue(), /^設備 A：底板 _ R2_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$/);
+  await activePage.locator('#bw-copy-cancel').click();
+  await copy.click();
+  const invalidNames = ['..', '設備/底板', 'NUL.mcad', 'COM1.txt', '  .mcad'];
+  for (const invalidName of invalidNames) {
+    await copyName.fill(invalidName);
+    await activePage.locator('#bw-copy-download').click();
+    assert(await activePage.locator('#bw-copy-error').isVisible());
+    assert(await activePage.locator('#bw-copy-dialog').isVisible());
+  }
+  // Exercise the output limit without allocating a 160 MiB document.
+  await activePage.evaluate(() => {
+    const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size');
+    window.__restoreBlobSize = () => Object.defineProperty(Blob.prototype, 'size', size);
+    Object.defineProperty(Blob.prototype, 'size', { ...size, get() {
+      return this.type === 'application/json' ? 160 * 1024 * 1024 + 1 : size.get.call(this);
+    } });
+  });
+  await copyName.fill('Oversized');
+  await activePage.locator('#bw-copy-download').click();
+  assert.match(await activePage.locator('#bw-copy-error').textContent(), /160 MiB/);
+  assert(await activePage.locator('#bw-copy-dialog').isVisible());
+  await activePage.evaluate(() => { window.__restoreBlobSize(); delete window.__restoreBlobSize; });
+  await copyName.fill('底板 改造前.MCAD');
+  const backup = await download(activePage, '#bw-copy-download', 'offline-backup.mcad');
+  assert.equal(backup.suggestedFilename, '底板 改造前.mcad');
+  const backupBytes = await readFile(backup.path);
+  assert.deepEqual(backupBytes, await readFile(projectDownload.path));
+  assert.equal(await activePage.evaluate(() => window.__bwStudio.docJson()), documentBeforeSave);
+  const restored = await createPage();
+  await restored.locator('#bw-open-file').setInputFiles(backup.path);
+  assertSolid(await settled(restored), 150 * 60 * 8 - 4 * Math.PI * 3 ** 2 * 8);
+  assert.deepEqual(JSON.parse(await restored.evaluate(() => window.__bwStudio.docJson())), saved);
+  await restored.context().close();
+  report.checks.projectBackup = { sha256: createHash('sha256').update(backupBytes).digest('hex'),
+    rejectedNames: invalidNames, oversizedRefused: true, identicalBytes: true, originalUnchanged: true,
+    freshContextReopen: true, exactGeometryPreserved: true, suggestedFilename: backup.suggestedFilename };
   await activePage.locator('[data-workspace="output"]').click();
   const stepControl = '[data-command-target="bw-export-step"]:visible';
   const stepDownload = await download(activePage, stepControl, 'offline-plate.step');

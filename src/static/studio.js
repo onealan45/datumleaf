@@ -18955,18 +18955,55 @@
       $('bw-project-rename-error').textContent = String(error?.message || error);
     }
   });
-  $('bw-save-file').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(doc, null, 1)], { type: 'application/json' });
+  const reservedFileName = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
+  const invalidFileChars = /[<>:"/\\|?*\u0000-\u001f]/g;
+  function projectFileStem(project = doc) {
+    const name = (project.name || 'equipment').replace(invalidFileChars, '_').slice(0, 100).trim().replace(/[. ]+$/, '') || 'equipment';
+    return reservedFileName.test(name) ? '_' + name : name;
+  }
+  function downloadProjectFile(filename, blob, hash) {
     const a = document.createElement('a');
+    a.download = filename;
     a.href = URL.createObjectURL(blob);
-    const filename = (doc.name || 'equipment').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
-    a.download = offlineEdition ? filename + '.mcad' : 'project.bomcad.json';
-    a.click();
-    const documentHash = currentDocumentHash();
-    projectFileStatus.currentHash = documentHash;
-    recordProjectFileReceipt(documentHash, 'downloaded');
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    if (offlineEdition) say('已建立專案下載。請確認 .mcad 檔已存入你的設備專案資料夾。');
+    try {
+      a.click();
+      recordProjectFileReceipt(hash, 'downloaded');
+    } finally { setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  }
+  function downloadProject(filename) {
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    const blob = new Blob([JSON.stringify(doc, null, 1)], { type: 'application/json' });
+    if (blob.size > v5RuntimeTools.STUDIO_V5_PROJECT_LIMITS.fileBytes) {
+      const error = chinese ? '專案超過 160 MiB，請先縮小專案。' : 'Reduce the project size to 160 MiB or less.';
+      if (copyDialog.open) $('bw-copy-error').textContent = error;
+      else say(error, true);
+      return false;
+    }
+    projectFileStatus.currentHash = currentDocumentHash();
+    downloadProjectFile(filename, blob, projectFileStatus.currentHash);
+    if (offlineEdition) say(chinese ? '已建立專案下載。請確認 .mcad 檔已存入你的設備專案資料夾。' : 'Check your project folder for the downloaded .mcad file.');
+    return true;
+  }
+  $('bw-save-file').addEventListener('click', () => downloadProject(offlineEdition ? projectFileStem() + '.mcad' : 'project.bomcad.json'));
+  const copyDialog = $('bw-copy-dialog');
+  const copyName = $('bw-copy-name');
+  $('bw-save-copy').addEventListener('click', () => {
+    const now = new Date();
+    const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-');
+    copyName.value = projectFileStem() + '_' + stamp;
+    $('bw-copy-error').textContent = '';
+    copyDialog.showModal();
+    copyName.select();
+  });
+  $('bw-copy-cancel').addEventListener('click', () => copyDialog.close());
+  $('bw-copy-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = copyName.value.trim().replace(/(?:\.mcad)+$/i, '').trim();
+    if (!name || name.endsWith('.') || name.search(invalidFileChars) !== -1 || reservedFileName.test(name)) {
+      $('bw-copy-error').textContent = document.documentElement.lang === 'en' ? 'Enter a valid Windows file name.' : '請輸入有效的 Windows 檔名。';
+      return;
+    }
+    if (downloadProject(name + '.mcad')) copyDialog.close();
   });
   function currentLightweightPreview() {
     const documentHash = currentDocumentHash();
@@ -19013,12 +19050,7 @@
       const preview = currentLightweightPreview();
       const result = await projectFileTools.encodeStudioProjectFile(snapshot, { preview });
       const blob = new Blob([result.bytes], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = (snapshot.name || 'equipment').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) + '.mcad';
-      a.click();
-      recordProjectFileReceipt(v5RuntimeTools.studioV5CanonicalHash(snapshot), 'downloaded');
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadProjectFile(projectFileStem(snapshot) + '.mcad', blob, v5RuntimeTools.studioV5CanonicalHash(snapshot));
       const chinese = offlineEdition && document.documentElement.lang !== 'en';
       say(result.previewIncluded
         ? (chinese ? '已下載完整專案與輕量預覽；下次開啟可先瀏覽，再載入精確模型。' : 'Downloaded the editable project with a lightweight preview. Exact geometry loads on request.')

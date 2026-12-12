@@ -109,7 +109,7 @@ const kinds = {
       'cancelExactUpgrade', 'exactUpgrade', 'existingExactSettlementBarrier', 'normalizedCacheDiscard', 'invalidInputs'] },
   browser: { schema: 'formcad.offline-browser/v1', verifier: 'scripts/offline-browser-smoke.mjs',
     dependencies: ['scripts/host-identity.mjs'],
-    checks: ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'stepDownload',
+    checks: ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'projectBackup', 'stepDownload',
       'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
       'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'] },
   transfer: { schema: 'datumleaf.offline-transfer/v1', verifier: 'scripts/offline-transfer-smoke.mjs',
@@ -288,6 +288,17 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
+  if (kind === 'browser') {
+    const backup = report.checks?.projectBackup;
+    try {
+      const original = await readFile(evidencePath(root, path.join(directory, 'offline-roundtrip.mcad')));
+      const copy = await readFile(evidencePath(root, path.join(directory, 'offline-backup.mcad')));
+      if (!original.equals(copy) || digest(copy) !== backup?.sha256 || backup?.originalUnchanged !== true
+          || backup?.freshContextReopen !== true || backup?.exactGeometryPreserved !== true) {
+        errors.push('Project backup differs from the saved project or lacks a fresh exact reopen');
+      }
+    } catch (error) { errors.push('Project backup evidence unavailable: ' + error.message); }
+  }
   if (kind === 'subassemblyEdit') {
     const c = report.checks ?? {}, near = (actual, expected) => Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-7;
     const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -986,7 +997,7 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
         if (!report.environment?.cadquery || !report.environment?.nativeOCP) result.reasons.push('Independent native reader version is absent');
         const source = await readEvidence(root, entry.sourceReport);
         result.sourceReportSha256 = source.sha256;
-        result.reasons.push(...await offlineErrors(root, source.report, 'browser', htmlSha256));
+        result.reasons.push(...await offlineErrors(root, source.report, 'browser', htmlSha256, undefined, undefined, path.dirname(source.path)));
         const exportedSha = source.report.checks?.stepDownload?.sha256;
         if (!/^[a-f0-9]{64}$/.test(exportedSha ?? '') || report.sourceStep?.sha256 !== exportedSha) result.reasons.push('STEP readback is not linked to the tested HTML export');
         if (report.checks?.independentPlateReadback?.valid !== true || report.checks?.independentPlateReadback?.solidCount !== 1) result.reasons.push('Independent STEP geometry evidence is absent');
@@ -1018,7 +1029,7 @@ export async function validateExternalEvidence(root, matrix, inventoryFile, html
         result.reasons.push(...await offlineErrors(root, report, 'transfer', htmlSha256, 'win32'));
         const source = await readEvidence(root, entry.sourceReport);
         result.sourceReportSha256 = source.sha256;
-        result.reasons.push(...await offlineErrors(root, source.report, 'browser', htmlSha256, 'win32'));
+        result.reasons.push(...await offlineErrors(root, source.report, 'browser', htmlSha256, 'win32', undefined, path.dirname(source.path)));
         const original = source.report.checks?.portableProject;
         if (report.sourceReport?.sha256 !== source.sha256 || report.transferredProject?.sha256 !== original?.projectSha256
             || !/^[a-f0-9]{64}$/.test(original?.projectSha256 || '')) result.reasons.push('Transfer is not bound to the actual project saved by the source Windows browser');

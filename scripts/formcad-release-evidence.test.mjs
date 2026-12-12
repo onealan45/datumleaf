@@ -11,7 +11,7 @@ import { applyCadTransaction } from '../src/static/studio-agent-service.js';
 import { createSubassemblyEditProject, SUBASSEMBLY_IDS } from '../tests/fixtures/subassembly-edit.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const browserChecks = ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'stepDownload',
+const browserChecks = ['brand', 'startup', 'commandSearch', 'drawingWorkspace', 'template', 'plate100', 'plate150', 'projectRename', 'projectDownload', 'projectBackup', 'stepDownload',
   'repeatedStepOwnership', 'projectReopen', 'sameProjectIdReopen', 'stepRoundTrip', 'legacyProject',
   'rejectedProjects', 'editDuringFileRead', 'concurrentFileSelection', 'oversizedProject', 'portableProject'];
 
@@ -628,6 +628,10 @@ async function fixture(t) {
       protocol: 'file:', freshContext: true, browserContextOffline: true },
     html: { sha256: sha(artifactText) }, checks: Object.fromEntries(browserChecks.map(key => [key, {}])),
     pageErrors: [], consoleErrors: [], networkRequests: [] };
+  const saved = JSON.stringify({ schemaVersion: 5, name: 'plate' });
+  await write('reports/offline-roundtrip.mcad', saved);
+  await write('reports/offline-backup.mcad', saved);
+  browser.checks.projectBackup = { sha256: sha(saved), originalUnchanged: true, freshContextReopen: true, exactGeometryPreserved: true };
   browser.checks.stepDownload.sha256 = sha('fixture STEP');
   const inventory = { schema: 'formcad.external-evidence/v1', reports: {
     'windows-chrome-offline': { path: 'reports/browser.json' } } };
@@ -668,6 +672,7 @@ for (const [name, change, reason] of [
   ['old verifier', report => { report.verifier.sha256 = '0'.repeat(64); }, /verifier/],
   ['HTTP activity', report => { report.networkRequests.push('https://example.invalid/'); }, /networkRequests/],
   ['missing checks', report => { delete report.checks.stepRoundTrip; }, /Missing check/],
+  ['missing backup reopen', report => { report.checks.projectBackup.freshContextReopen = false; }, /Project backup/],
   ['missing file-safety evidence', report => { delete report.checks.editDuringFileRead; }, /Missing check/],
   ['failed report', report => { report.ok = false; }, /did not pass/],
 ]) {
@@ -680,6 +685,14 @@ for (const [name, change, reason] of [
     assert.match(result.results[0].reasons.join(), reason);
   });
 }
+
+test('compares the actual backup with the original even when both files are replaced', async t => {
+  const f = await fixture(t);
+  await f.write('reports/offline-backup.mcad', 'wrong copy');
+  assert.match((await f.external()).results[0].reasons.join(), /Project backup/);
+  await f.write('reports/offline-roundtrip.mcad', 'wrong copy');
+  assert.match((await f.external()).results[0].reasons.join(), /Project backup/);
+});
 
 test('rejects a report path outside the repository', async t => {
   const f = await fixture(t);

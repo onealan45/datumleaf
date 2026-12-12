@@ -22,6 +22,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   const aboutLink = byId('bw-help-about');
   if (aboutLink) aboutLink.textContent = 'About Datumleaf';
   byId('bw-open-file').accept = '.mcad,.json,.step,.stp,.brep,.iges,.igs,.dxf';
+  byId('bw-save-copy').hidden = false;
   byId('bw-save-file').title = '儲存 .mcad 專案檔，包含設計資料與匯入的資源';
   byId('bw-open-btn').title = '開啟設備專案、STEP / BREP / IGES 精確幾何或 DXF 草圖';
   for (const selector of ['#pm-agent-access', '[data-help-audience="agent"]', '#bw-help-agent']) {
@@ -29,6 +30,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }
 
   const translations = new Map(Object.entries({
+    'Save a copy':'另存備份', 'File name (.mcad)':'檔名（.mcad）',
+    'Only the file name changes. Project name and part numbers stay the same.':'僅變更備份檔名，專案名稱與料號維持不變。',
     'Home':'常用', 'Sketch':'草圖', '3D Tools':'實體建模', 'Assembly':'組合件',
     'View':'檢視', 'Manage':'管理', 'Output':'輸出', 'Part':'零件', 'Drawing':'工程圖',
     'Undo':'復原', 'Redo':'重做', 'Save':'儲存專案', 'Open':'開啟', 'New':'新增',
@@ -101,7 +104,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }));
   const originalTexts = new WeakMap();
   let language = 'zh-Hant';
-  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button, #bw-command-search-open, #bw-command-search header, .ws-command-search-field, #bw-project-rename-title, .ws-project-units, #bw-project-input-units, #bw-drawing-workspace-open, .ws-drawing-workspace-tabs, #bw-drawing-preview-refresh, #bw-shared-definition-banner > span > b, #bw-shared-definition-scope, #bw-shared-definition-return';
+  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button, #bw-command-search-open, #bw-command-search header, .ws-command-search-field, #bw-project-rename-title, #bw-copy-title, #bw-copy-dialog label, #bw-copy-dialog form > p:first-of-type, .ws-project-units, #bw-project-input-units, #bw-drawing-workspace-open, .ws-drawing-workspace-tabs, #bw-drawing-preview-refresh, #bw-shared-definition-banner > span > b, #bw-shared-definition-scope, #bw-shared-definition-return';
   const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
   function translateControl(element) {
     if (element.closest(documentSelector)) return;
