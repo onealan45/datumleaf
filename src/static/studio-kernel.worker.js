@@ -8698,9 +8698,12 @@ function independentDefinition(part) {
     && !part.features.some((feature) => ['imported-step', 'imported-iges'].includes(feature.type));
 }
 
-function definitionWorkerCount() {
+function definitionWorkerCount(taskCount) {
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
-  return Math.min(4, Math.max(1, Math.floor(capacity / 2)));
+  // Each child has its own OCCT heap. Keep the small pool on devices that
+  // report little or no memory, and amortize each extra heap over a full batch.
+  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 8 : 4;
+  return Math.min(maxWorkers, Math.max(4, Math.floor(taskCount / 32)), Math.max(1, Math.floor(capacity / 2)));
 }
 
 function createDefinitionWorker() {
@@ -8777,7 +8780,7 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
   let completed = 0;
   activeDefinitionPools.add(controller);
   try {
-    for (let index = 0; index < Math.min(tasks.length, definitionWorkerCount()); index++) {
+    for (let index = 0; index < definitionWorkerCount(tasks.length); index++) {
       const worker = createDefinitionWorker();
       workers.push(worker);
       activeDefinitionWorkers.add(worker);
@@ -8981,13 +8984,11 @@ async function buildV5Assembly(document, options = {}) {
   }
   const canCreateWorker = typeof globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ === 'function'
     || typeof Worker === 'function';
-  let parallelTasks = options.parallelDefinitions === true && canCreateWorker && definitionWorkerCount() > 1
+  let parallelTasks = options.parallelDefinitions === true && canCreateWorker
       && !options.cache?.size && !document.metadata?.editContext
     ? [...variantTasks.values()].filter((task) => independentDefinition(task.part)) : [];
   // Small edits and reused checkpoints keep their existing single-kernel path.
-  // The pool is bounded by both this useful-work threshold and a four-worker
-  // ceiling; it never scales one worker per definition or per occurrence.
-  if (parallelTasks.length < 32) parallelTasks = [];
+  if (parallelTasks.length < 32 || definitionWorkerCount(parallelTasks.length) < 2) parallelTasks = [];
   const totalDefinitionWork = Math.max(1, variantCount + parallelTasks.length);
   options.onProgress?.('definitions', 0, totalDefinitionWork);
   const parallelBuilds = new Map();
