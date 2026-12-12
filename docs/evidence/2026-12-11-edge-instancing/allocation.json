@@ -1,0 +1,99 @@
+{
+  "schema": "datumleaf.edge-instancing-allocation/v1",
+  "ok": true,
+  "notReleaseEvidence": true,
+  "scope": "Measured old and new edge buffer construction in separate fresh Node processes using one unchanged rich production-kernel response. GPU rendering and full T16 require separate verification.",
+  "node": "v24.24.0",
+  "platform": "linux",
+  "memoryMeasurement": "Actual process RSS and ArrayBuffer bytes before and immediately after construction with outputs retained. The process high-water value includes loading and validation; neither measurement is GPU memory.",
+  "nativeInput": {
+    "path": "reports/scale-investigation/native-100x10000.v8",
+    "sha256": "0aea6b615868c8b334a54bc018e9a9a5105b05c2a21419f2282f736e2832dc92"
+  },
+  "sources": [
+    {
+      "path": "src/static/formcad-render-batches.js",
+      "sha256": "d3cd15259c2309cbf7d7bf4a931e52203bd32a2cb458df44ea120151c6b4ccf7"
+    },
+    {
+      "path": "src/static/vendor/three.module.min.js",
+      "sha256": "c49cf3f5bfd5d7fb588b19d725e70e5bf9d88e2a4e040ffb9a64a7f8f5fb372d"
+    },
+    {
+      "path": "src/static/vendor/three.core.min.js",
+      "sha256": "065c1e27e1e87051cf65e2d41d2f8f102b5dc0e5decf87d3da5fd79da6432110"
+    },
+    {
+      "path": "tests/fixtures/representative-scale.mjs",
+      "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+    },
+    {
+      "path": "scripts/formcad-edge-instancing-allocation.mjs",
+      "sha256": "e4bfa41e7013de0569ea516f48e18e02da24e41ae7f41d416a0c0a888d9641cc"
+    }
+  ],
+  "baseline": {
+    "implementation": "baseline",
+    "definitionCount": 100,
+    "occurrenceCount": 10000,
+    "analyticVolumeChecks": 10000,
+    "sourceAndPlacementSha256": "ce268f1a237905587ad747708ee4ea705ae9934643d83f5bd210a3c62499bd10",
+    "representedVertices": 39756800,
+    "createdRenderObjects": 1,
+    "elapsedMs": 1593.211423,
+    "payload": {
+      "arrays": 2,
+      "bytes": 954163200
+    },
+    "memoryBefore": {
+      "rss": 254971904,
+      "heapTotal": 192147456,
+      "heapUsed": 56303416,
+      "external": 45399063,
+      "arrayBuffers": 41286317
+    },
+    "memoryAfter": {
+      "rss": 1206390784,
+      "heapTotal": 176693248,
+      "heapUsed": 55462160,
+      "external": 990902063,
+      "arrayBuffers": 986789277
+    },
+    "rssIncreaseBytes": 951418880,
+    "arrayBufferIncreaseBytes": 945502960,
+    "maximumProcessRssBytes": 1206390784
+  },
+  "instanced": {
+    "implementation": "instanced",
+    "definitionCount": 100,
+    "occurrenceCount": 10000,
+    "analyticVolumeChecks": 10000,
+    "sourceAndPlacementSha256": "ce268f1a237905587ad747708ee4ea705ae9934643d83f5bd210a3c62499bd10",
+    "representedVertices": 39756800,
+    "createdRenderObjects": 100,
+    "elapsedMs": 19.622353999999973,
+    "payload": {
+      "arrays": 300,
+      "bytes": 5530816
+    },
+    "memoryBefore": {
+      "rss": 256004096,
+      "heapTotal": 192147456,
+      "heapUsed": 56300808,
+      "external": 45399063,
+      "arrayBuffers": 41286317
+    },
+    "memoryAfter": {
+      "rss": 261509120,
+      "heapTotal": 192147456,
+      "heapUsed": 61271776,
+      "external": 50929919,
+      "arrayBuffers": 46817133
+    },
+    "rssIncreaseBytes": 5505024,
+    "arrayBufferIncreaseBytes": 5530816,
+    "maximumProcessRssBytes": 264425472
+  },
+  "payloadReductionBytes": 948632384,
+  "payloadReductionFraction": 0.9942034905559133
+}

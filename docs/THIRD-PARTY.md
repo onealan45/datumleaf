@@ -1,47 +1,27 @@
-# 第三方元件與可重建來源
+# 第三方元件與對應來源
 
-Datumleaf（原 FORMCAD）保留 PartMode 原始歷史與 AGPL-3.0-only 授權。此文件提供元件來源與替換途徑；不把工程檢查冒充法律意見或外部授權審核。
+Datumleaf 保留 PartMode 原始歷史與 AGPL-3.0-only 授權。第三方授權文字均保留在原始碼與單一 HTML 的「說明 → 第三方授權與聲明」，離線即可閱讀。
 
-| 元件 | 此專案來源 | 授權檔 |
+| 元件 | 實際來源 | 授權與來源記錄 |
 | --- | --- | --- |
-| PartMode | https://github.com/BOMWiki/partmode ，基礎 commit fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f | 根目錄 LICENSE |
-| Replicad 0.23.1 | https://github.com/sgenoud/replicad/tree/v0.23.1 | src/static/vendor/LICENSE-replicad.txt |
-| replicad-opencascadejs 0.23.0 | https://www.npmjs.com/package/replicad-opencascadejs/v/0.23.0 | vendor NOTICE、MIT、LGPL 與 OCCT exception |
-| OpenCascade | 由上列套件提供 WASM；https://github.com/Open-Cascade-SAS/OCCT | LICENSE-LGPL-2.1.txt、LICENSE-OCCT-exception.txt |
-| Three.js | src/static/vendor/three.module.min.js、three.core.min.js（版本與著作權標記保留於來源） | LICENSE-three.txt |
-| esbuild、Playwright、Puppeteer、TypeScript | 開發／驗證依賴，確切版本記錄於 package-lock.json | 各套件隨附授權 |
+| PartMode | [BOMWiki/partmode](https://github.com/BOMWiki/partmode)，基礎 commit `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f` | 根目錄 [LICENSE](../LICENSE)，AGPL-3.0-only。 |
+| Replicad 0.23.1 | [sgenoud/replicad](https://github.com/sgenoud/replicad/tree/v0.23.1)，保留本地原生物件所有權修正 | [LICENSE-replicad.txt](../src/static/vendor/LICENSE-replicad.txt)、[NOTICE-replicad.txt](../src/static/vendor/NOTICE-replicad.txt)。 |
+| 自訂 OCCT bindings | 以 `replicad-opencascadejs@0.23.0` 為基礎，加入 IGES、選定面偏移、STEP XCAF 與 Analyzer 釋放修正 | [採用紀錄](../vendor-source/occt/adopted-build.json)、[實際建置](https://github.com/onealan45/datumleaf/actions/runs/48599816452)、MIT 包裝授權。 |
+| OpenCascade 7.6.2 | 固定 OCCT commit 與完整對應來源封存檔 | [LGPL-2.1](../src/static/vendor/LICENSE-LGPL-2.1.txt) 及 [OCCT exception](../src/static/vendor/LICENSE-OCCT-exception.txt)。 |
+| OpenCascade.js、RapidJSON、FreeType | 固定 image 的完整來源與 patches | source archive 保留各自授權；commits 見 [核心重建紀錄](OCCT-BUILD-PROVENANCE.md)。 |
+| Three.js | 內嵌原始版本與著作權標記 | [LICENSE-three.txt](../src/static/vendor/LICENSE-three.txt)。 |
+| 開發／驗證工具 | esbuild、TypeScript、Playwright、Puppeteer、CadQuery／OCP、PyMuPDF 等；版本由 lockfile 或工作流程固定 | 隨各工具授權提供。離線應用不需安裝這些工具。 |
 
-## 幾何核心二進位來源核對
+## 目前幾何核心
 
-2026-12-10 直接取得 npm 官方 registry 的 `replicad-opencascadejs@0.23.0` metadata 與發布 tarball，將 tarball 內檔案逐 byte 比對本專案 vendor 檔。兩個檔案均完全相同，沒有以版本文字或檔名代替內容核對。
+`replicad-oc.module.js` 與 `replicad_single.wasm` 已改為經兩次獨立建置核對的自訂核心，不能再宣稱是未修改的 npm 原版 bytes。精確大小、SHA-256、來源鏈、實際交換與記憶體檢查見 [OCCT-BUILD-PROVENANCE.md](OCCT-BUILD-PROVENANCE.md)。
 
-| 本專案檔案 | npm tarball 內檔案 | 大小（bytes） | SHA-256 |
-| --- | --- | ---: | --- |
-| `src/static/vendor/replicad-oc.module.js` | `package/src/replicad_single.js` | 135,504 | `0fefcfb51bb8aefbff826f5d25cd06781117197eef1e60700cf71ff4b754e90a` |
-| `src/static/vendor/replicad_single.wasm` | `package/src/replicad_single.wasm` | 10,855,736 | `2e07c45b83267b38d3102ec411fad11e7ce2ed71854084e461c5ab5fee94aaff` |
+對應 release 提供 `Datumleaf-OCCT-source.tar.gz`，包含建置所用 OCCT、OpenCascade.js、RapidJSON、FreeType 來源、binding 設定、patches、修補前後檔案與授權文字。未發布候選的同一來源包保存在上述建置 artifacts。完整應用原始碼由對應 Git tag 取得。
 
-核對來源：
+## 修改與重新連結
 
-- [npm 官方版本 metadata](https://registry.npmjs.org/replicad-opencascadejs/0.23.0)
-- [npm 官方發布 tarball](https://registry.npmjs.org/replicad-opencascadejs/-/replicad-opencascadejs-0.23.0.tgz)
-- npm metadata 所記錄的 `gitHead`：`19fb8212e0bb12a07a7a49f96950f8903903d469`。
-- [該 commit 的 package.json](https://raw.githubusercontent.com/sgenoud/replicad/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs/package.json) 與 [建置 README](https://raw.githubusercontent.com/sgenoud/replicad/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs/README.md)。
+本地修改保留在 Git 歷史，包含 Replicad／應用的暫時 native owners 釋放、STEP export Handle 所有權、額外格式與幾何 bindings、Analyzer destructor 修正及確定性連結排序。
 
-這些證據確認了目前 JavaScript glue 與 WASM 的發布來源，**尚未完成從精確 OCCT 對應來源重建相同二進位的驗證**。該 commit 的 `buildSingle` 指令使用 `donalffons/opencascade.js`，沒有固定 image tag 或 digest；不能僅從這條指令推得當時採用的 OCCT source commit 和完整工具鏈。完整對應來源及授權交付審核仍保留為正式發行 gate。
+WASM 與 Emscripten glue 是可替換的獨立來源檔。打包器直接讀取 bytes 後嵌入 HTML，沒有防修改或線上依賴。修改者可依 [重建與替換步驟](OCCT-BUILD-PROVENANCE.md) 產生相容核心，重新執行 `npm run build:offline` 與幾何驗證。
 
-## 修改記錄
-
-`replicad.module.js` 的 STEP 匯出僅保留 `Handle_XSControl_WorkSession` 作為 session 的擁有者。裸 session 不再同時加入 GCWithScope，以避免 handle 和裸物件各釋放一次。其餘修改可由 git 對照基礎 commit 審查。
-
-## 替換幾何核心
-
-單檔包裝沒有加密或防修改限制。WASM 二進位和 Emscripten glue 各自存在 `src/static/vendor/`，沒有要求使用者透過雲端服務才可重新連結。
-
-1. 取得 replicad-opencascadejs 對應版本的來源／建置設定及其 OCCT 來源，依上游方式編譯修改後的相容 WebAssembly 核心。
-2. 將輸出 `replicad_single.wasm` 與相容 glue `replicad-oc.module.js` 放入 vendor 目錄。API／ABI 必須與目前的 replicad.module.js 相容；若改動 API，應同時適配呼叫點。
-3. 執行 `npm ci`、`npm run build:offline`。包裝器從上述檔案讀入 bytes，不使用固定的遠端核心。
-4. 執行數值及離線測試，檢查新 `dist/offline-build.json` 的 WASM 和 HTML hash。
-
-WASM 對應 OCCT 的精確 source commit／完整自訂工具鏈應由上游套件的可重建來源確認。vendor NOTICE 中的版本資訊不足以代替全部對應源碼的授權交付審核；正式發行 gate 保留此審核項目。
-
-HTML「說明 → 第三方授權與聲明」包含 AGPL、MIT、LGPL 與 OCCT 例外的完整文字，不需連網即可閱讀。
+本紀錄提供可核對的來源、授權文字與替換途徑；不同應用的 native OCP 回讀仍屬 OCCT 家族，不代表不同廠商幾何核心或商用 CAD 認證。

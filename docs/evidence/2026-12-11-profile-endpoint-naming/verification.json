@@ -1,0 +1,47 @@
+{
+  "schema": "datumleaf.profile-endpoint-naming-verification/v1",
+  "hashHardening": {
+    "command": "node .build/scripts/topology-hash-hardening-smoke.js",
+    "exitCode": 0,
+    "output": {
+      "exactBox": {
+        "faces": 6,
+        "edges": 12,
+        "namedEdges": 12
+      },
+      "exactFillet": {
+        "names": 7
+      },
+      "suffixTie": {
+        "code": "TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX",
+        "reason": "multiple-exact-candidates-without-provenance",
+        "candidateCount": 2
+      },
+      "modifierHashIdentity": false,
+      "nativeHashCollision": {
+        "allHashes": 7,
+        "exactIdentityAndNamesPreserved": true
+      },
+      "displayHashAmbiguity": "diagnosed-and-omitted"
+    }
+  },
+  "syntaxAndWhitespace": {
+    "exitCode": 0,
+    "commands": [
+      "node --check src/static/studio-topo-naming.js",
+      "node --check src/static/studio-kernel.worker.js",
+      "node --check scripts/formcad-profile-endpoint-naming.mjs",
+      "git diff --check"
+    ]
+  },
+  "review": {
+    "kind": "actual-independent-agent-read-only-review",
+    "agent": "/root/topology_acceptance",
+    "conclusion": "No demonstrated issue within the requested scope; temporary wrapper ownership and ambiguity refusal reviewed."
+  },
+  "limitations": [
+    "No Windows browser or build in this repair run",
+    "No T16 or GPU performance claim",
+    "Separate BREP reader uses the same OCCT vendor build"
+  ]
+}

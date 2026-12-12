@@ -1,0 +1,359 @@
+TAP version 13
+# Subtest: unit evidence binds converted readouts, unchanged physical properties and independently read STEP artifacts
+ok 1 - unit evidence binds converted readouts, unchanged physical properties and independently read STEP artifacts
+  ---
+  duration_ms: 74.889799
+  type: 'test'
+  ...
+# Subtest: model tree evidence requires bounded windows, exact identity, real navigation and Part search
+ok 2 - model tree evidence requires bounded windows, exact identity, real navigation and Part search
+  ---
+  duration_ms: 29.562234
+  type: 'test'
+  ...
+# Subtest: definition pool evidence requires actual nested targets, complete cancellation and exact retry
+ok 3 - definition pool evidence requires actual nested targets, complete cancellation and exact retry
+  ---
+  duration_ms: 19.325783
+  type: 'test'
+  ...
+# Subtest: topology evidence refuses automatic ambiguity expansion, missing repair and stale fixture bytes
+ok 4 - topology evidence refuses automatic ambiguity expansion, missing repair and stale fixture bytes
+  ---
+  duration_ms: 18.559134
+  type: 'test'
+  ...
+# Subtest: native import cancellation evidence binds actual source, preserved download, history and delayed replies
+ok 5 - native import cancellation evidence binds actual source, preserved download, history and delayed replies
+  ---
+  duration_ms: 54.275777
+  type: 'test'
+  ...
+# Subtest: Python reader execution does not change source identity, while reader edits do
+ok 6 - Python reader execution does not change source identity, while reader edits do
+  ---
+  duration_ms: 12.547359
+  type: 'test'
+  ...
+# Subtest: equipment artifact contract reads all actual files, not only claimed hashes
+ok 7 - equipment artifact contract reads all actual files, not only claimed hashes
+  ---
+  duration_ms: 4.23113
+  type: 'test'
+  ...
+# Subtest: equipment gate rejects substituted svg bytes with the same claimed passed report
+ok 8 - equipment gate rejects substituted svg bytes with the same claimed passed report
+  ---
+  duration_ms: 3.456914
+  type: 'test'
+  ...
+# Subtest: equipment gate rejects substituted csv bytes with the same claimed passed report
+ok 9 - equipment gate rejects substituted csv bytes with the same claimed passed report
+  ---
+  duration_ms: 4.031334
+  type: 'test'
+  ...
+# Subtest: equipment gate rejects substituted native bytes with the same claimed passed report
+ok 10 - equipment gate rejects substituted native bytes with the same claimed passed report
+  ---
+  duration_ms: 6.474242
+  type: 'test'
+  ...
+# Subtest: equipment gate rejects substituted projection bytes with the same claimed passed report
+ok 11 - equipment gate rejects substituted projection bytes with the same claimed passed report
+  ---
+  duration_ms: 2.188745
+  type: 'test'
+  ...
+# Subtest: equipment gate rejects replaced or missing independent reports and stale verifier source
+ok 12 - equipment gate rejects replaced or missing independent reports and stale verifier source
+  ---
+  duration_ms: 2.908007
+  type: 'test'
+  ...
+# Subtest: equipment gate rejects an inspection filename escaping its artifact directory
+ok 13 - equipment gate rejects an inspection filename escaping its artifact directory
+  ---
+  duration_ms: 2.367264
+  type: 'test'
+  ...
+# Subtest: a current fixture report passes while a manually verified status alone cannot
+ok 14 - a current fixture report passes while a manually verified status alone cannot
+  ---
+  duration_ms: 7.250615
+  type: 'test'
+  ...
+# Subtest: rejects stale HTML despite verified status
+ok 15 - rejects stale HTML despite verified status
+  ---
+  duration_ms: 6.581723
+  type: 'test'
+  ...
+# Subtest: rejects wrong platform despite verified status
+ok 16 - rejects wrong platform despite verified status
+  ---
+  duration_ms: 7.86491
+  type: 'test'
+  ...
+# Subtest: rejects wrong browser despite verified status
+ok 17 - rejects wrong browser despite verified status
+  ---
+  duration_ms: 8.286044
+  type: 'test'
+  ...
+# Subtest: rejects missing browser identity despite verified status
+ok 18 - rejects missing browser identity despite verified status
+  ---
+  duration_ms: 6.696992
+  type: 'test'
+  ...
+# Subtest: rejects old verifier despite verified status
+ok 19 - rejects old verifier despite verified status
+  ---
+  duration_ms: 8.350921
+  type: 'test'
+  ...
+# Subtest: rejects HTTP activity despite verified status
+ok 20 - rejects HTTP activity despite verified status
+  ---
+  duration_ms: 9.630537
+  type: 'test'
+  ...
+# Subtest: rejects missing checks despite verified status
+ok 21 - rejects missing checks despite verified status
+  ---
+  duration_ms: 7.269023
+  type: 'test'
+  ...
+# Subtest: rejects missing file-safety evidence despite verified status
+ok 22 - rejects missing file-safety evidence despite verified status
+  ---
+  duration_ms: 6.42978
+  type: 'test'
+  ...
+# Subtest: rejects failed report despite verified status
+ok 23 - rejects failed report despite verified status
+  ---
+  duration_ms: 6.358813
+  type: 'test'
+  ...
+# Subtest: rejects a report path outside the repository
+ok 24 - rejects a report path outside the repository
+  ---
+  duration_ms: 6.363821
+  type: 'test'
+  ...
+# Subtest: lightweight release evidence requires separate exact authority and the actual saved project
+ok 25 - lightweight release evidence requires separate exact authority and the actual saved project
+  ---
+  duration_ms: 89.14555
+  type: 'test'
+  ...
+# Subtest: native CAD evidence must link to the exact STEP exported by this HTML
+ok 26 - native CAD evidence must link to the exact STEP exported by this HTML
+  ---
+  duration_ms: 10.202268
+  type: 'test'
+  ...
+# Subtest: native IGES evidence binds all four exported files and the complete browser report
+ok 27 - native IGES evidence binds all four exported files and the complete browser report
+  ---
+  duration_ms: 12.500278
+  type: 'test'
+  ...
+# Subtest: planar rotation native readback binds all three angles to the actual browser exports
+ok 28 - planar rotation native readback binds all three angles to the actual browser exports
+  ---
+  duration_ms: 15.636038
+  type: 'test'
+  ...
+# Subtest: external-hole evidence requires current fixtures, persistent linkage and actual saved-file identity
+ok 29 - external-hole evidence requires current fixtures, persistent linkage and actual saved-file identity
+  ---
+  duration_ms: 10.686908
+  type: 'test'
+  ...
+# Subtest: drawing T12 requires both scale states, four tolerance cases and all five paper sizes
+ok 30 - drawing T12 requires both scale states, four tolerance cases and all five paper sizes
+  ---
+  duration_ms: 17.121865
+  type: 'test'
+  ...
+# Subtest: XCAF native readback binds metadata oracles, actual browser exports and unchanged shared resources
+ok 31 - XCAF native readback binds metadata oracles, actual browser exports and unchanged shared resources
+  ---
+  duration_ms: 22.661344
+  type: 'test'
+  ...
+# Subtest: cross-machine transfer binds distinct Windows hardware identities and unchanged source artifacts
+    # Subtest: rejects the same hardware after hostname/job changes
+    ok 1 - rejects the same hardware after hostname/job changes
+      ---
+      duration_ms: 2.084508
+      type: 'test'
+      ...
+    # Subtest: rejects legacy hostname hashes even when both differ
+    ok 2 - rejects legacy hostname hashes even when both differ
+      ---
+      duration_ms: 2.49786
+      type: 'test'
+      ...
+    # Subtest: rejects a missing target hardware identity
+    ok 3 - rejects a missing target hardware identity
+      ---
+      duration_ms: 2.442527
+      type: 'test'
+      ...
+    # Subtest: rejects a mismatched echoed source identity method
+    ok 4 - rejects a mismatched echoed source identity method
+      ---
+      duration_ms: 3.390375
+      type: 'test'
+      ...
+    # Subtest: rejects a mismatched echoed source host
+    ok 5 - rejects a mismatched echoed source host
+      ---
+      duration_ms: 2.708818
+      type: 'test'
+      ...
+    # Subtest: rejects a non-Windows source
+    ok 6 - rejects a non-Windows source
+      ---
+      duration_ms: 2.243708
+      type: 'test'
+      ...
+    # Subtest: rejects a non-Windows target
+    ok 7 - rejects a non-Windows target
+      ---
+      duration_ms: 2.814297
+      type: 'test'
+      ...
+    # Subtest: rejects a missing target identity-helper hash
+    ok 8 - rejects a missing target identity-helper hash
+      ---
+      duration_ms: 4.859956
+      type: 'test'
+      ...
+    # Subtest: rejects a stale target identity-helper hash
+    ok 9 - rejects a stale target identity-helper hash
+      ---
+      duration_ms: 2.174834
+      type: 'test'
+      ...
+    # Subtest: rejects a duplicate target identity-helper hash
+    ok 10 - rejects a duplicate target identity-helper hash
+      ---
+      duration_ms: 2.760215
+      type: 'test'
+      ...
+    # Subtest: rejects a missing source identity-helper hash
+    ok 11 - rejects a missing source identity-helper hash
+      ---
+      duration_ms: 1.950216
+      type: 'test'
+      ...
+    # Subtest: rejects a stale source identity-helper hash
+    ok 12 - rejects a stale source identity-helper hash
+      ---
+      duration_ms: 2.394124
+      type: 'test'
+      ...
+    # Subtest: rejects a substituted project
+    ok 13 - rejects a substituted project
+      ---
+      duration_ms: 2.111249
+      type: 'test'
+      ...
+    # Subtest: rejects changed exact geometry
+    ok 14 - rejects changed exact geometry
+      ---
+      duration_ms: 2.087052
+      type: 'test'
+      ...
+    1..14
+ok 32 - cross-machine transfer binds distinct Windows hardware identities and unchanged source artifacts
+  ---
+  duration_ms: 48.342895
+  type: 'test'
+  ...
+# Subtest: representative-scale acceptance cannot be approved with a status or unrelated report
+ok 33 - representative-scale acceptance cannot be approved with a status or unrelated report
+  ---
+  duration_ms: 6.905195
+  type: 'test'
+  ...
+# Subtest: release validation requires current complete regression and external evidence
+ok 34 - release validation requires current complete regression and external evidence
+  ---
+  duration_ms: 17.867387
+  type: 'test'
+  ...
+# Subtest: a passing regression for another artifact is rejected
+ok 35 - a passing regression for another artifact is rejected
+  ---
+  duration_ms: 8.375688
+  type: 'test'
+  ...
+# Subtest: fingerprints include template, CSS, icon, WASM, builder, license and lockfile with normalized paths
+ok 36 - fingerprints include template, CSS, icon, WASM, builder, license and lockfile with normalized paths
+  ---
+  duration_ms: 14.278099
+  type: 'test'
+  ...
+# Subtest: drawing release evidence must contain completed native print previews
+ok 37 - drawing release evidence must contain completed native print previews
+  ---
+  duration_ms: 12.912528
+  type: 'test'
+  ...
+# Subtest: SMBIOS UUID normalization gives casing, braces and command line endings one identity
+ok 38 - SMBIOS UUID normalization gives casing, braces and command line endings one identity
+  ---
+  duration_ms: 1.017452
+  type: 'test'
+  ...
+# Subtest: missing, placeholder and ambiguous SMBIOS UUIDs are rejected without echoing their contents
+ok 39 - missing, placeholder and ambiguous SMBIOS UUIDs are rejected without echoing their contents
+  ---
+  duration_ms: 0.578431
+  type: 'test'
+  ...
+# Subtest: Windows identity uses the bounded CIM query and remains stable when hostname changes
+ok 40 - Windows identity uses the bounded CIM query and remains stable when hostname changes
+  ---
+  duration_ms: 1.211384
+  type: 'test'
+  ...
+# Subtest: different hardware UUIDs remain distinct when Windows images reuse the same hostname
+ok 41 - different hardware UUIDs remain distinct when Windows images reuse the same hostname
+  ---
+  duration_ms: 0.206401
+  type: 'test'
+  ...
+# Subtest: Windows query failures and timeouts refuse hostname fallback and sanitize subprocess output
+ok 42 - Windows query failures and timeouts refuse hostname fallback and sanitize subprocess output
+  ---
+  duration_ms: 0.354093
+  type: 'test'
+  ...
+# Subtest: a successful Windows command with invalid UUID output also refuses fallback
+ok 43 - a successful Windows command with invalid UUID output also refuses fallback
+  ---
+  duration_ms: 0.432792
+  type: 'test'
+  ...
+# Subtest: ordinary Linux reports retain hostname identity while hardware-required callers refuse it
+ok 44 - ordinary Linux reports retain hostname identity while hardware-required callers refuse it
+  ---
+  duration_ms: 0.21949
+  type: 'test'
+  ...
+1..44
+# tests 58
+# suites 0
+# pass 58
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 742.219827

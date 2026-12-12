@@ -1,66 +1,19 @@
-# PartMode contribution roadmap
+# Datumleaf roadmap
 
-This roadmap lists candidate contribution areas. It does not assign delivery
-dates, promise compatibility milestones, or imply that every item will ship.
-Propose substantial changes in an issue before implementation so the boundary
-and evidence can be agreed first.
+The next release candidate must run offline on Windows from one HTML file. Its [requirements](docs/MCAD-PRD-v1.0.md) cover mechanical parts, automation cells, and process equipment. The [acceptance matrix](tests/formcad-acceptance.json) tracks implementation and test coverage. Check the build report for results on a particular version.
 
-## Browser and headless portability
+## Before release
 
-- Import canonical project bundles and templates into server-headless projects.
-- Add configuration-table authoring to the typed headless path.
-- Expand headless artifact support beyond STEP when exact evidence permits it.
-- Let an account owner delete one durable headless project without deleting the
-  complete account.
+1. Build the standalone HTML and run the document, geometry, and browser regressions against the same source revision. Check that saving and reopening preserves geometry, dimensions, and references.
+2. Use fresh Chrome and Edge profiles on Windows to open the local file offline. Move the HTML and a saved project to a second Windows machine. Reopen, verify, and save the project there.
+3. Run both equipment workflows. [Build the automation cell](docs/G7-AUTOMATION-ACCEPTANCE.md), change the source geometry, and check the updated parts and drawings. For the large assembly, import STEP, edit and replace parts, inspect clearances, and [verify the drawing and BOM](docs/release-evidence-checks.md).
+4. Measure representative assemblies with 1,000 and 10,000 instances on the target Windows hardware. Record cold start, memory use, frame times, and selection latency. Complete 20 open and close cycles and 30 minutes of active use. Keep [synthetic benchmarks](docs/FORMCAD-SCALE.md) separate from these results.
+5. Run the [release check](docs/FORMCAD-ACCEPTANCE.md#7-正式發布證據檢查) with the final source, HTML, and reports. If a fix changes the build, rerun the affected checks against the final files.
 
-The browser and headless paths intentionally have different authority, storage,
-visibility, and artifact boundaries today. Portability work must preserve those
-differences rather than silently widening access.
+## Scope
 
-## Assembly edit context
+The offline edition keeps a separate `.mcad` file for each project. Account management, server automation, and cloud collaboration belong to the upstream [PartMode project](README.upstream.md).
 
-- Support complete nested occurrence paths when editing a part in assembly
-  context.
-- Add safely bounded associative cross-part references to ghosted geometry.
+See [supported formats and limitations](docs/FORMCAD-LIMITATIONS.md) before planning an exchange workflow. STEP imports cannot recover the original feature history, mates, or PMI. This release targets geometric inspection and dimensioned drawings. It does not cover CAM, native DWG authoring, simulation, engineering approval, or standards certification for GD&T and PMI.
 
-The current workflow supports direct part occurrences. Missing or ambiguous
-paths must continue to fail closed.
-
-## Modeling parity
-
-- Let first-class constrained sketches drive Revolve.
-- Extend exact tangent-chain propagation beyond constant-radius Fillet chains.
-- Improve contributor fixtures for safe parameter mutation, topology naming,
-  and fresh-worker rebuilds.
-
-New modeling behavior must carry canonical document intent and exact kernel
-evidence. Proximity and traversal order are not acceptable reference fallbacks.
-
-## Drawing parity
-
-- Allow more topology-bound annotations on derived views.
-- Broaden controlled GD&T and PMI coverage without implying standards
-  certification.
-- Extend exact exchange coverage while keeping approximation policies explicit.
-
-## Scale and maintainability
-
-- Establish measurable interaction and rebuild budgets for large assemblies and
-  software-rendered browsers.
-- Improve shared headless-worker throughput without weakening tenant isolation.
-- Extract cohesive coordinators from `src/static/studio.js` while preserving
-  schema, runtime, and browser behavior.
-
-## Explicit boundaries
-
-PartMode does not currently promise:
-
-- CAM or native DWG authoring;
-- engineering simulation, certified analysis, or automated design approval;
-- a general standards-certified GD&T or PMI workbench;
-- reconstruction of vendor-native feature history, mates, or PMI from STEP;
-- identical interactive quality for every assembly size and renderer.
-
-See [limits, evidence, and safety](docs/help/limits-and-safety.md) for the
-current product boundary and [CONTRIBUTING.md](CONTRIBUTING.md) for the evidence
-required in a change.
+See [Contributing to Datumleaf](CONTRIBUTING.md) for how to propose and test a change.

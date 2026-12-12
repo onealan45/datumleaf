@@ -1,0 +1,722 @@
+{
+  "schema": "datumleaf.profile-endpoint-naming/v1",
+  "ok": true,
+  "scope": "F03/T03 authored endpoints disambiguate an exact semicircle extrusion; names survive upstream edits and a fresh-worker saved reopen. No browser or performance claim.",
+  "verifier": {
+    "path": "scripts/formcad-profile-endpoint-naming.mjs",
+    "sha256": "b3a388bcfbac2e96d3079c2fab78fff57b9c6fc14e03700210780089e1210c5d"
+  },
+  "environment": {
+    "platform": "linux",
+    "node": "v24.24.0"
+  },
+  "sources": [
+    {
+      "path": "scripts/formcad-profile-endpoint-naming.mjs",
+      "sha256": "b3a388bcfbac2e96d3079c2fab78fff57b9c6fc14e03700210780089e1210c5d"
+    },
+    {
+      "path": "tests/fixtures/sketch-extend.mjs",
+      "sha256": "9d9709f029bbe1ab3ce48f43966841026d469063bb0685639591c25905a0706e"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "a4ab1c902e1e2f55376c5142718f72e54207d8f9a15c9ea21535811f4ed715c8"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "00ae78d34dbc2529199fe68b1b7bba450ce09062cb152f91a204a9ce23a55e9b"
+    },
+    {
+      "path": "src/static/studio-sketch-instances.js",
+      "sha256": "756f9389b9b8dc2836176a13b16262a459894e13d2fb93bf1063decf6f3e59f5"
+    },
+    {
+      "path": "src/static/studio-sketch-solver.js",
+      "sha256": "49aeba8189d01d5f527f47de7782414aa6e899b0bb5aef0e00aecbe6ce57a2d5"
+    },
+    {
+      "path": "src/static/studio-sketch-constraint-edit.js",
+      "sha256": "29d96c6b12c627e1597dabc09a4a2189d7aeeba8ba5b1430635bb435198d7f29"
+    }
+  ],
+  "checks": {
+    "upstreamIdentity": {
+      "radius": [
+        10,
+        15
+      ],
+      "height": [
+        4,
+        7
+      ],
+      "halfTurnSwapsSpatialOrder": true,
+      "entityAndConstraintOrderIndependent": true,
+      "cachedNamesPreserved": true,
+      "allFaceEdgeVertexNamesStable": true
+    },
+    "coincidentAliases": {
+      "transitiveOriginalIds": [
+        "corner",
+        "end",
+        "seam-alias"
+      ],
+      "constraintOrderIndependent": true,
+      "relationDirectionIndependent": true,
+      "namesStable": true
+    },
+    "savedReopen": {
+      "freshWorker": true,
+      "actualSavedFileRead": true,
+      "sourceSha256": "6c262c92a372a13bfd743cb8951aba898ba57b943f866f1aff6150db9f0b5dc0",
+      "exactBrepUnchanged": true,
+      "everyPersistentNameUnchanged": true
+    },
+    "independentBrepReader": {
+      "valid": true,
+      "analyticVolumeMm3": 628.3185307179587,
+      "brepSha256": "0958abfc877e5df0e296f383e36b24f1fddace90586222b263972670d133edfd"
+    },
+    "missingProvenanceRefused": {
+      "namedEdges": 4,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX",
+          "reason": "multiple-exact-candidates-without-provenance",
+          "topologyKind": "edge",
+          "persistentBaseName": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc)",
+          "candidateCount": 2
+        }
+      ],
+      "ambiguousCandidatesRefused": true
+    },
+    "missingCoincidenceRefused": {
+      "namedEdges": 4,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX",
+          "reason": "multiple-exact-candidates-without-provenance",
+          "topologyKind": "edge",
+          "persistentBaseName": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc)",
+          "candidateCount": 2
+        }
+      ],
+      "ambiguousCandidatesRefused": true
+    },
+    "wrongEndpointProvenanceRefused": {
+      "namedEdges": 4,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX",
+          "reason": "multiple-exact-candidates-without-provenance",
+          "topologyKind": "edge",
+          "persistentBaseName": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc)",
+          "candidateCount": 2
+        }
+      ],
+      "ambiguousCandidatesRefused": true
+    },
+    "nativeHashCollision": {
+      "namedEdges": 6,
+      "diagnostics": [],
+      "originalPersistentNamesPreserved": true
+    }
+  },
+  "cases": [
+    {
+      "label": "initial",
+      "radius": 10,
+      "height": 4,
+      "rotated": false,
+      "alias": false,
+      "volumeMm3": 628.3185307179589,
+      "surfaceAreaMm2": 519.822971502571,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              40,
+              0,
+              2
+            ],
+            "l": 4,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end",
+          "signature": {
+            "p": [
+              20,
+              0,
+              2
+            ],
+            "l": 4,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "897b85de798795ee6b5424514552fbfccc39d5b9b77ac855e8b3d3cb58507077",
+      "brepSha256": "0958abfc877e5df0e296f383e36b24f1fddace90586222b263972670d133edfd",
+      "validSingleSolid": true
+    },
+    {
+      "label": "radiusAndHeightEdit",
+      "radius": 15,
+      "height": 7,
+      "rotated": false,
+      "alias": false,
+      "volumeMm3": 2474.004214701962,
+      "surfaceAreaMm2": 1246.7255756846318,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "0a218a5f76d23abe4a2f98d2fb13c30f6edf53fc4dba353e1aed1df6f456a1db",
+      "brepSha256": "d9c80e7b8949c92ead697e0f9a821d4d7dd62c0d1f022bcd49f4de358d22999d",
+      "validSingleSolid": true
+    },
+    {
+      "label": "rotatedHalfTurn",
+      "radius": 15,
+      "height": 7,
+      "rotated": true,
+      "alias": false,
+      "volumeMm3": 2474.0042147019594,
+      "surfaceAreaMm2": 1246.7255756846284,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "51ac37d76d98dba459813473f7a8b2270aa49247734435db1ea8d3ed91640846",
+      "brepSha256": "bef874570a8dd85970cd819d477d5c0561f4055ecb0f1f6a421274261b025d97",
+      "validSingleSolid": true
+    },
+    {
+      "label": "reorderedEntitiesAndConstraints",
+      "radius": 15,
+      "height": 7,
+      "rotated": true,
+      "alias": false,
+      "volumeMm3": 2474.0042147019594,
+      "surfaceAreaMm2": 1246.7255756846284,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "5467f08c21607cbd7783e0a97974e5cc85a47ea59db7a8a12d9475788c013957",
+      "brepSha256": "f9d2f9b33755a1c37470badb54e7ef801ae88dd5f4f1fa8c996cbde1960a3a8d",
+      "validSingleSolid": true
+    },
+    {
+      "label": "unchangedCachedRebuild",
+      "radius": 15,
+      "height": 7,
+      "rotated": true,
+      "alias": false,
+      "volumeMm3": 2474.0042147019594,
+      "surfaceAreaMm2": 1246.7255756846284,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|87:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "5467f08c21607cbd7783e0a97974e5cc85a47ea59db7a8a12d9475788c013957",
+      "brepSha256": "f9d2f9b33755a1c37470badb54e7ef801ae88dd5f4f1fa8c996cbde1960a3a8d",
+      "validSingleSolid": true
+    },
+    {
+      "label": "transitiveCoincidentAlias",
+      "radius": 15,
+      "height": 7,
+      "rotated": true,
+      "alias": true,
+      "volumeMm3": 2474.0042147019594,
+      "surfaceAreaMm2": 1246.7255756846284,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|98:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|98:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "bcc93df02eb24d8fec15ef5b22393ee7a989562c66c2f15fa22b39a069b08cfc",
+      "brepSha256": "bef874570a8dd85970cd819d477d5c0561f4055ecb0f1f6a421274261b025d97",
+      "validSingleSolid": true
+    },
+    {
+      "label": "permutedCoincidentAliases",
+      "radius": 15,
+      "height": 7,
+      "rotated": true,
+      "alias": true,
+      "volumeMm3": 2474.0042147019594,
+      "surfaceAreaMm2": 1246.7255756846284,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|98:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|98:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "3aaac6db45a875a0ab16666dcc839fa2765cee35ed6173ada65a26a5756866a0",
+      "brepSha256": "f9d2f9b33755a1c37470badb54e7ef801ae88dd5f4f1fa8c996cbde1960a3a8d",
+      "validSingleSolid": true
+    },
+    {
+      "label": "freshWorkerSavedReopen",
+      "radius": 15,
+      "height": 7,
+      "rotated": true,
+      "alias": true,
+      "volumeMm3": 2474.0042147019594,
+      "surfaceAreaMm2": 1246.7255756846284,
+      "counts": {
+        "faces": 4,
+        "namedFaces": 4,
+        "edges": 6,
+        "namedEdges": 6,
+        "vertices": 4,
+        "namedVertices": 4,
+        "inputEdgeCount": 6,
+        "exactEdgeCount": 6,
+        "validEdgeCount": 6,
+        "authoritativeNamedEdgeCount": 6,
+        "exactVertexCount": 4,
+        "namedVertexCount": 4
+      },
+      "names": {
+        "faces": [
+          "Farc-extrude:cap:end",
+          "Farc-extrude:cap:start",
+          "Farc-extrude:side:boundary",
+          "Farc-extrude:side:extend-arc"
+        ],
+        "edges": [
+          "E(Farc-extrude:cap:end|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:boundary)",
+          "E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias"
+        ],
+        "vertices": [
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(50:E(Farc-extrude:cap:end|Farc-extrude:side:boundary)|52:E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)|98:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|78:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a)",
+          "V(52:E(Farc-extrude:cap:start|Farc-extrude:side:boundary)|54:E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)|98:E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias)"
+        ]
+      },
+      "endpointEdges": [
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/corner+end+seam-alias",
+          "signature": {
+            "p": [
+              45,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        },
+        {
+          "name": "E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc):point:arc-profile/a",
+          "signature": {
+            "p": [
+              15,
+              0,
+              3.5
+            ],
+            "l": 7,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "documentHash": "3aaac6db45a875a0ab16666dcc839fa2765cee35ed6173ada65a26a5756866a0",
+      "brepSha256": "f9d2f9b33755a1c37470badb54e7ef801ae88dd5f4f1fa8c996cbde1960a3a8d",
+      "validSingleSolid": true
+    }
+  ]
+}

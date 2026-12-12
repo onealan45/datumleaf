@@ -37,7 +37,7 @@
         <div class="ws-document" aria-label="Current document">
           <span class="ws-document-kind">PartMode</span>
           <span class="ws-document-separator" aria-hidden="true">—</span>
-          <span class="ws-project-name" id="bw-project-name">Untitled part</span>
+          <button type="button" class="ws-project-name" id="bw-project-name" title="Rename project" aria-label="Rename project">Untitled part</button>
           <span class="ws-document-suffix" id="bw-document-suffix">— Part Design</span>
           <span class="ws-local" id="bw-storage-state" data-state="saving" role="status"><i aria-hidden="true"></i><span>Saving…</span></span>
         </div>
@@ -52,7 +52,8 @@
             <span id="bw-configurations-reason" class="ws-visually-hidden">Manage part configurations and design table.</span>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-file" title="Download project file"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h9l3 3V20H6z"/><path d="M9 3.5v5h6v-4M12 11v6m0 0-2.3-2.3M12 17l2.3-2.3"/></svg></span><span>Save</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-open-btn" title="Open project file"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3.5 7.5h6l2-2h9v12.8H3.5z"/><path d="M3.5 10h17M12 12v5m0-5-2 2m2-2 2 2"/></svg></span><span>Open</span></button>
-            <input type="file" id="bw-open-file" accept=".mcad,.json,.step,.stp,.brep,.dxf" hidden />
+            <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-lightweight" title="Save the editable project with a lightweight display preview"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 3.5h10l3 3V12M4 3.5V20h5M7 3.5v5h7v-5"/><path d="M10 17s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4Z"/><circle cx="16" cy="17" r="1.5"/></svg></span><span id="bw-save-lightweight-label">Save with preview</span></button>
+            <input type="file" id="bw-open-file" accept=".mcad,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-recover-open" title="Recover a local project state"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="recover" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 6v5h5"/><path d="M6.3 10.2A7 7 0 1 1 5.7 16"/><path d="M12 8v4l2.8 1.8"/></svg></span><span>Recover</span></button>
             <button type="button" class="ws-quick-btn" id="bw-clear" title="Clear part" aria-label="Clear part"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 5h12M9 5V3.5h6V5M7.5 8v11.5h9V8"/><path d="m10 11 4 4m0-4-4 4"/></svg></span><span class="ws-clear-label">Clear</span></button>
             <span class="ws-action-divider" aria-hidden="true"></span>
@@ -61,7 +62,7 @@
             <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-amf" title="Export named AMF in millimetres"><span>AMF</span><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="amf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/><path d="M17 12v5m0 0-2-2m2 2 2-2"/></svg></span></button>
             <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-3mf" title="Export named 3MF package in millimetres"><span>3MF</span><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="3mf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/><path d="M17 12v5m0 0-2-2m2 2 2-2"/></svg></span></button>
             <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-drawing" title="Export SVG drawing sheet"><span>SVG</span><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="drawing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="1"/><rect x="6.5" y="7" width="4.5" height="4.5"/><rect x="6.5" y="14" width="4.5" height="3"/><path d="M14 8h4M14 10h4M14 15h4"/></svg></span></button>
-            <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-dxf" title="Export DXF drawing sheet (R12, millimetres)"><span>DXF</span><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="dxf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M6.5 16.5v-9l5 4.5 5-4.5v9"/></svg></span></button>
+            <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-dxf" title="Export the active drawing sheet as DXF"><span>DXF</span><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="dxf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M6.5 16.5v-9l5 4.5 5-4.5v9"/></svg></span></button>
             <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-pdf-open" title="Print or download a scaled PDF drawing"><span>PDF</span><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h8l4 4V20H6zM14 3.5V8h4"/><path d="M8.5 16v-4h1.2a1.2 1.2 0 0 1 0 2.4H8.5m4.2 1.6v-4h1a2 2 0 0 1 0 4zm4.2 0v-4h2.6m-2.6 1.7h2"/></svg></span></button>
           </div>
           <a class="ws-quick-btn ws-quick-labeled" id="pm-agent-access" href="/account" aria-label="Sign in or create account" title="Sign in or create account"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" data-icon="key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="8" cy="12" r="4"/><path d="M12 12h8M17 12v3M20 12v2"/></svg></span><span class="pm-account-link-label">Sign in</span></a>
@@ -117,12 +118,13 @@
             <div class="wsg-tools">
               <button type="button" class="wsr-btn is-large wsr-accent" data-feat="extrude" aria-pressed="false" title="Extrude a closed profile"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="extrude" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 13.5h10v6H4z"/><path d="m4 13.5 4-3h10v6l-4 3"/><path d="M14 13.5v6M8 10.5V4m0 0L5.8 6.2M8 4l2.2 2.2"/></svg></span><span class="wsr-label">Extrude</span></button>
               <button type="button" class="wsr-btn is-large" data-feat="cut" aria-pressed="false" title="Remove material with a profile"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="cut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 8.5 8-4 8 4-8 4z"/><path d="M4 8.5v8l8 4 8-4v-8M12 12.5v8"/><path d="M12 4.5v8m0 0-2.2-2.2m2.2 2.2 2.2-2.2"/></svg></span><span class="wsr-label">Cut</span></button>
+              <button type="button" class="wsr-btn is-large" data-v5-command="ellipse" title="Create or cut an exact parametric ellipse"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><ellipse cx="12" cy="12" rx="9" ry="5"/><path d="M2 12h20M12 5v14" stroke-dasharray="2 2"/></svg></span><span class="wsr-label">Ellipse</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-hole-wizard-open" title="Create a standards-aware clearance, tapped, counterbore, or countersink hole"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="hole-wizard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span><span class="wsr-label">Hole Wizard</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-thread-open" title="Create an internal or external cosmetic or exact modeled metric reference thread"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="thread" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 3v18M17 3v18"/><path d="m7 5 10 3-10 3 10 3-10 3 10 3"/></svg></span><span class="wsr-label">Thread</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-structural-member-open" title="Sweep a catalog structural profile along one exact straight Path segment"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="structural-member" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 3h14v4h-5v10h5v4H5v-4h5V7H5z"/><path d="M3 21 21 3"/></svg></span><span class="wsr-label">Structural member</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-structural-treatment-open" title="Trim, join, reinforce, or cap catalog structural members"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="structural-treatment" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 19 19 4M4 12l7 7M12 4l7 7"/><path d="m13.5 13.5 5 5M16 16l3-3"/></svg></span><span class="wsr-label">Structural treatment</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-weld-bead-open" title="Model an exact continuous fillet weld on two structural-member supports"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="weld-bead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 5v15h15"/><path d="M4 20 14 10v10z"/><path d="M8 5h12M10 3v4m4-4v4m4-4v4"/></svg></span><span class="wsr-label">Weld bead</span></button>
-              <button type="button" class="wsr-btn is-large" id="bw-sheet-metal-open" title="Create an exact sheet-metal base flange or a 90-degree edge flange with K-factor bend allowance"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="sheet-metal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 17h11"/><path d="M3 20h11a4 4 0 0 0 4-4V6"/><path d="M14 17a1 1 0 0 0 1-1V6h3"/></svg></span><span class="wsr-label">Sheet metal</span></button>
+              <button type="button" class="wsr-btn is-large" id="bw-sheet-metal-open" title="Create a sheet-metal base flange or a 1–179-degree edge flange with K-factor bend allowance"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="sheet-metal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 17h11"/><path d="M3 20h11a4 4 0 0 0 4-4V6"/><path d="M14 17a1 1 0 0 0 1-1V6h3"/></svg></span><span class="wsr-label">Sheet metal</span></button>
               <button type="button" class="wsr-btn is-large" data-feat="revolve" aria-pressed="false" title="Revolve a profile around its axis"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="revolve" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M11 4v16"/><path d="M9 7H6v10h3"/><path d="M14.5 6.2c3.1.8 5 2.8 5 5.8 0 2.5-1.4 4.4-3.8 5.4"/><path d="m15.4 14.7.3 2.7 2.6-.8"/></svg></span><span class="wsr-label">Revolve</span></button>
             </div>
           </div>
@@ -134,6 +136,7 @@
               <button type="button" class="wsr-btn is-compact" data-feat="shell" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="shell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 5v11l7 4 7-4V5"/><path d="M8.5 7v7l3.5 2 3.5-2V7"/><path d="m5 5 7 4 7-4M8.5 7l3.5 2 3.5-2"/></svg></span><span class="wsr-label">Shell body</span></button>
               <button type="button" class="wsr-btn is-compact" data-v5-command="split"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="cut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 8.5 8-4 8 4-8 4z"/><path d="M4 8.5v8l8 4 8-4v-8M12 12.5v8"/><path d="M12 4.5v8m0 0-2.2-2.2m2.2 2.2 2.2-2.2"/></svg></span><span class="wsr-label">Split body</span></button>
               <button type="button" class="wsr-btn is-compact" id="bw-direct-push-pull-open" data-direct-edit-command="push-pull" title="Move one persistent planar face by an exact signed distance"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="direct-push-pull" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 8h14v9H5z"/><path d="M12 3v10m0-10L9.5 5.5M12 3l2.5 2.5"/></svg></span><span class="wsr-label">Direct Push/Pull</span></button>
+              <button type="button" class="wsr-btn is-compact" id="bw-change-radius-open" data-direct-edit-command="change-radius" title="Change the exact radius of a complete cylindrical hole between planar ends"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="change-radius" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="8"/><path d="m12 12 5.7-5.7m-4.2 0h4.2v4.2"/></svg></span><span class="wsr-label">Change Radius</span></button>
               <button type="button" class="wsr-btn is-compact" id="bw-replace-face-open" data-direct-edit-command="replace-face" title="Replace one persistent planar face with a parallel face from another body"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="replace-face" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h7v10H4zM13 7h7v10h-7z"/><path d="m8 4 3 3-3 3m8 10-3-3 3-3"/></svg></span><span class="wsr-label">Replace Face</span></button>
               <button type="button" class="wsr-btn is-compact" id="bw-delete-face-open" data-direct-edit-command="delete-face" title="Delete one persistent planar face and patch to a parallel face on the same body"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="delete-face" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 7h12l-1 13H7zM4 7h16M9 7V4h6v3"/><path d="m9.5 11 5 5m0-5-5 5"/></svg></span><span class="wsr-label">Delete Face</span></button>
             </div>
@@ -200,12 +203,23 @@
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-pdf-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h8l4 4V20H6zM14 3.5V8h4"/><path d="M8.5 16v-4h1.2a1.2 1.2 0 0 1 0 2.4H8.5m4.2 1.6v-4h1a2 2 0 0 1 0 4zm4.2 0v-4h2.6m-2.6 1.7h2"/></svg></span><span class="wsr-label">PDF / Print</span></button>
             </div>
           </div>
+          <div class="ws-group">
+            <span class="wsg-title">Inspect</span>
+            <div class="wsg-tools wsg-stack">
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="measure"><span class="wsr-label">Save measure</span></button>
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="measurements"><span class="wsr-label">Measurements</span></button>
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="properties"><span class="wsr-label">Mass &amp; health</span></button>
+              <button type="button" class="wsr-btn is-compact" data-inspection-command="material"><span class="wsr-label">Material</span></button>
+            </div>
+          </div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-sketch" role="tabpanel" data-workspace-panel="sketch" hidden>
           <div class="ws-group" id="rib-sketch" hidden>
             <span class="wsg-title">Draw and constrain</span>
             <div class="wsg-tools">
               <button type="button" class="wsr-btn is-large wsr-accent" data-sktool="line" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 18 6-11 10 7"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="10" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="14" r="1.3" fill="currentColor" stroke="none"/></svg></span><span class="wsr-label">Line</span></button>
+              <button type="button" class="wsr-btn is-large" data-sktool="construction" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="construction-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 19 16-14" stroke-dasharray="3 3"/><circle cx="4" cy="19" r="1.3"/><circle cx="20" cy="5" r="1.3"/></svg></span><span class="wsr-label">Construction</span></button>
+              <button type="button" class="wsr-btn is-large" id="bw-sk-finish-open" disabled title="Place at least two line points to finish an open chain"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="finish-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 18V8h9M13 16l3 3 5-7"/></svg></span><span class="wsr-label">Finish open</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="arc" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="arc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 18a14 14 0 0 1 16-12"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="6" r="1.3" fill="currentColor" stroke="none"/></svg></span><span class="wsr-label">Arc</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="spline" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="spline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 18c5-9 7 4 10-3 1.8-4.2 4-6 6-6.5"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.3" cy="13.2" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="8.5" r="1.3" fill="currentColor" stroke="none"/></svg></span><span class="wsr-label">Spline</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="rect" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="rect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></span><span class="wsr-label">Rectangle</span></button>
@@ -214,6 +228,7 @@
               <button type="button" class="wsr-btn is-large" data-sktool="mirror" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="mirror" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="m4 7 5-3v16l-5-3zM20 7l-5-3v16l5-3z"/></svg></span><span class="wsr-label">Mirror</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="offset" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="offset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 19V8a3 3 0 0 1 3-3h13"/><path d="M9.5 19v-8a1.5 1.5 0 0 1 1.5-1.5h9"/></svg></span><span class="wsr-label">Offset</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="trim" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="trim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m7.8 8.5 9.2 11"/><path d="m16.2 8.5-9.2 11"/><circle cx="6" cy="5.5" r="2.1"/><circle cx="18" cy="5.5" r="2.1"/></svg></span><span class="wsr-label">Trim</span></button>
+              <button type="button" class="wsr-btn is-large" data-sktool="extend" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="extend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M19 4v16M3 16h7M10 16h9"/><path d="m14 12 5 4-5 4"/></svg></span><span class="wsr-label">Extend</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-sk-project"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="projectEdges" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 9 8-4.5L20 9l-8 4.5z"/><path d="M4 14v5.5M12 18v2.5M20 14v5.5" stroke-dasharray="2.4 2"/></svg></span><span class="wsr-label">Project</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="select" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="select" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5.5 3.5 11.2 9.8-5.3.8-2.8 5z"/><path d="m12.1 14 3 5.2"/></svg></span><span class="wsr-label">Select</span></button>
               <button type="button" class="wsr-btn is-large" data-sktool="pan" aria-pressed="false"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="pan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M8.2 11V6.8a1.35 1.35 0 0 1 2.7 0V10m0-4.9a1.35 1.35 0 0 1 2.7 0V10m0-3.9a1.35 1.35 0 0 1 2.7 0v5m0-2.5a1.35 1.35 0 0 1 2.7 0v4.1c0 4.3-2.5 7.3-6.6 7.3h-.7c-2.1 0-3.3-.8-4.7-2.5L4.6 15a1.45 1.45 0 0 1 2.1-2z"/></svg></span><span class="wsr-label">Pan</span></button>
@@ -346,6 +361,7 @@
               <button type="button" class="wsr-btn is-large" data-command-target="bw-templates-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 5.5h6v6H4zM14 5.5h6v6h-6zM4 15.5h6v4H4zM14 15.5h6v4h-6z"/><path d="M7 8.5h.01M17 8.5h.01M7 17.5h.01M17 17.5h.01"/></svg></span><span class="wsr-label">Template library</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-configurations-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="configurations" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M3.5 9h17M9 4.5v15M15 4.5v15"/></svg></span><span class="wsr-label">Configurations</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-save-file"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3.5h9l3 3V20H6z"/><path d="M9 3.5v5h6v-4M12 11v6m0 0-2.3-2.3M12 17l2.3-2.3"/></svg></span><span class="wsr-label">Save</span></button>
+              <button type="button" class="wsr-btn is-large" id="bw-save-copy" hidden><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2M11 14.5h7M14.5 11v7"/></svg></span><span class="wsr-label">Save a copy</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-open-btn"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3.5 7.5h6l2-2h9v12.8H3.5z"/><path d="M3.5 10h17M12 12v5m0-5-2 2m2-2 2 2"/></svg></span><span class="wsr-label">Open</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-recover-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="recover" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 6v5h5"/><path d="M6.3 10.2A7 7 0 1 1 5.7 16"/><path d="M12 8v4l2.8 1.8"/></svg></span><span class="wsr-label">Recover</span></button>
               <button type="button" class="wsr-btn is-large" id="bw-addins-open"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="addins" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M8 3.5v4M16 3.5v4M6 7.5h12v4a6 6 0 0 1-12 0zM12 17.5v3"/><path d="M9.5 11h5"/></svg></span><span class="wsr-label">Add-ins</span></button>
@@ -368,6 +384,8 @@
             <span class="wsg-title">Export model</span>
             <div class="wsg-tools">
               <button type="button" id="formcad-export-brep" class="wsr-btn is-large" title="選取單一實體匯出；BREP 無單位資訊，此程式以毫米寫入與讀取"><span class="wsr-i" aria-hidden="true">BR</span><span class="wsr-label">BREP</span></button>
+              <button type="button" id="bw-reference-mesh-open" class="wsr-btn is-large" title="匯入參考網格或匯出模型：STL / OBJ / GLB / glTF"><span class="wsr-i" aria-hidden="true">△</span><span class="wsr-label">網格交換</span></button>
+              <button type="button" id="formcad-export-iges" class="wsr-btn is-large" title="以毫米匯出所選精確實體與曲面；不保留名稱、色彩或組合階層"><span class="wsr-i" aria-hidden="true">IG</span><span class="wsr-label">IGES</span></button>
               <button type="button" class="wsr-btn is-large wsr-accent" data-command-target="bw-export-step"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="step" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/><path d="M17 12v5m0 0-2-2m2 2 2-2"/></svg></span><span class="wsr-label">STEP</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-stl"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="stl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 18 8-14 8 14z"/><path d="m8 11 8 7m0-7-8 7M12 4v14"/><path d="M19 4v5m0 0-2-2m2 2 2-2"/></svg></span><span class="wsr-label">STL</span></button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-amf"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" data-icon="amf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/></svg></span><span class="wsr-label">AMF</span></button>
@@ -386,12 +404,24 @@
         <a class="ws-doc-start" href="/">Start</a>
         <div class="ws-doc-tab is-active" aria-current="page"><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
         <button type="button" class="ws-doc-new" data-command-target="bw-templates-open" aria-label="Open Template library">＋</button>
+        <button type="button" class="ws-doc-tab" id="bw-drawing-workspace-open" aria-label="Open Drawing workspace">Drawing</button>
         <span class="ws-doc-spacer"></span>
-        <span class="ws-visual-style">Perspective&nbsp;&nbsp;|&nbsp;&nbsp;Shaded</span>
+        <button type="button" class="ws-command-search-open" id="bw-command-search-open" title="Search commands (Ctrl+K)">Search commands <kbd>Ctrl K</kbd></button>
+        <label class="ws-projection-control"><span>Projection</span>
+          <select id="bw-camera-projection" aria-label="Viewport projection">
+            <option value="perspective">Perspective</option>
+            <option value="orthographic">Orthographic</option>
+          </select>
+        </label>
       </div>
       <div class="ws-main">
         <aside class="ws-tree" id="bw-tree" aria-label="Model tree">
           <div class="ws-panel-cap"><span>MODEL</span><small id="bw-tree-summary">2 features</small></div>
+          <div class="ws-tree-search" id="bw-tree-search-wrap">
+            <input id="bw-tree-search" type="search" placeholder="Search model tree" aria-label="Search model tree" autocomplete="off" spellcheck="false" />
+            <button id="bw-tree-search-clear" type="button" aria-label="Clear model tree search" hidden>×</button>
+            <small id="bw-tree-search-status" role="status" aria-live="polite"></small>
+          </div>
           <div class="ws-tree-document">
             <span class="ws-tree-icon" aria-hidden="true"><svg class="ws-icon" data-icon="iso" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/><circle cx="12" cy="12.5" r="1" fill="currentColor" stroke="none"/></svg></span>
             <span><b id="bw-tree-project-name">Untitled part</b><small id="bw-tree-document-kind">Parametric body</small></span>
@@ -447,6 +477,10 @@
           <div id="bw-edit-context-banner" class="ws-edit-context-banner" role="status" hidden>
             <span><b>Editing in assembly context</b><small id="bw-edit-context-name"></small></span>
             <button type="button" data-assembly-command="exit-context">Return to assembly</button>
+          </div>
+          <div id="bw-shared-definition-banner" class="ws-edit-context-banner" role="status" hidden>
+            <span><b>Editing shared definition</b><small id="bw-shared-definition-name"></small><small id="bw-shared-definition-scope">Changes apply to every linked instance.</small></span>
+            <button type="button" id="bw-shared-definition-return">Return to assembly</button>
           </div>
           <div class="ws-viewcube" aria-label="View cube">
             <div class="ws-viewcube-shape">
@@ -576,6 +610,19 @@
           </div>
           <p id="bw-agent-narration-live" class="ws-visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
           <p id="bw-studio-msg" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+          <div id="bw-geometry-status">
+            <div id="bw-lightweight-status" hidden>
+              <span id="bw-lightweight-message" role="status" aria-live="polite"></span>
+              <button type="button" id="bw-lightweight-load-part" disabled>Load selected part</button>
+              <button type="button" id="bw-lightweight-load-exact">Load exact model</button>
+              <output id="bw-lightweight-part-details" hidden></output>
+            </div>
+            <div id="bw-kernel-operation" hidden>
+              <span id="bw-kernel-operation-status" role="status" aria-live="polite" aria-atomic="true"></span>
+              <button type="button" id="bw-kernel-operation-cancel">Cancel operation</button>
+              <button type="button" id="bw-kernel-operation-retry" hidden>Retry rebuild</button>
+            </div>
+          </div>
           <div id="bw-sketch" hidden>
             <div class="sk-top">
               <b id="bw-sk-title"></b>
@@ -681,9 +728,14 @@
       </div>
       <div class="ws-status">
         <span class="ws-status-mode" id="bw-status-mode">PART DESIGN</span>
-        <span>mm</span>
+        <label class="ws-project-units">Readouts <select id="bw-project-units" aria-label="Project inspection units／專案讀值單位" title="量測讀值單位；幾何與圖面維持毫米。Inspection units; geometry and drawings remain mm."><option value="mm">mm</option><option value="in">in</option></select></label>
+        <span id="bw-project-input-units" title="未標示的長度輸入使用 mm，角度使用度。公式可輸入 1 in = 25.4 mm。Unlabelled lengths use mm; angles use degrees. Expressions accept unit literals.">Inputs: mm · °</span>
         <span>Grid 1 mm · Angle 15°</span>
         <span id="bw-status-feat">0 features</span>
+        <span id="bw-status-selection" data-count="0">0 selected</span>
+        <span id="bw-status-constraints" data-state="none">Constraints: —</span>
+        <span id="bw-status-kernel" data-state="idle">Ready</span>
+        <span id="bw-status-file" data-state="unsaved" data-dirty="true">Save a project file</span>
         <span class="ws-status-right"><span class="ws-kernel-state"><i aria-hidden="true"></i> Local kernel</span><button type="button" id="bw-help-status">Help</button><a href="/">PartMode</a></span>
       </div>
       <dialog id="bw-help" class="ws-help" aria-labelledby="bw-help-title">
@@ -823,6 +875,30 @@
           </footer>
         </section>
       </dialog>
+      <dialog id="bw-command-search" class="ws-v5-command ws-command-search" aria-labelledby="bw-command-search-title">
+        <header><span>Commands</span><h2 id="bw-command-search-title">Search commands</h2></header>
+        <label class="ws-command-search-field"><span class="ws-visually-hidden">Command name</span><input type="search" id="bw-command-search-input" placeholder="Command name / 指令名稱" autocomplete="off" aria-controls="bw-command-search-results" /></label>
+        <p id="bw-command-search-count" role="status"></p>
+        <ul id="bw-command-search-results" aria-label="Matching commands"></ul>
+        <footer><button type="button" id="bw-command-search-close">Close</button></footer>
+      </dialog>
+      <dialog id="bw-copy-dialog" class="ws-v5-command" aria-labelledby="bw-copy-title">
+        <form id="bw-copy-form">
+          <header><span>MCAD</span><h2 id="bw-copy-title">Save a copy</h2></header>
+          <div class="ws-v5-command-fields"><label class="is-wide">File name (.mcad)<input id="bw-copy-name" required maxlength="140" autocomplete="off" /></label></div>
+          <p>Only the file name changes. Project name and part numbers stay the same.</p>
+          <p id="bw-copy-error" class="ws-v5-command-error" role="alert"></p>
+          <footer><button type="button" id="bw-copy-cancel">Cancel</button><button type="submit" class="ws-primary" id="bw-copy-download">Save a copy</button></footer>
+        </form>
+      </dialog>
+      <dialog id="bw-project-rename" class="ws-v5-command" aria-labelledby="bw-project-rename-title">
+        <form id="bw-project-rename-form">
+          <header><span>Project</span><h2 id="bw-project-rename-title">Rename project</h2></header>
+          <div class="ws-v5-command-fields"><label class="is-wide">Project name<input id="bw-project-rename-name" name="name" required maxlength="200" autocomplete="off" /></label></div>
+          <p id="bw-project-rename-error" class="ws-v5-command-error" role="alert"></p>
+          <footer><button type="button" id="bw-project-rename-cancel">Cancel</button><button type="submit" class="ws-primary" id="bw-project-rename-apply">Rename</button></footer>
+        </form>
+      </dialog>
       <dialog id="bw-v5-command" class="ws-v5-command" aria-labelledby="bw-v5-command-title">
         <form method="dialog" id="bw-v5-command-form">
           <header><span id="bw-v5-command-kind">Reference</span><h2 id="bw-v5-command-title">Construction plane</h2></header>
@@ -842,8 +918,9 @@
           <div class="ws-v5-command-fields">
             <label class="is-wide">Feature name<input id="bw-direct-edit-name" name="name" maxlength="200" autocomplete="off" data-direct-edit-field="name" /></label>
             <label class="is-wide">Target body<select id="bw-direct-edit-target-body" name="targetBodyId" data-direct-edit-field="target-body"></select></label>
-            <label class="is-wide">Target planar face<select id="bw-direct-edit-target-face" name="targetFace" data-direct-edit-field="target-face"></select></label>
+            <label class="is-wide"><span id="bw-direct-edit-target-face-label">Target planar face</span><select id="bw-direct-edit-target-face" name="targetFace" data-direct-edit-field="target-face"></select></label>
             <label class="is-wide" id="bw-direct-edit-distance-row">Signed distance (mm)<input id="bw-direct-edit-distance" name="distance" type="number" step="any" value="10" data-direct-edit-field="distance" /></label>
+            <label class="is-wide" id="bw-direct-edit-radius-row" hidden>Hole radius (mm)<input id="bw-direct-edit-radius" name="radius" type="text" inputmode="decimal" maxlength="500" value="4" data-direct-edit-field="radius" /></label>
             <label class="is-wide" id="bw-direct-edit-replacement-body-row" hidden>Replacement body<select id="bw-direct-edit-replacement-body" name="replacementBodyId" data-direct-edit-field="replacement-body"></select></label>
             <label class="is-wide" id="bw-direct-edit-replacement-face-row" hidden>Replacement planar face<select id="bw-direct-edit-replacement-face" name="replacementFace" data-direct-edit-field="replacement-face"></select></label>
             <label class="is-wide" id="bw-direct-edit-patch-face-row" hidden>Patch-to planar face<select id="bw-direct-edit-patch-face" name="patchFace" data-direct-edit-field="patch-face"></select></label>
@@ -876,6 +953,8 @@
                 <button type="button" id="bw-sketch-reuse-create">New sketch</button>
                 <button type="button" id="bw-sketch-reuse-promote">Promote</button>
                 <button type="button" id="bw-sketch-reuse-edit-members">Edit sketch members</button>
+                <button type="button" id="bw-sketch-reuse-extrude">Extrude sketch</button>
+                <button type="button" id="bw-sketch-reuse-cut">Cut with sketch</button>
                 <button type="button" id="bw-sketch-reuse-delete-sketch" class="is-danger">Delete working</button>
               </div>
             </fieldset>
@@ -934,6 +1013,21 @@
                 <button type="button" id="bw-sketch-reuse-underive">Underive</button>
               </div>
             </fieldset>
+            <fieldset>
+              <legend>External mounting holes</legend>
+              <p id="bw-sketch-external-help" class="is-wide">Edit a part in its assembly to project circular holes from another component. The link follows source dimensions and component placement.</p>
+              <label class="is-wide">Source hole feature<select id="bw-sketch-external-source"></select></label>
+              <label class="is-wide">Source circles<select id="bw-sketch-external-members" multiple size="4"></select></label>
+              <label>Name<input id="bw-sketch-external-name" maxlength="200" value="External mounting holes" /></label>
+              <label>Local plane<select id="bw-sketch-external-plane"><option value="XY">XY</option><option value="YZ">YZ</option><option value="ZX">ZX</option></select></label>
+              <label>Plane offset (mm)<input id="bw-sketch-external-z" type="number" step="any" value="0" /></label>
+              <p class="is-wide">Source and target planes must be parallel. Detach keeps the current circles and removes the link.</p>
+              <div class="ws-sketch-reuse-actions is-wide">
+                <button type="button" id="bw-sketch-external-create">Create projection</button>
+                <button type="button" id="bw-sketch-external-update">Update link</button>
+                <button type="button" id="bw-sketch-external-detach">Detach link</button>
+              </div>
+            </fieldset>
           </div>
           <p id="bw-sketch-reuse-error" class="ws-sketch-reuse-error" role="alert"></p>
           <footer><button type="button" id="bw-sketch-reuse-close">Close</button></footer>
@@ -975,18 +1069,19 @@
               </div>
             </fieldset>
             <fieldset class="is-wide" data-sheet-metal-fields="edge-flange" hidden disabled>
-              <legend>90-degree bend along one persistent base edge</legend>
+              <legend>Bend along one full base edge</legend>
               <div class="ws-v5-command-fields">
                 <label class="is-wide">Base flange<select name="baseFeatureId" id="bw-sheet-metal-base"></select></label>
                 <label class="is-wide">Profile segment<select name="segmentIndex" id="bw-sheet-metal-segment"></select></label>
                 <label>Bend side<select name="side"><option value="up">Up (top face)</option><option value="down">Down (bottom face)</option></select></label>
+                <label>Bend angle (degrees)<input name="bendAngleDegrees" type="number" inputmode="decimal" min="1" max="179" step="any" value="90" /></label>
                 <label>Bend radius (mm)<input name="edgeBendRadius" type="number" inputmode="decimal" min="0.05" max="1000" step="any" value="2" /></label>
                 <label>K-factor<input name="edgeKFactor" type="number" inputmode="decimal" min="0.01" max="1" step="any" value="0.44" /></label>
                 <label>Flange length (mm)<input name="flangeLength" type="number" inputmode="decimal" min="0.05" max="10000" step="any" value="20" /></label>
               </div>
             </fieldset>
             <p class="is-wide" id="bw-sheet-metal-summary"></p>
-            <p class="is-wide">Base flange extrudes one direct closed polyline profile by the sheet thickness as an exact new body. Edge flange fuses an exact 90-degree quarter-annulus bend plus flat wall along one selected persistent straight edge, with bend allowance computed exactly as (R + K·t)·θ. Miter flange, hem, jog, tab, partial-width and non-90-degree flanges, corner relief, bend and gauge tables, and flat patterns remain separate capabilities.</p>
+            <p class="is-wide">Create a sheet from a closed profile, then add flanges along its full straight edges. Set the bend angle from 1° to 179°, inner radius, K-factor, and straight leg length. Bend allowance is (R + K·t)·θ. Intersecting or unsupported geometry is rejected.</p>
           </div>
           <p id="bw-sheet-metal-error" class="ws-v5-command-error" role="alert"></p>
           <footer><button type="button" id="bw-sheet-metal-cancel">Cancel</button><button type="submit" class="ws-primary" id="bw-sheet-metal-apply">Create flange</button></footer>
@@ -1222,15 +1317,24 @@
           </div>
         </div>
       </dialog>
-      <dialog id="bw-drawing-pdf" class="ws-help ws-recover" aria-labelledby="bw-drawing-pdf-title">
+      <dialog id="bw-drawing-pdf" class="ws-help ws-recover ws-drawing-workspace" aria-labelledby="bw-drawing-pdf-title">
         <div class="ws-help-shell">
           <header class="ws-help-head">
-            <div><span>Drawing output</span><h2 id="bw-drawing-pdf-title">Print-ready PDF</h2></div>
-            <button type="button" id="bw-drawing-pdf-close" aria-label="Close PDF output">×</button>
+            <div><span>Drawing output</span><h2 id="bw-drawing-pdf-title">Drawing sheets and print</h2></div>
+            <nav class="ws-drawing-workspace-tabs" role="tablist" aria-label="Document workspace">
+              <button type="button" id="bw-drawing-pdf-close" role="tab" aria-selected="false" aria-label="Return to Model workspace">Model</button>
+              <span role="tab" aria-selected="true" tabindex="0">Drawing</span>
+            </nav>
           </header>
-          <div class="ws-recover-body">
-            <p>Create a drawing set with reusable ISO, ANSI, or DIN profiles, controlled layers and line fonts, multiple ordered sheets, custom sizes, per-sheet scales, and exact hidden-line views. A project without a drawing set exports one A4 sheet.</p>
+          <div class="ws-drawing-workspace-body">
+          <div class="ws-recover-body ws-drawing-workspace-controls">
+            <p>Create sheets and annotations here, then preview the exact active sheet. A project without a drawing set exports one A4 sheet.</p>
             <p id="bw-drawing-book-status" class="sk-note"></p>
+            <fieldset id="bw-drawing-pose-fieldset"><legend>Assembly drawing pose</legend>
+              <label>Pose <select id="bw-drawing-pose"><option value="">Assembled</option></select></label>
+              <p class="sk-note">Applies to every sheet in this drawing set. Choose a saved exploded view from Assembly → Explode. Model positions, mates and engineering measurements keep the assembled geometry.</p>
+              <p id="bw-drawing-pose-error" class="sk-note" role="alert" hidden></p>
+            </fieldset>
             <fieldset><legend>Named projection views</legend>
               <label>Saved view <select id="bw-drawing-view-select"><option value="">New named view</option></select></label>
               <label>Name <input id="bw-drawing-view-name" value="Manufacturing view" maxlength="120" autocomplete="off"></label>
@@ -1305,7 +1409,7 @@
             <label>Format
               <select id="bw-drawing-sheet-template">
                 <option value="iso-a4-landscape">ISO A4 landscape</option><option value="iso-a3-landscape">ISO A3 landscape</option>
-                <option value="iso-a2-landscape">ISO A2 landscape</option><option value="ansi-a-landscape">ANSI A landscape</option>
+                <option value="iso-a2-landscape">ISO A2 landscape</option><option value="iso-a1-landscape">ISO A1 landscape</option><option value="iso-a0-landscape">ISO A0 landscape</option><option value="ansi-a-landscape">ANSI A landscape</option>
                 <option value="ansi-b-landscape">ANSI B landscape</option><option value="din-a4-landscape">DIN A4 landscape</option>
                 <option value="din-a3-landscape">DIN A3 landscape</option><option value="custom">Custom size</option>
               </select>
@@ -1347,6 +1451,14 @@
               <div class="ws-tour-actions"><label>Type <select id="bw-drawing-associative-dimension-type"><option value="distance">Projected distance</option><option value="horizontal">Horizontal distance</option><option value="vertical">Vertical distance</option></select></label><label>Exact view <select id="bw-drawing-associative-dimension-view"></select></label><button type="button" id="bw-drawing-associative-dimension-capture">Use two selected subshapes</button></div>
               <label>Persistent references <textarea id="bw-drawing-associative-dimension-references" rows="3" placeholder="body-id|vertex|persistent-topology-name"></textarea></label>
               <label>Sheet label X,Y mm <input id="bw-drawing-associative-dimension-label" value="50,50" autocomplete="off"></label>
+              <div class="ws-tour-actions">
+                <label>尺寸公差 <select id="bw-drawing-associative-dimension-tolerance-kind"><option value="none">無</option><option value="symmetric">對稱 ±</option><option value="limits">上下限</option><option value="unilateral">單向</option></select></label>
+                <label hidden>公差量 mm <input id="bw-drawing-associative-dimension-tolerance-value" type="number" min="0" max="100000" step="0.001" value="0.1"></label>
+                <label hidden>單向方向 <select id="bw-drawing-associative-dimension-tolerance-direction"><option value="plus">正向 +</option><option value="minus">負向 −</option></select></label>
+                <label hidden>下偏差 mm <input id="bw-drawing-associative-dimension-tolerance-lower" type="number" min="-100000" max="100000" step="0.001" value="-0.1"></label>
+                <label hidden>上偏差 mm <input id="bw-drawing-associative-dimension-tolerance-upper" type="number" min="-100000" max="100000" step="0.001" value="0.1"></label>
+              </div>
+              <p class="sk-note">尺寸公差以毫米保存，不受圖紙比例影響；上下限以目前模型尺寸加上偏差重新計算。</p>
               <p class="sk-note">Select exactly two persistently named faces, edges, or vertices in the model, then capture them here. Resolution uses names only and never falls back to proximity or traversal order.</p>
               <div class="ws-tour-actions"><button type="button" id="bw-drawing-associative-dimension-add">Add placed dimension</button><button type="button" id="bw-drawing-associative-dimension-update">Update</button><button type="button" id="bw-drawing-associative-dimension-delete">Delete</button></div>
             </fieldset>
@@ -1365,6 +1477,14 @@
               <label>Saved dimension <select id="bw-drawing-model-dimension"><option value="">New imported dimension</option></select></label>
               <div class="ws-tour-actions"><label>Exact view <select id="bw-drawing-model-dimension-view"></select></label><label>Persistent feature ID <input id="bw-drawing-model-dimension-feature" autocomplete="off" placeholder="feature-extrude-1"></label><label>Driving field <select id="bw-drawing-model-dimension-field"><option value="h">Depth (h)</option><option value="r">Radius (r)</option><option value="t">Thickness (t)</option></select></label></div>
               <div class="ws-tour-actions"><label>Projection endpoint A X,Y <input id="bw-drawing-model-dimension-anchor-a" value="0,0" autocomplete="off"></label><label>Projection endpoint B X,Y <input id="bw-drawing-model-dimension-anchor-b" value="20,0" autocomplete="off"></label><label>Sheet label X,Y mm <input id="bw-drawing-model-dimension-label" value="40,40" autocomplete="off"></label></div>
+              <div class="ws-tour-actions">
+                <label>尺寸公差 <select id="bw-drawing-model-dimension-tolerance-kind"><option value="none">無</option><option value="symmetric">對稱 ±</option><option value="limits">上下限</option><option value="unilateral">單向</option></select></label>
+                <label hidden>公差量 mm <input id="bw-drawing-model-dimension-tolerance-value" type="number" min="0" max="100000" step="0.001" value="0.1"></label>
+                <label hidden>單向方向 <select id="bw-drawing-model-dimension-tolerance-direction"><option value="plus">正向 +</option><option value="minus">負向 −</option></select></label>
+                <label hidden>下偏差 mm <input id="bw-drawing-model-dimension-tolerance-lower" type="number" min="-100000" max="100000" step="0.001" value="-0.1"></label>
+                <label hidden>上偏差 mm <input id="bw-drawing-model-dimension-tolerance-upper" type="number" min="-100000" max="100000" step="0.001" value="0.1"></label>
+              </div>
+              <p class="sk-note">尺寸公差以毫米保存，不受圖紙比例影響；上下限以目前模型尺寸加上偏差重新計算。</p>
               <p class="sk-note">The value and authored expression come from the selected unsuppressed model feature. Endpoints are explicit exact-view coordinates; this does not claim topology-associative placement.</p>
               <div class="ws-tour-actions"><button type="button" id="bw-drawing-model-dimension-add">Import dimension</button><button type="button" id="bw-drawing-model-dimension-update">Update</button><button type="button" id="bw-drawing-model-dimension-delete">Delete</button></div>
             </fieldset>
@@ -1423,13 +1543,20 @@
                 <option value="10">10:1</option><option value="5">5:1</option><option value="2">2:1</option>
                 <option value="1">1:1</option><option value="0.5">1:2</option><option value="0.2">1:5</option>
                 <option value="0.1">1:10</option><option value="0.05">1:20</option><option value="0.02">1:50</option><option value="0.01">1:100</option>
+                <option value="0.005">1:200</option><option value="0.002">1:500</option><option value="0.001">1:1000</option>
+                <option value="0.0005">1:2000</option><option value="0.0002">1:5000</option><option value="0.0001">1:10000</option>
               </select>
             </label>
             <p class="sk-note">An explicit scale that cannot fit the current drawing is rejected instead of silently shrinking the model.</p>
             <div class="ws-tour-actions"><button type="button" id="bw-drawing-sheet-apply">Apply sheet</button><button type="button" id="bw-drawing-sheet-up">Move up</button><button type="button" id="bw-drawing-sheet-down">Move down</button><button type="button" id="bw-drawing-sheet-delete">Delete sheet</button></div>
             <p id="bw-drawing-pdf-output-status" class="sk-note" role="status" hidden></p>
             <p id="bw-drawing-pdf-output-error" class="ws-v5-command-error" role="alert" hidden></p>
-            <div class="ws-tour-actions"><button type="button" class="ws-primary" id="bw-drawing-pdf-download">Download PDF</button><button type="button" id="bw-drawing-pdf-print">Print</button></div>
+            <div class="ws-tour-actions ws-drawing-output-actions"><button type="button" class="ws-primary" id="bw-drawing-pdf-download">Download PDF</button><button type="button" id="bw-drawing-pdf-print">Print</button><button type="button" id="bw-drawing-svg-download" disabled>Download active sheet SVG</button><button type="button" id="bw-drawing-dxf-download" disabled>Download active sheet DXF</button></div>
+          </div>
+          <section class="ws-drawing-workspace-preview" aria-label="Active drawing sheet preview">
+            <div class="ws-drawing-preview-toolbar"><button type="button" id="bw-drawing-preview-refresh">Refresh exact preview</button><span id="bw-drawing-preview-status" role="status">Generate a preview to inspect the current sheet.</span></div>
+            <div class="ws-drawing-preview-paper"><img id="bw-drawing-preview-image" alt="Exact active drawing sheet" hidden /></div>
+          </section>
           </div>
         </div>
       </dialog>

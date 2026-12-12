@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 
@@ -31,10 +32,6 @@ function rootPart(document: JsonRecord): JsonRecord {
     || document.partDefinitions?.[0];
   assert.ok(part, 'browser document has no active part definition');
   return part;
-}
-
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
 }
 
 async function readPart(page: Page): Promise<JsonRecord> {

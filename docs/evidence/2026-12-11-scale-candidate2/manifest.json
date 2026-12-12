@@ -1,0 +1,21 @@
+{
+  "schema": "datumleaf.evidence-copy/v1",
+  "sourceDirectory": "D:\\Project\\Datumleaf-completion-20261211\\reports\\completion-candidate2-baseline-largest",
+  "transferVerifiedAgainstWindowsSha256": true,
+  "uncompressedReport": {
+    "bytes": 164582,
+    "sha256": "197e6368658013f1fa13deac7a4f45e212052368bdd1beb229862d1325a9caa7"
+  },
+  "files": [
+    {
+      "path": "report.json.gz",
+      "bytes": 15419,
+      "sha256": "3ac9c71d7c1f70817488438e8e05bb8cb133ef3660fb6d2e55cfd16fbd859fc2"
+    },
+    {
+      "path": "equipment-1000x10000-loaded.png",
+      "bytes": 225977,
+      "sha256": "2450b42dfd2246624946713a08cc3523959482c4ac9cb1b9d97ac50a51385a78"
+    }
+  ]
+}

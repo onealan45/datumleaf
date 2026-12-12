@@ -5,6 +5,8 @@
 // production control cannot disappear merely because an agent adapter has not
 // been written yet.
 
+import { STUDIO_V5_MEASUREMENT_TYPES } from './studio-v5-inspection.js';
+
 const clone = (value) => structuredClone(value);
 
 const attributeBinding = (attribute, value) => Object.freeze({ kind: 'attribute', attribute, value });
@@ -579,8 +581,9 @@ const COMMAND_FIELD_CONTRACTS = Object.freeze({
   ]),
   'inspection.measure': Object.freeze([
     textField('name', 'Measurement name', { required: true }),
-    enumField('measurementKind', 'Measurement type', ['bounding-box', 'minimum-clearance'], { required: true }),
+    enumField('measurementKind', 'Measurement type', STUDIO_V5_MEASUREMENT_TYPES.map(type => type.id), { required: true }),
     selectionField('bodies', 'Bodies', ['body'], { required: true, minItems: 1, maxItems: 2 }),
+    selectionField('references', 'Measurement references', ['vertex', 'edge', 'face'], { minItems: 0, maxItems: 2 }),
   ]),
 });
 
@@ -589,7 +592,17 @@ const projectControls = [
   control('history.redo', 'Redo', 'project', [idBinding('bw-redo'), attributeBinding('data-command-target', 'bw-redo')], { semanticAction: 'history.redo', adapter: 'available', permission: 'project.edit' }),
   control('diagnostics.design-check', 'Design check and feature diagnosis', 'project', [idBinding('bw-design-check')], { semanticAction: 'diagnostics.show', adapter: 'available', permission: 'ui.navigate', adapterTool: 'cad_ui' }),
   control('project.templates', 'Template library', 'project', [idBinding('bw-templates-open'), attributeBinding('data-command-target', 'bw-templates-open')], { adapter: 'available' }),
+  control('project.rename', 'Rename project', 'project', [idBinding('bw-project-name'), idBinding('bw-project-rename-name'), idBinding('bw-project-rename-apply')], {
+    semanticAction: 'document.previewCommit', adapter: 'available', permission: 'project.edit',
+    adapterTool: 'cad_preview', completionTool: 'cad_commit', operationKinds: ['project.rename'],
+    fields: [textField('name', 'Project name', { required: true, maxLength: 200 })],
+  }),
   control('project.save', 'Save project file', 'project', [idBinding('bw-save-file'), attributeBinding('data-command-target', 'bw-save-file')], { semanticAction: 'artifact.export-project', adapter: 'available', permission: 'artifact.export-project' }),
+  control('project.units', 'Project inspection units', 'project', [idBinding('bw-project-units')], {
+    semanticAction: 'document.previewCommit', adapter: 'available', permission: 'project.edit',
+    adapterTool: 'cad_preview', completionTool: 'cad_commit', operationKinds: ['project.setUnits'],
+    fields: [enumField('units', 'Readout units', ['mm', 'in'], { required: true })],
+  }),
   control('project.open', 'Open project, STEP, or DXF profile', 'project', [idBinding('bw-open-btn'), idBinding('bw-open-file'), attributeBinding('data-command-target', 'bw-open-btn')], {
     semanticAction: 'artifact.import',
     adapter: 'available',
@@ -604,8 +617,11 @@ const projectControls = [
   control('export.3mf', 'Export 3MF', 'project', [idBinding('bw-export-3mf'), attributeBinding('data-command-target', 'bw-export-3mf')], { semanticAction: 'artifact.export-3mf', adapter: 'available', permission: 'artifact.export-3mf' }),
   control('export.drawing', 'Export 2D drawing', 'project', [idBinding('bw-export-drawing'), attributeBinding('data-command-target', 'bw-export-drawing')], { semanticAction: 'artifact.export-drawing', adapter: 'available', permission: 'artifact.export-drawing' }),
   control('export.drawing-dxf', 'Export DXF drawing', 'project', [idBinding('bw-export-dxf'), attributeBinding('data-command-target', 'bw-export-dxf')], { semanticAction: 'artifact.export-drawing-dxf', adapter: 'available', permission: 'artifact.export-drawing' }),
-  control('export.drawing-pdf', 'Print or export drawing PDF', 'project', [idBinding('bw-export-pdf-open'), attributeBinding('data-command-target', 'bw-export-pdf-open')], { semanticAction: 'artifact.configure-drawing-pdf', adapter: 'available', permission: 'artifact.export-drawing' }),
+  control('export.drawing-pdf', 'Print or export drawing PDF', 'project', [idBinding('bw-export-pdf-open'), idBinding('bw-drawing-workspace-open'), attributeBinding('data-command-target', 'bw-export-pdf-open')], { semanticAction: 'artifact.configure-drawing-pdf', adapter: 'available', permission: 'artifact.export-drawing' }),
   control('app.help', 'Help', 'application', [idBinding('bw-help-open'), idBinding('bw-help-status'), attributeBinding('data-command-target', 'bw-help-open')], { adapter: 'available' }),
+  control('app.command-search', 'Search commands', 'application', [idBinding('bw-command-search-open')], { adapter: 'available' }),
+  control('document.return-assembly', 'Return from shared definition to assembly', 'project', [idBinding('bw-shared-definition-return')], { adapter: 'available' }),
+  control('command.search', 'Command search text', 'application', [idBinding('bw-command-search-input')], { semanticAction: 'control.setValue', adapter: 'available' }),
   control('app.fullscreen', 'Full screen', 'application', [idBinding('bw-fullscreen'), attributeBinding('data-command-target', 'bw-fullscreen')], {
     semanticAction: 'application.fullscreen',
     adapter: 'contextual',
@@ -746,13 +762,15 @@ const structuralMemberControl = control('model.structural-member', 'Structural m
   fields: [
     textField('name', 'Member name', { required: true }),
     selectionField('pathSketchId', 'Direct two-point polyline Path', ['sketch'], { required: true, minItems: 1, maxItems: 1 }),
-    enumField('familyId', 'Profile family', ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee'], { required: true }),
+    enumField('familyId', 'Profile family', ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion', 'rectangular-tube'], { required: true }),
     enumField('presetId', 'Profile preset', [
       'rect-20x10', 'rect-40x20', 'rect-60x30',
       'angle-30x30x3', 'angle-40x40x4', 'angle-50x50x5',
       'channel-50x25x4', 'channel-80x40x5', 'channel-100x50x6',
       'i-80x40x5', 'i-100x50x6', 'i-120x60x6',
       'tee-50x40x5', 'tee-70x50x6', 'tee-90x60x6',
+      't-slot-40x40-solid',
+      'rect-tube-40x40x2',
     ], { required: true }),
     enumField('anchor', 'Insertion point', [
       'top-left', 'top-center', 'top-right',
@@ -827,7 +845,7 @@ const directEditOperationKinds = Object.freeze(['directEdit.create', 'directEdit
 const directEditCommonFields = Object.freeze([
   textField('name', 'Direct-edit feature name', { required: true }),
   selectionField('targetBody', 'Target body', ['body'], { required: true, minItems: 1, maxItems: 1 }),
-  selectionField('targetFace', 'Persistent planar target face', ['face'], { required: true, minItems: 1, maxItems: 1 }),
+  selectionField('targetFace', 'Persistent target face', ['face'], { required: true, minItems: 1, maxItems: 1 }),
 ]);
 const directEditControl = (id, label, elementId, fields) => control(id, label, 'modeling', [
   idBinding(elementId),
@@ -843,6 +861,12 @@ const directEditControl = (id, label, elementId, fields) => control(id, label, '
   fields,
 });
 const directEditControls = [
+  directEditControl('model.change-radius', 'Change Radius', 'bw-change-radius-open', Object.freeze([
+    ...directEditCommonFields,
+    numberField('radius', 'Cylindrical hole radius in millimetres', {
+      required: true, minimum: 0.000001, maximum: 1_000_000,
+    }),
+  ])),
   directEditControl('model.direct-push-pull', 'Direct Push/Pull', 'bw-direct-push-pull-open', Object.freeze([
     ...directEditCommonFields,
     literalNumberField('distance', 'Signed face-normal distance in millimetres', {
@@ -948,6 +972,9 @@ const sketchReuseOperationKinds = Object.freeze([
   'sketch.derived.create',
   'sketch.derived.update',
   'sketch.derived.underive',
+  'sketch.external.create',
+  'sketch.external.update',
+  'sketch.external.detach',
 ]);
 
 const sketchReuseFieldControls = [
@@ -977,6 +1004,11 @@ const sketchReuseFieldControls = [
   ['derived-x', 'Derived-sketch translation X', 'bw-sketch-reuse-derived-x'],
   ['derived-y', 'Derived-sketch translation Y', 'bw-sketch-reuse-derived-y'],
   ['derived-angle', 'Derived-sketch angle', 'bw-sketch-reuse-derived-angle'],
+  ['external-source', 'External hole source feature', 'bw-sketch-external-source'],
+  ['external-members', 'External source circles', 'bw-sketch-external-members'],
+  ['external-name', 'External projected-sketch name', 'bw-sketch-external-name'],
+  ['external-plane', 'External target local plane', 'bw-sketch-external-plane'],
+  ['external-z', 'External target plane offset', 'bw-sketch-external-z'],
 ].map(([id, label, elementId, permission = 'ui.command-draft']) =>
   control(`dialog.sketch-reuse.field.${id}`, label, 'dialog-field', [idBinding(elementId)], {
     kind: 'field',
@@ -1015,6 +1047,10 @@ const sketchReuseActionControls = [
   }));
 
 const sketchReuseControls = [
+  control('model.ellipse', 'Parametric ellipse', 'modeling', [commandBinding('ellipse')], {
+    kind: 'action', workspaceId: 'solid', semanticAction: 'command.open', adapter: 'available', permission: 'ui.command-draft',
+    operationKinds: ['feature.extrude', 'feature.cut', 'feature.update'],
+  }),
   control('model.sketch-reuse', 'Sketch reuse', 'modeling', [idBinding('bw-sketch-reuse-open')], {
     kind: 'action',
     workspaceId: 'solid',
@@ -1025,12 +1061,19 @@ const sketchReuseControls = [
   }),
   ...sketchReuseFieldControls,
   ...sketchReuseActionControls,
+  ...['create', 'update', 'detach'].map((kind) => control(`dialog.sketch-reuse.external-${kind}`, `${kind} external hole projection`, 'dialog-action', [idBinding(`bw-sketch-external-${kind}`)], {
+    kind: 'dialog-action', semanticAction: 'command.commit', adapter: 'available', permission: 'project.edit',
+    adapterTool: 'cad_ui', completionTool: 'cad_commit', operationKinds: [`sketch.external.${kind}`],
+  })),
+  ...['extrude', 'cut'].map((kind) => control(`dialog.sketch-reuse.${kind}`, `${kind} linked sketch`, 'dialog-action', [idBinding(`bw-sketch-reuse-${kind}`)], {
+    kind: 'action', semanticAction: 'command.open', adapter: 'available', permission: 'ui.command-draft', operationKinds: [`feature.${kind}`],
+  })),
   control('dialog.sketch-reuse.close', 'Close sketch reuse', 'dialog-action', [idBinding('bw-sketch-reuse-close')], {
     kind: 'dialog-action', semanticAction: 'command.cancel', adapter: 'available', permission: 'ui.navigate',
   }),
 ];
 
-const sketchControls = ['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'].map((id) =>
+const sketchControls = ['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].map((id) =>
   control(`sketch.tool.${id}`, `${id} sketch tool`, 'sketch', [attributeBinding('data-sktool', id)], {
     kind: 'tool',
     workspaceId: 'sketch',
@@ -1155,6 +1198,7 @@ const dialogControls = [
   ['dialog.direct-edit.target-body', 'Set direct-edit target body', 'bw-direct-edit-target-body', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.target-face', 'Rebind direct-edit target face', 'bw-direct-edit-target-face', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.distance', 'Set direct Push/Pull signed distance', 'bw-direct-edit-distance', 'control.set', 'available', directEditOperationKinds],
+  ['dialog.direct-edit.radius', 'Set cylindrical hole radius', 'bw-direct-edit-radius', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.replacement-body', 'Set Replace Face source body', 'bw-direct-edit-replacement-body', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.replacement-face', 'Rebind Replace Face source face', 'bw-direct-edit-replacement-face', 'control.set', 'available', directEditOperationKinds],
   ['dialog.direct-edit.patch-face', 'Rebind Delete Face patch face', 'bw-direct-edit-patch-face', 'control.set', 'available', directEditOperationKinds],
@@ -1169,6 +1213,8 @@ const dialogControls = [
   ['dialog.weld-bead.cancel', 'Cancel weld-bead command', 'bw-weld-bead-cancel', 'command.cancel', 'available', weldBeadOperationKinds],
   ['dialog.clear.confirm', 'Confirm clear', 'bw-clear-confirm', 'document.previewCommit', 'available'],
   ['dialog.clear.cancel', 'Cancel clear', 'bw-clear-cancel', 'control.invoke', 'available'],
+  ['dialog.project-rename.cancel', 'Cancel project rename', 'bw-project-rename-cancel', 'control.invoke', 'available'],
+  ['dialog.command-search.close', 'Close command search', 'bw-command-search-close', 'control.invoke', 'available'],
   ['dialog.draft.keep', 'Keep editing draft', 'bw-draft-keep', 'control.invoke', 'available'],
   ['dialog.draft.discard', 'Discard draft', 'bw-draft-discard', 'control.invoke', 'available'],
   ['dialog.draft.apply', 'Apply draft and continue', 'bw-draft-apply', 'command.commit', 'available'],
@@ -1180,6 +1226,7 @@ const dialogControls = [
   ['dialog.addins.close', 'Close add-in manager', 'bw-addins-close', 'control.invoke', 'available'],
   ['dialog.addins.load', 'Load local add-in module', 'bw-addins-load', 'control.invoke', 'available'],
   ['dialog.drawing-pdf.close', 'Close drawing PDF output', 'bw-drawing-pdf-close', 'control.invoke', 'available'],
+  ['dialog.drawing-pose.select', 'Select assembled or exploded drawing pose', 'bw-drawing-pose', 'control.set', 'available', ['drawing.pose.set']],
   ['dialog.drawing-view.select', 'Select named drawing view', 'bw-drawing-view-select', 'control.set', 'available'],
   ['dialog.drawing-view.name', 'Set named drawing view name', 'bw-drawing-view-name', 'control.set', 'available'],
   ['dialog.drawing-view.direction', 'Set named drawing view direction', 'bw-drawing-view-direction', 'control.set', 'available'],
@@ -1335,6 +1382,8 @@ const dialogControls = [
   ['dialog.drawing-sheet.delete', 'Delete drawing sheet', 'bw-drawing-sheet-delete', 'command.commit', 'available'],
   ['dialog.drawing-pdf.download', 'Download drawing PDF', 'bw-drawing-pdf-download', 'artifact.export-drawing-pdf', 'available'],
   ['dialog.drawing-pdf.print', 'Print drawing PDF', 'bw-drawing-pdf-print', 'artifact.print-drawing-pdf', 'available'],
+  ['dialog.drawing-svg.download', 'Download active drawing sheet SVG', 'bw-drawing-svg-download', 'artifact.export-drawing', 'available'],
+  ['dialog.drawing-dxf.download', 'Download active drawing sheet DXF', 'bw-drawing-dxf-download', 'artifact.export-drawing-dxf', 'available'],
   ['dialog.pdm.open', 'Open PDM manager', 'bw-pdm-open', 'control.invoke', 'available'],
   ['dialog.pdm.close', 'Close PDM manager', 'bw-pdm-close', 'control.invoke', 'available'],
   ['dialog.pdm.initialize', 'Initialize PDM', 'bw-pdm-initialize', 'command.commit', 'available'],
@@ -1360,6 +1409,8 @@ const dialogControls = [
     semanticAction,
     adapter,
     operationKinds,
+    ...(['dialog.drawing-svg.download', 'dialog.drawing-dxf.download'].includes(id)
+      ? { permission: 'artifact.export-drawing' } : {}),
     ...(operationKinds.length
       ? {
           permission: 'project.edit',
@@ -1393,6 +1444,7 @@ const modelingLifecycleControls = [
   ['sketch.apply', 'Apply sketch feature', 'bw-sk-apply', 'available'],
   ['sketch.cancel', 'Cancel sketch feature', 'bw-sk-cancel', 'available'],
   ['sketch.project', 'Project reference edges', 'bw-sk-project', 'available'],
+  ['sketch.line.finish-open', 'Finish open line chain', 'bw-sk-finish-open', 'available'],
   ['sketch.presspull.start', 'Start press pull', 'bw-sk-presspull', 'available'],
   ['sketch.presspull.apply', 'Finish press pull', 'bw-presspull-apply', 'available', 'command.commit'],
   ['sketch.presspull.back', 'Back to sketch', 'bw-presspull-back', 'available'],
@@ -1586,6 +1638,7 @@ const panelControls = [
       }),
       familyDocumentEditVariant('inspector.context', 'assembly-feature.delete', 'Delete selected assembly cut or hole', 'assemblyFeature.delete'),
       familyDocumentEditVariant('inspector.context', 'occurrence.visibility', 'Toggle selected component visibility', 'component.update'),
+      familyDocumentEditVariant('inspector.context', 'occurrence.open-assembly', 'Edit the shared containing subassembly', 'document.activate'),
       familyDocumentEditVariant('inspector.context', 'occurrence.suppress', 'Suppress or restore selected component', 'component.update'),
       familyVariant('inspector.context', 'occurrence.isolate', 'Isolate or restore selected component', { adapter: 'available', permission: 'ui.select' }),
       familyVariant('inspector.context', 'occurrence.edit-context', 'Edit selected component in context', {
@@ -1636,6 +1689,7 @@ const auxiliaryControls = [
   control('viewport.context-toolbar', 'Selection context toolbar', 'viewport', [idBinding('bw-context-toolbar')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.select' }),
   control('viewport.mouse-gestures', 'Four-way mouse gesture menu', 'viewport', [idBinding('bw-mouse-gesture')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.select' }),
   control('viewport.orientation-manager', 'Saved view orientation manager', 'viewport', [idBinding('bw-orientation-list')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
+  control('viewport.projection', 'Viewport projection', 'viewport', [idBinding('bw-camera-projection')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
   control('viewport.display-state-manager', 'Saved display state manager', 'viewport', [idBinding('bw-display-state-list')], { kind: 'surface', semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
   control('viewport.scene-preset', 'Scene and lighting preset', 'viewport', [idBinding('bw-scene-preset')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
   control('viewport.scene-exposure', 'Scene exposure', 'viewport', [idBinding('bw-scene-exposure')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
@@ -1754,6 +1808,8 @@ const auxiliaryControls = [
   control('sketch.point.merge', 'Merge two sketch points', 'sketch-field', [controlIdBinding('sketch.point.merge')], { permission: 'ui.command-draft' }),
   control('dialog.command.field', 'Normal command dialog fields', 'dialog-field', [controlIdBinding('dialog.command.field')], { kind: 'field', semanticAction: 'command.setInput', adapter: 'available', permission: 'ui.command-draft' }),
   control('dialog.template.category', 'Template category', 'template', [controlIdBinding('dialog.template.category')], { semanticAction: 'template.filter', adapter: 'available' }),
+  control('tree.search', 'Search model tree', 'model-tree', [idBinding('bw-tree-search')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
+  control('tree.search.clear', 'Clear model tree search', 'model-tree', [idBinding('bw-tree-search-clear')], { semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
   ...[
     ['origin', 'Origin'],
     ['datums', 'Datums'],

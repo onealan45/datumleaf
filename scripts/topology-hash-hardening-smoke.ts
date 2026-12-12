@@ -44,6 +44,8 @@ const ocFactory = await import(pathToFileURL(resolve(vendorDir, 'replicad-oc.mod
 const namingModule = await import(pathToFileURL(resolve(root, 'src/static/studio-topo-naming.js')).href) as any;
 const oc = await ocFactory.default({ locateFile: () => resolve(vendorDir, 'replicad_single.wasm') });
 rc.setOC(oc);
+const originalHashCode = oc.TopoDS_Shape.prototype.HashCode;
+oc.TopoDS_Shape.prototype.HashCode = () => 7;
 
 const tie = (input: Array<{ id: string }>) => {
   try {
@@ -83,6 +85,8 @@ const exactFaces = topology.exactFaces(shape);
 const exactEdges = topology.exactEdges(shape);
 check('raw explorer finds all six exact box faces', exactFaces.length === 6);
 check('raw explorer finds all twelve exact box edges', exactEdges.length === 12);
+check('all exact candidates share an injected native hash',
+  [...exactFaces, ...exactEdges].every((candidate: any) => candidate.wrapped.HashCode(2147483647) === 7));
 const faceTable = exactFaces.map((face: any, index: number) => ({ name: `Fbox:${index}`, face: face.clone() }));
 let edgeTable: any[] & { diagnostics: any[] } = Object.assign([], { diagnostics: [] });
 let lookups: any = null;
@@ -134,6 +138,7 @@ try {
     fillet.shape.delete();
   }
 } finally {
+  oc.TopoDS_Shape.prototype.HashCode = originalHashCode;
   wireNames?.dispose();
   lookups?.dispose();
   topology.disposeWrappers(edgeTable.map((entry: any) => entry.edge));
@@ -148,5 +153,6 @@ console.log(JSON.stringify({
   exactFillet: { names: filletNameCount },
   suffixTie: tieForward,
   modifierHashIdentity: false,
+  nativeHashCollision: { allHashes: 7, exactIdentityAndNamesPreserved: true },
   displayHashAmbiguity: 'diagnosed-and-omitted',
 }));

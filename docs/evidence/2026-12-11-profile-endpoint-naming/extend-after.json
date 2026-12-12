@@ -1,0 +1,458 @@
+{
+  "schema": "datumleaf.sketch-extend/v1",
+  "ok": true,
+  "verifier": {
+    "path": "scripts/formcad-sketch-extend.mjs",
+    "sha256": "026237efb82ccb9e635d8bdfa6eee59ff648a61cd9f9c90f289bffe691710128"
+  },
+  "environment": {
+    "platform": "linux",
+    "node": "v24.24.0"
+  },
+  "checks": {
+    "lineToEndpoint": {
+      "endpoint": [
+        10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-coincident-1",
+        "kind": "coincident",
+        "a": "end",
+        "b": "corner"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcToEndpoint": {
+      "endpoint": [
+        20,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-coincident-1",
+        "kind": "coincident",
+        "a": "end",
+        "b": "corner"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineClosedTopology": {
+      "loops": [
+        {
+          "kind": "loop",
+          "segments": [
+            {
+              "kind": "line",
+              "entityId": "extend-line",
+              "a": [
+                0,
+                0
+              ],
+              "b": [
+                10,
+                0
+              ]
+            },
+            {
+              "kind": "line",
+              "entityId": "boundary",
+              "a": [
+                10,
+                0
+              ],
+              "b": [
+                10,
+                8
+              ]
+            },
+            {
+              "kind": "line",
+              "entityId": "top",
+              "a": [
+                10,
+                8
+              ],
+              "b": [
+                0,
+                8
+              ]
+            },
+            {
+              "kind": "line",
+              "entityId": "left",
+              "a": [
+                0,
+                8
+              ],
+              "b": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "dof": 0
+    },
+    "arcClosedTopology": {
+      "loops": [
+        {
+          "kind": "loop",
+          "segments": [
+            {
+              "kind": "arc",
+              "entityId": "extend-arc",
+              "a": [
+                40,
+                0
+              ],
+              "b": [
+                20,
+                0
+              ],
+              "center": [
+                30,
+                0
+              ],
+              "ccw": true
+            },
+            {
+              "kind": "line",
+              "entityId": "boundary",
+              "a": [
+                20,
+                0
+              ],
+              "b": [
+                40,
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "dof": 0
+    },
+    "lineStartEndpoint": {
+      "endpoint": [
+        -5,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "a",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "slopedLineDirection": {
+      "endpoint": [
+        7,
+        10
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "end",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineCircleNearestForward": {
+      "endpoint": [
+        7,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineCircleTangent": {
+      "endpoint": [
+        10,
+        3
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineFiniteArcBoundary": {
+      "endpoint": [
+        13,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "clockwiseArc": {
+      "endpoint": [
+        -10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "end",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcStartEndpoint": {
+      "endpoint": [
+        10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "a",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcCircleNearestForward": {
+      "endpoint": [
+        -5,
+        8.660254037844387
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcFiniteArcBoundary": {
+      "endpoint": [
+        -5,
+        -8.660254037844387
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "finiteLineMiss": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_NO_INTERSECTION",
+        "message": "No forward intersection exists on the selected finite boundary."
+      },
+      "sourceUnchanged": true
+    },
+    "backwardIntersection": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_NO_INTERSECTION",
+        "message": "No forward intersection exists on the selected finite boundary."
+      },
+      "sourceUnchanged": true
+    },
+    "fullCircleRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_NO_INTERSECTION",
+        "message": "No forward intersection exists on the selected finite boundary."
+      },
+      "sourceUnchanged": true
+    },
+    "coincidentLineRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_AMBIGUOUS_BOUNDARY",
+        "message": "Collinear curves have no unique boundary intersection."
+      },
+      "sourceUnchanged": true
+    },
+    "coincidentCircleRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_AMBIGUOUS_BOUNDARY",
+        "message": "Coincident circular curves have no unique boundary intersection."
+      },
+      "sourceUnchanged": true
+    },
+    "fixedEndpointRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_FIXED_ENDPOINT",
+        "message": "The endpoint is fixed. Unfix it before extending."
+      },
+      "sourceUnchanged": true
+    },
+    "sharedEndpointRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_SHARED_ENDPOINT",
+        "message": "This endpoint is shared by another curve. Separate that connection before extending."
+      },
+      "sourceUnchanged": true
+    },
+    "drivingDimensionPreserved": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_CONSTRAINT_CONFLICT",
+        "message": "Extend conflicts with an existing constraint. No geometry or constraints were changed."
+      },
+      "sourceUnchanged": true
+    },
+    "solvableBoundaryDriftRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_CONSTRAINT_CONFLICT",
+        "message": "Existing constraints would move other geometry or prevent this extension. No geometry or constraints were changed."
+      },
+      "sourceUnchanged": true,
+      "naiveSolvedStatus": "ok",
+      "naiveBoundaryX": 2
+    },
+    "placementRelationRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_RELATION_CONFLICT",
+        "message": "This endpoint or curve is used by a reusable-sketch placement relation. Edit that relation before extending."
+      },
+      "sourceUnchanged": true
+    },
+    "unrelatedReuseMetadata": {
+      "endpoint": [
+        10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-coincident-1",
+        "kind": "coincident",
+        "a": "end",
+        "b": "corner"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "uniquePicking": {
+      "endpointTieRefused": true,
+      "boundaryTieRefused": true,
+      "orderIndependent": true,
+      "explicitBoundarySelected": true
+    },
+    "trimUnchanged": {
+      "endpoint": [
+        0,
+        0
+      ],
+      "finiteIntersectionSemantics": true
+    },
+    "exactNativeSolids": {
+      "bodies": [
+        {
+          "volume": 320.0000000000001,
+          "bounds": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              10,
+              8,
+              4
+            ]
+          ],
+          "surfaceArea": 304,
+          "brepSha256": "91ed060a6c5d230540efcb6db78b016b094e379838f7427d805b4d8a03c6651e"
+        },
+        {
+          "volume": 628.3185307179589,
+          "bounds": [
+            [
+              20,
+              0,
+              0
+            ],
+            [
+              40,
+              10,
+              4
+            ]
+          ],
+          "surfaceArea": 519.822971502571,
+          "brepSha256": "0958abfc877e5df0e296f383e36b24f1fddace90586222b263972670d133edfd"
+        }
+      ],
+      "rectangleVolume": 320,
+      "semicircleVolume": 628.3185307179587,
+      "documentHash": "56be74c8484967e828eec18f060f033c7da9c456569a7f32ec2bda162909967a"
+    },
+    "freshWorkerReopen": {
+      "documentHash": "56be74c8484967e828eec18f060f033c7da9c456569a7f32ec2bda162909967a",
+      "exactGeometryUnchanged": true,
+      "projectSha256": "8daa2bda8a206b4ab0998d5ec086b9f097ec79e99c3cc1173e741be63a5fab48"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "scope": "Read-only independent service diagnostic; no product change, exact kernel not invoked.",
+  "projectKind": "part",
+  "savedMeasurements": [
+    {
+      "id": "review-part-measurement",
+      "name": "Review saved part envelope",
+      "kind": "bounding-box",
+      "definition": {
+        "bodyIds": [
+          "body-measurement-ui-ring"
+        ]
+      },
+      "visible": true
+    }
+  ],
+  "treeMeasurements": [],
+  "detail": {
+    "code": "MISSING_REFERENCE",
+    "message": "measurement \"review-part-measurement\" does not exist."
+  },
+  "partParameter": {
+    "id": "part-measurement-ui-ring:param:outer_dia",
+    "partId": "part-measurement-ui-ring",
+    "before": 30.123456,
+    "after": 31.123456,
+    "changeSet": {
+      "created": [],
+      "updated": [
+        {
+          "kind": "project",
+          "id": "project-measurement-ui-ring",
+          "name": "Exact circular measurements"
+        },
+        {
+          "kind": "part",
+          "id": "part-measurement-ui-ring",
+          "name": "Exact circular measurements"
+        },
+        {
+          "kind": "parameter",
+          "id": "part-measurement-ui-ring:param:outer_dia",
+          "name": "outer_dia"
+        }
+      ],
+      "deleted": [],
+      "remapped": [],
+      "invalidated": [],
+      "rebuilt": [],
+      "unchangedAssertions": [],
+      "parameterDiffs": [],
+      "transformDiffs": [],
+      "visibilityDiffs": [],
+      "aliases": {},
+      "documentHashBefore": "48359e229d6de8ac7fab0a64419e0f047d74ef9f698495a8761f6e773ef6d5b1",
+      "documentHashAfter": "41d92d8de36d0ab05f02474ccf2fa25d04c453a15750c25d542f6a7f48125f1c"
+    }
+  },
+  "radiusGeometries": [
+    "circle",
+    "cylinder"
+  ]
+}

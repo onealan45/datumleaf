@@ -863,6 +863,13 @@ export function resolveStudioSketchBlockDefinitions(part, options = {}) {
   ]));
 }
 
+export function assertStudioConstrainedSolidProfile(resolved, feature) {
+  if (!resolved.exactEntities.some((entity) => entity.kind === 'spline')) return;
+  if (resolved.loops.length !== 1 || feature?.pattern) {
+    fail('SKETCH_SPLINE_PROFILE_SCOPE', 'Spline solid profiles require one connected closed contour without a profile pattern. Use a separate Cut for holes and a body pattern for repeated solids.');
+  }
+}
+
 export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
   assertStudioSketchInstancesPart(part);
   const evaluate = options.evaluate || ((value) => {
@@ -891,6 +898,7 @@ export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
     if (resolving.has(currentId)) fail('CYCLIC_DERIVED_SKETCH', 'Derived sketch cycle reached "' + currentId + '".');
     const sketch = sketches.get(currentId);
     if (!sketch) fail('MISSING_CONSTRAINED_SKETCH', 'Constrained sketch "' + currentId + '" does not exist.');
+    if (sketch.extensions?.externalProjection) fail('EXTERNAL_REFERENCE_CONTEXT_REQUIRED', 'Resolve this external sketch against its current project and assembly before using its members.');
     resolving.add(currentId);
     const source = sketch.constrained;
     const flattened = { entities: [], constraints: [] };

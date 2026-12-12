@@ -68,10 +68,15 @@ check('assembly drawing compound does not prove every exact body instance',
   && hlrPerformance.uniqueExactBodySourceCount === 2
   && hlrPerformance.placedCompoundEvidence?.brepValid === true
   && hlrPerformance.placedCompoundEvidence.solidCount === 2);
-check('assembly drawing did not execute exactly one assembly HLR per view',
+const projectionGroups = hlrPerformance.projectionGroups;
+check('assembly drawing did not account for every exact projection group',
   hlrPerformance.requestedViewCount === 4
-  && hlrPerformance.assemblyHlrPasses === 4
-  && hlrPerformance.exactHlrPasses === 4);
+  && projectionGroups?.length === 4
+  && projectionGroups.every((entry: JsonRecord) => entry.componentCount === 2
+    && Number.isInteger(entry.groupCount) && entry.groupCount >= 1 && entry.groupCount <= 2
+    && entry.method === 'native-placed-tolerance-bounds-camera-projection')
+  && hlrPerformance.assemblyHlrPasses === projectionGroups.reduce((sum: number, entry: JsonRecord) => sum + entry.groupCount, 0)
+  && hlrPerformance.exactHlrPasses === hlrPerformance.assemblyHlrPasses);
 check('assembly drawing retained per-occurrence HLR work',
   hlrPerformance.occurrenceHlrPasses === 0
   && hlrPerformance.naivePerViewOccurrenceHlrPasses === 8

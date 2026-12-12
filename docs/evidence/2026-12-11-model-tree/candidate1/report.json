@@ -1,0 +1,121 @@
+{
+  "schema": "datumleaf.offline-model-tree/v1",
+  "ok": true,
+  "htmlSha256": "2bb670963326f6469125b63a278cbbb20cadc9ef2c00901fbea5951f2cdb0bef",
+  "verifier": {
+    "path": "scripts/offline-model-tree-smoke.mjs",
+    "sha256": "f6205c056d18e26c4092265cb7411036d465267a792575cba5e71f6e4f4ff96f",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/representative-scale.mjs",
+        "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+      },
+      {
+        "path": "tests/assembly-runtime/two-part-constrained.partmode.json",
+        "sha256": "38665db8d67bb30318f239c5c657bbc699d136918690fc5bc8477591c423ccc1"
+      },
+      {
+        "path": "src/static/studio-model-tree.js",
+        "sha256": "78cf67f60f2cde6827c5c84d896695930ce4dc04d95e7c291fb7562ccf6e96fb"
+      }
+    ]
+  },
+  "environment": {
+    "platform": "win32",
+    "node": "v24.19.0",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browserChannel": "chrome",
+    "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "checks": {
+    "initialWindow": {
+      "windowed": "true",
+      "logicalRows": 1100,
+      "mountedRows": 28,
+      "minimumRowHeight": 28,
+      "capacity": 43,
+      "scrollTop": 0,
+      "scrollHeight": 32243,
+      "viewportHeight": 815,
+      "analyticVolumeChecks": 1000,
+      "allAnalyticVolumes": true,
+      "absentOffscreenRow": true
+    },
+    "searchCollapsedAndExport": {
+      "bodyId": "rep-module-occ-0/rep-child-1:body-r0001",
+      "runtimeOccurrenceId": "rep-module-occ-0/rep-child-1",
+      "selectedBodyId": "rep-module-occ-0/rep-child-1:body-r0001",
+      "selectedOccurrenceId": "rep-module-occ-0/rep-child-1",
+      "collapsedRows": 1090,
+      "originalExpansionRestored": true,
+      "exportChoiceRetainedAcrossUnmount": true
+    },
+    "keyboardAcrossWindows": {
+      "lastBodyId": "rep-module-occ-99/rep-child-9:body-r0009",
+      "previousBodyId": "rep-module-occ-99/rep-child-8:body-r0008",
+      "atEnd": {
+        "windowed": "true",
+        "logicalRows": 1090,
+        "mountedRows": 34,
+        "minimumRowHeight": 28,
+        "capacity": 43,
+        "scrollTop": 31063,
+        "scrollHeight": 31963,
+        "viewportHeight": 815
+      },
+      "homeAndExpansion": true
+    },
+    "bomReveal": {
+      "bodyId": "rep-module-occ-0/rep-child-0:body-r0000",
+      "runtimeOccurrenceId": "rep-module-occ-0/rep-child-0",
+      "windowed": "true",
+      "logicalRows": 1100,
+      "mountedRows": 33,
+      "minimumRowHeight": 28,
+      "capacity": 43,
+      "scrollTop": 156,
+      "scrollHeight": 32243,
+      "viewportHeight": 815
+    },
+    "viewportReveal": {
+      "bodyId": "rep-module-occ-99/rep-child-9:body-r0009",
+      "windowed": "true",
+      "logicalRows": 1100,
+      "mountedRows": 34,
+      "minimumRowHeight": 28,
+      "capacity": 43,
+      "scrollTop": 31343,
+      "scrollHeight": 32243,
+      "viewportHeight": 815
+    },
+    "selectionRetainsRows": {
+      "sameRow": true,
+      "mutations": 0
+    },
+    "assemblyDocumentUnchanged": {
+      "beforeHash": "a178e58f77b2127696b3fd2562a66d0babebf67b9b34fd341ad85ec94c5936d4",
+      "afterHash": "a178e58f77b2127696b3fd2562a66d0babebf67b9b34fd341ad85ec94c5936d4"
+    },
+    "partFeatureBodySketchDatumSearch": {
+      "queries": [
+        "Base block extrude",
+        "Base block solid",
+        "Searchable maintenance profile",
+        "datum-base-x"
+      ],
+      "emptyAndClear": true
+    },
+    "mobilePartSearch": {
+      "width": 390,
+      "height": 844,
+      "documentUnchanged": true
+    }
+  },
+  "errors": [],
+  "networkRequests": []
+}

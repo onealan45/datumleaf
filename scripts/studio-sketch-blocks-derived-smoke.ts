@@ -691,14 +691,15 @@ expectTypedRejection('consume an open first-class sketch as a solid profile', pr
     resultPolicy: { kind: 'new-body', bodyName: 'Invalid open profile' },
   },
 }], 'SKETCH_INSTANCES_PROFILE_OPEN', /does not form closed profiles/u);
-expectTypedRejection('consume a spline first-class sketch before exact side naming exists', project, [{
+const splineConsumer = apply(project, 'consume spline with exact construction history', [{
   kind: 'feature.extrude',
   input: {
-    id: 'feature-spline-profile-probe', name: 'Unsupported spline profile extrusion',
+    id: 'feature-spline-profile-probe', name: 'Spline profile extrusion',
     sketchId: 'sketch-spline-profile', height: 2,
-    resultPolicy: { kind: 'new-body', bodyName: 'Unsupported spline profile' },
+    resultPolicy: { kind: 'new-body', bodyName: 'Spline profile' },
   },
-}], 'DOCUMENT_VALIDATION_FAILED', /spline profiles remain unsupported for solids/u);
+}]);
+check('closed spline consumer was not persisted', runtimeTools.studioV5RootPart(splineConsumer).features.some((entry: JsonRecord) => entry.id === 'feature-spline-profile-probe'));
 expectTypedRejection('reinterpret a first-class sketch on an unrelated face', project, [{
   kind: 'feature.extrude',
   input: {
@@ -919,37 +920,50 @@ check(`a free 1e-6-scale quarter-arc block did not preserve exactly three rigid-
     [[20e-6, 0], [25e-6, 5e-6]], 1e-10));
 
 let semicircleExactProject = projectTools.createEmptyStudioV5PartProject({
-  projectId: 'sketch-semicircle-naming-refusal', name: 'Semicircle naming refusal', units: 'mm',
+  projectId: 'sketch-semicircle-naming', name: 'Semicircle', units: 'mm',
 }) as JsonRecord;
-semicircleExactProject = apply(semicircleExactProject, 'create-semicircle-naming-refusal', [
+semicircleExactProject = apply(semicircleExactProject, 'create-semicircle-naming', [
   {
     kind: 'sketch.blockDefinition.create',
     input: {
-      id: 'block-semicircle-refusal', name: 'Semicircle refusal block', insertionPoint: [0, 0],
+      id: 'block-semicircle', name: 'Semicircle block', insertionPoint: [0, 0],
       constrained: semicircleBlockConstrained(),
     },
   },
   {
     kind: 'sketch.constrained.create',
-    input: { id: 'sketch-semicircle-refusal', name: 'Semicircle refusal sketch', plane: 'XY', z: 0, constrained: probeSeed },
+    input: { id: 'sketch-semicircle', name: 'Semicircle sketch', plane: 'XY', z: 0, constrained: probeSeed },
   },
   {
     kind: 'sketch.blockInstance.create',
     input: {
-      sketchId: 'sketch-semicircle-refusal', id: 'semicircle-refusal-instance',
-      definitionId: 'block-semicircle-refusal',
+      sketchId: 'sketch-semicircle', id: 'semicircle-instance',
+      definitionId: 'block-semicircle',
       transform: { translation: [0, 0], angleDeg: 0, scale: 1 }, fixed: false,
     },
   },
   {
     kind: 'feature.extrude',
     input: {
-      id: 'feature-semicircle-refusal', name: 'Semicircle naming refusal extrusion',
-      sketchId: 'sketch-semicircle-refusal', height: 1,
-      resultPolicy: { kind: 'new-body', bodyName: 'Semicircle naming refusal' },
+      id: 'feature-semicircle', name: 'Semicircle extrusion',
+      sketchId: 'sketch-semicircle', height: 1,
+      resultPolicy: { kind: 'new-body', bodyName: 'Semicircle' },
     },
   },
 ]);
+
+// The same profile inline lacks the linked sketch's point IDs at sweep creation.
+const { entities: inlineEntities, constraints: inlineConstraints } = semicircleBlockConstrained();
+const inlineSemicircle = apply(projectTools.createEmptyStudioV5PartProject({
+  projectId: 'sketch-semicircle-inline', name: 'Inline semicircle', units: 'mm',
+}), 'create-inline-semicircle', [{
+  kind: 'feature.extrude',
+  input: {
+    id: 'feature-semicircle-inline', name: 'Inline semicircle extrusion',
+    sketch: { z: 0, constrained: { entities: inlineEntities, constraints: inlineConstraints } }, height: 1,
+    resultPolicy: { kind: 'new-body', bodyName: 'Inline semicircle' },
+  },
+}]);
 
 let linkedCutStockProject = projectTools.createEmptyStudioV5PartProject({
   projectId: 'sketch-linked-cut-exact', name: 'Linked Cut exact worker proof', units: 'mm',
@@ -1032,6 +1046,7 @@ type ExactPhase = {
 
 let kernel: HeadlessKernel | null = null;
 let exactRevision = 0;
+let auxiliaryPositive = 0;
 async function rebuildExact(document: JsonRecord, label: string): Promise<ExactPhase> {
   exactRevision += 1;
   const result = await kernel!.request({
@@ -1125,6 +1140,7 @@ async function rebuildAuxiliaryExact(document: JsonRecord, revision: number, lab
     result.kind === 'rebuild-result' && result.errors?.length === 0 && result.warnings?.length === 0);
   check(`${label} auxiliary exact evidence is not bound to its canonical document hash`,
     result.effectiveDocumentHash === runtimeTools.studioV5CanonicalHash(document));
+  auxiliaryPositive += 1;
   return result;
 }
 
@@ -1153,23 +1169,43 @@ try {
   kernel = await createHeadlessKernel();
   await kernel.waitForKernel();
 
-  const semicircleRefusalResult = await kernel.request({
-    kind: 'rebuild', requestId: 'semicircle-naming-refusal-1',
-    projectId: semicircleExactProject.projectId, revision: 1,
-    document: semicircleExactProject, includeExactBrep: true,
+  const semicircleResult = await rebuildAuxiliaryExact(semicircleExactProject, 1, 'semicircle-block');
+  const semicircle = auxiliaryBody(semicircleExactProject, semicircleResult, 'feature-semicircle', 'semicircle block');
+  check('semicircle extrusion lost its exact half-cylinder geometry',
+    closeBounds(semicircle.geometry.bounds, [[-5, 0, 0], [5, 5, 1]])
+    && closeTo(semicircle.geometry.volume, 12.5 * Math.PI)
+    && semicircle.geometry.faceCount === 4
+    && semicircle.geometry.edgeCount === 6
+    && semicircle.geometry.vertexCount === 4);
+  const member = (id: string) => instanceTools.studioSketchBlockMemberId('semicircle-instance', id);
+  const seam = `E(Ffeature-semicircle:side:${member('semi-arc')}|Ffeature-semicircle:side:${member('semi-diameter')})`;
+  for (const [point, x] of [['semi-a', 5], ['semi-b', -5]] as const) {
+    const name = `${seam}:point:sketch-semicircle/${encodeURIComponent(member(point))}`;
+    const edge = semicircle.mesh.edges.find((entry: JsonRecord) => entry.name === name);
+    check(`semicircle lost the vertical edge at ${point}`,
+      edge?.sig.curveType === 'LINE' && closeTo(edge.sig.l, 1) && closeBounds([edge.sig.p], [[x, 0, 0.5]]));
+  }
+
+  const refusal = await kernel.request({
+    kind: 'rebuild', requestId: 'semicircle-inline-1',
+    projectId: inlineSemicircle.projectId, revision: 1,
+    document: inlineSemicircle, includeExactBrep: true,
   }, 180_000) as JsonRecord;
-  check('semicircle naming refusal did not return a bounded production-worker rebuild result',
-    semicircleRefusalResult.kind === 'rebuild-result'
-    && semicircleRefusalResult.effectiveDocumentHash === runtimeTools.studioV5CanonicalHash(semicircleExactProject)
-    && semicircleRefusalResult.warnings?.length === 0
-    && semicircleRefusalResult.errors?.length === 1);
-  const semicircleRefusal = semicircleRefusalResult.errors[0];
-  const semicircleRefusalDiagnostics = JSON.stringify(semicircleRefusal.diagnostics || []);
-  check(`semicircle seam ambiguity was not refused with exact member evidence: ${JSON.stringify(semicircleRefusal)}`,
-    semicircleRefusal.featureId === 'feature-semicircle-refusal'
-    && semicircleRefusal.code === 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX'
-    && semicircleRefusalDiagnostics.includes('semi-arc')
-    && semicircleRefusalDiagnostics.includes('semi-diameter'));
+  check('inline semicircle did not return a single naming refusal',
+    refusal.kind === 'rebuild-result'
+    && refusal.effectiveDocumentHash === runtimeTools.studioV5CanonicalHash(inlineSemicircle)
+    && refusal.warnings?.length === 0 && refusal.errors?.length === 1);
+  const error = refusal.errors[0];
+  check(`inline semicircle lost its seam ambiguity evidence: ${JSON.stringify(error)}`,
+    error.featureId === 'feature-semicircle-inline'
+    && error.code === 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX'
+    && error.diagnostics.some((entry: JsonRecord) => entry.code === error.code
+      && entry.topologyKind === 'edge' && entry.candidateCount === 2
+      && entry.persistentBaseName.includes('side:cs-arc-') && entry.persistentBaseName.includes('side:cs-line-')));
+  const refusedBody = refusal.bodies.find((entry: JsonRecord) => entry.bodyId === error.bodyId);
+  check('ambiguous inline semicircle published geometry',
+    refusedBody?.error?.code === error.code && refusedBody.lastValid === false
+    && refusedBody.mesh === null && refusedBody.geometry === null && refusedBody.exactBrep == null);
 
   const arcExactResult = await rebuildAuxiliaryExact(arcBlockProject, 1, 'tiny-free-arc-blocks');
   const exactQuarterArc = auxiliaryBody(arcBlockProject, arcExactResult, 'feature-exact-quarter-arc', 'exact quarter-arc block');
@@ -1652,7 +1688,7 @@ console.log(JSON.stringify({
     afterUnderive: { linked: [16, 10], underivedArea: 258 },
   },
   exact: {
-    rebuilds: { main: exactRevision, auxiliaryPositive: 3, boundedNegative: 1, total: exactRevision + 4 },
+    rebuilds: { main: exactRevision, auxiliaryPositive, boundedNegative: 1, total: exactRevision + auxiliaryPositive + 1 },
     initial: { targetVolume: 900, derivedVolume: 540 },
     bothEdited: { targetVolume: 1440, derivedVolume: 864 },
     explodedLinked: { targetVolume: 1290, derivedVolume: 774 },
@@ -1660,7 +1696,8 @@ console.log(JSON.stringify({
     inheritedSupport: { plane: 'YZ', offset: 7, volume: 24 },
     linkedCut: { stockVolume: 2000, resultVolume: 1920, faces: 10, edges: 24, vertices: 16 },
     analyticArc: { quarterSectorVolume: 6.25 * Math.PI, faces: 5, edges: 9, vertices: 6 },
-    boundedSemicircleRefusal: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX',
+    semicircleBlock: { volume: 12.5 * Math.PI, namedEndpoints: ['semi-a', 'semi-b'] },
+    inlineSemicircleRefusal: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX',
     topology: { faces: 10, edges: 24, vertices: 16, persistentNames: 'complete' },
     brepSha256: {
       target: underivedExact!.targetBrepHash,
@@ -1689,9 +1726,9 @@ console.log(JSON.stringify({
     'inline-ghost-blockInstances', 'inline-ghost-relations', 'inline-ghost-derivedFrom',
     'overlong-sketch-id', 'overlong-instance-id',
     'zero-scale', 'negative-scale', 'nonpositive-scale-parameter',
-    'open-profile-solid', 'spline-profile-solid', 'linked-on-face', 'linked-revolve',
+    'open-profile-solid', 'linked-on-face', 'linked-revolve',
     'mirror-chirality', 'resolved-entity-budget', 'dense-solver-work-budget',
-    'derived-direct-membership-edit', 'semicircle-topology-naming-ambiguity',
+    'derived-direct-membership-edit', 'inline-semicircle-topology-naming-ambiguity',
   ],
 }, null, 2));
 

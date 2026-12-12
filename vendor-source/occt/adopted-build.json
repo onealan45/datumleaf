@@ -1,0 +1,431 @@
+{
+  "schema": "datumleaf.adopted-occt/v1",
+  "buildRun": {
+    "id": 48618669188,
+    "head": "624e8ee49cb7ddeb574283554cde258948bbb90b",
+    "url": "https://github.com/onealan45/datumleaf/actions/runs/48618669188",
+    "artifacts": [
+      {
+        "id": 16443786991,
+        "name": "occt-iges-candidate-624e8ee49cb7ddeb574283554cde258948bbb90b",
+        "zipSha256": "6afbaa0cbb50274655016e99575e834e82cd76918c666de6a26dca8d39f5bdc8"
+      },
+      {
+        "id": 16444391317,
+        "name": "occt-iges-candidate-repeat-624e8ee49cb7ddeb574283554cde258948bbb90b",
+        "zipSha256": "d254fffec4eacb4be1610eb7ecbcecc91b75f8279c876807fe1ce5f8847d4257"
+      }
+    ]
+  },
+  "upstreamSourceIdentity": "vendor-source/occt/provenance.json",
+  "image": "donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d",
+  "occtVersion": "7.6.2",
+  "emscriptenVersion": "3.1.14",
+  "buildMode": "pinned-image OCCT objects; rebuilt 20 reviewed native owner bindings and added bindings; deterministic relink",
+  "allOcctObjectsRecompiled": false,
+  "payloads": [
+    {
+      "name": "replicad_iges_candidate.js",
+      "bytes": 136141,
+      "sha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b"
+    },
+    {
+      "name": "replicad_iges_candidate.wasm",
+      "bytes": 11811748,
+      "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
+    },
+    {
+      "name": "replicad_iges_candidate.d.ts",
+      "bytes": 412640,
+      "sha256": "a676a33c89aa11f01f4ba70f5b92bd4061afd7cdd08dbd9ad7803530296996ea"
+    },
+    {
+      "name": "replicad_iges_candidate.js.link-inputs.json",
+      "bytes": 1644032,
+      "sha256": "3693e337c455d20e81414da73cbd8ed8224346ada91c7ee43507ae8d980e5999"
+    },
+    {
+      "name": "determinism-inputs.json",
+      "bytes": 1308,
+      "sha256": "2cf3219d8f8ba9da4f697ddf7b0b5d3a4cea20015d8ec29353a29297ff0b801a"
+    },
+    {
+      "name": "occt-source-inputs.tar.gz",
+      "bytes": 55199628,
+      "sha256": "c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde"
+    },
+    {
+      "name": "analyzer-lifetime-patch.json",
+      "bytes": 1248,
+      "sha256": "d49139e031bae80e37b0228982878051c5d460f69b1e8ffe262a136086e16e83"
+    },
+    {
+      "name": "analyzer-rebuild.json",
+      "bytes": 1427,
+      "sha256": "288d733c4d241a720cc6231f8c5cf4c439bd9184e02038fdaa54a1a751dde202"
+    },
+    {
+      "name": "shape-lifetime-patch.json",
+      "bytes": 9377,
+      "sha256": "92dcb79a14ce7a33e07952676d87e26943c849920b22563e424f54325bb33edc"
+    },
+    {
+      "name": "shape-rebuild.json",
+      "bytes": 15570,
+      "sha256": "77343d5bb89d61352dfe62bf6623789a86af19a1c721335d92560c873ce75bd8"
+    }
+  ],
+  "vendorMapping": {
+    "replicad_iges_candidate.js": "src/static/vendor/replicad-oc.module.js",
+    "replicad_iges_candidate.wasm": "src/static/vendor/replicad_single.wasm"
+  },
+  "recipeFiles": [
+    {
+      "path": "vendor-source/occt/Dockerfile.upstream",
+      "bytes": 1671,
+      "sha256": "c2a94be59c9cbc2476158c5cd2989d313af836c61ec9f96fbe6b56953c257333"
+    },
+    {
+      "path": "vendor-source/occt/LICENSE-opencascadejs.txt",
+      "bytes": 26526,
+      "sha256": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331"
+    },
+    {
+      "path": "vendor-source/occt/LICENSE-replicad-opencascadejs.txt",
+      "bytes": 1063,
+      "sha256": "7a3c098c1cf5d8de05efa0b930e7c8398c221da2a59032b617057fb7f122cf70"
+    },
+    {
+      "path": "vendor-source/occt/candidate/analyzer-lifetime.py",
+      "bytes": 4296,
+      "sha256": "f732dc632eef8ff41c087d75348908b4448bd9286552cd4b4921a116084292d7"
+    },
+    {
+      "path": "vendor-source/occt/candidate/candidate.py",
+      "bytes": 15531,
+      "sha256": "a536047a202c40791d289a70da70917037d89629267114945f78a0033e762dff"
+    },
+    {
+      "path": "vendor-source/occt/candidate/custom_build_iges.yml",
+      "bytes": 13787,
+      "sha256": "ff445fcc66dad6367d90303a9d51c4de8af457d2a3109b0cf9f1006f6683c90b"
+    },
+    {
+      "path": "vendor-source/occt/candidate/deterministic-build.py",
+      "bytes": 10068,
+      "sha256": "b042437b78049aaba6d5256ab4730d934ba6c821dcc21db39e23eede723fdd07"
+    },
+    {
+      "path": "vendor-source/occt/candidate/face-offset-bindings.cpp",
+      "bytes": 1044,
+      "sha256": "0d3118af3542a9c42fb8a3f4ef131e105ba7081c5e8be802dc4b1796af2351c1"
+    },
+    {
+      "path": "vendor-source/occt/candidate/geometric-value-owner-baseline.json",
+      "bytes": 5099,
+      "sha256": "9606388e52fdda1ccfa35d82a8bd93946ecc4f16e23e533ec8da69fa11112b05"
+    },
+    {
+      "path": "vendor-source/occt/candidate/rebuild-analyzer.py",
+      "bytes": 3210,
+      "sha256": "c1177c2849e7d7b32fd45c801436871ed6f98ce1c7f844ff2ddac08adb9073ed"
+    },
+    {
+      "path": "vendor-source/occt/candidate/rebuild-shape-lifetime.py",
+      "bytes": 3698,
+      "sha256": "b9f32f809e3a920d5403e80d77fb891998c7f7440ad7541add51e9f845b1a147"
+    },
+    {
+      "path": "vendor-source/occt/candidate/shape-lifetime-inputs.json",
+      "bytes": 8641,
+      "sha256": "bac57bc40c1c44959be362bbdd1106e60e2ece283350cc51ea410fbb16008a56"
+    },
+    {
+      "path": "vendor-source/occt/candidate/shape-lifetime.py",
+      "bytes": 4422,
+      "sha256": "5302e8ea72d70d37fae1af42d13da51ad60f9596d23e14c570a6d3429d42b1a6"
+    },
+    {
+      "path": "vendor-source/occt/candidate/shape-owner-baseline.json",
+      "bytes": 8326,
+      "sha256": "7ac77871fc9864a7fa57b3c20f0dd1e9041bb762797236c256b0f15d231fffba"
+    },
+    {
+      "path": "vendor-source/occt/candidate/stepcaf-bindings.cpp",
+      "bytes": 2927,
+      "sha256": "5687c4059bc3a04677493d37238d64b7ee536b8691492f400b8896436d9826a4"
+    },
+    {
+      "path": "vendor-source/occt/candidate/test-deterministic-build.py",
+      "bytes": 11606,
+      "sha256": "d0ec5a41e70f46bfefcdd3794e8ed7d4613f4d69e749109c7f566dd92086b7ba"
+    },
+    {
+      "path": "vendor-source/occt/candidate/test-shape-lifetime.py",
+      "bytes": 3534,
+      "sha256": "e804370ff88e03cfc425a29ee0d47432dbedfa5c62f885ee9695d4f2c3affab4"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-analyzer-lifetime.mjs",
+      "bytes": 4721,
+      "sha256": "ea1fe5e94fb2bbd633f8f082842ed7caa4338bdb8e0f81f1a1de0387557fe14f"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-builder-lifetime.mjs",
+      "bytes": 5861,
+      "sha256": "758de937527a28c745f507bc585d64fb9419340c3c59274f8f65429f08951424"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-geometric-value-lifetime.mjs",
+      "bytes": 8167,
+      "sha256": "23043c5673a2958a4f1da0210c4670d94e193aaf94929bf0eec908dd407a77d2"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-shape-lifetime.mjs",
+      "bytes": 10116,
+      "sha256": "a97f20a0d18f661219d5cbc31b2b7e6a858e4175ecd2baec6aa937fb426e3703"
+    },
+    {
+      "path": "vendor-source/occt/candidate/verify-wasm.mjs",
+      "bytes": 13868,
+      "sha256": "e19c5ef84b44280b5e1a0e81ac6ed85a7337a6387fa29a1826932a2c9a8819b6"
+    },
+    {
+      "path": "vendor-source/occt/custom_build_single.yml",
+      "bytes": 9388,
+      "sha256": "8fec96b0068821ef1915ff922269155d19f5584ee45f14673aeb5cadbe17006f"
+    },
+    {
+      "path": "vendor-source/occt/image-config.json",
+      "bytes": 8869,
+      "sha256": "334eaf223475860df3ea19b1748c60f4cf4992e17c0a46e94ad48b598e9e4008"
+    },
+    {
+      "path": "vendor-source/occt/image-manifest.json",
+      "bytes": 4095,
+      "sha256": "3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d"
+    },
+    {
+      "path": "vendor-source/occt/provenance.json",
+      "bytes": 4635,
+      "sha256": "272bf468e5dd36b6085a4c52207afc694656b0bdf13ea1256cff783dd8a7fc70"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "vendor-source/occt/adopted-evidence/analyzer-lifetime-patch.json",
+      "bytes": 1248,
+      "sha256": "d49139e031bae80e37b0228982878051c5d460f69b1e8ffe262a136086e16e83"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/analyzer-rebuild.json",
+      "bytes": 1427,
+      "sha256": "288d733c4d241a720cc6231f8c5cf4c439bd9184e02038fdaa54a1a751dde202"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/determinism-inputs.json",
+      "bytes": 1308,
+      "sha256": "2cf3219d8f8ba9da4f697ddf7b0b5d3a4cea20015d8ec29353a29297ff0b801a"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-analyzer-lifetime.json",
+      "bytes": 1527,
+      "sha256": "37cfc4b327873b415dfbdbf6b406de446ef16a2e578c5b9728c854b80072bc94"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-builder-lifetime.json",
+      "bytes": 3440,
+      "sha256": "86c2a71b441092937619abc454958c23844619da9a34ad15e4f7d445147a8a6b"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_Ax1.json",
+      "bytes": 3980,
+      "sha256": "c071d0d62e27deb0884707c36fbbba225f3a95179351961efe3a1afb41a73231"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_Ax2.json",
+      "bytes": 3987,
+      "sha256": "e36171f021aab3619e67ec2f94274d51d65f934b1d12f3f34e5b6680baab6836"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_Dir.json",
+      "bytes": 3995,
+      "sha256": "4fe05d9358a0c3bbdbaf7836c3e792359f7d03950eec6706d372e84c998584e1"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_Pnt.json",
+      "bytes": 3987,
+      "sha256": "c5a18ffea3fea3bf09b3ff5fec0b60489528f2b40dbd150ae5e11015900a6348"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_Trsf.json",
+      "bytes": 3971,
+      "sha256": "ba17eae7c8fa67e6df15b207083ceb97499d15bea4a4616e3cdf316d6485ac0d"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_Vec.json",
+      "bytes": 3988,
+      "sha256": "a328e0d4b726fa75c98e6ed53d066240b7f5c96a9e493471dc3ad69b4079aa0a"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime-cases/gp_XYZ.json",
+      "bytes": 3980,
+      "sha256": "65520b3cd7db01089437c43c82a3aa541fc599ea18880c9d2bc636d12e19af0a"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-geometric-value-lifetime.json",
+      "bytes": 22634,
+      "sha256": "4d550baf61cfbc29f5750b966d905d06b7744fd340958bf7a55a6081dc037d0e"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-native-readback.json",
+      "bytes": 8455,
+      "sha256": "e24f8367d575a34372d5323c0c170943f0f8e8937c3daa674451bf16e882440a"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-shape-lifetime.json",
+      "bytes": 3408,
+      "sha256": "716ac9ca6ba4321e0e281f6ab056d275d8be2e6dba47ad987de7c658f6c098c4"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/first-wasm-report.json",
+      "bytes": 9914,
+      "sha256": "ac876c728c0bbd814ae1d7dcdd50385a5b230d9fe52f0b83d1fbaa02b6802326"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-analyzer-lifetime.json",
+      "bytes": 1527,
+      "sha256": "93866c4f633872991b35f1dbe13c094ca986722d979b861d7608b67cf2af01f6"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-builder-lifetime.json",
+      "bytes": 3441,
+      "sha256": "7de1f3dc97cfd764c18824c7a4e6f69b161e5cc524dfbb4000a67929c4ca6dbd"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_Ax1.json",
+      "bytes": 3973,
+      "sha256": "a4270e5505adc50fb4577aed49a726e046470629d52f95a29edfb2f6d4545035"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_Ax2.json",
+      "bytes": 3988,
+      "sha256": "ca61e95d152facf6cad3d0e609725d48e31b195166ae8f67261121f084cf93ed"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_Dir.json",
+      "bytes": 3987,
+      "sha256": "45623d0e3439e79441ad545c93152da6583b266416fc10f27f22ac4556eed66d"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_Pnt.json",
+      "bytes": 3995,
+      "sha256": "fad6ce2863b3aa0482c80552de0c1f4fa7a984a7928a7cce5b012714131a744a"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_Trsf.json",
+      "bytes": 3978,
+      "sha256": "13712592a49466aa12ed8b5298a9d73888620e2896d36d35541e2ae64d23dcb7"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_Vec.json",
+      "bytes": 3988,
+      "sha256": "2be9be8c0fa0b9d64ddad306f122e9fc8b096fc9769e165e69aa5db0529e84df"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime-cases/gp_XYZ.json",
+      "bytes": 3980,
+      "sha256": "e8a863341c12d314ee99a0f2599f6866826a7ab99c8e33b49b9ca2e5b7bb7a09"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-geometric-value-lifetime.json",
+      "bytes": 22635,
+      "sha256": "35f371fa85a1321f2b3ced605f61264977f2df0778f91ab35baffc953474bff9"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-native-readback.json",
+      "bytes": 8455,
+      "sha256": "d521e09844f7034809f3af98c0fdb8c270ef3a8f605f2918face73f96ce846f2"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-shape-lifetime.json",
+      "bytes": 3408,
+      "sha256": "678ec680f048903395b64a54228e1497f8b9ad2c6da9ad7dd94ea4f47f3a217f"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/repeat-wasm-report.json",
+      "bytes": 9914,
+      "sha256": "f5d8973da0e2ce30f811b6028aeb01f76163e99b5aa551c483012d23601a7f5c"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/replicad_iges_candidate.js.link-inputs.json",
+      "bytes": 1644032,
+      "sha256": "3693e337c455d20e81414da73cbd8ed8224346ada91c7ee43507ae8d980e5999"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/reproducibility.json",
+      "bytes": 3588,
+      "sha256": "6e887954c50be2f98eda883d55395ea23ee2807b9048ed8adc75d5204734d446"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/shape-lifetime-patch.json",
+      "bytes": 9377,
+      "sha256": "92dcb79a14ce7a33e07952676d87e26943c849920b22563e424f54325bb33edc"
+    },
+    {
+      "path": "vendor-source/occt/adopted-evidence/shape-rebuild.json",
+      "bytes": 15570,
+      "sha256": "77343d5bb89d61352dfe62bf6623789a86af19a1c721335d92560c873ce75bd8"
+    }
+  ],
+  "sourceArchive": {
+    "name": "occt-source-inputs.tar.gz",
+    "bytes": 55199628,
+    "sha256": "c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde",
+    "releaseAssetName": "Datumleaf-OCCT-source.tar.gz"
+  },
+  "verification": {
+    "twoFreshContainerPayloadsByteIdentical": true,
+    "normalStepCafReadFile": true,
+    "nativeIgesReadbackBothBuilds": true,
+    "analyzerMeasuredLifetimesPerBuild": 2000,
+    "analyzerPostWarmupGrowthBytesBothBuilds": 0,
+    "reviewedNativeOwnerClasses": [
+      "BRepCheck_Analyzer",
+      "BRepFilletAPI_MakeChamfer",
+      "BRepFilletAPI_MakeFillet",
+      "HLRBRep_HLRToShape",
+      "TopoDS_CompSolid",
+      "TopoDS_Compound",
+      "TopoDS_Edge",
+      "TopoDS_Face",
+      "TopoDS_Shape",
+      "TopoDS_Shell",
+      "TopoDS_Solid",
+      "TopoDS_Vertex",
+      "TopoDS_Wire",
+      "gp_Ax1",
+      "gp_Ax2",
+      "gp_Dir",
+      "gp_Pnt",
+      "gp_Trsf",
+      "gp_Vec",
+      "gp_XYZ"
+    ],
+    "ownerMeasuredLifetimesPerBuild": 2000,
+    "topoDSCloneAndPartnerLifetimesPerClass": 2064,
+    "geometricValueMeasuredIterationsPerModePerClass": 1000000,
+    "ownedShapePostWarmupGrowthBytesBothBuilds": 0,
+    "builderPostWarmupGrowthBytesBothBuilds": 0,
+    "geometricValuePostWarmupGrowthBytesBothBuilds": 0,
+    "hlrReferenceCountAfterFinalExtractorAliasDelete": 1,
+    "actualLinkedObjectCount": 5651
+  },
+  "scope": "Core identity, complete recorded linker inputs and bounded exchange/native ownership checks. Original source mismatches and negative controls remain historical evidence. Full application, T16 and complete-PRD release acceptance require current integration reports.",
+  "supersedesBuild": {
+    "id": 48599816452,
+    "head": "074a6dc218ac6a79e357b411caef320c4c8395cc",
+    "wasmSha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477",
+    "reason": "Restore public native destructors for the 19 precisely reviewed owned bindings; preserve previous success and negative-control history."
+  }
+}

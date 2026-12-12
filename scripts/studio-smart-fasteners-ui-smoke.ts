@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { assertHitTestable, readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 
@@ -36,10 +37,6 @@ function smartGroup(document: JsonRecord): JsonRecord {
   return groups[0];
 }
 
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
-}
-
 async function waitForSettlement(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const studio = (window as any).__bwStudio;
@@ -68,30 +65,6 @@ async function projectState(page: Page): Promise<JsonRecord> {
       redoDepth: studio.redoDepth(),
     };
   });
-}
-
-async function assertHitTestable(page: Page, selector: string): Promise<void> {
-  const control = await page.$(selector);
-  assert.ok(control, `visible control is missing: ${selector}`);
-  try {
-    await control.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
-    const box = await control.boundingBox();
-    assert.ok(box && box.width > 0 && box.height > 0, `control has no hit-test bounds: ${selector}`);
-    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const state = await control.evaluate((element, location) => {
-      if (!(element instanceof HTMLElement)) return { visible: false, owns: false };
-      const style = getComputedStyle(element);
-      const target = document.elementFromPoint(location.x, location.y);
-      return {
-        visible: !element.hidden && style.display !== 'none' && style.visibility !== 'hidden',
-        owns: Boolean(target && (target === element || element.contains(target))),
-      };
-    }, point);
-    assert.equal(state.visible, true, `control is hidden: ${selector}`);
-    assert.equal(state.owns, true, `control does not own its center hit target: ${selector}`);
-  } finally {
-    await control.dispose();
-  }
 }
 
 async function clickVisible(page: Page, selector: string): Promise<void> {
@@ -266,7 +239,7 @@ async function previewOpenSmartFastenerCommand(
       presentation: { mode: 'instant', transition: 'cut' },
     });
     const configured = await request({ action: 'snapshot' });
-    const script = [...document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
+    const script = [...globalThis.document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
     if (!script) throw new Error('cannot locate built Studio module');
     const interaction = await import(new URL('studio-v6-interaction.js', script.src).href);
     const built = interaction.buildCadUiCommandTransaction({
@@ -530,7 +503,7 @@ try {
   await waitForSettlement(page);
 
   const registry = await page.evaluate(async () => {
-    const script = [...document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
+    const script = [...globalThis.document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
     if (!script) throw new Error('cannot locate built Studio module');
     const module = await import(new URL('studio-v6-ui-registry.js', script.src).href);
     return module.cadUiCommandDefinition('assembly.smart-fastener');
@@ -545,7 +518,7 @@ try {
   const beforeSeed = await projectState(page);
   await page.evaluate(async (fixture) => {
     const studio = (window as any).__bwStudio;
-    const script = [...document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
+    const script = [...globalThis.document.scripts].find((entry) => entry.src.endsWith('/studio.js'));
     if (!script) throw new Error('cannot locate built Studio module');
     const holeWizard = await import(new URL('studio-hole-wizard.js', script.src).href);
     const hole = holeWizard.createStudioHoleWizardFeature({

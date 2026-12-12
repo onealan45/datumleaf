@@ -1,5 +1,5 @@
 import { prepareStudioV5Project } from './studio-project-v5.js';
-import { canonicalStudioV5Project, decorateStudioV5Project, studioV5RootAssembly } from './studio-v5-runtime-document.js';
+import { canonicalStudioV5Project, decorateStudioV5Project, studioV5RootAssembly, studioV5RootPart } from './studio-v5-runtime-document.js';
 import { studioV5IdentityMatrix, studioV5MultiplyMatrices, studioV5RotationMatrix, studioV5TranslationMatrix } from './studio-v5-assembly.js';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -220,12 +220,28 @@ function stageGroups(assembly) {
   return assembly.metadata.axialStageGroups;
 }
 
-const MEASUREMENT_KINDS = new Set(['coordinate', 'point-distance', 'edge-length', 'radius', 'diameter', 'face-angle', 'wall-thickness', 'bounding-box', 'minimum-clearance']);
+export const STUDIO_V5_MEASUREMENT_TYPES = Object.freeze([
+  { id: 'bounding-box', name: 'Bounding box', references: 0, bodies: 1 },
+  { id: 'minimum-clearance', name: 'Minimum clearance', references: 0, bodies: 2 },
+  { id: 'coordinate', name: 'Point coordinates', references: 1, kinds: ['vertex'] },
+  { id: 'point-distance', name: 'Point distance', references: 2, kinds: ['vertex'] },
+  { id: 'edge-length', name: 'Edge length', references: 1, kinds: ['edge'] },
+  { id: 'radius', name: 'Radius', references: 1, kinds: ['edge', 'face'], geometries: ['circle', 'cylinder', 'sphere'] },
+  { id: 'diameter', name: 'Diameter', references: 1, kinds: ['edge', 'face'], geometries: ['circle', 'cylinder', 'sphere'] },
+  { id: 'face-angle', name: 'Angle between planes', references: 2, kinds: ['face'], geometries: ['plane'] },
+  { id: 'wall-thickness', name: 'Wall thickness', references: 2, kinds: ['face'], geometries: ['plane'] },
+].map(type => Object.freeze(type)));
 
-function measurements(assembly) {
-  assembly.metadata ||= {};
-  assembly.metadata.measurements ||= [];
-  return assembly.metadata.measurements;
+const MEASUREMENT_KINDS = new Set(STUDIO_V5_MEASUREMENT_TYPES.map(type => type.id));
+
+function measurementOwner(project) {
+  return project.rootDocument?.kind === 'assembly' ? studioV5RootAssembly(project) : studioV5RootPart(project);
+}
+
+function measurements(owner) {
+  owner.metadata ||= {};
+  owner.metadata.measurements ||= [];
+  return owner.metadata.measurements;
 }
 
 function normalizedMeasurement(input, id = input.id) {
@@ -244,32 +260,31 @@ function normalizedMeasurement(input, id = input.id) {
 
 export function createStudioV5Measurement(project, input) {
   const candidate = canonicalStudioV5Project(project);
-  const assembly = studioV5RootAssembly(candidate);
-  if (measurements(assembly).some((entry) => entry.id === input.id)) throw new Error('Measurement ID is already in use.');
-  measurements(assembly).push(normalizedMeasurement(input));
+  const owner = measurementOwner(candidate);
+  if (measurements(owner).some((entry) => entry.id === input.id)) throw new Error('Measurement ID is already in use.');
+  measurements(owner).push(normalizedMeasurement(input));
   return prepared(candidate);
 }
 
 export function updateStudioV5Measurement(project, measurementId, patch) {
   const candidate = canonicalStudioV5Project(project);
-  const assembly = studioV5RootAssembly(candidate);
-  const index = measurements(assembly).findIndex((entry) => entry.id === measurementId);
+  const owner = measurementOwner(candidate);
+  const index = measurements(owner).findIndex((entry) => entry.id === measurementId);
   if (index < 0) throw new Error('That saved measurement no longer exists.');
-  measurements(assembly)[index] = normalizedMeasurement({ ...measurements(assembly)[index], ...patch, definition: { ...measurements(assembly)[index].definition, ...(patch.definition || {}) } }, measurementId);
+  measurements(owner)[index] = normalizedMeasurement({ ...measurements(owner)[index], ...patch, definition: { ...measurements(owner)[index].definition, ...(patch.definition || {}) } }, measurementId);
   return prepared(candidate);
 }
 
 export function deleteStudioV5Measurement(project, measurementId) {
   const candidate = canonicalStudioV5Project(project);
-  const assembly = studioV5RootAssembly(candidate);
-  if (!measurements(assembly).some((entry) => entry.id === measurementId)) throw new Error('That saved measurement no longer exists.');
-  assembly.metadata.measurements = measurements(assembly).filter((entry) => entry.id !== measurementId);
+  const owner = measurementOwner(candidate);
+  if (!measurements(owner).some((entry) => entry.id === measurementId)) throw new Error('That saved measurement no longer exists.');
+  owner.metadata.measurements = measurements(owner).filter((entry) => entry.id !== measurementId);
   return prepared(candidate);
 }
 
 export function studioV5Measurements(project) {
-  if (project.rootDocument?.kind !== 'assembly') return [];
-  return clone(studioV5RootAssembly(project).metadata?.measurements || []);
+  return clone(measurementOwner(project).metadata?.measurements || []);
 }
 
 export function setStudioV5DisplayMode(project, mode) {

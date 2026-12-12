@@ -1,0 +1,70 @@
+{
+  "schema": "datumleaf.definition-pool/v1",
+  "ok": false,
+  "platform": "linux",
+  "scope": "Production worker pool: checkpoint/fresh-worker equivalence, actual cancellation/restart, progress scope, and nested Node worker lifetime.",
+  "schedulingFixture": {
+    "reportedHardwareConcurrency": 8,
+    "maximumDefinitionWorkers": 4,
+    "performanceClaim": false
+  },
+  "sources": [
+    {
+      "path": "scripts/formcad-definition-pool.mjs",
+      "sha256": "5a1b7de5ce656833acfeca2f96736daafdb336670e0408c53fc3b921009bdce5"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "a4ab1c902e1e2f55376c5142718f72e54207d8f9a15c9ea21535811f4ed715c8"
+    },
+    {
+      "path": "src/headless/kernel-thread.ts",
+      "sha256": "6df27a8e22ba218195da18f71153d08e9d722b747de12c03d7f500fa952128fc"
+    },
+    {
+      "path": "src/static/studio-imported-topology-registry.js",
+      "sha256": "7ada36bd0d346af30095b5954c82f3d6f28b3b47dad80c1d31770d34f33f2aba"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "00ae78d34dbc2529199fe68b1b7bba450ce09062cb152f91a204a9ce23a55e9b"
+    },
+    {
+      "path": "tests/fixtures/representative-scale.mjs",
+      "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+    },
+    {
+      "path": "tests/fixtures/external-hole-project.mjs",
+      "sha256": "ff7bad59b41f115986bd2121d64d3e07f68dc3b0e0219f98eab341fc4505d490"
+    },
+    {
+      "path": "src/static/studio-reference-mesh.js",
+      "sha256": "ab5f99431684a6d85763bec10e876cd258e3814f8e1fb3b41428a00a72579f9f"
+    }
+  ],
+  "checks": {
+    "coldWarm": {
+      "definitions": 50,
+      "exactEvidenceSha256": "ea9777c4dce2f64407ed88ade035aacef94983b4a40f3791593384301427bfd1",
+      "progressTotal": 100,
+      "monotonicScopedProgress": true,
+      "workersAfterReply": 0
+    },
+    "projectReferenceIsolation": {
+      "exactBodies": 50,
+      "exactEvidenceSha256": "ea9777c4dce2f64407ed88ade035aacef94983b4a40f3791593384301427bfd1",
+      "canonicalHash": "14260dcd12d88a4fb7d855ffd07e341aabb799aa5dd2dc2799145b020a14d5a1",
+      "referenceMeshes": 1,
+      "embeddedResources": 1,
+      "parentDocumentUnchanged": true,
+      "independentPoolExercised": true
+    },
+    "incrementalFreshReopen": {
+      "evaluatedAfterEdit": 1,
+      "reusedAfterEdit": 49,
+      "exactEvidenceSha256": "b5aa62772e9d6015b14e510c141ec593e5a596ae970d2ad739b88f606b032646",
+      "canonicalHash": "1e7f7fba6c7ff33f99ab00f28e0fb7b341c68e488d941b09afd70e80599d80d9"
+    }
+  },
+  "failure": "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/workspace/scratch/92c15c27971a/datumleaf/.build/src/headless/kernel-thread.js' imported from /workspace/scratch/92c15c27971a/datumleaf/\n    at finalizeResolution (node:internal/modules/esm/resolve:275:11)\n    at moduleResolve (node:internal/modules/esm/resolve:932:10)\n    at defaultResolve (node:internal/modules/esm/resolve:1056:11)\n    at ModuleLoader.defaultResolve (node:internal/modules/esm/loader:654:12)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:603:25)\n    at ModuleLoader.resolve (node:internal/modules/esm/loader:586:38)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:242:38)\n    at onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:546:36)\n    at TracingChannel.tracePromise (node:diagnostics_channel:344:14)\n    at ModuleLoader.import (node:internal/modules/esm/loader:545:21)"
+}

@@ -852,6 +852,7 @@ function validatedStructuralMemberEvidence(member, record, response) {
 
 function resolvedStructuralCutList(table, response, project) {
   const exact = structuralEvidenceMap(response, project);
+  const displayNumber = (value) => Number(value.toPrecision(12));
   const resolved = table.sourceMemberIds.map((memberId, index) => {
     const record = assertedStructuralMember(exact.effectiveProject, memberId);
     const member = exact.byId.get(memberId);
@@ -872,9 +873,9 @@ function resolvedStructuralCutList(table, response, project) {
         record.checked.recipe.designation,
         material,
         1,
-        validated.lengthMm,
-        validated.start.angleOffSquareDeg === null ? 'COPE' : validated.start.angleOffSquareDeg,
-        validated.end.angleOffSquareDeg === null ? 'COPE' : validated.end.angleOffSquareDeg,
+        displayNumber(validated.lengthMm),
+        validated.start.angleOffSquareDeg === null ? 'COPE' : displayNumber(validated.start.angleOffSquareDeg),
+        validated.end.angleOffSquareDeg === null ? 'COPE' : displayNumber(validated.end.angleOffSquareDeg),
       ],
       evidence: clone(member),
     };

@@ -5,6 +5,7 @@ import {
 } from './studio-v5-modeling.js';
 import { solveAssemblyConstraintSystem } from './studio-assembly-constraint-core.js';
 import { STUDIO_V5_PROJECT_LIMITS, StudioV5ProjectError } from './studio-project-v5.js';
+import { studioEffectivePartDefinition } from './studio-part-configurations.js';
 
 export const studioV5IdentityMatrix = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -255,11 +256,23 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
   // (part, datum) keeps multi-pass solving linear instead of re-walking the
   // datum graph for every mate application.
   const datumFrameCache = new Map();
-  const localDatumFrame = (partId, datumId) => {
-    const key = partId + '|' + datumId;
+  const variantDocuments = new Map();
+  const variantKey = (partId, overrides) => partId + '|' + JSON.stringify(Object.entries(overrides || {}).sort(([a], [b]) => a.localeCompare(b)));
+  const variantDocument = (partId, overrides) => {
+    const key = variantKey(partId, overrides);
+    if (!variantDocuments.has(key)) {
+      const part = parts.get(partId);
+      if (!part) throw new Error('Assembly reference part no longer exists.');
+      const effective = studioEffectivePartDefinition(project, part, overrides || {});
+      variantDocuments.set(key, effective === part ? project : { ...project, partDefinitions: project.partDefinitions.map((entry) => entry.id === partId ? effective : entry) });
+    }
+    return variantDocuments.get(key);
+  };
+  const localDatumFrame = (partId, datumId, overrides) => {
+    const key = variantKey(partId, overrides) + '|' + datumId;
     let frame = datumFrameCache.get(key);
     if (!frame) {
-      frame = resolveStudioV5Datums(project, partId).resolve(datumId);
+      frame = resolveStudioV5Datums(variantDocument(partId, overrides), partId).resolve(datumId);
       datumFrameCache.set(key, frame);
     }
     return frame;
@@ -347,7 +360,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
       } else if (reference.ownerKind === 'datum' && definition?.kind === 'part') {
         const part = parts.get(definition.partId);
         if (!part) throw new Error('mate datum owner part is missing');
-        local = localDatumFrame(part.id, reference.ownerId);
+        local = localDatumFrame(part.id, reference.ownerId, terminalOccurrence.parameterOverrides);
       } else {
         throw new Error('mate reference must resolve to an occurrence, part datum, or supported analytic body face');
       }
@@ -355,11 +368,11 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
     }
 
     function localPathSegments(reference, topOccurrenceId) {
-      const { innerTransform, definition } = localReferenceContext(reference, topOccurrenceId);
+      const { innerTransform, definition, terminalOccurrence } = localReferenceContext(reference, topOccurrenceId);
       if (reference.ownerKind !== 'sketch' || definition?.kind !== 'part') {
         throw new Error('path mate path reference must resolve to a part path sketch');
       }
-      const path = resolveStudioV5PathPreview(project, reference.ownerId, definition.partId);
+      const path = resolveStudioV5PathPreview(variantDocument(definition.partId, terminalOccurrence.parameterOverrides), reference.ownerId, definition.partId);
       if (!path.exactPointEvaluation || !path.exactTangentEvaluation || !Array.isArray(path.projectionSegments)) {
         throw new Error('path mate requires exact line or cubic-spline spans');
       }
@@ -579,6 +592,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
         addLeaf({
           id: occurrence.id, name: occurrence.name, occurrencePath: [occurrence.id], definition: occurrence.definition,
           transform: localTransform, visible: occurrence.visible, suppressed: occurrence.suppressed, sourceOccurrenceId: occurrence.id,
+          bomExcluded: occurrence.extensions?.bom?.exclude === true,
           parameterOverrides: occurrence.parameterOverrides || {},
         });
       } else {
@@ -591,6 +605,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
           transform: studioV5MultiplyMatrices(localTransform, leaf.transform),
           visible: occurrence.visible && leaf.visible,
           suppressed: occurrence.suppressed || leaf.suppressed,
+          bomExcluded: occurrence.extensions?.bom?.exclude === true || leaf.bomExcluded,
         });
       }
     }

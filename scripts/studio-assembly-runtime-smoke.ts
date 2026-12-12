@@ -822,7 +822,8 @@ try {
     && renderedMaterials.moving.roughness === 0.38 && renderedMaterials.moving.opacity === 1,
   `generic aluminum appearance did not reach the viewport ${JSON.stringify(renderedMaterials.moving)}`);
   await page.evaluate(() => (window as any).__bwStudio.selectOccurrenceForTest('occurrence-base'));
-  await page.click('[data-inspection-command="material"]');
+  await page.click('[data-workspace="assembly"]');
+  await page.click('#ws-panel-assembly [data-inspection-command="material"]');
   await page.waitForSelector('#bw-v5-command[open] select[name="materialId"]', { visible: true, timeout: 30_000 });
   const materialDialog = await page.evaluate(() => ({
     title: document.querySelector('#bw-v5-command-title')?.textContent || '',
@@ -918,7 +919,8 @@ try {
   sameNumbers(sectionState.after.capPositions[0], [2, sectionState.before.capPositions[0][1], sectionState.before.capPositions[0][2]],
     'interactive section cap position', 1e-7);
 
-  await page.click('[data-inspection-command="measurements"]');
+  await page.click('[data-workspace="assembly"]');
+  await page.click('#ws-panel-assembly [data-inspection-command="measurements"]');
   await page.waitForFunction(() => {
     const results = (window as any).__bwStudio?.inspectionResult?.()?.measurementResults;
     return Array.isArray(results) && results.length === 2;
@@ -951,7 +953,8 @@ try {
     'visible assembly SVG does not contain exactly two balloons');
   invariant(visibleSheet.svg.includes('PM-BASE-100') && visibleSheet.svg.includes('PM-MOVING-200'),
     'visible assembly SVG omits deterministic part numbers');
-  await page.click('[data-inspection-command="properties"]');
+  await page.click('[data-workspace="assembly"]');
+  await page.click('#ws-panel-assembly [data-inspection-command="properties"]');
   await page.waitForFunction(() => {
     const inspection = (window as any).__bwStudio?.inspectionResult?.();
     return Array.isArray(inspection?.aggregate?.principalMomentsKgMm2)

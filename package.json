@@ -1,6 +1,6 @@
 {
   "name": "datumleaf-offline",
-  "version": "0.1.0-engineering.2",
+  "version": "0.1.0-engineering.3",
   "private": true,
   "description": "Offline single-file mechanical CAD based on PartMode; full MCAD PRD acceptance is in progress",
   "license": "AGPL-3.0-only",
@@ -151,7 +151,9 @@
     "test:sheetmetal": "node scripts/formcad-sheetmetal-test.mjs",
     "test:equipment": "node scripts/formcad-equipment-test.mjs",
     "test:instancing": "node scripts/formcad-render-batches.mjs",
-    "test:prd": "node scripts/formcad-ci.mjs --suite all --require-stable --require-complete-prd"
+    "test:prd": "node scripts/formcad-ci.mjs --suite all --require-stable --require-complete-prd",
+    "release:check": "node scripts/formcad-release-evidence.mjs",
+    "test:release-evidence": "node --test scripts/formcad-release-evidence.test.mjs scripts/representative-scale-report.test.mjs scripts/g7-workflow-report.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

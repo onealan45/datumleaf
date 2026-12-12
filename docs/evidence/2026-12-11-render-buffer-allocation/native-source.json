@@ -1,0 +1,941 @@
+{
+  "schema": "datumleaf.render-source-diagnostic/v1",
+  "notReleaseEvidence": true,
+  "definitions": 100,
+  "occurrences": 10000,
+  "sources": [
+    {
+      "path": "src/static/studio.js",
+      "sha256": "1c5e0a5ab620a5633bc4fda06b3f5c7f26b84a5d422df0a75f3fa4857f5515da"
+    },
+    {
+      "path": "src/static/formcad-render-batches.js",
+      "sha256": "f708ef2baa4d63e7ad6cb59ffbc327809835d15e9426a41f2f004100e58ba229"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "793612ff75e01d4f32bcac36af42db8dc7f85763f41e4d8fb13737b2434eca29"
+    },
+    {
+      "path": "src/static/vendor/replicad_single.wasm",
+      "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
+    },
+    {
+      "path": "tests/fixtures/representative-scale.mjs",
+      "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+    }
+  ],
+  "fixtureSha256": "0c84d1d20d03842be4a0791f9f2e53922d29994a98553208e5839a81916839dd",
+  "started": "2026-12-11T11:00:31.614Z",
+  "uniqueTemplates": [
+    {
+      "sourceKey": "part-r0000:variant-source:{}:body-r0000",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0001:variant-source:{}:body-r0001",
+      "faces": 23,
+      "vertices": 36,
+      "edges": 54,
+      "edgePolylinePoints": 1092,
+      "edgeSegmentVertices": 2076,
+      "triangles": 1064
+    },
+    {
+      "sourceKey": "part-r0002:variant-source:{}:body-r0002",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0003:variant-source:{}:body-r0003",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 392,
+      "edgeSegmentVertices": 772,
+      "triangles": 388
+    },
+    {
+      "sourceKey": "part-r0004:variant-source:{}:body-r0004",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6932,
+      "edgeSegmentVertices": 13696,
+      "triangles": 6968
+    },
+    {
+      "sourceKey": "part-r0005:variant-source:{}:body-r0005",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0006:variant-source:{}:body-r0006",
+      "faces": 23,
+      "vertices": 36,
+      "edges": 54,
+      "edgePolylinePoints": 1092,
+      "edgeSegmentVertices": 2076,
+      "triangles": 1064
+    },
+    {
+      "sourceKey": "part-r0007:variant-source:{}:body-r0007",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0008:variant-source:{}:body-r0008",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 392,
+      "edgeSegmentVertices": 772,
+      "triangles": 388
+    },
+    {
+      "sourceKey": "part-r0009:variant-source:{}:body-r0009",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6932,
+      "edgeSegmentVertices": 13696,
+      "triangles": 6968
+    },
+    {
+      "sourceKey": "part-r0010:variant-source:{}:body-r0010",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0011:variant-source:{}:body-r0011",
+      "faces": 23,
+      "vertices": 36,
+      "edges": 54,
+      "edgePolylinePoints": 1092,
+      "edgeSegmentVertices": 2076,
+      "triangles": 1064
+    },
+    {
+      "sourceKey": "part-r0012:variant-source:{}:body-r0012",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0013:variant-source:{}:body-r0013",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 392,
+      "edgeSegmentVertices": 772,
+      "triangles": 388
+    },
+    {
+      "sourceKey": "part-r0014:variant-source:{}:body-r0014",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6944,
+      "edgeSegmentVertices": 13720,
+      "triangles": 6980
+    },
+    {
+      "sourceKey": "part-r0015:variant-source:{}:body-r0015",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0016:variant-source:{}:body-r0016",
+      "faces": 23,
+      "vertices": 36,
+      "edges": 54,
+      "edgePolylinePoints": 1092,
+      "edgeSegmentVertices": 2076,
+      "triangles": 1064
+    },
+    {
+      "sourceKey": "part-r0017:variant-source:{}:body-r0017",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0018:variant-source:{}:body-r0018",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 392,
+      "edgeSegmentVertices": 772,
+      "triangles": 388
+    },
+    {
+      "sourceKey": "part-r0019:variant-source:{}:body-r0019",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6948,
+      "edgeSegmentVertices": 13728,
+      "triangles": 6984
+    },
+    {
+      "sourceKey": "part-r0020:variant-source:{}:body-r0020",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0021:variant-source:{}:body-r0021",
+      "faces": 23,
+      "vertices": 36,
+      "edges": 54,
+      "edgePolylinePoints": 1092,
+      "edgeSegmentVertices": 2076,
+      "triangles": 1064
+    },
+    {
+      "sourceKey": "part-r0022:variant-source:{}:body-r0022",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0023:variant-source:{}:body-r0023",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 392,
+      "edgeSegmentVertices": 772,
+      "triangles": 388
+    },
+    {
+      "sourceKey": "part-r0024:variant-source:{}:body-r0024",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6960,
+      "edgeSegmentVertices": 13752,
+      "triangles": 6996
+    },
+    {
+      "sourceKey": "part-r0025:variant-source:{}:body-r0025",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0026:variant-source:{}:body-r0026",
+      "faces": 23,
+      "vertices": 36,
+      "edges": 54,
+      "edgePolylinePoints": 1092,
+      "edgeSegmentVertices": 2076,
+      "triangles": 1064
+    },
+    {
+      "sourceKey": "part-r0027:variant-source:{}:body-r0027",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0028:variant-source:{}:body-r0028",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 392,
+      "edgeSegmentVertices": 772,
+      "triangles": 388
+    },
+    {
+      "sourceKey": "part-r0029:variant-source:{}:body-r0029",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6964,
+      "edgeSegmentVertices": 13760,
+      "triangles": 7000
+    },
+    {
+      "sourceKey": "part-r0030:variant-source:{}:body-r0030",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0031:variant-source:{}:body-r0031",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0032:variant-source:{}:body-r0032",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0033:variant-source:{}:body-r0033",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0034:variant-source:{}:body-r0034",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6968,
+      "edgeSegmentVertices": 13768,
+      "triangles": 7004
+    },
+    {
+      "sourceKey": "part-r0035:variant-source:{}:body-r0035",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0036:variant-source:{}:body-r0036",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0037:variant-source:{}:body-r0037",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0038:variant-source:{}:body-r0038",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0039:variant-source:{}:body-r0039",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6980,
+      "edgeSegmentVertices": 13792,
+      "triangles": 7016
+    },
+    {
+      "sourceKey": "part-r0040:variant-source:{}:body-r0040",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0041:variant-source:{}:body-r0041",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0042:variant-source:{}:body-r0042",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0043:variant-source:{}:body-r0043",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0044:variant-source:{}:body-r0044",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6980,
+      "edgeSegmentVertices": 13792,
+      "triangles": 7016
+    },
+    {
+      "sourceKey": "part-r0045:variant-source:{}:body-r0045",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0046:variant-source:{}:body-r0046",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0047:variant-source:{}:body-r0047",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0048:variant-source:{}:body-r0048",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0049:variant-source:{}:body-r0049",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6992,
+      "edgeSegmentVertices": 13816,
+      "triangles": 7028
+    },
+    {
+      "sourceKey": "part-r0050:variant-source:{}:body-r0050",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0051:variant-source:{}:body-r0051",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0052:variant-source:{}:body-r0052",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0053:variant-source:{}:body-r0053",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0054:variant-source:{}:body-r0054",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 6996,
+      "edgeSegmentVertices": 13824,
+      "triangles": 7032
+    },
+    {
+      "sourceKey": "part-r0055:variant-source:{}:body-r0055",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0056:variant-source:{}:body-r0056",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0057:variant-source:{}:body-r0057",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0058:variant-source:{}:body-r0058",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0059:variant-source:{}:body-r0059",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7000,
+      "edgeSegmentVertices": 13832,
+      "triangles": 7036
+    },
+    {
+      "sourceKey": "part-r0060:variant-source:{}:body-r0060",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0061:variant-source:{}:body-r0061",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0062:variant-source:{}:body-r0062",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0063:variant-source:{}:body-r0063",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0064:variant-source:{}:body-r0064",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7012,
+      "edgeSegmentVertices": 13856,
+      "triangles": 7048
+    },
+    {
+      "sourceKey": "part-r0065:variant-source:{}:body-r0065",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0066:variant-source:{}:body-r0066",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0067:variant-source:{}:body-r0067",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0068:variant-source:{}:body-r0068",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0069:variant-source:{}:body-r0069",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7012,
+      "edgeSegmentVertices": 13856,
+      "triangles": 7048
+    },
+    {
+      "sourceKey": "part-r0070:variant-source:{}:body-r0070",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0071:variant-source:{}:body-r0071",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0072:variant-source:{}:body-r0072",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0073:variant-source:{}:body-r0073",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0074:variant-source:{}:body-r0074",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7028,
+      "edgeSegmentVertices": 13888,
+      "triangles": 7064
+    },
+    {
+      "sourceKey": "part-r0075:variant-source:{}:body-r0075",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0076:variant-source:{}:body-r0076",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0077:variant-source:{}:body-r0077",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0078:variant-source:{}:body-r0078",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0079:variant-source:{}:body-r0079",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7028,
+      "edgeSegmentVertices": 13888,
+      "triangles": 7064
+    },
+    {
+      "sourceKey": "part-r0080:variant-source:{}:body-r0080",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0081:variant-source:{}:body-r0081",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0082:variant-source:{}:body-r0082",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0083:variant-source:{}:body-r0083",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 396,
+      "edgeSegmentVertices": 780,
+      "triangles": 392
+    },
+    {
+      "sourceKey": "part-r0084:variant-source:{}:body-r0084",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7032,
+      "edgeSegmentVertices": 13896,
+      "triangles": 7068
+    },
+    {
+      "sourceKey": "part-r0085:variant-source:{}:body-r0085",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0086:variant-source:{}:body-r0086",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0087:variant-source:{}:body-r0087",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0088:variant-source:{}:body-r0088",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 400,
+      "edgeSegmentVertices": 788,
+      "triangles": 396
+    },
+    {
+      "sourceKey": "part-r0089:variant-source:{}:body-r0089",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7044,
+      "edgeSegmentVertices": 13920,
+      "triangles": 7080
+    },
+    {
+      "sourceKey": "part-r0090:variant-source:{}:body-r0090",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0091:variant-source:{}:body-r0091",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0092:variant-source:{}:body-r0092",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0093:variant-source:{}:body-r0093",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 400,
+      "edgeSegmentVertices": 788,
+      "triangles": 396
+    },
+    {
+      "sourceKey": "part-r0094:variant-source:{}:body-r0094",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7048,
+      "edgeSegmentVertices": 13928,
+      "triangles": 7084
+    },
+    {
+      "sourceKey": "part-r0095:variant-source:{}:body-r0095",
+      "faces": 39,
+      "vertices": 74,
+      "edges": 111,
+      "edgePolylinePoints": 386,
+      "edgeSegmentVertices": 550,
+      "triangles": 312
+    },
+    {
+      "sourceKey": "part-r0096:variant-source:{}:body-r0096",
+      "faces": 26,
+      "vertices": 40,
+      "edges": 60,
+      "edgePolylinePoints": 1432,
+      "edgeSegmentVertices": 2744,
+      "triangles": 1404
+    },
+    {
+      "sourceKey": "part-r0097:variant-source:{}:body-r0097",
+      "faces": 18,
+      "vertices": 20,
+      "edges": 30,
+      "edgePolylinePoints": 1124,
+      "edgeSegmentVertices": 2188,
+      "triangles": 1100
+    },
+    {
+      "sourceKey": "part-r0098:variant-source:{}:body-r0098",
+      "faces": 4,
+      "vertices": 4,
+      "edges": 6,
+      "edgePolylinePoints": 400,
+      "edgeSegmentVertices": 788,
+      "triangles": 396
+    },
+    {
+      "sourceKey": "part-r0099:variant-source:{}:body-r0099",
+      "faces": 33,
+      "vertices": 56,
+      "edges": 84,
+      "edgePolylinePoints": 7060,
+      "edgeSegmentVertices": 13952,
+      "triangles": 7096
+    }
+  ],
+  "expanded": {
+    "faceEntries": 238200,
+    "edgeEntries": 578400,
+    "vertexEntries": 385600,
+    "edgeSegmentVertices": 39756800
+  },
+  "ok": true,
+  "elapsedMs": 49125.219338,
+  "maximumRss": 668590080
+}

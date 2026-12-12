@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: formcad-verify-${{ github.ref }}
+  group: formcad-verify-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -28,12 +28,25 @@ jobs:
       - name: Install independent PDF inspection tool
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils
       - run: npm ci
+      - name: Verify adopted native core and recorded reproducibility evidence
+        run: |
+          python3 vendor-source/occt/verify-adopted-build.py
+          python3 vendor-source/occt/test-verify-adopted-build.py
+      - name: Verify release evidence rejection rules
+        run: npm run test:release-evidence
       - name: Compile TypeScript and application
         run: npm run build
       - name: Check built static integrity
         run: npm run check:integrity
       - name: Build standalone HTML
         run: node scripts/build-offline.mjs
+      - name: Prepare independent SVG and PDF readback
+        run: |
+          python3 -m venv "$RUNNER_TEMP/formcad-pdf"
+          "$RUNNER_TEMP/formcad-pdf/bin/python" -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
+          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-pdf/bin/python" >> "$GITHUB_ENV"
+      - name: Verify independent equipment output rejection controls
+        run: '"$FORMCAD_PDF_PYTHON" scripts/formcad-inspect-equipment-output.test.py'
       - name: Run exact worker and document regressions
         run: node scripts/formcad-ci.mjs --suite document,kernel --require-stable
       - name: Save regression evidence and candidate HTML
@@ -61,11 +74,16 @@ jobs:
         with:
           node-version: 22.13.1
           cache: npm
-      - name: Install independent PDF inspection tool
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils
+      - name: Install PDF inspection and virtual display tools
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends poppler-utils xvfb xauth
       - run: npm ci
       - run: npm run build
       - run: node scripts/build-offline.mjs
+      - name: Prepare independent CAD and PDF inspection tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/formcad-native"
+          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
+          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-native/bin/python" >> "$GITHUB_ENV"
       - name: Run bounded browser workflows
         run: node scripts/formcad-ci.mjs --suite browser --require-stable
       - name: Verify real offline file launch and STEP round trip
@@ -74,7 +92,33 @@ jobs:
         run: |
           node scripts/offline-surfaces-smoke.mjs --report reports/offline-surfaces/report.json
           node scripts/offline-surface-ui-smoke.mjs --report reports/offline-surface-ui/report.json
+          node scripts/offline-sheetmetal-ui-smoke.mjs --report reports/offline-sheetmetal-ui/report.json
+          node scripts/offline-bom-smoke.mjs --report reports/offline-bom/report.json
+          node scripts/offline-mesh-ui-smoke.mjs --report reports/offline-mesh-ui/report.json
           node scripts/offline-brep-smoke.mjs --report reports/offline-brep/report.json
+      - name: Prepare extended offline CAD fixtures
+        run: |
+          node scripts/formcad-spline-profile.mjs
+          node scripts/formcad-ellipse-profile.mjs
+          node scripts/formcad-frame-acceptance.mjs
+          node scripts/formcad-tube-acceptance.mjs
+          node scripts/formcad-frame-acceptance.mjs reports/prd-tube-frame/report.json --tube
+          node scripts/formcad-assembly-identity.mjs
+          node scripts/formcad-mechanism-acceptance.mjs
+      - name: Verify offline sketches, structural frames, mechanisms and IGES
+        run: |
+          node scripts/offline-sketch-acceptance.mjs --report reports/offline-sketch/report.json
+          node scripts/offline-sketch-extend-smoke.mjs --report reports/offline-sketch-extend/report.json
+          node scripts/offline-spline-profile.mjs --report reports/offline-spline/report.json
+          node scripts/offline-ellipse-profile.mjs --report reports/offline-ellipse/report.json
+          node scripts/offline-cylinder-radius-smoke.mjs --report reports/offline-cylinder-radius/report.json
+          node scripts/offline-planar-face-smoke.mjs --report reports/offline-planar-face/report.json
+          node scripts/offline-external-hole-smoke.mjs --report reports/offline-external-holes/report.json
+          node scripts/offline-frame-smoke.mjs --report reports/offline-frame/report.json
+          node scripts/offline-frame-smoke.mjs --section tube --report reports/offline-tube-frame/report.json
+          node scripts/offline-mechanical-smoke.mjs --report reports/offline-mechanical/report.json
+          node scripts/offline-iges-smoke.mjs --report reports/offline-iges/report.json
+          node scripts/offline-step-xcaf-smoke.mjs --report reports/offline-step-xcaf/report.json
       - name: Verify offline occurrence placement and pointer selection
         run: |
           browser_path="$(node --input-type=module -e 'import puppeteer from "puppeteer"; process.stdout.write(puppeteer.executablePath())')"
@@ -93,22 +137,32 @@ jobs:
             dist/offline-build.json
           if-no-files-found: error
           retention-days: 14
-      - name: Prepare independent CAD and PDF inspection tools
-        run: |
-          python3 -m venv "$RUNNER_TEMP/formcad-native"
-          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6
-          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-native/bin/python" >> "$GITHUB_ENV"
       - name: Provide system CJK fonts in the Linux test image
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends fonts-noto-cjk
       - name: Verify offline PDF, SVG, sheets and BOM
-        run: node scripts/formcad-offline-output.mjs --report reports/offline-output/report.json
+        run: xvfb-run --auto-servernum node scripts/formcad-offline-output.mjs --report reports/offline-output/report.json
       - name: Read browser STEP in independent native CadQuery
         run: |
           "$FORMCAD_PDF_PYTHON" scripts/formcad-independent-cad.py --step reports/offline-browser/offline-plate.step --report reports/independent-cad/report.json
+      - name: Verify display-unit changes and independently read physical STEP dimensions
+        run: |
+          node scripts/offline-project-units-smoke.mjs --report reports/project-units-ui/report.json
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-project-units-native.py --source-report reports/project-units-ui/report.json --report reports/project-units-ui/native-readback.json
       - name: Verify bounded external STEP modification and native readback
         run: node scripts/formcad-external-direct-edit.mjs --python "$FORMCAD_PDF_PYTHON" --report reports/formcad-external-direct-edit/native-readback.json
+      - name: Verify native readback of curved solids, hollow tubes and browser IGES
+        run: |
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-spline-native.py
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-ellipse-native.py
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-tube-native.py
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-planar-face-native.py --source-report reports/offline-planar-face/report.json --report reports/offline-planar-face/native-readback.json
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-iges-native.py readback --browser-report reports/offline-iges/report.json --report reports/offline-iges/native-readback.json
+          node scripts/formcad-cylinder-radius.mjs --python "$FORMCAD_PDF_PYTHON" --report reports/cylinder-radius/native-report.json
+          "$FORMCAD_PDF_PYTHON" scripts/formcad-step-xcaf-native.py readback --exports reports/offline-step-xcaf --browser-report reports/offline-step-xcaf/report.json --report reports/offline-step-xcaf/native-readback.json
+      - name: Verify associative engineering drawing output and tolerances
+        run: node scripts/formcad-drawing-t12.mjs --report reports/offline-drawing-t12/report.json
       - name: Save browser regression evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -124,7 +178,7 @@ jobs:
   windows-offline:
     name: Fresh offline file launch (Windows ${{ matrix.channel }})
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -133,38 +187,105 @@ jobs:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: ./.github/actions/windows-offline
         with:
-          node-version: 22.13.1
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: node scripts/build-offline.mjs
-      - name: Locate the installed target browser
-        shell: pwsh
-        env:
-          FORMCAD_CHANNEL: ${{ matrix.channel }}
-        run: |
-          $candidates = if ($env:FORMCAD_CHANNEL -eq 'chrome') {
-            @($env:CHROME_PATH,
-              "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe",
-              "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
-          } else {
-            @($env:EDGE_PATH,
-              "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
-              "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")
-          }
-          $browserPath = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-          if (-not $browserPath) { throw "Installed target browser not found: $env:FORMCAD_CHANNEL" }
-          "FORMCAD_BROWSER_PATH=$browserPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Output "Browser: $browserPath"
-          (Get-Item -LiteralPath $browserPath).VersionInfo | Select-Object ProductVersion, FileVersion
+          channel: ${{ matrix.channel }}
       - name: Verify standalone HTML with a fresh offline browser profile
         shell: pwsh
         env:
           FORMCAD_CHANNEL: ${{ matrix.channel }}
         run: |
           node scripts/offline-browser-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --html dist/Datumleaf.html --report "reports/offline-$env:FORMCAD_CHANNEL.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify progress, cancellation and explicit retry offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-kernel-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/kernel-lifecycle-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native import cancellation and late reply refusal offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-import-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/import-lifecycle-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify persistent topology and explicit ambiguity repair offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-topology-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/topology-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify exact measurements and editable part parameters offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-measurement-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/measurement-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify virtualized design tree search and actual selection offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-model-tree-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/model-tree-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify exact exploded engineering drawings offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-exploded-drawing-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/exploded-drawing-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify shared nested subassembly editing offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-subassembly-edit-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/subassembly-edit-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify embedded definition pool cancellation and replacement offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-definition-pool.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/definition-pool-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify project units preserve exact physical geometry offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-project-units-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/project-units-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify real selection, computation, constraint and project file status offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-status-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/status-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify visible line and arc extension to exact solids offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-sketch-extend-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/sketch-extend-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify lightweight project readiness and exact upgrade offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-lightweight-project.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/lightweight-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify offline occurrence placement and pointer selection
         shell: pwsh
@@ -173,15 +294,6 @@ jobs:
         run: |
           node scripts/formcad-coordinates-browser.mjs --executable $env:FORMCAD_BROWSER_PATH --gpu software --html dist/Datumleaf.html --report "reports/coordinates-$env:FORMCAD_CHANNEL/results.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prepare independent PDF inspection
-        shell: pwsh
-        run: |
-          python -m venv "$env:RUNNER_TEMP\formcad-pdf"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $pdfPython = "$env:RUNNER_TEMP\formcad-pdf\Scripts\python.exe"
-          & $pdfPython -m pip install --disable-pip-version-check PyMuPDF==1.26.6
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "FORMCAD_PDF_PYTHON=$pdfPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Verify offline drawing output
         shell: pwsh
         env:
@@ -198,7 +310,56 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-surface-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/surface-ui-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-sheetmetal-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/sheetmetal-ui-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-bom-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/bom-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-mesh-ui-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/mesh-ui-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-brep-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/brep-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare extended offline CAD fixtures
+        shell: pwsh
+        run: |
+          foreach ($fixtureScript in @('formcad-spline-profile', 'formcad-ellipse-profile', 'formcad-frame-acceptance', 'formcad-assembly-identity', 'formcad-mechanism-acceptance')) {
+            node "scripts/$fixtureScript.mjs"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node scripts/formcad-frame-acceptance.mjs reports/prd-tube-frame/report.json --tube
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify offline sketches, structural frames and mechanisms
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-sketch-acceptance.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/sketch-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-spline-profile.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/spline-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-ellipse-profile.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/ellipse-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-cylinder-radius-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/cylinder-radius-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-planar-face-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/planar-face-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-external-hole-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/external-holes-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-frame-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/frame-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-frame-smoke.mjs --section tube --executable $env:FORMCAD_BROWSER_PATH --report "reports/tube-frame-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-mechanical-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/mechanical-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify IGES and associative engineering drawing output
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-iges-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/iges-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-step-xcaf-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/step-xcaf-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/formcad-drawing-t12.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/drawing-t12-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save offline browser evidence and candidate HTML
         if: always()
@@ -210,5 +371,143 @@ jobs:
             dist/Datumleaf.html
             dist/offline-build.json
             tests/formcad-acceptance.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-equipment:
+    name: G7 equipment workflows (Windows ${{ matrix.channel }})
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [chrome, msedge]
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/windows-offline
+        with:
+          channel: ${{ matrix.channel }}
+      - name: Verify both complete G7 equipment workflows offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          node scripts/offline-g7-automation.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/g7-automation-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-equipment-workflow.mjs --executable $env:FORMCAD_BROWSER_PATH --source tests/fixtures/equipment-workflow/equipment-ap242-mm.step --report "reports/g7-equipment-1000-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-equipment-workflow.mjs --executable $env:FORMCAD_BROWSER_PATH --source tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step --report "reports/g7-equipment-10000-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save G7 equipment evidence and candidate HTML
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-equipment-${{ matrix.channel }}-${{ github.sha }}
+          path: |
+            reports/
+            dist/Datumleaf.html
+            dist/offline-build.json
+            tests/formcad-acceptance.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-cross-machine-transfer:
+    name: Reopen transferred files on an independent Windows machine
+    needs: windows-offline
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.13.1
+          cache: npm
+      - run: npm ci
+      - name: Transfer the exact HTML and actual project saved on the source Windows runner
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$env:GITHUB_RUN_ID" --repo "$env:GITHUB_REPOSITORY" --name "formcad-windows-chrome-$env:GITHUB_SHA" --dir "$env:RUNNER_TEMP\datumleaf-transfer"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Reopen and save using a fresh offline Edge profile
+        shell: pwsh
+        run: |
+          node scripts/offline-transfer-smoke.mjs --channel msedge --html "$env:RUNNER_TEMP\datumleaf-transfer\dist\Datumleaf.html" --project "$env:RUNNER_TEMP\datumleaf-transfer\reports\offline-imported-portable.mcad" --source-report "$env:RUNNER_TEMP\datumleaf-transfer\reports\offline-chrome.json" --report reports/cross-machine-transfer/report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save source and target identities and actual transferred-project evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-cross-machine-transfer-${{ github.sha }}
+          path: reports/cross-machine-transfer/
+          if-no-files-found: error
+          retention-days: 14
+
+  evidence:
+    name: Verify linked regression and offline evidence
+    needs: [exact-kernel, browser-regression, windows-equipment, windows-cross-machine-transfer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.13.1
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Collect reports from this run and compare the delivered HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          download() {
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "formcad-$1-$GITHUB_SHA" --dir "reports/ci/$2"
+          }
+          download kernel kernel
+          download browser-regression browser
+          download windows-chrome chrome
+          download windows-msedge edge
+          download equipment-chrome equipment-chrome
+          download equipment-msedge equipment-edge
+          download cross-machine-transfer transfer
+          cp -r reports/ci/kernel/dist dist
+          cmp dist/Datumleaf.html reports/ci/chrome/dist/Datumleaf.html
+          cmp dist/Datumleaf.html reports/ci/edge/dist/Datumleaf.html
+          for browser in chrome edge; do
+            folder="reports/ci/equipment-$browser"
+            cmp dist/Datumleaf.html "$folder/dist/Datumleaf.html"
+            mv "$folder"/reports/g7-* "reports/ci/$browser/reports/"
+          done
+      - name: Independently read the cumulative STEP from each Windows browser
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/direct-edit"
+          reader="$RUNNER_TEMP/direct-edit/bin/python"
+          "$reader" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1
+          mkdir -p reports/ci-review
+          for pair in chrome:chrome edge:msedge; do
+            folder="reports/ci/${pair%:*}/reports/cylinder-radius-${pair#*:}"
+            "$reader" scripts/formcad-direct-edit-native.py "$folder/cumulative.step" > "$folder/cumulative-native.json"
+            cp "$folder/cumulative-native.json" "reports/ci-review/${pair%:*}-direct-edit.json"
+          done
+      - name: Check all CI evidence and report separate PRD and hardware requirements
+        run: node scripts/formcad-ci-evidence.mjs
+      - name: Save the evidence inventory and release blockers
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-evidence-${{ github.sha }}
+          path: reports/ci-review/
           if-no-files-found: error
           retention-days: 14

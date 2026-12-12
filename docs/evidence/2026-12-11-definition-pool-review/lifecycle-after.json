@@ -1,0 +1,152 @@
+{
+  "schema": "datumleaf.definition-pool/v1",
+  "ok": true,
+  "platform": "linux",
+  "scope": "Production worker pool: checkpoint/fresh-worker equivalence, actual cancellation/restart, progress scope, and nested Node worker lifetime.",
+  "schedulingFixture": {
+    "reportedHardwareConcurrency": 8,
+    "maximumDefinitionWorkers": 4,
+    "performanceClaim": false
+  },
+  "sources": [
+    {
+      "path": "scripts/formcad-definition-pool.mjs",
+      "sha256": "5a1b7de5ce656833acfeca2f96736daafdb336670e0408c53fc3b921009bdce5"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "7ecbe02c6890755464a04cbcbce9faf7d8e0804bb26617635d4878fcadfb97ce"
+    },
+    {
+      "path": "src/headless/kernel-thread.ts",
+      "sha256": "a533078594bd0e0882346f6b785c1c0787cd50d406cab5e64a57f7ca5ef8257b"
+    },
+    {
+      "path": "src/static/studio-imported-topology-registry.js",
+      "sha256": "7ada36bd0d346af30095b5954c82f3d6f28b3b47dad80c1d31770d34f33f2aba"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "4ea94fe6c078a83311215e904192c65b9bab88f207efba772d2302f318e2ab6c"
+    },
+    {
+      "path": "tests/fixtures/representative-scale.mjs",
+      "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+    },
+    {
+      "path": "tests/fixtures/external-hole-project.mjs",
+      "sha256": "ff7bad59b41f115986bd2121d64d3e07f68dc3b0e0219f98eab341fc4505d490"
+    },
+    {
+      "path": "src/static/studio-reference-mesh.js",
+      "sha256": "ab5f99431684a6d85763bec10e876cd258e3814f8e1fb3b41428a00a72579f9f"
+    }
+  ],
+  "checks": {
+    "coldWarm": {
+      "definitions": 50,
+      "exactEvidenceSha256": "ea9777c4dce2f64407ed88ade035aacef94983b4a40f3791593384301427bfd1",
+      "progressTotal": 100,
+      "monotonicScopedProgress": true,
+      "workersAfterReply": 0
+    },
+    "projectReferenceIsolation": {
+      "exactBodies": 50,
+      "exactEvidenceSha256": "ea9777c4dce2f64407ed88ade035aacef94983b4a40f3791593384301427bfd1",
+      "canonicalHash": "14260dcd12d88a4fb7d855ffd07e341aabb799aa5dd2dc2799145b020a14d5a1",
+      "referenceMeshes": 1,
+      "embeddedResources": 1,
+      "parentDocumentUnchanged": true,
+      "independentPoolExercised": true
+    },
+    "incrementalFreshReopen": {
+      "evaluatedAfterEdit": 1,
+      "reusedAfterEdit": 49,
+      "exactEvidenceSha256": "b5aa62772e9d6015b14e510c141ec593e5a596ae970d2ad739b88f606b032646",
+      "canonicalHash": "1e7f7fba6c7ff33f99ab00f28e0fb7b341c68e488d941b09afd70e80599d80d9"
+    },
+    "childFailure": {
+      "code": "CUT_REBUILD_FAILED",
+      "featureId": "part-r0000:feature:2",
+      "matchingSerialDiagnostic": true,
+      "noInvalidGeometryPublished": true
+    },
+    "mixedDependencies": {
+      "definitions": 52,
+      "parallelEligible": 51,
+      "serialLinkedTargets": 1,
+      "exactLinkedBrepEqualsSerial": true,
+      "originalBracketVolumeMm3": 57260.70799341232,
+      "updatedBracketVolumeMm3": 56996.81421051077,
+      "sourceEditPropagated": true
+    },
+    "cancelSupersede": {
+      "maximumObservedWorkers": 4,
+      "afterRelease": {
+        "wasmHeapBytes": 16777216,
+        "retainedShapeEntries": 0,
+        "retainedAssemblySolutions": 0,
+        "retainedHydratedVariants": 0,
+        "retainedHydratedBodies": 0,
+        "activeDefinitionWorkers": 0
+      },
+      "afterNewDocument": {
+        "wasmHeapBytes": 20185088,
+        "retainedShapeEntries": 5,
+        "retainedAssemblySolutions": 2,
+        "retainedHydratedVariants": 0,
+        "retainedHydratedBodies": 0,
+        "activeDefinitionWorkers": 0
+      },
+      "noObsoleteResult": true,
+      "currentRevision": 4
+    },
+    "cleanupWindowRelease": {
+      "actualChildTerminationObserved": true,
+      "terminationAwaitDelayMs": 200,
+      "obsoleteRequestCancelled": true,
+      "noObsoleteResult": true,
+      "currentRevision": 2,
+      "finalMemory": {
+        "wasmHeapBytes": 16777216,
+        "retainedShapeEntries": 0,
+        "retainedAssemblySolutions": 0,
+        "retainedHydratedVariants": 0,
+        "retainedHydratedBodies": 0,
+        "activeDefinitionWorkers": 0
+      }
+    },
+    "cleanupWindowSupersede": {
+      "actualChildTerminationObserved": true,
+      "terminationAwaitDelayMs": 200,
+      "obsoleteRequestCancelled": true,
+      "noObsoleteResult": true,
+      "currentRevision": 2,
+      "finalMemory": {
+        "wasmHeapBytes": 20185088,
+        "retainedShapeEntries": 5,
+        "retainedAssemblySolutions": 2,
+        "retainedHydratedVariants": 0,
+        "retainedHydratedBodies": 0,
+        "activeDefinitionWorkers": 0
+      },
+      "exactBodies": 5,
+      "canonicalHash": "6b3cc516db3b0650c93c90c6399a5a16a771023a656ff43c5138da8d01429b8b"
+    },
+    "parentTermination": {
+      "parentThreadId": 83,
+      "childThreads": [
+        85,
+        86,
+        87,
+        88
+      ],
+      "observedStopMs": 1500,
+      "allNestedHeartbeatsStopped": true
+    },
+    "restartAfterTermination": {
+      "exactBodies": 5,
+      "workersAfterReply": 0
+    }
+  }
+}

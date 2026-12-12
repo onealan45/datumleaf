@@ -1,13 +1,16 @@
 import { canonicalStudioV5Project } from './studio-v5-runtime-document.js';
 import { STUDIO_STANDARD_DRAWING_VIEWS, STUDIO_TANGENT_EDGE_MODES, studioDrawingViewIds } from './studio-drawing-views.js';
+import { STUDIO_DRAWING_STANDARD_SCALES } from './studio-drawing-standards.js';
 
 export const STUDIO_DRAWING_BOOK_SCHEMA = 'partmode.drawing-book/v1';
 export const STUDIO_DRAWING_VIEWS = STUDIO_STANDARD_DRAWING_VIEWS;
-export const STUDIO_DRAWING_STANDARD_SCALES = Object.freeze([10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]);
+export { STUDIO_DRAWING_STANDARD_SCALES };
 export const STUDIO_DRAWING_SHEET_TEMPLATES = Object.freeze([
   Object.freeze({ id: 'iso-a4-landscape', name: 'ISO A4 landscape', standard: 'ISO', size: 'A4', widthMm: 297, heightMm: 210, projection: 'third-angle', titleBlock: 'iso-default' }),
   Object.freeze({ id: 'iso-a3-landscape', name: 'ISO A3 landscape', standard: 'ISO', size: 'A3', widthMm: 420, heightMm: 297, projection: 'third-angle', titleBlock: 'iso-default' }),
   Object.freeze({ id: 'iso-a2-landscape', name: 'ISO A2 landscape', standard: 'ISO', size: 'A2', widthMm: 594, heightMm: 420, projection: 'third-angle', titleBlock: 'iso-default' }),
+  Object.freeze({ id: 'iso-a1-landscape', name: 'ISO A1 landscape', standard: 'ISO', size: 'A1', widthMm: 841, heightMm: 594, projection: 'third-angle', titleBlock: 'iso-default' }),
+  Object.freeze({ id: 'iso-a0-landscape', name: 'ISO A0 landscape', standard: 'ISO', size: 'A0', widthMm: 1189, heightMm: 841, projection: 'third-angle', titleBlock: 'iso-default' }),
   Object.freeze({ id: 'ansi-a-landscape', name: 'ANSI A landscape', standard: 'ANSI', size: 'A', widthMm: 279.4, heightMm: 215.9, projection: 'third-angle', titleBlock: 'ansi-default' }),
   Object.freeze({ id: 'ansi-b-landscape', name: 'ANSI B landscape', standard: 'ANSI', size: 'B', widthMm: 431.8, heightMm: 279.4, projection: 'third-angle', titleBlock: 'ansi-default' }),
   Object.freeze({ id: 'din-a4-landscape', name: 'DIN A4 landscape', standard: 'DIN', size: 'A4', widthMm: 297, heightMm: 210, projection: 'third-angle', titleBlock: 'din-default' }),

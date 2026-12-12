@@ -1,0 +1,29 @@
+{
+  "schema": "datumleaf.offline-pool-bootstrap-verification/v1",
+  "unitCommand": [
+    "node",
+    "--test",
+    "--test-reporter=tap",
+    "scripts/offline-kernel-bootstrap.test.mjs"
+  ],
+  "unitExitCode": 0,
+  "windowsReportCopiesMatchOriginalHashes": true,
+  "sources": [
+    {
+      "path": "scripts/offline-kernel-bootstrap.mjs",
+      "sha256": "7fa59551ee099dbf67bd4959ec088d605312a39d28818399020af36c51147fec"
+    },
+    {
+      "path": "scripts/offline-kernel-bootstrap.test.mjs",
+      "sha256": "2f8872b06e71f6adab660dc534c57c3429d285ebf035505a1af34477f369338e"
+    },
+    {
+      "path": "scripts/build-offline.mjs",
+      "sha256": "ab66faa060b0c4e8ffeae9b6b32604d485a76378c38d4df71bcf2827f707ef9d"
+    },
+    {
+      "path": "scripts/offline-definition-pool.mjs",
+      "sha256": "08447b0975f864ed793c245de6dd99166626c38ae8dfca62a5064232c10c6462"
+    }
+  ]
+}

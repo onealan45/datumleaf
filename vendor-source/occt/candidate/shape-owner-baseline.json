@@ -1,0 +1,284 @@
+{
+  "filletAndChamfer": {
+    "cases": [
+      {
+        "class": "BRepFilletAPI_MakeFillet",
+        "elapsedMs": 805.3141970000001,
+        "failure": "AssertionError [ERR_ASSERTION]: BRepFilletAPI_MakeFillet grew by 25165824 bytes after warmup; maximum 8388608.",
+        "freshWasmAllocator": true,
+        "heapGrowthBytes": 25165824,
+        "ok": false,
+        "retainedResult": {
+          "actualVolumeMm3": 997.8539816339743,
+          "brepUnchangedAfterLastOwner": true,
+          "clonePreserved": true,
+          "expectedVolumeMm3": 997.8539816339745,
+          "valid": true
+        },
+        "samples": [
+          {
+            "iteration": 0,
+            "wasmHeapBytes": 16777216
+          },
+          {
+            "iteration": 250,
+            "wasmHeapBytes": 16777216
+          },
+          {
+            "iteration": 500,
+            "wasmHeapBytes": 20185088
+          },
+          {
+            "iteration": 750,
+            "wasmHeapBytes": 24248320
+          },
+          {
+            "iteration": 1000,
+            "wasmHeapBytes": 29097984
+          },
+          {
+            "iteration": 1250,
+            "wasmHeapBytes": 29097984
+          },
+          {
+            "iteration": 1500,
+            "wasmHeapBytes": 34930688
+          },
+          {
+            "iteration": 1750,
+            "wasmHeapBytes": 41943040
+          },
+          {
+            "iteration": 2000,
+            "wasmHeapBytes": 41943040
+          }
+        ],
+        "sourceStillValid": true,
+        "sourceVolumeMm3": 999.9999999999998
+      },
+      {
+        "class": "BRepFilletAPI_MakeChamfer",
+        "elapsedMs": 624.7581129999999,
+        "failure": "AssertionError [ERR_ASSERTION]: BRepFilletAPI_MakeChamfer grew by 25165824 bytes after warmup; maximum 8388608.",
+        "freshWasmAllocator": true,
+        "heapGrowthBytes": 25165824,
+        "ok": false,
+        "retainedResult": {
+          "actualVolumeMm3": 994.9999999999998,
+          "brepUnchangedAfterLastOwner": true,
+          "clonePreserved": true,
+          "expectedVolumeMm3": 995,
+          "valid": true
+        },
+        "samples": [
+          {
+            "iteration": 0,
+            "wasmHeapBytes": 16777216
+          },
+          {
+            "iteration": 250,
+            "wasmHeapBytes": 16777216
+          },
+          {
+            "iteration": 500,
+            "wasmHeapBytes": 20185088
+          },
+          {
+            "iteration": 750,
+            "wasmHeapBytes": 24248320
+          },
+          {
+            "iteration": 1000,
+            "wasmHeapBytes": 29097984
+          },
+          {
+            "iteration": 1250,
+            "wasmHeapBytes": 29097984
+          },
+          {
+            "iteration": 1500,
+            "wasmHeapBytes": 34930688
+          },
+          {
+            "iteration": 1750,
+            "wasmHeapBytes": 41943040
+          },
+          {
+            "iteration": 2000,
+            "wasmHeapBytes": 41943040
+          }
+        ],
+        "sourceStillValid": true,
+        "sourceVolumeMm3": 999.9999999999998
+      }
+    ],
+    "environment": {
+      "arch": "x64",
+      "node": "v24.24.0",
+      "platform": "linux"
+    },
+    "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+    "ok": false,
+    "policy": {
+      "classes": [
+        "BRepFilletAPI_MakeFillet",
+        "BRepFilletAPI_MakeChamfer"
+      ],
+      "maximumHeapGrowthBytes": 8388608,
+      "measuredIterations": 2000,
+      "operation": "Construct the exact builder, add a 1 mm edge treatment, and release its owner.",
+      "scope": "Native lifetime and retained exact-result regression. No T16 performance claim.",
+      "warmupIterations": 64
+    },
+    "schema": "datumleaf.owned-builder-lifetime/v1",
+    "verifier": {
+      "path": "vendor-source/occt/candidate/verify-builder-lifetime.mjs",
+      "sha256": "758de937527a28c745f507bc585d64fb9419340c3c59274f8f65429f08951424"
+    },
+    "wasmSha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+  },
+  "interpretation": "These observed 4df core lifetime failures are preserved as negative controls, not candidate or release passes.",
+  "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+  "schema": "datumleaf.owned-shape-before-patch/v1",
+  "topodsAndHlr": {
+    "checks": {
+      "classes": {
+        "TopoDS_CompSolid": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Compound": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Edge": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Face": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Shape": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Shell": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Solid": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Vertex": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        },
+        "TopoDS_Wire": {
+          "aliasLifetimes": 2064,
+          "retainedPartners": 2064
+        }
+      },
+      "heapGrowthBytes": 18153472,
+      "hlrOwner": {
+        "ok": false,
+        "steps": [
+          {
+            "refCount": 0,
+            "stage": "raw constructor"
+          },
+          {
+            "refCount": 1,
+            "stage": "owning handle"
+          },
+          {
+            "refCount": 2,
+            "stage": "extractor"
+          },
+          {
+            "refCount": 2,
+            "stage": "extractor clone"
+          },
+          {
+            "refCount": 2,
+            "stage": "first extractor handle deleted"
+          },
+          {
+            "refCount": 2,
+            "stage": "last extractor handle deleted"
+          }
+        ]
+      },
+      "inputBrepUnchangedChecks": 9,
+      "validChecks": 4128,
+      "volumeChecks": 9
+    },
+    "currentStage": "validate retained exact solid",
+    "elapsedMs": 3506.928431,
+    "environment": {
+      "arch": "x64",
+      "node": "v24.24.0",
+      "platform": "linux"
+    },
+    "failures": [
+      "AssertionError [ERR_ASSERTION]: Unexpected HLR owner count after last extractor handle deleted",
+      "AssertionError [ERR_ASSERTION]: Owned shape memory grew by 18153472 bytes after warmup; maximum 8388608."
+    ],
+    "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+    "ok": false,
+    "policy": {
+      "maximumHeapGrowthBytes": 8388608,
+      "measuredIterations": 2000,
+      "operation": "Create a distinct exact box, use all nine TopoDS value types, delete original/clone handles and retain a separate partner.",
+      "scope": "Native ownership regression. No JavaScript Nullify patch; no T16 performance claim.",
+      "warmupIterations": 64
+    },
+    "samples": [
+      {
+        "iteration": 0,
+        "wasmHeapBytes": 16777216
+      },
+      {
+        "iteration": 250,
+        "wasmHeapBytes": 16777216
+      },
+      {
+        "iteration": 500,
+        "wasmHeapBytes": 16777216
+      },
+      {
+        "iteration": 750,
+        "wasmHeapBytes": 20185088
+      },
+      {
+        "iteration": 1000,
+        "wasmHeapBytes": 20185088
+      },
+      {
+        "iteration": 1250,
+        "wasmHeapBytes": 24248320
+      },
+      {
+        "iteration": 1500,
+        "wasmHeapBytes": 29097984
+      },
+      {
+        "iteration": 1750,
+        "wasmHeapBytes": 29097984
+      },
+      {
+        "iteration": 2000,
+        "wasmHeapBytes": 34930688
+      }
+    ],
+    "schema": "datumleaf.owned-shape-lifetime/v1",
+    "verifier": {
+      "path": "vendor-source/occt/candidate/verify-shape-lifetime.mjs",
+      "sha256": "a97f20a0d18f661219d5cbc31b2b7e6a858e4175ecd2baec6aa937fb426e3703"
+    },
+    "wasmSha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+  },
+  "unpatchedScope": "The patch is an explicit 19-class whitelist. This bounded constructor/getter audit is not a claim that all other OCCT binding destructors have been audited or repaired.",
+  "wasmSha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477"
+}

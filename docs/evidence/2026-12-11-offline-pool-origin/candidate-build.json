@@ -1,0 +1,13 @@
+{
+  "schema": "datumleaf.pool-bootstrap-candidate/v1",
+  "scope": "Original built HTML with only the production offline-kernel bootstrap wrapper applied; not a final integrated build.",
+  "basedOnHtmlSha256": "2bb670963326f6469125b63a278cbbb20cadc9ef2c00901fbea5951f2cdb0bef",
+  "candidateHtmlSha256": "247c3721a1565e60c10a71be215793e9bf5b10d1c1c8aaeb6281d1d76b948ccf",
+  "beforeBytes": 20479563,
+  "candidateBytes": 20480548,
+  "addedBytes": 985,
+  "originalKernelPayloadSha256": "7c7e26da8d3b0b9fd2d3ffa5ee20a6e5a843c4d18b6e9bf7d35d857da7d3506e",
+  "kernelPayloadCopies": 1,
+  "cspUnchanged": true,
+  "bootstrapSourceSha256": "7fa59551ee099dbf67bd4959ec088d605312a39d28818399020af36c51147fec"
+}

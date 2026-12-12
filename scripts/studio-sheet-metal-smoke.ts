@@ -347,7 +347,7 @@ expectTamperRefusal('detached edge-flange inputs', (project) => {
 expectTamperRefusal('tampered bend angle', (project) => {
   const recipe = rootPart(project).features[1].extensions.sheetMetal;
   recipe.bendAngleDegrees = 60;
-}, /90-degree bend/u);
+}, /edge-flange policy evidence/u);
 expectTamperRefusal('tampered compliance wording', (project) => {
   rootPart(project).features[0].extensions.sheetMetal.complianceStatus = 'certified';
 }, /compliance evidence/u);
@@ -952,7 +952,7 @@ try {
       'missing bend-table rows', 'literal K-factors under a stored table', 'unsorted/tampered bend tables',
     ],
     unsupported: [
-      'miter flange', 'hem', 'jog', 'tab', 'partial-width flanges', 'non-90-degree bends and corners',
+      'miter flange', 'hem', 'jog', 'tab', 'partial-width flanges', 'non-90-degree base corners and chained flanges',
       'closed corners and sketched bends', 'gauge tables', 'per-flange relief sizing overrides',
       'convert-to-sheet-metal, rip, unfold, fold', 'forming tools',
     ],

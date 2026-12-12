@@ -16,11 +16,20 @@ A derived sketch stores a source-sketch ID plus translation and rotation and inh
 
 **Underive** resolves the current linked result, materializes it as ordinary editable sketch geometry, rewrites member relations, and removes the source link. Deleting a source sketch fails while derived or modeling-feature dependents still reference it. Derived cycles, missing sources, nested blocks, invalid member references, non-positive scale, and open modeling profiles fail closed.
 
-## Exact modeling and bounded scope
+## Exact profiles and limits
 
-Extrude and cut can refer to a first-class constrained sketch by `sketchId`. The project boundary requires one persistent sketch input reference, matching XY, YZ, or ZX base-plane support, no unrelated `onFace` reinterpretation, and the exact-sketch execution flag. Only those solid consumers require a complete closed profile; a blank or open reusable sketch remains valid document geometry. The production worker independently resolves the constraint graph and sends analytic lines, circles, and arcs—not display meshes—to OpenCascade. Qualified member IDs are retained as profile provenance for persistent topology naming. Spline members remain valid in general blocks and derived sketches but are refused as solid profiles until spline side-face history is complete.
+Extrude and Cut accept a closed constrained sketch through `sketchId`. They require a persistent input reference, the original XY, YZ, or ZX base plane and exact sketch execution. They cannot substitute an unrelated `onFace` support. Blank and open sketches remain editable. The worker resolves the constraints and passes the exact profile to OpenCascade. A closed spline can also drive an extrusion.
 
-This slice does not claim nested blocks, mirrored or non-uniformly scaled block instances, arbitrary surface-supported derived sketches, linked derived chains, first-class linked revolve, or solid-profile splines. A quarter-arc sector reaches exact OCCT construction, but a common semicircle-plus-diameter profile is deliberately refused when its seam produces ambiguous suffix topology naming; this is not general closed arc-profile completion. Pierce relations are refused until first-class sketches have a document-aware curve resolver. Reusable authored sketch, instance, and definition-member IDs are bounded to 60 characters, and one resolved sketch is bounded to 25,000 solver entities and 100,000 constraints before expansion. Before allocating the dense numeric Jacobian, the solver also enforces a 16,000,000-cell weighted work budget derived from free parameters and residual equations. Unsupported or excessive inputs are rejected instead of flattened or approximated.
+Extruding a semicircle and its diameter creates two edges shared by the same pair of side faces. A linked block preserves the two endpoint IDs, so each edge gets its own persistent name. The equivalent inline profile loses the point IDs during conversion. In that case the worker reports `TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX` and returns no geometry.
+
+Unsupported operations include nested blocks, mirrored or nonuniformly scaled instances, arbitrary surface supports for derived sketches, derived chains, linked Revolve and Pierce relations.
+
+| Limit | Maximum |
+| --- | ---: |
+| Sketch, instance or definition member ID | 60 characters |
+| Solver entities per resolved sketch | 25,000 |
+| Constraints per resolved sketch | 100,000 |
+| Weighted solver work before allocating the dense Jacobian | 16,000,000 cells |
 
 ## Typed operations
 
@@ -28,7 +37,7 @@ The transaction API exposes create, update, and delete operations for first-clas
 
 The visible Sketch reuse manager exposes promotion, block capture from selected members, instance placement and lifecycle, relation JSON CRUD, and derived-sketch lifecycle. **New sketch**, **Edit sketch members**, and **Edit block members** open the ordinary constraint-native canvas rather than a metadata form. The same pointer tools, driving and reference dimensions, manual constraints, fix/unfix, merge, mirror, offset, and trim workflows edit a transactional draft; Apply sends the corresponding typed create or update operation, while Cancel leaves the canonical document, revision, history, and exact bodies unchanged. A selected linked derived sketch routes member editing to its source and retains the derived link.
 
-Sketch-member editing resolves the full transient part graph, including block instances, placement relations, direct derived users, pending definition insertion-point changes, and every existing solid consumer. Linked geometry is drawn as read-only context. Authoritative solved coordinates, DOF, and conflict state therefore match the graph that the transaction will validate. Placement-related points are not locally dragged through an incomplete graph; their dimensions or relations must be edited instead. An edit that opens an Extrude or Cut profile, introduces a solid spline, breaks a dependent instance relation, or exceeds a solver boundary remains visibly invalid in the editor and cannot Apply. Pierce remains an explicit bounded exclusion and is disabled in reusable-member mode.
+Sketch-member editing resolves the full transient part graph, including block instances, placement relations, direct derived users, pending definition insertion-point changes, and every existing solid consumer. Linked geometry is drawn as read-only context. Authoritative solved coordinates, DOF, and conflict state therefore match the graph that the transaction will validate. Placement-related points are not locally dragged through an incomplete graph; their dimensions or relations must be edited instead. An edit that opens an Extrude or Cut profile, breaks a dependent instance relation, or exceeds a solver boundary remains visibly invalid in the editor and cannot Apply. Pierce remains an explicit bounded exclusion and is disabled in reusable-member mode.
 
 ## Acceptance boundary
 

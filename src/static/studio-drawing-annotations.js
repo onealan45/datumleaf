@@ -1,6 +1,7 @@
 import { canonicalStudioV5Project, studioV5CanonicalHash } from './studio-v5-runtime-document.js';
 import { evaluateStudioExpression } from './studio-expression.js';
 import { assertStudioHoleWizardFeature, studioHoleWizardCallout } from './studio-hole-wizard.js';
+import { solveStudioV5Assembly } from './studio-v5-assembly.js';
 
 export const STUDIO_DRAWING_ANNOTATIONS_SCHEMA = 'partmode.drawing-annotations/v1';
 export const STUDIO_DRAWING_ANNOTATION_KINDS = Object.freeze([
@@ -37,7 +38,7 @@ const STANDARD_PROJECTION_FRAMES = Object.freeze({
 
 const clone = (value) => structuredClone(value);
 const NAME = /^[^\u0000-\u001f]{1,120}$/u;
-const TEXT = /^[\x20-\x7e\r\n]{1,500}$/u;
+const TEXT = /^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffe\uffff]{1,500}$/u;
 const PERSISTENT_TOPOLOGY_NAME = /^[\x20-\x7e]{1,4096}$/u;
 
 export class StudioDrawingAnnotationsError extends Error {
@@ -126,7 +127,55 @@ function featureMap(project) {
 
 function bodyMap(project) {
   const root = rootPart(project);
-  return new Map((root?.bodies || []).map((body) => [body.id, body]));
+  if (root) return new Map((root.bodies || []).map((body) => [body.id, body]));
+  const bodies = new Map();
+  if (project?.rootDocument?.kind !== 'assembly') return bodies;
+  const assemblyId = project.rootDocument.assemblyId || project.rootDocument.definitionId;
+  const solution = solveStudioV5Assembly(project, assemblyId, { enumerateOnly: true });
+  const parts = new Map(project.partDefinitions.map((part) => [part.id, part]));
+  for (const occurrence of solution.leafOccurrences) {
+    for (const body of parts.get(occurrence.definition.partId)?.bodies || []) {
+      const id = occurrence.id + ':' + body.id;
+      if (bodies.has(id)) fail('DRAWING_ANNOTATION_REFERENCE_MISSING', 'Assembly drawing body identity is ambiguous.', { bodyId: id });
+      bodies.set(id, { ...body, id, suppressed: body.suppressed || occurrence.suppressed });
+    }
+  }
+  return bodies;
+}
+
+function dimensionTolerance(value) {
+  const amount = (number, label, minimum = 0) => {
+    if (typeof number !== 'number' || !Number.isFinite(number) || number < minimum || number > 100_000) {
+      fail('DRAWING_ANNOTATION_INPUT_INVALID', `${label} must be a finite millimetre value within its permitted range.`);
+    }
+    return Math.round(number * 1e9) / 1e9;
+  };
+  if (value == null || value.kind === 'none') return null;
+  if (value.kind === 'symmetric') return { kind: 'symmetric', plusMinusMm: amount(value.plusMinusMm, 'Symmetric dimension tolerance') };
+  if (value.kind === 'unilateral') return { kind: 'unilateral', direction: enumValue(value.direction, ['plus', 'minus'], 'Unilateral tolerance direction'), amountMm: amount(value.amountMm, 'Unilateral dimension tolerance') };
+  if (value.kind === 'limits') {
+    const lowerDeviationMm = amount(value.lowerDeviationMm, 'Lower dimensional deviation', -100_000);
+    const upperDeviationMm = amount(value.upperDeviationMm, 'Upper dimensional deviation', -100_000);
+    if (lowerDeviationMm > upperDeviationMm) fail('DRAWING_ANNOTATION_INPUT_INVALID', 'Lower dimensional limit must not exceed the upper limit.');
+    return { kind: 'limits', lowerDeviationMm, upperDeviationMm };
+  }
+  fail('DRAWING_ANNOTATION_INPUT_INVALID', 'Dimension tolerance must be none, symmetric, limits or unilateral.');
+}
+
+function resolvedDimensionTolerance(nominal, authored) {
+  const tolerance = dimensionTolerance(authored);
+  const formatted = value => String(Number(value.toFixed(9)));
+  if (!tolerance) return { displayText: formatted(nominal) + ' mm', resolvedTolerance: null };
+  const lower = tolerance.kind === 'limits' ? tolerance.lowerDeviationMm
+    : tolerance.kind === 'symmetric' ? -tolerance.plusMinusMm : tolerance.direction === 'minus' ? -tolerance.amountMm : 0;
+  const upper = tolerance.kind === 'limits' ? tolerance.upperDeviationMm
+    : tolerance.kind === 'symmetric' ? tolerance.plusMinusMm : tolerance.direction === 'plus' ? tolerance.amountMm : 0;
+  const lowerLimitMm = Math.round((nominal + lower) * 1e9) / 1e9;
+  const upperLimitMm = Math.round((nominal + upper) * 1e9) / 1e9;
+  const value = tolerance.kind === 'symmetric' ? formatted(nominal) + ' ±' + formatted(tolerance.plusMinusMm)
+    : tolerance.kind === 'limits' ? formatted(upperLimitMm) + ' / ' + formatted(lowerLimitMm)
+      : formatted(nominal) + (tolerance.direction === 'plus' ? ' +' + formatted(upper) + '/0' : ' 0/' + formatted(lower));
+  return { displayText: value + ' mm', resolvedTolerance: { ...tolerance, nominalMm: nominal, lowerLimitMm, upperLimitMm, unit: 'mm' } };
 }
 
 function persistentTopologyReferences(value, project, count, label) {
@@ -303,13 +352,14 @@ function annotationRecord(value, book, blocks, id = value?.id, project = null) {
     if (Math.hypot(anchorB[0] - anchorA[0], anchorB[1] - anchorA[1]) < 1e-9) {
       fail('DRAWING_ANNOTATION_INPUT_INVALID', 'Imported model-dimension projection anchors must be distinct.');
     }
-    return { ...base, viewId, featureId, sourceField: source.field, anchorA, anchorB, labelMm: point(value?.labelMm, 'Imported model-dimension label', bounds) };
+    return { ...base, viewId, featureId, sourceField: source.field, anchorA, anchorB, tolerance: dimensionTolerance(value?.tolerance), labelMm: point(value?.labelMm, 'Imported model-dimension label', bounds) };
   }
   if (kind === 'associative-dimension') {
     return {
       ...base, viewId,
       dimensionType: enumValue(value?.dimensionType || 'distance', STUDIO_DRAWING_ASSOCIATIVE_DIMENSION_TYPES, 'Associative drawing-dimension type'),
       references: persistentTopologyReferences(value?.references, project, 2, 'Associative drawing dimension'),
+      tolerance: dimensionTolerance(value?.tolerance),
       labelMm: point(value?.labelMm, 'Associative drawing-dimension label', bounds),
     };
   }
@@ -513,8 +563,8 @@ function resolvedHoleSource(project, response, viewId, featureId) {
 }
 
 function resolvedTopologyPoint(reference, response, view) {
-  const body = (response.bodies || []).find((entry) => !entry.patternInstance
-    && String(entry.sourceBodyId || entry.bodyId || '') === reference.bodyId);
+  const bodies = (response.bodies || []).filter((entry) => !entry.patternInstance && entry.bodyId === reference.bodyId);
+  const body = bodies.length === 1 ? bodies[0] : null;
   const topology = body?.topology;
   const collection = topology?.[{ face: 'faces', edge: 'edges', vertex: 'vertices' }[reference.topologyKind]];
   const matches = Array.isArray(collection) ? collection.filter((entry) => entry?.name === reference.name) : [];
@@ -559,7 +609,8 @@ function resolveManufacturingAnnotation(annotation, response, project, datums = 
     const anchors = [exactViewPoint(annotation.anchorA, view), exactViewPoint(annotation.anchorB, view)];
     return {
       ...clone(annotation), anchors, authoredExpression: clone(source.authoredExpression), resolvedValue: source.resolvedValue,
-      unit: 'mm', displayText: modelDimensionText(source),
+      unit: 'mm', ...resolvedDimensionTolerance(source.resolvedValue, annotation.tolerance),
+      ...(!annotation.tolerance ? { displayText: modelDimensionText(source) } : {}),
       sourceEvidence: {
         kind: 'exact-imported-model-dimension', featureId: source.feature.id, featureType: source.feature.type,
         sourceField: source.field, authoredExpression: clone(source.authoredExpression), resolvedValue: source.resolvedValue,
@@ -579,7 +630,7 @@ function resolveManufacturingAnnotation(annotation, response, project, datums = 
     const rounded = Math.round(resolvedValue * 1e9) / 1e9;
     return {
       ...clone(annotation), anchors: points.map((entry) => entry.point2d), resolvedValue: rounded, unit: 'mm',
-      displayText: `${Number(rounded.toFixed(6))} mm`,
+      ...resolvedDimensionTolerance(rounded, annotation.tolerance),
       sourceEvidence: {
         kind: 'exact-persistent-topology-dimension', dimensionType: annotation.dimensionType,
         references: points.map((entry) => entry.reference), points3d: points.map((entry) => entry.point3d),
@@ -690,8 +741,8 @@ export function updateStudioDrawingAnnotation(project, input = {}) {
   const allowed = {
     note: ['text', 'positionMm', 'sizePt'], balloon: ['text', 'viewId', 'anchor', 'labelMm'],
     'revision-cloud': ['revision', 'boundsMm'], block: ['blockId', 'positionMm', 'scale'],
-    'model-dimension': ['viewId', 'featureId', 'sourceField', 'anchorA', 'anchorB', 'labelMm'],
-    'associative-dimension': ['viewId', 'dimensionType', 'references', 'labelMm'],
+    'model-dimension': ['viewId', 'featureId', 'sourceField', 'anchorA', 'anchorB', 'labelMm', 'tolerance'],
+    'associative-dimension': ['viewId', 'dimensionType', 'references', 'labelMm', 'tolerance'],
     'datum-symbol': ['viewId', 'identifier', 'reference', 'labelMm'],
     'feature-control-frame': ['viewId', 'reference', 'characteristic', 'toleranceMm', 'diameterZone', 'materialCondition', 'datumIds', 'labelMm'],
     'tolerance-stack': ['name', 'positionMm', 'entries'],

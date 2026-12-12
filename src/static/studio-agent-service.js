@@ -18,6 +18,9 @@ import {
   updateStudioV5ReferenceCurve,
   deleteStudioV5AdvancedSketch,
   createStudioV5ConstrainedSketch,
+  createStudioV5ExternalSketch,
+  updateStudioV5ExternalSketch,
+  detachStudioV5ExternalSketch,
   promoteStudioV5InlineConstrainedSketch,
   updateStudioV5ConstrainedSketch,
   deleteStudioV5ConstrainedSketch,
@@ -63,6 +66,7 @@ import {
   materializeStudioV5PatternOccurrences,
   createStudioV5AssemblyFromPart,
   createStudioV5ComponentOccurrence,
+  importStudioV5PartDefinition,
   updateStudioV5ComponentOccurrence,
   duplicateStudioV5LinkedOccurrence,
   makeStudioV5OccurrenceIndependent,
@@ -124,10 +128,7 @@ import { STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM } from './studio-direct-edit.js';
 import { previewStudioAssemblyDrag } from './studio-assembly-drag.js';
 import { beginStudioSketchDrag, settleStudioSketchDrag } from './studio-sketch-drag.js';
 import { createStudioV5PierceResolver } from './studio-sketch-pierce.js';
-import {
-  hasStudioExactTangentFilletPolicy,
-  setStudioExactTangentFilletPolicy,
-} from './studio-kernel-robustness.js';
+import { setStudioExactTangentFilletPolicy } from './studio-kernel-robustness.js';
 import {
   STUDIO_THREAD_SCHEMA_V2,
   assertStudioThreadFeature,
@@ -146,6 +147,7 @@ import {
 } from './studio-pdm.js';
 import {
   activateStudioDrawingSheet,
+  STUDIO_DRAWING_STANDARD_SCALES,
   createStudioDrawingSheet,
   deleteStudioDrawingSheet,
   initializeStudioDrawingBook,
@@ -153,6 +155,7 @@ import {
   reorderStudioDrawingSheets,
   updateStudioDrawingSheet,
 } from './studio-drawing-book.js';
+import { setStudioDrawingPose } from './studio-drawing-pose.js';
 import {
   createStudioDerivedDrawingView,
   createStudioNamedDrawingView,
@@ -297,6 +300,7 @@ const RESULT_POLICY_SCHEMA = Object.freeze({
 });
 const SHAPE_SCHEMA = Object.freeze({
   oneOf: [
+    { type: 'object', required: ['kind', 'x', 'y', 'rx', 'ry'], properties: { kind: { const: 'ellipse' }, x: DIMENSION_SCHEMA, y: DIMENSION_SCHEMA, rx: DIMENSION_SCHEMA, ry: DIMENSION_SCHEMA, rotation: DIMENSION_SCHEMA }, additionalProperties: false },
     { type: 'object', required: ['kind', 'x', 'y', 'w', 'h'], properties: { kind: { const: 'rect' }, x: DIMENSION_SCHEMA, y: DIMENSION_SCHEMA, w: DIMENSION_SCHEMA, h: DIMENSION_SCHEMA }, additionalProperties: false },
     { type: 'object', required: ['kind', 'x', 'y', 'r'], properties: { kind: { const: 'circle' }, x: DIMENSION_SCHEMA, y: DIMENSION_SCHEMA, r: DIMENSION_SCHEMA }, additionalProperties: false },
     { type: 'object', required: ['kind', 'pts'], properties: { kind: { const: 'poly' }, pts: { type: 'array', minItems: 3, items: { type: 'array', minItems: 2, maxItems: 2, items: DIMENSION_SCHEMA } } }, additionalProperties: false },
@@ -543,6 +547,18 @@ const FEATURE_COMMON_PROPERTIES = Object.freeze({
   extensions: { type: 'object' },
 });
 const objectSchema = (required, properties) => ({ type: 'object', required, properties, additionalProperties: false });
+const EXTERNAL_OCCURRENCE_PATH_SCHEMA = { type: 'array', minItems: 1, maxItems: 100, items: ID_SCHEMA };
+const EXTERNAL_SKETCH_SOURCE_SCHEMA = objectSchema(['occurrencePath', 'partId', 'featureId', 'sketchId', 'entityIds'], {
+  occurrencePath: EXTERNAL_OCCURRENCE_PATH_SCHEMA,
+  partId: ID_SCHEMA, featureId: ID_SCHEMA, sketchId: ID_SCHEMA,
+  entityIds: { type: 'array', minItems: 1, maxItems: 256, uniqueItems: true, items: ID_SCHEMA },
+});
+const EXTERNAL_SKETCH_FIELDS = {
+  name: { type: 'string', minLength: 1, maxLength: 200 },
+  plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA,
+  assemblyId: ID_SCHEMA, source: EXTERNAL_SKETCH_SOURCE_SCHEMA,
+  targetOccurrencePath: EXTERNAL_OCCURRENCE_PATH_SCHEMA,
+};
 const DRAWING_BOUNDED_NUMBER_SCHEMA = Object.freeze({ type: 'number', minimum: -1_000_000, maximum: 1_000_000 });
 const DRAWING_CUTTING_PLANE_SCHEMA = Object.freeze(objectSchema(['origin', 'normal'], {
   origin: { type: 'array', minItems: 3, maxItems: 3, items: DRAWING_BOUNDED_NUMBER_SCHEMA },
@@ -742,6 +758,12 @@ const DIRECT_EDIT_DISTANCE_SCHEMA = Object.freeze({
     { type: 'string', minLength: 1, maxLength: 500 },
   ],
 });
+const DIRECT_EDIT_RADIUS_SCHEMA = Object.freeze({
+  oneOf: [
+    { type: 'number', exclusiveMinimum: 1e-9, maximum: STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM },
+    { type: 'string', minLength: 1, maxLength: 500 },
+  ],
+});
 const DIRECT_EDIT_PATCH_SCHEMA = Object.freeze({
   type: 'object',
   minProperties: 1,
@@ -749,6 +771,7 @@ const DIRECT_EDIT_PATCH_SCHEMA = Object.freeze({
     name: { type: 'string', minLength: 1, maxLength: 200 },
     targetFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
     distance: DIRECT_EDIT_DISTANCE_SCHEMA,
+    radius: DIRECT_EDIT_RADIUS_SCHEMA,
     replacementBodyId: ENTITY_OR_ALIAS_SCHEMA,
     replacementFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
     patchFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
@@ -824,9 +847,9 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'project.rename': objectSchema(['name'], { name: { type: 'string', minLength: 1, maxLength: 200 } }),
   'project.setUnits': objectSchema(['units'], { units: { enum: ['mm', 'in'] } }),
   'project.clear': objectSchema([], {}),
-  'parameter.create': objectSchema(['name', 'value'], { id: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
-  'parameter.update': objectSchema([], { parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
-  'parameter.delete': objectSchema([], { parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' } }),
+  'parameter.create': objectSchema(['name', 'value'], { id: ID_SCHEMA, partId: ENTITY_OR_ALIAS_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
+  'parameter.update': objectSchema([], { partId: ENTITY_OR_ALIAS_SCHEMA, parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 200 }, value: DIMENSION_SCHEMA, description: { type: 'string', maxLength: 2000 } }),
+  'parameter.delete': objectSchema([], { partId: ENTITY_OR_ALIAS_SCHEMA, parameterId: ENTITY_OR_ALIAS_SCHEMA, parameterName: { type: 'string' } }),
   'configuration.activate': objectSchema(['configurationId'], { partId: ENTITY_OR_ALIAS_SCHEMA, configurationId: ID_SCHEMA }),
   'feature.extrude': classicProfileOperationSchema({ height: DIMENSION_SCHEMA, h: DIMENSION_SCHEMA }),
   'feature.cut': classicProfileOperationSchema({ height: DIMENSION_SCHEMA, h: DIMENSION_SCHEMA, through: { type: 'boolean' } }),
@@ -857,6 +880,9 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'sketch.advanced.update': objectSchema(['sketchId', 'patch'], { sketchId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object' } }),
   'sketch.advanced.delete': objectSchema(['sketchId'], { sketchId: ENTITY_OR_ALIAS_SCHEMA }),
   'sketch.constrained.create': objectSchema(['id', 'name', 'constrained'], { id: REUSABLE_SKETCH_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA, constrained: ORDINARY_FIRST_CLASS_CONSTRAINED_SKETCH_SCHEMA }),
+  'sketch.external.create': objectSchema(['id', 'name', 'assemblyId', 'source', 'targetOccurrencePath'], { id: ID_SCHEMA, ...EXTERNAL_SKETCH_FIELDS }),
+  'sketch.external.update': objectSchema(['sketchId', 'patch'], { sketchId: ENTITY_OR_ALIAS_SCHEMA, patch: { ...objectSchema([], EXTERNAL_SKETCH_FIELDS), minProperties: 1 } }),
+  'sketch.external.detach': objectSchema(['sketchId'], { sketchId: ENTITY_OR_ALIAS_SCHEMA }),
   'sketch.importDxf': objectSchema(['id', 'name', 'dxfText'], { id: REUSABLE_SKETCH_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA, dxfText: { type: 'string', minLength: 1, maxLength: STUDIO_DXF_IMPORT_MAX_BYTES } }),
   'sketch.constrained.promote': objectSchema(['featureId', 'id', 'name'], { featureId: ENTITY_OR_ALIAS_SCHEMA, id: REUSABLE_SKETCH_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, plane: { enum: ['XY', 'YZ', 'ZX'] } }),
   'sketch.constrained.update': objectSchema(['sketchId', 'patch'], { sketchId: REUSABLE_ENTITY_OR_ALIAS_SCHEMA, patch: CONSTRAINED_SKETCH_PATCH_SCHEMA }),
@@ -914,8 +940,8 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'feature.rollback': objectSchema([], { featureId: ENTITY_OR_ALIAS_SCHEMA }),
   'feature.loft': objectSchema(['id', 'sections'], { id: ID_SCHEMA, name: { type: 'string' }, sections: { type: 'array', minItems: 2, items: LOFT_SECTION_SCHEMA }, guideSketchIds: { type: 'array', items: ENTITY_OR_ALIAS_SCHEMA }, centerlineSketchId: ENTITY_OR_ALIAS_SCHEMA, mapping: { const: 'explicit' }, continuity: LOFT_CONTINUITY_SCHEMA, ruled: { type: 'boolean' }, closed: { const: false }, targetBodyId: ENTITY_OR_ALIAS_SCHEMA, operation: { enum: ['add', 'subtract', 'intersect'] }, bodyName: { type: 'string' } }),
   'feature.sweep': objectSchema(['id', 'profileSketchId', 'pathSketchId'], { id: ID_SCHEMA, name: { type: 'string' }, profileSketchId: ENTITY_OR_ALIAS_SCHEMA, pathSketchId: ENTITY_OR_ALIAS_SCHEMA, guideSketchId: ENTITY_OR_ALIAS_SCHEMA, orientation: { enum: ['path-normal', 'minimum-twist', 'fixed', 'reference', 'guide'] }, referenceDirection: { type: 'array', minItems: 3, maxItems: 3, items: DIMENSION_SCHEMA }, twistAngle: DIMENSION_SCHEMA, scaleEnd: DIMENSION_SCHEMA, transition: { enum: ['transformed', 'round', 'right'] }, targetBodyId: ENTITY_OR_ALIAS_SCHEMA, operation: { enum: ['add', 'subtract', 'intersect'] }, bodyName: { type: 'string' } }),
-  'structural.member.create': objectSchema(['id', 'pathSketchId', 'familyId', 'presetId'], { id: STRUCTURAL_MEMBER_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, bodyName: { type: 'string', minLength: 1, maxLength: 200 }, pathSketchId: ENTITY_OR_ALIAS_SCHEMA, familyId: { enum: ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee'] }, presetId: ID_SCHEMA, placement: STRUCTURAL_MEMBER_PLACEMENT_SCHEMA }),
-  'structural.member.update': objectSchema(['featureId', 'patch'], { featureId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, pathSketchId: ENTITY_OR_ALIAS_SCHEMA, familyId: { enum: ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee'] }, presetId: ID_SCHEMA, placement: STRUCTURAL_MEMBER_PLACEMENT_SCHEMA }, additionalProperties: false } }),
+  'structural.member.create': objectSchema(['id', 'pathSketchId', 'familyId', 'presetId'], { id: STRUCTURAL_MEMBER_ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 200 }, bodyName: { type: 'string', minLength: 1, maxLength: 200 }, pathSketchId: ENTITY_OR_ALIAS_SCHEMA, familyId: { enum: ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion', 'rectangular-tube'] }, presetId: ID_SCHEMA, placement: STRUCTURAL_MEMBER_PLACEMENT_SCHEMA }),
+  'structural.member.update': objectSchema(['featureId', 'patch'], { featureId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, pathSketchId: ENTITY_OR_ALIAS_SCHEMA, familyId: { enum: ['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion', 'rectangular-tube'] }, presetId: ID_SCHEMA, placement: STRUCTURAL_MEMBER_PLACEMENT_SCHEMA }, additionalProperties: false } }),
   'structural.treatment.create': {
     oneOf: [
       objectSchema(['id', 'kind', 'memberId', 'end', 'mode', 'distance'], {
@@ -1002,6 +1028,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
         baseFeatureId: ENTITY_OR_ALIAS_SCHEMA,
         segmentIndex: { type: 'integer', minimum: 0, maximum: 63 },
         side: { enum: ['up', 'down'] },
+        bendAngleDegrees: { type: 'number', minimum: 1, maximum: 179 },
         bendRadius: SHEET_METAL_RADIUS_SCHEMA,
         kFactor: SHEET_METAL_K_FACTOR_SCHEMA,
         flangeLength: SHEET_METAL_FLANGE_LENGTH_SCHEMA,
@@ -1045,6 +1072,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
         kFactor: SHEET_METAL_K_FACTOR_SCHEMA,
         bendRadius: SHEET_METAL_RADIUS_SCHEMA,
         flangeLength: SHEET_METAL_FLANGE_LENGTH_SCHEMA,
+        bendAngleDegrees: { type: 'number', minimum: 1, maximum: 179 },
       },
       additionalProperties: false,
     },
@@ -1052,6 +1080,15 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'sheetMetal.flange.delete': objectSchema(['featureId'], { featureId: ENTITY_OR_ALIAS_SCHEMA }),
   'directEdit.create': {
     oneOf: [
+      objectSchema(['id', 'operation', 'targetBodyId', 'targetFace', 'radius'], {
+        id: ID_SCHEMA,
+        name: { type: 'string', minLength: 1, maxLength: 200 },
+        operation: { const: 'change-radius' },
+        targetBodyId: ENTITY_OR_ALIAS_SCHEMA,
+        targetFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
+        radius: DIRECT_EDIT_RADIUS_SCHEMA,
+        suppressed: { type: 'boolean' },
+      }),
       objectSchema(['id', 'operation', 'targetBodyId', 'targetFace', 'distance'], {
         id: ID_SCHEMA,
         name: { type: 'string', minLength: 1, maxLength: 200 },
@@ -1150,6 +1187,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
     assemblyFeatureId: ENTITY_OR_ALIAS_SCHEMA,
   }),
   'component.createPart': objectSchema(['partId', 'name', 'occurrenceId'], { partId: ID_SCHEMA, name: { type: 'string' }, occurrenceId: ID_SCHEMA, occurrenceName: { type: 'string' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 }, fixed: { type: 'boolean' }, enterContext: { type: 'boolean' } }),
+  'component.import': objectSchema(['partId', 'occurrenceId', 'sourceProject'], { partId: ID_SCHEMA, occurrenceId: ID_SCHEMA, sourceProject: { type: 'object' }, name: { type: 'string' }, occurrenceName: { type: 'string' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 }, fixed: { type: 'boolean' } }),
   'component.insert': objectSchema(['id', 'definition'], { id: ID_SCHEMA, name: { type: 'string' }, definition: { type: 'object' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 }, fixed: { type: 'boolean' }, visible: { type: 'boolean' }, parameterOverrides: { type: 'object' } }),
   'component.update': objectSchema(['occurrenceId', 'patch'], { occurrenceId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object' } }),
   'component.duplicate': objectSchema(['occurrenceId', 'id'], { occurrenceId: ENTITY_OR_ALIAS_SCHEMA, id: ID_SCHEMA, name: { type: 'string' }, baseTransform: { type: 'array', minItems: 16, maxItems: 16 } }),
@@ -1222,8 +1260,9 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'drawing.derivedView.create': DRAWING_DERIVED_CREATE_SCHEMA,
   'drawing.derivedView.update': objectSchema(['viewId', 'patch'], { viewId: DRAWING_DERIVED_VIEW_ID_SCHEMA, patch: DRAWING_DERIVED_UPDATE_PATCH_SCHEMA }),
   'drawing.derivedView.delete': objectSchema(['viewId'], { viewId: DRAWING_DERIVED_VIEW_ID_SCHEMA }),
-  'drawing.book.initialize': objectSchema([], { title: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, scale: { oneOf: [{ const: 'fit' }, { enum: [10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA } }),
-  'drawing.sheet.create': objectSchema(['name'], { name: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, widthMm: { type: 'number' }, heightMm: { type: 'number' }, formatName: { type: 'string' }, standard: { type: 'string' }, size: { type: 'string' }, projection: { enum: ['first-angle', 'third-angle'] }, titleBlock: { type: 'string' }, scale: { oneOf: [{ const: 'fit' }, { enum: [10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA }, description: { type: 'string', maxLength: 500 }, activate: { type: 'boolean' } }),
+  'drawing.pose.set': objectSchema([], { explodedViewId: { oneOf: [ID_SCHEMA, { type: 'null' }] } }),
+  'drawing.book.initialize': objectSchema([], { title: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA } }),
+  'drawing.sheet.create': objectSchema(['name'], { name: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, widthMm: { type: 'number' }, heightMm: { type: 'number' }, formatName: { type: 'string' }, standard: { type: 'string' }, size: { type: 'string' }, projection: { enum: ['first-angle', 'third-angle'] }, titleBlock: { type: 'string' }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA }, description: { type: 'string', maxLength: 500 }, activate: { type: 'boolean' } }),
   'drawing.sheet.update': objectSchema(['sheetId', 'patch'], { sheetId: ID_SCHEMA, patch: { type: 'object' } }),
   'drawing.sheet.delete': objectSchema(['sheetId'], { sheetId: ID_SCHEMA }),
   'drawing.sheet.activate': objectSchema(['sheetId'], { sheetId: ID_SCHEMA }),
@@ -1236,7 +1275,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'drawing.block.create': objectSchema(['name', 'text', 'widthMm', 'heightMm'], { name: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 200 }, widthMm: { type: 'number', minimum: 5, maximum: 200 }, heightMm: { type: 'number', minimum: 5, maximum: 100 } }),
   'drawing.block.update': objectSchema(['blockId', 'patch'], { blockId: ID_SCHEMA, patch: { type: 'object' } }),
   'drawing.block.delete': objectSchema(['blockId'], { blockId: ID_SCHEMA }),
-  'drawing.annotation.create': objectSchema(['kind', 'sheetId'], { kind: { enum: ['note', 'balloon', 'revision-cloud', 'block', 'model-dimension', 'associative-dimension', 'datum-symbol', 'feature-control-frame', 'tolerance-stack', 'hole-callout', 'center-mark', 'centerline', 'weld-symbol', 'surface-finish'] }, sheetId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 500 }, positionMm: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, sizePt: { type: 'number', minimum: 5, maximum: 24 }, viewId: DRAWING_ORDINARY_VIEW_KEY_SCHEMA, anchor: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, anchorA: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, anchorB: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, labelMm: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, revision: { type: 'string', minLength: 1, maxLength: 20 }, boundsMm: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number' } }, blockId: ID_SCHEMA, scale: { type: 'number', minimum: 0.1, maximum: 10 }, featureId: ID_SCHEMA, featureIds: { type: 'array', minItems: 2, maxItems: 2, items: ID_SCHEMA }, sourceField: { enum: ['h', 'r', 't'] }, dimensionType: { enum: ['distance', 'horizontal', 'vertical'] }, references: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'object', required: ['bodyId', 'topologyKind', 'name'], properties: { bodyId: ID_SCHEMA, topologyKind: { enum: ['face', 'edge', 'vertex'] }, name: { type: 'string', minLength: 1, maxLength: 4096 } }, additionalProperties: false } }, reference: { type: 'object', required: ['bodyId', 'topologyKind', 'name'], properties: { bodyId: ID_SCHEMA, topologyKind: { enum: ['face', 'edge', 'vertex'] }, name: { type: 'string', minLength: 1, maxLength: 4096 } }, additionalProperties: false }, identifier: { type: 'string', minLength: 1, maxLength: 3 }, characteristic: { enum: ['straightness', 'flatness', 'circularity', 'cylindricity', 'profile-line', 'profile-surface', 'parallelism', 'perpendicularity', 'angularity', 'position', 'circular-runout', 'total-runout'] }, toleranceMm: { type: 'number', exclusiveMinimum: 0, maximum: 100000 }, diameterZone: { type: 'boolean' }, materialCondition: { enum: ['none', 'maximum', 'least'] }, datumIds: { type: 'array', maxItems: 3, items: ID_SCHEMA }, entries: { type: 'array', minItems: 2, maxItems: 50, items: { type: 'object', required: ['label', 'nominalMm'], properties: { label: { type: 'string', minLength: 1, maxLength: 80 }, nominalMm: { type: 'number' }, plusMm: { type: 'number', minimum: 0 }, minusMm: { type: 'number', minimum: 0 }, direction: { enum: [1, -1] } }, additionalProperties: false } }, sizeMm: { type: 'number', exclusiveMinimum: 0, maximum: 1000 }, extensionMm: { type: 'number', minimum: 0, maximum: 20 }, weldType: { enum: ['fillet', 'square-groove', 'v-groove', 'plug-slot'] }, side: { enum: ['arrow', 'other', 'both'] }, tail: { type: 'string', maxLength: 120 }, roughnessRa: { type: 'number', minimum: 0.01, maximum: 500 }, method: { enum: ['unspecified', 'material-removal-required', 'material-removal-prohibited'] }, lay: { enum: ['none', 'parallel', 'perpendicular', 'crossed', 'multidirectional', 'circular', 'radial'] }, process: { type: 'string', maxLength: 120 } }),
+  'drawing.annotation.create': objectSchema(['kind', 'sheetId'], { kind: { enum: ['note', 'balloon', 'revision-cloud', 'block', 'model-dimension', 'associative-dimension', 'datum-symbol', 'feature-control-frame', 'tolerance-stack', 'hole-callout', 'center-mark', 'centerline', 'weld-symbol', 'surface-finish'] }, sheetId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 500 }, positionMm: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, sizePt: { type: 'number', minimum: 5, maximum: 24 }, viewId: DRAWING_ORDINARY_VIEW_KEY_SCHEMA, anchor: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, anchorA: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, anchorB: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, labelMm: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, revision: { type: 'string', minLength: 1, maxLength: 20 }, boundsMm: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number' } }, blockId: ID_SCHEMA, scale: { type: 'number', minimum: 0.1, maximum: 10 }, featureId: ID_SCHEMA, featureIds: { type: 'array', minItems: 2, maxItems: 2, items: ID_SCHEMA }, sourceField: { enum: ['h', 'r', 't'] }, dimensionType: { enum: ['distance', 'horizontal', 'vertical'] }, tolerance: { type: 'object', required: ['kind'], properties: { kind: { enum: ['none', 'symmetric', 'limits', 'unilateral'] }, plusMinusMm: { type: 'number', minimum: 0, maximum: 100000 }, lowerDeviationMm: { type: 'number', minimum: -100000, maximum: 100000 }, upperDeviationMm: { type: 'number', minimum: -100000, maximum: 100000 }, direction: { enum: ['plus', 'minus'] }, amountMm: { type: 'number', minimum: 0, maximum: 100000 } }, additionalProperties: false }, references: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'object', required: ['bodyId', 'topologyKind', 'name'], properties: { bodyId: ID_SCHEMA, topologyKind: { enum: ['face', 'edge', 'vertex'] }, name: { type: 'string', minLength: 1, maxLength: 4096 } }, additionalProperties: false } }, reference: { type: 'object', required: ['bodyId', 'topologyKind', 'name'], properties: { bodyId: ID_SCHEMA, topologyKind: { enum: ['face', 'edge', 'vertex'] }, name: { type: 'string', minLength: 1, maxLength: 4096 } }, additionalProperties: false }, identifier: { type: 'string', minLength: 1, maxLength: 3 }, characteristic: { enum: ['straightness', 'flatness', 'circularity', 'cylindricity', 'profile-line', 'profile-surface', 'parallelism', 'perpendicularity', 'angularity', 'position', 'circular-runout', 'total-runout'] }, toleranceMm: { type: 'number', exclusiveMinimum: 0, maximum: 100000 }, diameterZone: { type: 'boolean' }, materialCondition: { enum: ['none', 'maximum', 'least'] }, datumIds: { type: 'array', maxItems: 3, items: ID_SCHEMA }, entries: { type: 'array', minItems: 2, maxItems: 50, items: { type: 'object', required: ['label', 'nominalMm'], properties: { label: { type: 'string', minLength: 1, maxLength: 80 }, nominalMm: { type: 'number' }, plusMm: { type: 'number', minimum: 0 }, minusMm: { type: 'number', minimum: 0 }, direction: { enum: [1, -1] } }, additionalProperties: false } }, sizeMm: { type: 'number', exclusiveMinimum: 0, maximum: 1000 }, extensionMm: { type: 'number', minimum: 0, maximum: 20 }, weldType: { enum: ['fillet', 'square-groove', 'v-groove', 'plug-slot'] }, side: { enum: ['arrow', 'other', 'both'] }, tail: { type: 'string', maxLength: 120 }, roughnessRa: { type: 'number', minimum: 0.01, maximum: 500 }, method: { enum: ['unspecified', 'material-removal-required', 'material-removal-prohibited'] }, lay: { enum: ['none', 'parallel', 'perpendicular', 'crossed', 'multidirectional', 'circular', 'radial'] }, process: { type: 'string', maxLength: 120 } }),
   'drawing.annotation.update': objectSchema(['annotationId', 'patch'], { annotationId: ID_SCHEMA, patch: { type: 'object' } }),
   'drawing.annotation.delete': objectSchema(['annotationId'], { annotationId: ID_SCHEMA }),
   'drawing.table.create': objectSchema(['kind', 'sheetId', 'name', 'positionMm', 'widthMm'], { kind: { enum: ['cut-list', 'hole', 'revision', 'weld'] }, sheetId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, positionMm: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, widthMm: { type: 'number', minimum: 40, maximum: 250 }, sourceType: { enum: ['body-axis', 'structural-member'] }, axis: { enum: ['x', 'y', 'z'] }, sourceBodyIds: { type: 'array', minItems: 1, maxItems: 50, items: ID_SCHEMA }, sourceMemberIds: { type: 'array', minItems: 1, maxItems: 50, items: ID_SCHEMA }, sourceFeatureIds: { type: 'array', minItems: 1, maxItems: 100, items: ID_SCHEMA }, entries: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object' } } }),
@@ -1278,6 +1317,7 @@ const AVAILABLE_OPERATION_KINDS = Object.freeze([
   'sketch.blockInstance.create', 'sketch.blockInstance.update', 'sketch.blockInstance.delete', 'sketch.blockInstance.explode',
   'sketch.relation.create', 'sketch.relation.update', 'sketch.relation.delete',
   'sketch.derived.create', 'sketch.derived.update', 'sketch.derived.underive', 'sketch.drag',
+  'sketch.external.create', 'sketch.external.update', 'sketch.external.detach',
   'body.transform', 'transform.update', 'feature.reorder', 'feature.rollback',
   'feature.loft', 'feature.sweep', 'structural.member.create', 'structural.member.update',
   'structural.treatment.create', 'structural.treatment.update', 'structural.treatment.delete',
@@ -1291,7 +1331,7 @@ const AVAILABLE_OPERATION_KINDS = Object.freeze([
   'assembly.create', 'document.activate', 'assembly.context.enter', 'assembly.context.exit', 'assembly.drag',
   'smartFastener.apply', 'smartFastener.update', 'smartFastener.delete',
   'assemblyFeature.create', 'assemblyFeature.update', 'assemblyFeature.delete',
-  'component.createPart', 'component.insert', 'component.update', 'component.duplicate', 'component.makeIndependent', 'component.replace', 'component.delete', 'component.pattern', 'component.pattern.update', 'component.pattern.delete',
+  'component.createPart', 'component.import', 'component.insert', 'component.update', 'component.duplicate', 'component.makeIndependent', 'component.replace', 'component.delete', 'component.pattern', 'component.pattern.update', 'component.pattern.delete',
   'mate.create', 'mate.update', 'mate.delete',
   'section.create', 'section.update', 'section.activate', 'section.delete',
   'exploded.create', 'exploded.activate', 'exploded.delete',
@@ -1302,6 +1342,7 @@ const AVAILABLE_OPERATION_KINDS = Object.freeze([
   'pdm.review.submit', 'pdm.approval.record', 'pdm.review.return', 'pdm.version.release', 'pdm.version.obsolete',
   'drawing.view.create', 'drawing.view.update', 'drawing.view.delete',
   'drawing.derivedView.create', 'drawing.derivedView.update', 'drawing.derivedView.delete',
+  'drawing.pose.set',
   'drawing.book.initialize', 'drawing.sheet.create', 'drawing.sheet.update',
   'drawing.sheet.delete', 'drawing.sheet.activate', 'drawing.sheet.reorder',
   'drawing.standard.apply', 'drawing.lineFont.create', 'drawing.lineFont.update', 'drawing.lineFont.delete', 'drawing.layer.update',
@@ -1331,6 +1372,9 @@ const SKETCH_REUSE_OPERATION_INPUT_FIELDS = Object.freeze({
   'sketch.derived.create': ['id', 'name', 'sourceSketchId', 'plane', 'z', 'transform', 'relations'],
   'sketch.derived.update': ['sketchId', 'patch'],
   'sketch.derived.underive': ['sketchId'],
+  'sketch.external.create': ['id', 'name', 'assemblyId', 'source', 'targetOccurrencePath', 'plane', 'z'],
+  'sketch.external.update': ['sketchId', 'patch'],
+  'sketch.external.detach': ['sketchId'],
 });
 
 const QUERY_CAPABILITIES = Object.freeze([
@@ -1607,6 +1651,7 @@ function canonicalEntityMap(project) {
     for (const feature of part.features || []) entries.push(['feature', feature.id, feature]);
     for (const body of part.bodies || []) entries.push(['body', body.id, body]);
     for (const pattern of part.bodyPatterns || []) entries.push(['body-pattern', pattern.id, pattern]);
+    for (const measurement of part.metadata?.measurements || []) entries.push(['measurement', measurement.id, measurement]);
   }
   for (const assembly of project.assemblyDefinitions || []) {
     entries.push(['assembly', assembly.id, assembly]);
@@ -1643,11 +1688,18 @@ function semanticChangeSet(before, after, aliases = {}, effects = {}) {
     else if (JSON.stringify(previous.get(key).value) !== JSON.stringify(entry.value)) updated.push(changedEntity(entry));
   }
   for (const [key, entry] of previous) if (!next.has(key)) deleted.push(changedEntity(entry));
-  const previousParameters = new Map((before.parameters || []).map((entry) => [entry.id, entry]));
-  const parameterDiffs = (after.parameters || []).flatMap((entry) => {
-    const old = previousParameters.get(entry.id);
+  const parameterRows = (project) => [
+    ...(project.parameters || []).map(parameter => ({ parameter, partId: null })),
+    ...(project.partDefinitions || []).flatMap(part =>
+      (part.parameters || []).map(parameter => ({ parameter, partId: part.id }))),
+  ];
+  const parameterKey = ({ parameter, partId }) => JSON.stringify([partId, parameter.id]);
+  const previousParameters = new Map(parameterRows(before).map(row => [parameterKey(row), row.parameter]));
+  const parameterDiffs = parameterRows(after).flatMap((row) => {
+    const { parameter: entry, partId } = row;
+    const old = previousParameters.get(parameterKey(row));
     return !old || old.name !== entry.name || old.value !== entry.value
-      ? [{ parameter: { kind: 'parameter', id: entry.id }, before: old?.value, after: entry.value, nameBefore: old?.name, nameAfter: entry.name }]
+      ? [{ parameter: { kind: 'parameter', id: entry.id }, ...(partId ? { partId } : {}), before: old?.value, after: entry.value, nameBefore: old?.name, nameAfter: entry.name }]
       : [];
   });
   const beforeBodies = (before.partDefinitions || []).flatMap((part) => part.bodies || []);
@@ -1738,8 +1790,15 @@ function findBody(project, bodyId) {
   return body;
 }
 
-function findParameter(project, parameterId) {
-  const parameter = project.parameters.find((entry) => entry.id === parameterId);
+function parameterOwner(project, partId) {
+  if (!partId) return project;
+  const part = project.partDefinitions.find(entry => entry.id === partId);
+  if (!part) fail('MISSING_REFERENCE', 'The parameter source part does not exist.');
+  return part;
+}
+
+function findParameter(project, parameterId, partId) {
+  const parameter = parameterOwner(project, partId).parameters.find((entry) => entry.id === parameterId);
   if (!parameter) fail('MISSING_REFERENCE', 'Parameter "' + parameterId + '" does not exist.', { entity: { kind: 'parameter', id: parameterId } });
   return parameter;
 }
@@ -1907,6 +1966,10 @@ function featureFromOperation(project, kind, input, aliases) {
     } else {
       assertRecord(input.sketch, 'operation.input.sketch');
       base.sketch = clone(input.sketch);
+      if (input.plane !== undefined) {
+        if (!['XY', 'YZ', 'ZX'].includes(input.plane)) fail('INVALID_REQUEST', 'operation.input.plane must be XY, YZ, or ZX.');
+        base.plane = { kind: 'base', plane: input.plane };
+      }
     }
   }
   if (type === 'extrude' || type === 'cut') {
@@ -2162,6 +2225,8 @@ function applyOperation(project, operation, aliases, effects) {
     resultRef = { kind: 'drawing-derived-view', id: view.id, name: view.name };
   } else if (kind === 'drawing.derivedView.delete') {
     candidate = deleteStudioDerivedDrawingView(candidate, input.viewId);
+  } else if (kind === 'drawing.pose.set') {
+    candidate = setStudioDrawingPose(candidate, input.explodedViewId ?? null);
   } else if (kind === 'drawing.book.initialize') {
     candidate = initializeStudioDrawingBook(candidate, clone(input));
     const book = inspectStudioDrawingBook(candidate);
@@ -2224,6 +2289,7 @@ function applyOperation(project, operation, aliases, effects) {
     else studioV5RootAssembly(candidate).name = name;
   } else if (kind === 'project.setUnits') {
     if (input.units !== 'mm' && input.units !== 'in') fail('INVALID_UNITS', 'Project units must be "mm" or "in".');
+    // Inspection/readout preference only; canonical lengths remain mm.
     candidate.units = input.units;
   } else if (kind === 'project.clear') {
     const cleared = createEmptyStudioV5PartProject({
@@ -2236,31 +2302,36 @@ function applyOperation(project, operation, aliases, effects) {
     if (candidate.extensions) cleared.extensions = clone(candidate.extensions);
     candidate = cleared;
   } else if (kind === 'parameter.create') {
+    const owner = parameterOwner(candidate, input.partId && resolveReference(input.partId, aliases, 'operation.input.partId'));
     const parameter = {
       id: input.id ? assertId(input.id, 'operation.input.id') : nextStableId(candidate, 'parameter'),
       name: assertText(input.name, 'operation.input.name'),
       value: assertFiniteOrExpression(input.value, 'operation.input.value'),
       ...(input.description ? { description: String(input.description).slice(0, 2000) } : {}),
     };
-    candidate.parameters.push(parameter);
+    owner.parameters.push(parameter);
     resultRef = { kind: 'parameter', id: parameter.id, name: parameter.name };
   } else if (kind === 'parameter.update') {
+    const partId = input.partId && resolveReference(input.partId, aliases, 'operation.input.partId');
+    const owner = parameterOwner(candidate, partId);
     const parameterId = input.parameterId
       ? resolveReference(input.parameterId, aliases, 'operation.input.parameterId')
-      : candidate.parameters.find((entry) => entry.name === input.parameterName)?.id;
+      : owner.parameters.find((entry) => entry.name === input.parameterName)?.id;
     if (!parameterId) fail('MISSING_REFERENCE', 'The requested parameter does not exist.');
-    const parameter = findParameter(candidate, parameterId);
+    const parameter = findParameter(candidate, parameterId, partId);
     if (input.name != null) parameter.name = assertText(input.name, 'operation.input.name');
     if (input.value != null) parameter.value = assertFiniteOrExpression(input.value, 'operation.input.value');
     if (input.description != null) parameter.description = String(input.description).slice(0, 2000);
     resultRef = { kind: 'parameter', id: parameter.id, name: parameter.name };
   } else if (kind === 'parameter.delete') {
+    const partId = input.partId && resolveReference(input.partId, aliases, 'operation.input.partId');
+    const owner = parameterOwner(candidate, partId);
     const parameterId = input.parameterId
       ? resolveReference(input.parameterId, aliases, 'operation.input.parameterId')
-      : candidate.parameters.find((entry) => entry.name === input.parameterName)?.id;
+      : owner.parameters.find((entry) => entry.name === input.parameterName)?.id;
     if (!parameterId) fail('MISSING_REFERENCE', 'The requested parameter does not exist.');
-    findParameter(candidate, parameterId);
-    candidate.parameters = candidate.parameters.filter((entry) => entry.id !== parameterId);
+    findParameter(candidate, parameterId, partId);
+    owner.parameters = owner.parameters.filter((entry) => entry.id !== parameterId);
   } else if (kind === 'configuration.activate') {
     const partId = input.partId
       ? resolveReference(input.partId, aliases, 'operation.input.partId')
@@ -2431,6 +2502,18 @@ function applyOperation(project, operation, aliases, effects) {
   } else if (kind === 'sketch.derived.underive') {
     const sketchId = resolveReference(input.sketchId, aliases, 'operation.input.sketchId');
     candidate = underiveStudioV5DerivedSketch(candidate, sketchId, effects);
+    resultRef = { kind: 'sketch', id: sketchId };
+  } else if (kind === 'sketch.external.create') {
+    const id = assertId(input.id, 'operation.input.id');
+    candidate = createStudioV5ExternalSketch(candidate, { ...clone(input), id });
+    resultRef = { kind: 'sketch', id, name: input.name };
+  } else if (kind === 'sketch.external.update') {
+    const sketchId = resolveReference(input.sketchId, aliases, 'operation.input.sketchId');
+    candidate = updateStudioV5ExternalSketch(candidate, sketchId, clone(input.patch));
+    resultRef = { kind: 'sketch', id: sketchId };
+  } else if (kind === 'sketch.external.detach') {
+    const sketchId = resolveReference(input.sketchId, aliases, 'operation.input.sketchId');
+    candidate = detachStudioV5ExternalSketch(candidate, sketchId);
     resultRef = { kind: 'sketch', id: sketchId };
   } else if (kind === 'sketch.drag') {
     const featureId = resolveReference(input.featureId, aliases, 'operation.input.featureId');
@@ -2729,6 +2812,7 @@ function applyOperation(project, operation, aliases, effects) {
     }
     const patch = assertRecord(input.patch, 'operation.input.patch');
     const allowed = new Set(['name', 'h', 'through', 'r', 't', 'edges', 'faces', 'sketch', 'pattern', 'resultPolicy', 'inputRefs', 'onFace', 'extensions', 'tangentPropagation']);
+    if (['extrude', 'cut'].includes(feature.type) && feature.sketch?.shapes?.length === 1 && feature.sketch.shapes[0]?.kind === 'ellipse') allowed.add('plane');
     for (const key of Object.keys(patch)) if (!allowed.has(key)) fail('INVALID_PATCH', 'Feature field "' + key + '" is not editable through protocol v1.');
     if (Object.prototype.hasOwnProperty.call(patch, 'tangentPropagation')) {
       if (feature.type !== 'fillet' || typeof patch.tangentPropagation !== 'boolean') {
@@ -2965,6 +3049,15 @@ function applyOperation(project, operation, aliases, effects) {
     });
     if (input.enterContext === true) candidate = enterStudioV5AssemblyContext(candidate, occurrenceId);
     resultRef = { kind: 'part', id: partId, name: input.name };
+  } else if (kind === 'component.import') {
+    const partId = assertId(input.partId, 'operation.input.partId');
+    const occurrenceId = assertId(input.occurrenceId, 'operation.input.occurrenceId');
+    candidate = importStudioV5PartDefinition(candidate, input.sourceProject, { partId, ...(input.name === undefined ? {} : { name: input.name }) });
+    candidate = createStudioV5ComponentOccurrence(candidate, {
+      id: occurrenceId, definition: { kind: 'part', partId }, name: input.occurrenceName || input.name,
+      baseTransform: input.baseTransform, fixed: input.fixed === true,
+    });
+    resultRef = { kind: 'occurrence', id: occurrenceId, name: input.occurrenceName || input.name || 'Imported component' };
   } else if (kind === 'component.insert') {
     const id = assertId(input.id, 'operation.input.id');
     candidate = createStudioV5ComponentOccurrence(candidate, { ...clone(input), id, definition: resolveDefinition(input.definition, aliases, 'operation.input.definition') });
@@ -3528,6 +3621,7 @@ export class CadCommandService {
         ...project.parameters.map((entry) => ({ kind: 'parameter', id: entry.id, name: entry.name, parent: { kind: 'project', id: project.projectId } })),
         ...project.partDefinitions.flatMap((part) => [
           { kind: 'part', id: part.id, name: part.name, parent: { kind: 'project', id: project.projectId } },
+          ...part.parameters.map((entry) => ({ kind: 'parameter', id: entry.id, name: entry.name, parent: { kind: 'part', id: part.id } })),
           ...part.referenceGeometry.map((entry) => ({ kind: 'datum', id: entry.id, name: entry.name, datumKind: entry.kind, parent: { kind: 'part', id: part.id } })),
           ...part.sketches.map((entry) => ({ kind: 'sketch', id: entry.id, name: entry.name, role: entry.extensions?.studioRole, parent: { kind: 'part', id: part.id } })),
           ...(part.sketchBlockDefinitions || []).map((entry) => ({ kind: 'sketch-block-definition', id: entry.id, name: entry.name, parent: { kind: 'part', id: part.id } })),
@@ -3542,6 +3636,7 @@ export class CadCommandService {
           ...part.bodies.map((entry) => ({ kind: 'body', id: entry.id, name: entry.name, visible: entry.visible, suppressed: entry.suppressed, parent: { kind: 'part', id: part.id } })),
           ...part.features.map((entry) => ({ kind: 'feature', id: entry.id, name: entry.name, featureType: entry.type, suppressed: entry.suppressed, parent: { kind: 'part', id: part.id } })),
           ...(part.bodyPatterns || []).map((entry) => ({ kind: 'body-pattern', id: entry.id, name: entry.name, patternKind: entry.kind, parent: { kind: 'part', id: part.id } })),
+          ...(part.metadata?.measurements || []).map((entry) => ({ kind: 'measurement', id: entry.id, name: entry.name, measurementKind: entry.kind, parent: { kind: 'part', id: part.id } })),
         ]),
         ...project.assemblyDefinitions.flatMap((assembly) => [
           { kind: 'assembly', id: assembly.id, name: assembly.name, parent: { kind: 'project', id: project.projectId } },

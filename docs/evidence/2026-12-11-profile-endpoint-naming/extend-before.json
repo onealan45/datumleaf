@@ -1,0 +1,415 @@
+{
+  "schema": "datumleaf.sketch-extend/v1",
+  "ok": false,
+  "verifier": {
+    "path": "scripts/formcad-sketch-extend.mjs",
+    "sha256": "0c0a7a28e4f2fa69d89e2ac830dc8d5d44166ce88aad97cbb08604acae84e3e6"
+  },
+  "environment": {
+    "platform": "linux",
+    "node": "v24.24.0"
+  },
+  "checks": {
+    "lineToEndpoint": {
+      "endpoint": [
+        10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-coincident-1",
+        "kind": "coincident",
+        "a": "end",
+        "b": "corner"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcToEndpoint": {
+      "endpoint": [
+        20,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-coincident-1",
+        "kind": "coincident",
+        "a": "end",
+        "b": "corner"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineClosedTopology": {
+      "loops": [
+        {
+          "kind": "loop",
+          "segments": [
+            {
+              "kind": "line",
+              "entityId": "extend-line",
+              "a": [
+                0,
+                0
+              ],
+              "b": [
+                10,
+                0
+              ]
+            },
+            {
+              "kind": "line",
+              "entityId": "boundary",
+              "a": [
+                10,
+                0
+              ],
+              "b": [
+                10,
+                8
+              ]
+            },
+            {
+              "kind": "line",
+              "entityId": "top",
+              "a": [
+                10,
+                8
+              ],
+              "b": [
+                0,
+                8
+              ]
+            },
+            {
+              "kind": "line",
+              "entityId": "left",
+              "a": [
+                0,
+                8
+              ],
+              "b": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "dof": 0
+    },
+    "arcClosedTopology": {
+      "loops": [
+        {
+          "kind": "loop",
+          "segments": [
+            {
+              "kind": "arc",
+              "entityId": "extend-arc",
+              "a": [
+                40,
+                0
+              ],
+              "b": [
+                20,
+                0
+              ],
+              "center": [
+                30,
+                0
+              ],
+              "ccw": true
+            },
+            {
+              "kind": "line",
+              "entityId": "boundary",
+              "a": [
+                20,
+                0
+              ],
+              "b": [
+                40,
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "dof": 0
+    },
+    "lineStartEndpoint": {
+      "endpoint": [
+        -5,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "a",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "slopedLineDirection": {
+      "endpoint": [
+        7,
+        10
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "end",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineCircleNearestForward": {
+      "endpoint": [
+        7,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineCircleTangent": {
+      "endpoint": [
+        10,
+        3
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "lineFiniteArcBoundary": {
+      "endpoint": [
+        13,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "clockwiseArc": {
+      "endpoint": [
+        -10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "end",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcStartEndpoint": {
+      "endpoint": [
+        10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnLine-1",
+        "kind": "pointOnLine",
+        "point": "a",
+        "line": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 1,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcCircleNearestForward": {
+      "endpoint": [
+        -5,
+        8.660254037844387
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "arcFiniteArcBoundary": {
+      "endpoint": [
+        -5,
+        -8.660254037844387
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-pointOnCircle-1",
+        "kind": "pointOnCircle",
+        "point": "end",
+        "circle": "boundary"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "finiteLineMiss": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_NO_INTERSECTION",
+        "message": "No forward intersection exists on the selected finite boundary."
+      },
+      "sourceUnchanged": true
+    },
+    "backwardIntersection": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_NO_INTERSECTION",
+        "message": "No forward intersection exists on the selected finite boundary."
+      },
+      "sourceUnchanged": true
+    },
+    "fullCircleRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_NO_INTERSECTION",
+        "message": "No forward intersection exists on the selected finite boundary."
+      },
+      "sourceUnchanged": true
+    },
+    "coincidentLineRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_AMBIGUOUS_BOUNDARY",
+        "message": "Collinear curves have no unique boundary intersection."
+      },
+      "sourceUnchanged": true
+    },
+    "coincidentCircleRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_AMBIGUOUS_BOUNDARY",
+        "message": "Coincident circular curves have no unique boundary intersection."
+      },
+      "sourceUnchanged": true
+    },
+    "fixedEndpointRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_FIXED_ENDPOINT",
+        "message": "The endpoint is fixed. Unfix it before extending."
+      },
+      "sourceUnchanged": true
+    },
+    "sharedEndpointRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_SHARED_ENDPOINT",
+        "message": "This endpoint is shared by another curve. Separate that connection before extending."
+      },
+      "sourceUnchanged": true
+    },
+    "drivingDimensionPreserved": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_CONSTRAINT_CONFLICT",
+        "message": "Extend conflicts with an existing constraint. No geometry or constraints were changed."
+      },
+      "sourceUnchanged": true
+    },
+    "solvableBoundaryDriftRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_CONSTRAINT_CONFLICT",
+        "message": "Existing constraints would move other geometry or prevent this extension. No geometry or constraints were changed."
+      },
+      "sourceUnchanged": true
+    },
+    "placementRelationRefused": {
+      "rejection": {
+        "code": "SKETCH_EXTEND_RELATION_CONFLICT",
+        "message": "This endpoint or curve is used by a reusable-sketch placement relation. Edit that relation before extending."
+      },
+      "sourceUnchanged": true
+    },
+    "unrelatedReuseMetadata": {
+      "endpoint": [
+        10,
+        0
+      ],
+      "addedConstraint": {
+        "id": "constraint-extend-coincident-1",
+        "kind": "coincident",
+        "a": "end",
+        "b": "corner"
+      },
+      "status": "ok",
+      "residual": 0,
+      "dof": 0,
+      "idsPreserved": true,
+      "constraintsPreserved": true,
+      "sourceUnchanged": true
+    },
+    "uniquePicking": {
+      "endpointTieRefused": true,
+      "boundaryTieRefused": true,
+      "orderIndependent": true,
+      "explicitBoundarySelected": true
+    },
+    "trimUnchanged": {
+      "endpoint": [
+        0,
+        0
+      ],
+      "finiteIntersectionSemantics": true
+    }
+  },
+  "failure": {
+    "message": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   {\n+     bodyId: 'body-arc-extrude',\n+     code: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX',\n+     diagnostics: [\n+       {\n+         candidateCount: 2,\n+         code: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX',\n+         persistentBaseName: 'E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc)',\n+         reason: 'multiple-exact-candidates-without-provenance',\n+         severity: 'error',\n+         topologyKind: 'edge'\n+       },\n+       {\n+         code: 'TOPOLOGY_VERTEX_AMBIGUOUS',\n+         incidentEdgeNames: [\n+           'E(Farc-extrude:cap:end|Farc-extrude:side:boundary)',\n+           'E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)'\n+         ],\n+         matchingVertexCount: 2,\n+         message: 'Named edge incidence resolves to more than one exact vertex.',\n+         reason: 'named-incidence-not-unique',\n+         severity: 'error',\n+         vertexCount: 2\n+       },\n+       {\n+         code: 'TOPOLOGY_VERTEX_AMBIGUOUS',\n+         incidentEdgeNames: [\n+           'E(Farc-extrude:cap:start|Farc-extrude:side:boundary)',\n+           'E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)'\n+         ],\n+         matchingVertexCount: 2,\n+         message: 'Named edge incidence resolves to more than one exact vertex.',\n+         reason: 'named-incidence-not-unique',\n+         severity: 'error',\n+         vertexCount: 2\n+       },\n+       {\n+         code: 'TOPOLOGY_VERTEX_EDGE_NAME_MISSING',\n+         edgeCount: 2,\n+         message: '2 exact edges have no persistent name.',\n+         severity: 'error'\n+       }\n+     ],\n+     featureId: 'arc-extrude',\n+     featureType: 'extrude',\n+     message: 'Feature topology naming is ambiguous; no geometry was published.'\n+   }\n+ ]\n- []\n",
+    "code": "ERR_ASSERTION",
+    "stack": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   {\n+     bodyId: 'body-arc-extrude',\n+     code: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX',\n+     diagnostics: [\n+       {\n+         candidateCount: 2,\n+         code: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX',\n+         persistentBaseName: 'E(Farc-extrude:side:boundary|Farc-extrude:side:extend-arc)',\n+         reason: 'multiple-exact-candidates-without-provenance',\n+         severity: 'error',\n+         topologyKind: 'edge'\n+       },\n+       {\n+         code: 'TOPOLOGY_VERTEX_AMBIGUOUS',\n+         incidentEdgeNames: [\n+           'E(Farc-extrude:cap:end|Farc-extrude:side:boundary)',\n+           'E(Farc-extrude:cap:end|Farc-extrude:side:extend-arc)'\n+         ],\n+         matchingVertexCount: 2,\n+         message: 'Named edge incidence resolves to more than one exact vertex.',\n+         reason: 'named-incidence-not-unique',\n+         severity: 'error',\n+         vertexCount: 2\n+       },\n+       {\n+         code: 'TOPOLOGY_VERTEX_AMBIGUOUS',\n+         incidentEdgeNames: [\n+           'E(Farc-extrude:cap:start|Farc-extrude:side:boundary)',\n+           'E(Farc-extrude:cap:start|Farc-extrude:side:extend-arc)'\n+         ],\n+         matchingVertexCount: 2,\n+         message: 'Named edge incidence resolves to more than one exact vertex.',\n+         reason: 'named-incidence-not-unique',\n+         severity: 'error',\n+         vertexCount: 2\n+       },\n+       {\n+         code: 'TOPOLOGY_VERTEX_EDGE_NAME_MISSING',\n+         edgeCount: 2,\n+         message: '2 exact edges have no persistent name.',\n+         severity: 'error'\n+       }\n+     ],\n+     featureId: 'arc-extrude',\n+     featureType: 'extrude',\n+     message: 'Feature topology naming is ambiguous; no geometry was published.'\n+   }\n+ ]\n- []\n\n    at rebuild (file:///workspace/scratch/92c15c27971a/datumleaf/scripts/formcad-sketch-extend.mjs:63:10)\n    at async file:///workspace/scratch/92c15c27971a/datumleaf/scripts/formcad-sketch-extend.mjs:136:18"
+  }
+}

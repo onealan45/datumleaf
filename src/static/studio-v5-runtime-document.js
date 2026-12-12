@@ -4,6 +4,7 @@ import {
   prepareStudioV5Project,
   STUDIO_V5_PROJECT_LIMITS,
 } from './studio-project-v5.js';
+export { STUDIO_V5_PROJECT_LIMITS } from './studio-project-v5.js';
 import {
   STUDIO_PART_CONFIGURATION_ERROR_CODES,
   StudioPartConfigurationError,
@@ -14,6 +15,8 @@ import {
 } from './studio-part-configurations.js';
 import { evaluateStudioV5Expression, resolveStudioV5Datums, resolveStudioV5PathPreview, resolveStudioV5Transform, studioV5ParameterValues, studioV5VectorMath } from './studio-v5-modeling.js';
 import { studioV5IdentityMatrix } from './studio-v5-assembly.js';
+import { STUDIO_EXTERNAL_SKETCH_SCHEMA } from './studio-external-sketch-contract.js';
+import { resolveStudioExternalSketchPart } from './studio-external-sketch.js';
 import { studioFaceFilletExtension } from './studio-advanced-fillet.js';
 import {
   STUDIO_STRUCTURAL_PROFILE_CATALOG_VERSION,
@@ -24,6 +27,7 @@ import {
   studioStructuralMemberOwnedIds,
   studioStructuralMemberRecipe,
   studioStructuralProfile,
+  studioStructuralProfileEntities,
 } from './studio-structural-members.js';
 import {
   assertStudioWeldmentTreatmentFeature,
@@ -63,6 +67,7 @@ import {
   STUDIO_SKETCH_INSTANCES_SCHEMA,
   materializeStudioSketchMembers,
   resolveStudioConstrainedSketch,
+  assertStudioConstrainedSolidProfile,
   resolveStudioSketchBlockDefinitions,
   studioDerivedSketchMemberId,
   studioSketchBlockMemberId,
@@ -951,7 +956,8 @@ function constrainedSketchRecord(input) {
 function finishSketchInstanceCandidate(candidate) {
   for (const part of candidate.partDefinitions || []) reconcileStudioV5Bodies(part);
   const prepared = prepareStudioV5Project(candidate);
-  for (const preparedPart of prepared.partDefinitions || []) {
+  for (const authoredPart of prepared.partDefinitions || []) {
+    const preparedPart = resolveStudioExternalSketchPart(prepared, authoredPart.id);
     const parameters = studioV5ParameterValues(prepared, preparedPart);
     const evaluate = (value) => evaluateStudioV5Expression(value, parameters);
     const definitionSolutions = resolveStudioSketchBlockDefinitions(preparedPart, { evaluate });
@@ -963,11 +969,7 @@ function finishSketchInstanceCandidate(candidate) {
         definitionSolutions,
         requireClosedProfile: solidConsumers.length > 0,
       });
-      if (solidConsumers.length && resolved.exactEntities.some((entity) => entity.kind === 'spline')) {
-        throw new Error(
-          'First-class spline profiles remain unsupported for solids until exact spline side-face naming is available.',
-        );
-      }
+      for (const consumer of solidConsumers) assertStudioConstrainedSolidProfile(resolved, consumer);
     }
   }
   return decorateStudioV5Project(prepared);
@@ -1009,6 +1011,49 @@ export function createStudioV5ConstrainedSketch(project, input) {
   }
   requireUniquePartId(part, input.id, 'Constrained sketch');
   part.sketches.push(constrainedSketchRecord(input));
+  return finishSketchInstanceCandidate(candidate);
+}
+
+export function createStudioV5ExternalSketch(project, input) {
+  const candidate = canonicalStudioV5Project(project);
+  const part = studioV5RootPart(candidate);
+  requireUniquePartId(part, input.id, 'External sketch');
+  part.sketches.push(constrainedSketchRecord({
+    id: input.id,
+    name: input.name,
+    plane: input.plane || 'XY',
+    z: input.z ?? 0,
+    constrained: { entities: [], constraints: [], blockInstances: [], relations: [] },
+    extensions: { externalProjection: {
+      schema: STUDIO_EXTERNAL_SKETCH_SCHEMA,
+      assemblyId: input.assemblyId,
+      source: clone(input.source),
+      targetOccurrencePath: clone(input.targetOccurrencePath),
+    } },
+  }));
+  return finishSketchInstanceCandidate(candidate);
+}
+
+export function updateStudioV5ExternalSketch(project, sketchId, patch) {
+  const candidate = canonicalStudioV5Project(project);
+  const part = studioV5RootPart(candidate);
+  const sketch = requireConstrainedSketch(part, sketchId);
+  if (!sketch.extensions?.externalProjection) throw new Error('That sketch has no external projection link.');
+  assertSketchPatch(patch, ['name', 'plane', 'z', 'source', 'assemblyId', 'targetOccurrencePath'], 'External sketch');
+  for (const key of ['name', 'plane', 'z']) if (owns(patch, key)) sketch[key] = clone(patch[key]);
+  for (const key of ['source', 'assemblyId', 'targetOccurrencePath']) if (owns(patch, key)) sketch.extensions.externalProjection[key] = clone(patch[key]);
+  for (const feature of part.features.filter((entry) => entry.sketchId === sketch.id)) feature.plane = { kind: 'base', plane: sketch.plane };
+  return finishSketchInstanceCandidate(candidate);
+}
+
+export function detachStudioV5ExternalSketch(project, sketchId) {
+  const candidate = canonicalStudioV5Project(project);
+  const part = studioV5RootPart(candidate);
+  const sketch = requireConstrainedSketch(part, sketchId);
+  if (!sketch.extensions?.externalProjection) throw new Error('That sketch has no external projection link.');
+  const resolved = resolveStudioExternalSketchPart(candidate, part.id).sketches.find((entry) => entry.id === sketchId);
+  sketch.constrained = clone(resolved.constrained);
+  delete sketch.extensions.externalProjection;
   return finishSketchInstanceCandidate(candidate);
 }
 
@@ -1461,6 +1506,7 @@ function buildStudioV5LoftFeature(project, part, options, updatingId = null) {
     }
     const sketchId = typeof section === 'string' ? section : section.sketchId;
     const sketch = requireAdvancedSketch(part, sketchId, 'profile');
+    if (sketch.entities.length !== 1) throw new Error('Loft does not support profiles with inner loops.');
     const pointCount = sketch.entities[0].points.length;
     const startIndex = typeof section === 'string' || !owns(section, 'startIndex') ? 0 : section.startIndex;
     if (!Number.isInteger(startIndex) || startIndex < 0 || startIndex >= pointCount) throw new Error('Loft section start index is out of range.');
@@ -1520,7 +1566,10 @@ export function createStudioV5LoftFeature(project, options) {
 
 function buildStudioV5SweepFeature(project, part, options, updatingId = null) {
   if (options.id !== updatingId) requireUniquePartId(part, options.id, 'Sweep feature');
-  requireAdvancedSketch(part, options.profileSketchId, 'profile');
+  const profile = requireAdvancedSketch(part, options.profileSketchId, 'profile');
+  if (profile.entities.length !== 1 && profile.extensions?.structuralMemberOwnerId !== options.id) {
+    throw new Error('Profiles with inner loops require their owning straight structural member.');
+  }
   requireAdvancedSketch(part, options.pathSketchId, 'path');
   if (owns(options, 'guideSketchId') && options.guideSketchId !== undefined) requireAdvancedSketch(part, options.guideSketchId, 'path');
   const orientation = authoredOr(options, 'orientation', 'minimum-twist');
@@ -1665,6 +1714,7 @@ export function createStudioStructuralMember(project, input) {
     kind: 'polyline',
     extensions: { structuralMemberOwnerId: id },
   });
+  studioV5RootPart(candidate).sketches.find((entry) => entry.id === ids.profileSketchId).entities = studioStructuralProfileEntities(profile, ids.profileSketchId);
   candidate = createStudioV5SweepFeature(candidate, {
     id,
     name,
@@ -1740,12 +1790,7 @@ export function updateStudioStructuralMember(project, featureId, patch = {}) {
     semanticPath: { role: 'support' },
     signature: { kind: 'plane' },
   };
-  profileSketch.entities = [{
-    id: profileSketch.entities?.[0]?.id || 'entity-' + profileSketch.id,
-    kind: 'polyline',
-    points: clone(profile.points),
-    closed: true,
-  }];
+  profileSketch.entities = studioStructuralProfileEntities(profile, profileSketch.id);
   const replacement = buildStudioV5SweepFeature(candidate, part, {
     id: feature.id,
     name,
@@ -1959,6 +2004,7 @@ export function createStudioSheetMetalFeature(project, input) {
       bendRadius,
       kFactor,
       flangeLength: input?.flangeLength,
+      bendAngleDegrees: input?.bendAngleDegrees,
     });
     feature = {
       id,
@@ -2071,6 +2117,7 @@ export function updateStudioSheetMetalFeature(project, featureId, patch = {}) {
               ? studioSheetMetalBendTableLookup(bendTable, nextRecipe.thickness, dependentRecipe.bendRadius, 'Edge flange "' + dependent.id + '"')
               : dependentRecipe.kFactor,
             flangeLength: dependentRecipe.flangeLength,
+            bendAngleDegrees: dependentRecipe.bendAngleDegrees,
           }),
         };
       } else if (dependentRecipe.kind === 'corner-relief') {
@@ -2187,6 +2234,7 @@ export function setStudioSheetMetalBendTable(project, input) {
           bendRadius: recipe.bendRadius,
           kFactor,
           flangeLength: recipe.flangeLength,
+          bendAngleDegrees: recipe.bendAngleDegrees,
         }),
       };
     }
@@ -3639,7 +3687,8 @@ export function importStudioV5PartDefinition(project, sourceProject, input) {
   const candidate = canonicalStudioV5Project(project);
   const source = canonicalStudioV5Project(sourceProject);
   if (source.rootDocument?.kind !== 'part') throw new Error('Choose a saved project whose active document is a part.');
-  if (source.units !== candidate.units) throw new Error('Imported part units must match the active project.');
+  // Both projects store canonical millimetres. Their preferred inspection
+  // units may differ without changing imported dimensions or placements.
 
   const partId = String(input?.partId || '');
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(partId)) {
@@ -3821,6 +3870,23 @@ export function makeStudioV5OccurrenceIndependent(project, occurrenceId, input) 
   }
   independent.id = input.partId;
   independent.name = String(input.name || source.name + ' independent').trim();
+  const partNumberOf = (definition) => String(definition.metadata?.partNumber || definition.extensions?.partNumber || definition.id).trim();
+  const usedPartNumbers = new Set([...candidate.partDefinitions, ...candidate.assemblyDefinitions]
+    .flatMap((definition) => [partNumberOf(definition),
+      ...Object.values(definition.extensions?.standardPartCatalog?.configurationData || {}).map((entry) => entry.partNumber)])
+    .filter(Boolean).map((value) => String(value).toLocaleUpperCase('en')));
+  const sourcePartNumber = partNumberOf(source);
+  let partNumber;
+  for (let serial = 1; ; serial++) {
+    const suffix = '-COPY-' + serial;
+    partNumber = sourcePartNumber.slice(0, 180 - suffix.length) + suffix;
+    if (!usedPartNumbers.has(partNumber.toLocaleUpperCase('en'))) break;
+  }
+  independent.metadata = { ...independent.metadata, partNumber };
+  if (independent.extensions?.standardPartCatalog) {
+    delete independent.extensions.standardPartCatalog;
+    independent.metadata.standardPart = false;
+  }
   candidate.partDefinitions.push(independent);
   occurrence.definition = { kind: 'part', partId: independent.id };
   occurrence.name = input.occurrenceName || occurrence.name;
@@ -4237,6 +4303,7 @@ export function exitStudioV5AssemblyContext(project) {
 
 function directEditDefaultName(operation, bodyName) {
   if (operation === 'push-pull') return 'Push/Pull ' + bodyName;
+  if (operation === 'change-radius') return 'Change Radius ' + bodyName;
   if (operation === 'replace-face') return 'Replace Face ' + bodyName;
   return 'Delete Face ' + bodyName;
 }
@@ -4247,16 +4314,18 @@ function buildStudioV5DirectEditFeature(candidate, part, input, updatingId = nul
   }
   if (input.id !== updatingId) requireUniquePartId(part, input.id, 'Direct-edit feature');
   if (!STUDIO_DIRECT_EDIT_OPERATIONS.includes(input.operation)) {
-    throw new Error('Direct-edit operation must be push-pull, replace-face, or delete-face.');
+    throw new Error('Direct-edit operation must be push-pull, change-radius, replace-face, or delete-face.');
   }
   const allowedFields = input.operation === 'push-pull'
     ? new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'distance', 'suppressed'])
-    : input.operation === 'replace-face'
-      ? new Set([
-        'id', 'name', 'operation', 'targetBodyId', 'targetFace',
-        'replacementBodyId', 'replacementFace', 'suppressed',
-      ])
-      : new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'patchFace', 'suppressed']);
+    : input.operation === 'change-radius'
+      ? new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'radius', 'suppressed'])
+      : input.operation === 'replace-face'
+        ? new Set([
+          'id', 'name', 'operation', 'targetBodyId', 'targetFace',
+          'replacementBodyId', 'replacementFace', 'suppressed',
+        ])
+        : new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'patchFace', 'suppressed']);
   const unsupportedFields = Object.keys(input).filter((key) => !allowedFields.has(key));
   if (unsupportedFields.length) {
     throw new Error('Direct-edit input contains unsupported fields: ' + unsupportedFields.join(', ') + '.');
@@ -4281,6 +4350,8 @@ function buildStudioV5DirectEditFeature(candidate, part, input, updatingId = nul
   };
   if (input.operation === 'push-pull') {
     feature.distance = input.distance;
+  } else if (input.operation === 'change-radius') {
+    feature.radius = input.radius;
   } else if (input.operation === 'replace-face') {
     feature.replacementBodyId = input.replacementBodyId;
     feature.replacementFace = clone(input.replacementFace);
@@ -4318,9 +4389,11 @@ export function updateStudioV5DirectEditFeature(project, featureId, patch = {}) 
   const previous = part.features[index];
   const allowed = previous.operation === 'push-pull'
     ? new Set(['name', 'targetFace', 'distance', 'suppressed'])
-    : previous.operation === 'replace-face'
-      ? new Set(['name', 'targetFace', 'replacementBodyId', 'replacementFace', 'suppressed'])
-      : new Set(['name', 'targetFace', 'patchFace', 'suppressed']);
+    : previous.operation === 'change-radius'
+      ? new Set(['name', 'targetFace', 'radius', 'suppressed'])
+      : previous.operation === 'replace-face'
+        ? new Set(['name', 'targetFace', 'replacementBodyId', 'replacementFace', 'suppressed'])
+        : new Set(['name', 'targetFace', 'patchFace', 'suppressed']);
   const unsupported = Object.keys(patch).filter((key) => !allowed.has(key));
   if (unsupported.length) {
     throw new Error(
@@ -4338,6 +4411,8 @@ export function updateStudioV5DirectEditFeature(project, featureId, patch = {}) 
   };
   if (previous.operation === 'push-pull') {
     input.distance = owns(patch, 'distance') ? patch.distance : previous.distance;
+  } else if (previous.operation === 'change-radius') {
+    input.radius = owns(patch, 'radius') ? patch.radius : previous.radius;
   } else if (previous.operation === 'replace-face') {
     input.replacementBodyId = owns(patch, 'replacementBodyId')
       ? patch.replacementBodyId

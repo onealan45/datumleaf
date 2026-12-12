@@ -1,0 +1,82 @@
+{
+  "schema": "datumleaf.profile-endpoint-naming-evidence/v1",
+  "beforeSources": [
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "3f89ba6c7d5ced2e0caf6d7649330843cc738c9886582457cffe3f02ec25f772"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "4ea94fe6c078a83311215e904192c65b9bab88f207efba772d2302f318e2ab6c"
+    }
+  ],
+  "sources": [
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "a4ab1c902e1e2f55376c5142718f72e54207d8f9a15c9ea21535811f4ed715c8"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "00ae78d34dbc2529199fe68b1b7bba450ce09062cb152f91a204a9ce23a55e9b"
+    },
+    {
+      "path": "scripts/formcad-profile-endpoint-naming.mjs",
+      "sha256": "b3a388bcfbac2e96d3079c2fab78fff57b9c6fc14e03700210780089e1210c5d"
+    },
+    {
+      "path": "scripts/formcad-sketch-extend.mjs",
+      "sha256": "026237efb82ccb9e635d8bdfa6eee59ff648a61cd9f9c90f289bffe691710128"
+    },
+    {
+      "path": "tests/fixtures/sketch-extend.mjs",
+      "sha256": "9d9709f029bbe1ab3ce48f43966841026d469063bb0685639591c25905a0706e"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "extend-before.json",
+      "sha256": "12a10be59cbde2eb0992da58f9799755c22e8d35932af7c9e63f7a41f5e609c1",
+      "bytes": 13871
+    },
+    {
+      "path": "extend-after.json",
+      "sha256": "7dce4880af811f55a26aa444f092f72e5a0a4c0ca33f36a545baff2981af2c01",
+      "bytes": 11146
+    },
+    {
+      "path": "endpoint-regression.json",
+      "sha256": "d9c12cb0b9795d3540eb25e383badd8da8c3b8270232fb82dfd1e7600631232b",
+      "bytes": 28285
+    },
+    {
+      "path": "topology-lifecycle.json",
+      "sha256": "315d1c305071ce2264372d06c80f84fd2a327c92dca4f1be535f4b24a1334413",
+      "bytes": 11515
+    },
+    {
+      "path": "semicircle.brep",
+      "sha256": "0958abfc877e5df0e296f383e36b24f1fddace90586222b263972670d133edfd",
+      "bytes": 1673
+    },
+    {
+      "path": "reopened-semicircle.brep",
+      "sha256": "f9d2f9b33755a1c37470badb54e7ef801ae88dd5f4f1fa8c996cbde1960a3a8d",
+      "bytes": 2031
+    },
+    {
+      "path": "semicircle.mcad",
+      "sha256": "6c262c92a372a13bfd743cb8951aba898ba57b943f866f1aff6150db9f0b5dc0",
+      "bytes": 2080
+    },
+    {
+      "path": "README.md",
+      "sha256": "ce5673d34748112a5cdbd25ee9c1b81e9387e9a86a06e46718b035e68360c773",
+      "bytes": 6358
+    },
+    {
+      "path": "verification.json",
+      "sha256": "f5e0367e1cfc954f5e12d6d2ea4db6564f2f2906d8907ff4954d3775aad85de5",
+      "bytes": 1432
+    }
+  ]
+}

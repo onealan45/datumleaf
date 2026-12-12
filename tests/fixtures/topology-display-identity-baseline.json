@@ -1,0 +1,69 @@
+{
+  "schema": "datumleaf.topology-display-identity-baseline/v1",
+  "sourceCommit": "b8975e3c1f19372a7de4d9a5523500b49db9a935",
+  "replicadModuleSha256": "b33983abbf0bd7d46c591e5e09e330f357a4070cf2b5d4073198923a926e1780",
+  "fixture": {
+    "path": "tests/fixtures/g7-automation.mjs",
+    "sha256": "b042f161a9837fb3cd638b3e188c608c65871cadd973b9f663375456493af029"
+  },
+  "reproduction": {
+    "document": "createG7AutomationPlan().project, then production assembly.drag for g7-carriage-occ to [400,200,748]",
+    "beforeDocumentSha256": "718a6bca757b392cef74423ec307a6845a3725d7b070cf4cd2d90785cd4790a9",
+    "movedDocumentSha256": "ec50e3f4a9138b7552577478b884bcab4ac972cc5042b8266f8cca67d8f4b49f",
+    "freshWorker": true,
+    "includeExactBrep": false,
+    "instrumentation": "Error-only capture adds body/source identity and existing topology diagnostics to the kernel-error reply; geometry, naming and comparison code are unchanged.",
+    "diagnosticWorkerSha256": "663f52f6ccb21eb53d5a203391f26994ee32d4cd25c191bd0ab700297d55bd42"
+  },
+  "result": {
+    "ok": false,
+    "coreSha256": "4dfd43517220c4f4710b3594f3e1367a581544026a411990ad60ededc05f7477",
+    "cases": [
+      {
+        "label": "cold-first-motion",
+        "kind": "rebuild",
+        "ms": 11108.60874,
+        "resultKind": "kernel-error",
+        "code": "TOPOLOGY_DISPLAY_HASH_AMBIGUOUS",
+        "message": "Required persistent topology is incomplete or ambiguous; no geometry was published.",
+        "diagnostics": [
+          {
+            "severity": "error",
+            "code": "TOPOLOGY_DISPLAY_HASH_AMBIGUOUS",
+            "reason": "distinct-exact-edges-share-display-hash",
+            "topologyKind": "edge",
+            "hashId": 858295489,
+            "exactMatchCount": 2
+          },
+          {
+            "severity": "error",
+            "code": "TOPOLOGY_PERSISTENCE_INCOMPLETE",
+            "reason": "not-every-exact-subshape-has-a-persistent-name",
+            "topologyKind": "shape",
+            "faces": 35,
+            "namedFaces": 35,
+            "edges": 78,
+            "namedEdges": 76,
+            "vertices": 52,
+            "namedVertices": 52,
+            "inputEdgeCount": 78,
+            "exactEdgeCount": 78,
+            "validEdgeCount": 78,
+            "authoritativeNamedEdgeCount": 78,
+            "exactVertexCount": 52,
+            "namedVertexCount": 52
+          }
+        ],
+        "bodyId": "g7-rail-left:g7-rail:import:m",
+        "sourceBodyId": "g7-rail:import:m",
+        "sourceKey": "g7-rail:variant-source:{}:g7-rail:import:m",
+        "partId": "g7-rail"
+      }
+    ],
+    "failure": {
+      "message": "AssertionError [ERR_ASSERTION]: cold-first-motion native failure",
+      "stack": "AssertionError [ERR_ASSERTION]: cold-first-motion native failure\n    at request (file:///workspace/scratch/614610b4a987/datumleaf-g7-topology-review/reports/g7-topology/probe.mjs:30:10)\n    at async file:///workspace/scratch/614610b4a987/datumleaf-g7-topology-review/reports/g7-topology/probe.mjs:39:17"
+    }
+  },
+  "interpretation": "The 78 exact edges already have authoritative names. Hash-only display deduplication collapses two distinct edges with hash 858295489 and prevents publication. The new gate separately forces every reported hash to collide and still requires exact IsSame identity and complete distinct display groups. This historical failure is not a successful release acceptance result."
+}

@@ -99,14 +99,20 @@ export function createStudioProfileFeatureHistory(rc) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
+    let assigned = null;
     try {
-      copy.Assign(list);
+      // Embind returns an additional owned list from Assign.
+      assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
         copy.RemoveFirst();
       }
       return shapes;
+    } catch (error) {
+      shapes.forEach(safeDelete);
+      throw error;
     } finally {
+      safeDelete(assigned);
       safeDelete(copy);
       safeDelete(list);
     }
@@ -601,6 +607,35 @@ export function createStudioProfileFeatureHistory(rc) {
     }
   }
 
+  function extrudeWithHistory(options) {
+    const { featureId, profileFace, profileEdges = [], profileId = 'profile', vector } = options || {};
+    if (!featureId || !profileFace || !Array.isArray(vector) || vector.length !== 3
+        || !vector.every(Number.isFinite) || Math.hypot(...vector) <= 1e-9) {
+      throw new Error('extrudeWithHistory requires an exact profile face and a finite nonzero vector');
+    }
+    let direction = null, builder = null, shape = null, state = null, first = null, last = null;
+    try {
+      direction = new rc.Vector(vector);
+      builder = new oc.BRepPrimAPI_MakePrism_1(profileFace.wrapped, direction.wrapped, false, true);
+      if (!builder.IsDone()) throw new Error('OCCT could not complete the exact profile extrusion');
+      shape = rawShape(builder);
+      state = initialState(shape);
+      first = builder.FirstShape_1(); last = builder.LastShape_1();
+      addCapName('start', first, 'F' + encoded(featureId) + ':extrude:cap:start:' + encoded(profileId), state);
+      addCapName('end', last, 'F' + encoded(featureId) + ':extrude:cap:end:' + encoded(profileId), state);
+      assignSimpleLateralNames('extrude', featureId, profileEdges, builder, state, profileId);
+      const outcome = finishOutcome(shape, state);
+      shape = null; state = null;
+      return outcome;
+    } catch (error) {
+      if (state) { disposeNameTable(state.names); disposeWrappers(state.resultFaces); }
+      safeDelete(shape);
+      throw error;
+    } finally {
+      safeDelete(first); safeDelete(last); safeDelete(builder); safeDelete(direction);
+    }
+  }
+
   function revolveWithHistory(options) {
     const {
       featureId,
@@ -820,6 +855,7 @@ export function createStudioProfileFeatureHistory(rc) {
   }
 
   return {
+    extrudeWithHistory,
     revolveWithHistory,
     loftWithHistory,
     sweepWithHistory,

@@ -1,16 +1,34 @@
-import { defaultStudioDrawingStyle, resolveStudioDrawingSheetStyle } from './studio-drawing-standards.js';
+import { defaultStudioDrawingStyle, resolveStudioDrawingSheetStyle, STUDIO_DRAWING_STANDARD_SCALES } from './studio-drawing-standards.js';
 import { resolveStudioDrawingSheetAnnotations } from './studio-drawing-annotations.js';
 import { resolveStudioDrawingSheetTables } from './studio-drawing-tables.js';
 import { inspectStudioDrawingViews } from './studio-drawing-views.js';
 import { studioV5CanonicalHash } from './studio-v5-runtime-document.js';
 
 export const STUDIO_DRAWING_PDF_SCHEMA = 'partmode.drawing-pdf/v1';
-export const STUDIO_DRAWING_SCALES = Object.freeze([10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]);
+export const STUDIO_DRAWING_SCALES = STUDIO_DRAWING_STANDARD_SCALES;
+export const STUDIO_DRAWING_OUTPUT_LIMITS = Object.freeze({
+  paths: 750_000,
+  pathBytes: 80 * 1024 * 1024,
+  singlePathBytes: 1_000_000,
+  outputBytes: 256 * 1024 * 1024,
+});
 
 const MM_TO_PT = 72 / 25.4;
 const DEFAULT_SHEET_WIDTH_MM = 297;
 const DEFAULT_SHEET_HEIGHT_MM = 210;
 const encoder = new TextEncoder();
+const utf8Length = (value) => {
+  let bytes = value.length;
+  // Count only non-ASCII additions; measuring a large SVG must not allocate a
+  // second complete UTF-8 buffer before the actual download.
+  for (const match of value.matchAll(/[^\x00-\x7f]/gu)) bytes += match[0].codePointAt(0) < 0x800 ? 1 : 2;
+  return bytes;
+};
+const requireOutputBudget = (bytes) => {
+  if (bytes > STUDIO_DRAWING_OUTPUT_LIMITS.outputBytes) {
+    fail('DRAWING_OUTPUT_LIMIT_EXCEEDED', 'The vector drawing exceeds the 256 MiB output limit. Use fewer sheets, fewer views or a smaller selection.', { bytes });
+  }
+};
 const DERIVED_VIEW_EVIDENCE_SCHEMA = 'partmode.drawing-derived-view-evidence/v1';
 const DERIVED_VIEW_KINDS = new Set([
   'full-section', 'half-section', 'aligned-section', 'broken-out-section',
@@ -922,7 +940,7 @@ function validatedViews(response, project = null) {
   const views = [];
   const names = new Set();
   let pathCount = 0;
-  let pathCharacters = 0;
+  let pathBytes = 0;
   for (const source of response.views) {
     const view = String(source?.view || '');
     const viewBox = Array.isArray(source?.viewBox) ? source.viewBox.map(Number) : [];
@@ -936,17 +954,23 @@ function validatedViews(response, project = null) {
     const tangentVisible = Array.isArray(source.tangentVisible) ? source.tangentVisible.map(String) : [];
     const tangentHidden = Array.isArray(source.tangentHidden) ? source.tangentHidden.map(String) : [];
     const sectionPaths = Array.isArray(source.sectionPaths) ? source.sectionPaths.map(String) : [];
-    if (!visible.length || [...visible, ...hidden].some((entry) => !entry.trim() || entry.length > 1_000_000)) {
+    const allPaths = [visible, hidden, regularVisible, regularHidden, tangentVisible, tangentHidden];
+    if (!visible.length || allPaths.some((paths) => paths.some((entry) => !entry.trim() || utf8Length(entry) > STUDIO_DRAWING_OUTPUT_LIMITS.singlePathBytes))) {
       fail('DRAWING_PDF_INVALID', `Drawing view "${view}" has no bounded exact HLR paths.`);
     }
-    if (sectionPaths.some((entry) => !entry.trim() || entry.length > 1_000_000)) {
+    if (sectionPaths.some((entry) => !entry.trim() || utf8Length(entry) > STUDIO_DRAWING_OUTPUT_LIMITS.singlePathBytes)) {
       fail('DRAWING_DERIVED_EVIDENCE_INVALID', `Drawing view "${view}" has invalid bounded section contours.`);
     }
     const derivedEvidence = validatedDerivedEvidence(source, response, sectionPaths, viewBox, currentProject);
-    pathCount += visible.length + hidden.length + sectionPaths.length;
-    pathCharacters += [...visible, ...hidden, ...sectionPaths].reduce((sum, entry) => sum + entry.length, 0);
-    if (pathCount > 100_000 || pathCharacters > 16 * 1024 * 1024) {
-      fail('DRAWING_PDF_LIMIT_EXCEEDED', 'Drawing PDF exact paths exceed the bounded output limit.');
+    const bytes = (paths) => paths.reduce((sum, entry) => sum + utf8Length(entry), 0);
+    // Alternate tangent-edge presentations must fit the same bound. Count the
+    // larger delivered set rather than charging duplicated native classes twice.
+    pathCount += Math.max(visible.length + hidden.length,
+      regularVisible.length + regularHidden.length + tangentVisible.length + tangentHidden.length) + sectionPaths.length;
+    pathBytes += Math.max(bytes(visible) + bytes(hidden),
+      bytes(regularVisible) + bytes(regularHidden) + bytes(tangentVisible) + bytes(tangentHidden)) + bytes(sectionPaths);
+    if (pathCount > STUDIO_DRAWING_OUTPUT_LIMITS.paths || pathBytes > STUDIO_DRAWING_OUTPUT_LIMITS.pathBytes) {
+      fail('DRAWING_PDF_LIMIT_EXCEEDED', 'The exact drawing exceeds 750,000 paths or 80 MiB of path data. Use fewer views or a smaller selection.', { pathCount, pathBytes });
     }
     names.add(view);
     views.push({
@@ -1143,7 +1167,12 @@ export function layoutStudioDrawingPdf(response, options = {}) {
       maximumScale,
     });
   }
-  const scale = requested || STUDIO_DRAWING_SCALES.find((entry) => entry <= maximumScale) || STUDIO_DRAWING_SCALES.at(-1);
+  const scale = requested ?? STUDIO_DRAWING_SCALES.find((entry) => entry <= maximumScale);
+  if (scale == null) {
+    fail('DRAWING_SCALE_DOES_NOT_FIT', 'The exact views do not fit the selected sheet at any supported standard scale. Choose a larger sheet or fewer views.', {
+      maximumScale, minimumSupportedScale: STUDIO_DRAWING_SCALES.at(-1),
+    });
+  }
   const placements = [];
   const place = (entry, x, y) => {
     if (!entry) return null;
@@ -1843,7 +1872,7 @@ function drawingContent(response, partName, layout) {
   if (enabled('annotations')) {
     commands.push(text(partName || 'Part', blockX + 3, blockY + 5.5, 10));
     commands.push(text(`Scale ${layout.scaleLabel} | millimetres | ${layout.sheet.projection.replace('-', ' ')}`, blockX + 3, blockY + 13.5, 7.5));
-    commands.push(text('PartMode | print-ready vector PDF', blockX + 3, blockY + 21.5, 7.5));
+    commands.push(text('Datumleaf | vector drawing', blockX + 3, blockY + 21.5, 7.5));
   }
   return commands.join('\n') + '\n';
 }
@@ -1866,7 +1895,7 @@ function buildPdf(pages, title) {
       `<< /Length ${contentBytes.length} >>\nstream\n${page.content}endstream`,
     );
   }
-  objects.push(`<< /Title ${pdfInfoTitle(title)} /Producer (PartMode ${STUDIO_DRAWING_PDF_SCHEMA}) >>`);
+  objects.push(`<< /Title ${pdfInfoTitle(title)} /Producer (Datumleaf ${STUDIO_DRAWING_PDF_SCHEMA}) >>`);
   const chunks = [encoder.encode('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n')];
   const offsets = [0];
   let length = chunks[0].length;
@@ -1881,7 +1910,9 @@ function buildPdf(pages, title) {
   for (const offset of offsets.slice(1)) xref.push(`${String(offset).padStart(10, '0')} 00000 n `);
   xref.push('trailer', `<< /Size ${objects.length + 1} /Root 1 0 R /Info ${infoId} 0 R >>`, 'startxref', String(xrefOffset), '%%EOF', '');
   chunks.push(encoder.encode(xref.join('\n')));
-  const bytes = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+  const byteLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  requireOutputBudget(byteLength);
+  const bytes = new Uint8Array(byteLength);
   let cursor = 0;
   for (const chunk of chunks) {
     bytes.set(chunk, cursor);
@@ -1895,13 +1926,22 @@ function buildPdf(pages, title) {
 // page layout, geometry, annotations, tables and source revision. Unknown
 // operators fail explicitly so a future PDF feature cannot silently disappear
 // from a printed drawing.
-function drawingPrintSvg(page, pageIndex) {
+function drawingPrintSvg(page, pageIndex, vectorItems = null) {
+  requireOutputBudget(utf8Length(page.content));
   const escape = (value) => String(value).replace(/[&<>"']/gu, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const pattern = /\s+|%[^\r\n]*|\((?:\\[\s\S]|[^\\)])*\)|\[[^\]]*\]|\/[A-Za-z0-9]+|[-+]?(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z]+\*?/gy;
   const output = [];
   const definitions = [];
+  let outputBytes = 0;
+  const append = (target, ...chunks) => {
+    for (const chunk of chunks) {
+      outputBytes += utf8Length(chunk);
+      requireOutputBudget(outputBytes);
+      target.push(chunk);
+    }
+  };
   const stack = [];
-  let state = { stroke: 'rgb(0,0,0)', fill: 'rgb(0,0,0)', width: 1, dash: [], phase: 0, fontSize: 8, textX: 0, textY: 0, clipDepth: 0 };
+  let state = { stroke: 'rgb(0,0,0)', fill: 'rgb(0,0,0)', width: 1, dash: [], phase: 0, fontSize: 8, textX: 0, textY: 0, clipDepth: 0, clips: [] };
   let path = [];
   let operands = [];
   let textOpen = false;
@@ -1919,7 +1959,9 @@ function drawingPrintSvg(page, pageIndex) {
   });
   const paint = (stroke, fill, evenOdd = false) => {
     if (!path.length) invalid('An empty vector path cannot be printed.');
-    output.push(`<path d="${path.join(' ')}" fill="${fill ? state.fill : 'none'}"${evenOdd ? ' fill-rule="evenodd"' : ''} stroke="${stroke ? state.stroke : 'none'}" stroke-width="${state.width}" stroke-dasharray="${state.dash.length ? state.dash.join(' ') : 'none'}" stroke-dashoffset="${state.phase}"/>`);
+    if (vectorItems) vectorItems.push({ kind: 'path', commands: [...path], stroke: stroke ? state.stroke : null,
+      fill: fill ? state.fill : null, evenOdd, width: state.width, dash: [...state.dash], phase: state.phase, clips: [...state.clips] });
+    append(output, `<path d="${path.join(' ')}" fill="${fill ? state.fill : 'none'}"${evenOdd ? ' fill-rule="evenodd"' : ''} stroke="${stroke ? state.stroke : 'none'}" stroke-width="${state.width}" stroke-dasharray="${state.dash.length ? state.dash.join(' ') : 'none'}" stroke-dashoffset="${state.phase}"/>`);
     path = [];
   };
   while (offset < page.content.length) {
@@ -1961,10 +2003,10 @@ function drawingPrintSvg(page, pageIndex) {
       state.dash = array.slice(1, -1).trim().split(/\s+/u).filter(Boolean).map(Number);
       state.phase = finite(phase, 'Print dash phase');
     } else if (token === 'q') {
-      take(0); stack.push({ ...state, dash: [...state.dash] }); state = { ...state, clipDepth: 0 }; output.push('<g>');
+      take(0); stack.push({ ...state, dash: [...state.dash] }); state = { ...state, clipDepth: 0 }; append(output, '<g>');
     } else if (token === 'Q') {
       take(0); if (!stack.length) invalid('Unbalanced print graphics state.');
-      output.push('</g>'.repeat(state.clipDepth), '</g>'); state = stack.pop();
+      append(output, '</g>'.repeat(state.clipDepth), '</g>'); state = stack.pop();
     } else if (token === 'W' || token === 'W*') {
       take(0); pendingClip = token === 'W*' ? 'evenodd' : 'nonzero';
     } else if (token === 'n') {
@@ -1972,8 +2014,9 @@ function drawingPrintSvg(page, pageIndex) {
       if (pendingClip) {
         if (!path.length) invalid('Empty print clipping path.');
         const id = `formcad-print-clip-${pageIndex}-${definitions.length}`;
-        definitions.push(`<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}" clip-rule="${pendingClip}"/></clipPath>`);
-        output.push(`<g clip-path="url(#${id})">`); state.clipDepth++;
+        append(definitions, `<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}" clip-rule="${pendingClip}"/></clipPath>`);
+        state.clips = [...state.clips, { id, commands: [...path], rule: pendingClip }];
+        append(output, `<g clip-path="url(#${id})">`); state.clipDepth++;
       }
       pendingClip = null; path = [];
     } else if (token === 'BT') {
@@ -1993,20 +2036,31 @@ function drawingPrintSvg(page, pageIndex) {
       if (!textOpen || !value.startsWith('(') || !value.endsWith(')')) invalid('Invalid print text literal.');
       const text = pendingText ?? value.slice(1, -1).replace(/\\([\\()])/gu, '$1');
       pendingText = null;
-      output.push(`<text transform="translate(${state.textX} ${state.textY}) scale(1 -1)" fill="${state.fill}" font-family="Arial,Helvetica,sans-serif" font-size="${state.fontSize}">${escape(text)}</text>`);
+      if (vectorItems) vectorItems.push({ kind: 'text', text, x: state.textX, y: state.textY, fill: state.fill,
+        fontSize: state.fontSize, clips: [...state.clips] });
+      append(output, `<text transform="translate(${state.textX} ${state.textY}) scale(1 -1)" fill="${state.fill}" font-family="Arial,Helvetica,sans-serif" font-size="${state.fontSize}">${escape(text)}</text>`);
     } else invalid(`Unsupported vector-print operator: ${token}.`);
   }
   if (operands.length || stack.length || path.length || textOpen || pendingClip || pendingText !== null) invalid('Incomplete vector-print page.');
-  output.push('</g>'.repeat(state.clipDepth));
+  append(output, '</g>'.repeat(state.clipDepth));
   const widthPt = fmt(page.widthMm * MM_TO_PT);
   const heightPt = fmt(page.heightMm * MM_TO_PT);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${page.widthMm}mm" height="${page.heightMm}mm" viewBox="0 0 ${widthPt} ${heightPt}" data-print-page="${pageIndex + 1}"><defs>${definitions.join('')}</defs><g transform="translate(0 ${heightPt}) scale(1 -1)">${output.join('')}</g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${page.widthMm}mm" height="${page.heightMm}mm" viewBox="0 0 ${widthPt} ${heightPt}" data-print-page="${pageIndex + 1}"><defs>${definitions.join('')}</defs><g transform="translate(0 ${heightPt}) scale(1 -1)">${output.join('')}</g></svg>`;
+  requireOutputBudget(utf8Length(svg));
+  return svg;
+}
+
+export function studioDrawingPageVectors(page, pageIndex = 0) {
+  const items = [];
+  drawingPrintSvg(page, pageIndex, items);
+  return items;
 }
 
 export function createStudioDrawingPrintDocument(pages, title = 'FORM CAD drawing') {
   if (!Array.isArray(pages) || !pages.length || pages.length > 20) fail('DRAWING_PRINT_INVALID', 'Browser print requires 1 to 20 vector pages.');
   const safeTitle = String(title).replace(/[&<>"']/gu, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const rules = [];
+  let printBytes = 0;
   const sheets = pages.map((page, index) => {
     if (!Number.isFinite(page.widthMm) || !Number.isFinite(page.heightMm) || page.widthMm < 100 || page.heightMm < 100
       || page.widthMm > 2000 || page.heightMm > 2000 || typeof page.content !== 'string') {
@@ -2014,7 +2068,10 @@ export function createStudioDrawingPrintDocument(pages, title = 'FORM CAD drawin
     }
     const name = `formcadSheet${index}`;
     rules.push(`@page ${name}{size:${page.widthMm}mm ${page.heightMm}mm;margin:0}`);
-    return `<section data-print-sheet="${index + 1}" style="page:${name};width:${page.widthMm}mm;height:${page.heightMm}mm">${drawingPrintSvg(page, index)}</section>`;
+    const markup = `<section data-print-sheet="${index + 1}" style="page:${name};width:${page.widthMm}mm;height:${page.heightMm}mm">${drawingPrintSvg(page, index)}</section>`;
+    printBytes += utf8Length(markup);
+    requireOutputBudget(printBytes);
+    return markup;
   });
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${rules.join('')}html,body{margin:0;padding:0;background:white}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}section{display:block;box-sizing:border-box;break-after:page;break-inside:avoid;overflow:hidden}section:last-child{break-after:auto}svg{display:block}</style></head><body data-formcad-print="vector-v1">${sheets.join('')}</body></html>`;
 }
@@ -2036,6 +2093,7 @@ function drawingPdfOutput(pages, title, includePrintDocument) {
 export function createStudioDrawingPdf(response, partName, options = {}) {
   const layout = layoutStudioDrawingPdf(response, options);
   const content = drawingContent(response, String(partName || 'Part'), layout);
+  requireOutputBudget(utf8Length(content));
   const output = drawingPdfOutput([{ content, widthMm: layout.sheet.widthMm, heightMm: layout.sheet.heightMm }], `${partName || 'Part'} drawing`, options.includePrintDocument);
   const derivedViews = layout.placements.filter((entry) => entry.source.derivedEvidence).map((entry) => ({
     view: entry.view,
@@ -2059,18 +2117,20 @@ export function createStudioDrawingPdf(response, partName, options = {}) {
       drawingAnnotations: structuredClone(layout.drawingAnnotations),
       drawingTables: structuredClone(layout.drawingTables),
       exactProjectionEvidence: response.manifest?.exactProjectionEvidence || null,
+      drawingPose: response.manifest?.drawingPose || null,
       ...(derivedViews.length ? { derivedViews } : {}),
     },
   };
 }
 
-export function createStudioDrawingBookPdf(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
+export function createStudioDrawingBookPages(response, partName, book, standards = null, annotations = null, tables = null, project = null) {
   if (!book || book.schema !== 'partmode.drawing-book/v1' || !Array.isArray(book.sheets) || !book.sheets.length || book.sheets.length > 20) {
     fail('DRAWING_BOOK_INVALID', 'A validated drawing book with 1 to 20 sheets is required.');
   }
   const available = new Map(validatedViews(response, project).map((entry) => [entry.view, entry]));
   const pages = [];
   const pageManifest = [];
+  let pageBytes = 0;
   for (const sheet of book.sheets) {
     const requestedViews = Array.isArray(sheet.views) ? sheet.views.map(String) : [];
     if (!requestedViews.length || requestedViews.some((view) => !available.has(view))) {
@@ -2092,6 +2152,8 @@ export function createStudioDrawingBookPdf(response, partName, book, standards =
       project,
     });
     const content = drawingContent(sheetResponse, `${partName || 'Part'} | ${sheet.name || sheet.id}`, layout);
+    pageBytes += utf8Length(content);
+    requireOutputBudget(pageBytes);
     pages.push({ content, widthMm: layout.sheet.widthMm, heightMm: layout.sheet.heightMm });
     const derivedViews = layout.placements.filter((entry) => entry.source.derivedEvidence).map((entry) => ({
       view: entry.view,
@@ -2116,16 +2178,41 @@ export function createStudioDrawingBookPdf(response, partName, book, standards =
     });
   }
   return {
-    ...drawingPdfOutput(pages, `${partName || 'Part'} drawing set`, options.includePrintDocument),
+    pages,
     manifest: {
-      schema: STUDIO_DRAWING_PDF_SCHEMA,
+      schema: 'partmode.drawing-pages/v1',
       drawingBookSchema: book.schema,
       title: String(book.title || 'Drawing set'),
       pageCount: pages.length,
       pages: pageManifest,
       exactProjectionEvidence: response.manifest?.exactProjectionEvidence || null,
+      drawingPose: response.manifest?.drawingPose || null,
     },
   };
+}
+
+export function createStudioDrawingBookPdf(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
+  const result = createStudioDrawingBookPages(response, partName, book, standards, annotations, tables, project);
+  return {
+    ...drawingPdfOutput(result.pages, `${partName || 'Part'} drawing set`, options.includePrintDocument),
+    manifest: { ...result.manifest, schema: STUDIO_DRAWING_PDF_SCHEMA },
+  };
+}
+
+export function createStudioDrawingBookSvg(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
+  const result = createStudioDrawingBookPages(response, partName, book, standards, annotations, tables, project);
+  const sheetId = options.sheetId ?? book.activeSheetId;
+  const index = result.manifest.pages.findIndex(page => page.sheetId === sheetId);
+  if (index < 0) fail('DRAWING_SHEET_NOT_FOUND', 'The SVG output sheet is not present in the current drawing set.');
+  const manifest = { schema: 'datumleaf.drawing-sheet-svg/v1', sheet: result.manifest.pages[index],
+    bookPageCount: result.pages.length, exactProjectionEvidence: result.manifest.exactProjectionEvidence,
+    drawingPose: result.manifest.drawingPose };
+  const escape = value => String(value).replace(/[&<>]/gu, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[character]);
+  const metadata = `<title>${escape(`${partName || 'Part'} | ${manifest.sheet.name}`)}</title>`
+    + `<metadata id="datumleaf-drawing-sheet">${escape(JSON.stringify(manifest))}</metadata>`;
+  const svg = drawingPrintSvg(result.pages[index], index).replace('<defs>', metadata + '<defs>');
+  requireOutputBudget(utf8Length(svg));
+  return { svg, mediaType: 'image/svg+xml', manifest };
 }
 
 function cloneSheetFormat(value) {

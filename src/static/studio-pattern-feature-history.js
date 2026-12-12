@@ -495,14 +495,20 @@ export function createStudioPatternFeatureHistory(rc) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
+    let assigned = null;
     try {
-      copy.Assign(list);
+      // Embind returns an additional owned list from Assign.
+      assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
         copy.RemoveFirst();
       }
       return shapes;
+    } catch (error) {
+      shapes.forEach(safeDelete);
+      throw error;
     } finally {
+      safeDelete(assigned);
       safeDelete(copy);
       safeDelete(list);
     }
@@ -548,7 +554,7 @@ export function createStudioPatternFeatureHistory(rc) {
       validateCompleteTables(right.shape, right.names);
       progress = new oc.Message_ProgressRange_1();
       builder = new oc.BRepAlgoAPI_Fuse_3(left.shape.wrapped, right.shape.wrapped, progress);
-      builder.Build(progress);
+      // The shape-taking constructor has already built this exact fusion.
       if (!builder.IsDone()) {
         fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.operationFailed, 'OCCT could not fuse pattern occurrences.', {
           reason: 'fuse-builder-not-done',
@@ -658,11 +664,52 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
+  // Separate solids share no topology. Keep the existing shape handles and
+  // names, and reserve Boolean history for touching or overlapping bounds.
+  function disjointCompound(parts) {
+    if (parts.length < 2) return null;
+    const boxes = [];
+    for (const { shape } of parts) {
+      if (shape.wrapped.ShapeType() !== oc.TopAbs_ShapeEnum.TopAbs_SOLID) return null;
+      const box = new rc.BoundingBox();
+      try {
+        oc.BRepBndLib.Add(shape.wrapped, box.wrapped, false);
+        const [lo, hi] = box.bounds;
+        if (![...lo, ...hi].every(Number.isFinite)) return null;
+        if (boxes.some(([min, max]) => !lo.some((x, i) => x > max[i] + 1e-6 || min[i] > hi[i] + 1e-6))) return null;
+        boxes.push([lo, hi]);
+      } finally { safeDelete(box); }
+    }
+    const builder = new oc.TopoDS_Builder();
+    const compound = new oc.TopoDS_Compound();
+    let shape;
+    try {
+      builder.MakeCompound(compound);
+      for (const part of parts) builder.Add(compound, part.shape.wrapped);
+      shape = rc.cast(compound);
+      const names = {};
+      for (const { tableKey } of Object.values(descriptor)) names[tableKey] = parts.flatMap(part => part.names[tableKey]);
+      validateCompleteTables(shape, names);
+      const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
+      try { if (!analyzer.IsValid_2()) return null; } finally { safeDelete(analyzer); }
+      const result = { shape, names, diagnostics: [] };
+      shape = null;
+      for (const part of parts) part.names = null;
+      return result;
+    } finally {
+      safeDelete(shape);
+      safeDelete(compound);
+      safeDelete(builder);
+    }
+  }
+
   function fusePatternWithHistory({ sourceShape, sourceTables, featureId, instances }) {
     const built = patternInstancesWithHistory({ sourceShape, sourceTables, featureId, instances });
     const remaining = [...built.instances];
     let accumulator = null;
     try {
+      const compound = disjointCompound(remaining);
+      if (compound) return compound;
       accumulator = remaining.shift();
       while (remaining.length) {
         const operand = remaining.shift();

@@ -1,0 +1,144 @@
+{
+  "schema": "datumleaf.owned-shape-lifetime/v1",
+  "ok": true,
+  "environment": {
+    "node": "v22.13.1",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "policy": {
+    "warmupIterations": 64,
+    "measuredIterations": 2000,
+    "maximumHeapGrowthBytes": 8388608,
+    "operation": "Create a distinct exact box, use all nine TopoDS value types, delete original/clone handles and retain a separate partner.",
+    "scope": "Native ownership regression. No JavaScript Nullify patch; no T16 performance claim."
+  },
+  "checks": {
+    "classes": {
+      "TopoDS_CompSolid": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Compound": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Edge": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Face": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Shape": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Shell": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Solid": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Vertex": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      },
+      "TopoDS_Wire": {
+        "aliasLifetimes": 2064,
+        "retainedPartners": 2064
+      }
+    },
+    "hlrOwner": {
+      "steps": [
+        {
+          "stage": "raw constructor",
+          "refCount": 0
+        },
+        {
+          "stage": "owning handle",
+          "refCount": 1
+        },
+        {
+          "stage": "extractor",
+          "refCount": 2
+        },
+        {
+          "stage": "extractor clone",
+          "refCount": 2
+        },
+        {
+          "stage": "first extractor handle deleted",
+          "refCount": 2
+        },
+        {
+          "stage": "last extractor handle deleted",
+          "refCount": 1
+        },
+        {
+          "stage": "independent retained handle",
+          "refCount": 2
+        },
+        {
+          "stage": "original handle deleted",
+          "refCount": 1
+        }
+      ],
+      "ok": true
+    },
+    "validChecks": 4128,
+    "volumeChecks": 9,
+    "inputBrepUnchangedChecks": 9,
+    "heapGrowthBytes": 0
+  },
+  "samples": [
+    {
+      "iteration": 0,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 250,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 500,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 750,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1000,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1250,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1500,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1750,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 2000,
+      "wasmHeapBytes": 16777216
+    }
+  ],
+  "failures": [],
+  "verifier": {
+    "path": "vendor-source/occt/candidate/verify-shape-lifetime.mjs",
+    "sha256": "a97f20a0d18f661219d5cbc31b2b7e6a858e4175ecd2baec6aa937fb426e3703"
+  },
+  "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "currentStage": "validate retained exact solid",
+  "elapsedMs": 3081.710729
+}

@@ -77,7 +77,36 @@ try {
   for(let end=0;end<2;end++)for(let axis=0;axis<3;axis++)near(flatGeometry.bounds[end][axis],expectedBounds[end][axis]);
   const overallLengthsMm=flatGeometry.bounds[1].map((value,axis)=>value-flatGeometry.bounds[0][axis]);
   near(overallLengthsMm[0],100+2*reach);near(overallLengthsMm[1],60+2*reach);near(overallLengthsMm[2],1);
-  const report={schema:'formcad.sheet-metal-test/v1',status:'passed',bendAllowanceMm:allowance,flatAreaMm2:output.plan.flatArea,bends:output.bends,flatBoundsOracle:expectedBounds,overallLengthsMm,exactBodies:result.bodies.map((body)=>({bodyId:body.bodyId,geometry:body.geometry})),checks:['four relieved 90-degree bends','neutral-axis center lines at half allowance','independent DXF group parser','analytic overall flat lengths from straight legs and neutral-axis allowances','canonical reopen','production OCCT folded and flat solids'],limitation:'Full base-edge right-angle flanges only; not general unfold/fold or manufacturing approval.'};
+  const angleCases=[];
+  const baseOnly=apply(blank,'angle-base',operations.slice(0,3));
+  for(const [degrees,side] of [[1,'up'],[45,'up'],[120,'down'],[179,'up']]){
+    const angled=apply(baseOnly,'angle-'+degrees,[{kind:'sheetMetal.flange.create',input:{id:'angle-edge',kind:'edge-flange',baseFeatureId:'sheet-base',segmentIndex:0,side,bendRadius:2,kFactor:0.4,flangeLength:20,bendAngleDegrees:degrees}}]);
+    const angledFlat=apply(angled,'flat-'+degrees,[{kind:'sheetMetal.flatPattern.create',input:{id:'angle-flat',name:'角度展開',baseFeatureId:'sheet-base'}}]);
+    const reopenedAngle=parseStudioV5Project(JSON.stringify(angledFlat));
+    const angleResult=await kernel.request({kind:'rebuild',requestId:'angle-rebuild-'+degrees,projectId:reopenedAngle.projectId,revision:degrees+1,document:reopenedAngle,includeExactBrep:true},180000);
+    assert.deepEqual(angleResult.errors||[],[]);assert.equal(angleResult.bodies.length,2);
+    const anglePart=studioV5RootPart(reopenedAngle);
+    const angleFlatId=anglePart.bodies.find(body=>body.createdByFeatureId==='angle-flat').id;
+    const exactFold=angleResult.bodies.find(body=>body.bodyId!==angleFlatId).geometry;
+    const exactFlat=angleResult.bodies.find(body=>body.bodyId===angleFlatId).geometry;
+    for(const geometry of [exactFold,exactFlat]){assert.equal(geometry.valid,true);assert.equal(geometry.solidCount,1);}
+    const theta=degrees*Math.PI/180;
+    const expectedFolded=6000+100*(theta/2*(3**2-2**2)+20);
+    const expectedFlat=6000+100*(20+theta*2.4);
+    near(exactFold.volume,expectedFolded,1e-4);near(exactFlat.volume,expectedFlat,1e-4);
+    const angleDxf=createFlatPatternWithBendLines(reopenedAngle,'angle-flat');
+    assert.equal(angleDxf.bends[0].angleDegrees,degrees);near(angleDxf.bends[0].bendAllowanceMm,theta*2.4);
+    const changed=apply(reopenedAngle,'edit-angle-'+degrees,[{kind:'sheetMetal.flange.update',input:{featureId:'angle-edge',patch:{bendAngleDegrees:60}}}]);
+    const changedRecipe=studioV5RootPart(changed).features.find(feature=>feature.id==='angle-edge').extensions.sheetMetal;
+    assert.equal(changedRecipe.bendAngleDegrees,60);near(changedRecipe.bendAllowance,Math.PI/3*2.4);
+    const thicker=apply(reopenedAngle,'thicken-angle-'+degrees,[{kind:'sheetMetal.flange.update',input:{featureId:'sheet-base',patch:{thickness:2}}}]);
+    const retained=studioV5RootPart(thicker).features.find(feature=>feature.id==='angle-edge').extensions.sheetMetal;
+    assert.equal(retained.bendAngleDegrees,degrees);near(retained.bendAllowance,theta*2.8);
+    angleCases.push({degrees,side,foldedVolumeMm3:exactFold.volume,flatVolumeMm3:exactFlat.volume,expectedFolded,expectedFlat,anglePreservedAfterThicknessChange:true});
+  }
+  for(const degrees of [0,180,Number.NaN]) assert.throws(()=>apply(baseOnly,'reject-angle',[{kind:'sheetMetal.flange.create',input:{id:'angle-reject',kind:'edge-flange',baseFeatureId:'sheet-base',segmentIndex:0,side:'up',flangeLength:20,bendAngleDegrees:degrees}}]));
+  assert.throws(()=>apply(baseOnly,'reject-base-angle',[{kind:'sheetMetal.flange.update',input:{featureId:'sheet-base',patch:{bendAngleDegrees:45}}}]),/base flange has no bend angle/i);
+  const report={schema:'formcad.sheet-metal-test/v1',status:'passed',bendAllowanceMm:allowance,flatAreaMm2:output.plan.flatArea,bends:output.bends,flatBoundsOracle:expectedBounds,overallLengthsMm,angleCases,exactBodies:result.bodies.map((body)=>({bodyId:body.bodyId,geometry:body.geometry})),checks:['four relieved 90-degree bends','neutral-axis center lines at half allowance','independent DXF group parser','analytic overall flat lengths from straight legs and neutral-axis allowances','canonical reopen','production OCCT folded and flat solids','1/45/120/179-degree folded and flat solids with analytic volume oracles','angle edits and base-thickness dependency','invalid angles rejected'],limitation:'Full straight base-edge flanges; chained and partial-width flanges and general imported-sheet unfolding remain unsupported.'};
   await mkdir('test-results',{recursive:true});
   await mkdir('examples',{recursive:true});
   await writeFile('test-results/formcad-sheetmetal.json',JSON.stringify(report,null,2)+'\n');

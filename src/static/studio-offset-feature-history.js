@@ -116,14 +116,20 @@ export function createStudioOffsetFeatureHistory(rc) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
+    let assigned = null;
     try {
-      copy.Assign(list);
+      // Embind returns an additional owned list from Assign.
+      assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
         copy.RemoveFirst();
       }
       return shapes;
+    } catch (error) {
+      shapes.forEach(safeDelete);
+      throw error;
     } finally {
+      safeDelete(assigned);
       safeDelete(copy);
       safeDelete(list);
     }
@@ -592,6 +598,94 @@ export function createStudioOffsetFeatureHistory(rc) {
     }
   }
 
+  function faceOffsetWithHistory({ shape, targetFace, faceTable, edgeTable, vertexTable, distance }) {
+    if (typeof oc.BRepOffset_MakeOffset !== 'function') {
+      fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.operationFailed, 'This kernel does not support local face offsets.');
+    }
+    if (!shape?.wrapped || !targetFace?.wrapped || !Number.isFinite(distance) || Math.abs(distance) <= 1e-9) {
+      fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'A local face offset needs a current face and nonzero distance.');
+    }
+    let builder = null;
+    let progress = null;
+    let rawResult = null;
+    let resultShape = null;
+    let names = null;
+
+    function correspondingTable(sourceTable, kind) {
+      const outputs = exactSubshapes(resultShape, kind);
+      const mapped = [];
+      try {
+        if (!Array.isArray(sourceTable) || outputs.length !== sourceTable.length) {
+          fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.incompleteCoverage,
+            'Local face offset changed the number of ' + kind + 's.');
+        }
+        for (const entry of sourceTable) {
+          const source = entry[kind];
+          const modified = drainList(builder.Modified(source.wrapped));
+          const generated = drainList(builder.Generated(source.wrapped));
+          try {
+            const matches = outputs.filter((output) => output.wrapped.IsSame(source.wrapped)
+              || [...modified, ...generated].some((raw) => output.wrapped.IsSame(raw)));
+            if (builder.IsDeleted(source.wrapped) || matches.length !== 1
+                || mapped.some((record) => record[kind].wrapped.IsSame(matches[0].wrapped))) {
+              fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.ambiguousProvenance,
+                'Local face offset did not preserve one-to-one ' + kind + ' history.',
+                { persistentName: entry.name, topologyKind: kind, candidateCount: matches.length });
+            }
+            mapped.push({ name: entry.name, [kind]: matches[0].clone() });
+          } finally {
+            disposeWrappers(modified);
+            disposeWrappers(generated);
+          }
+        }
+        return mapped;
+      } catch (error) {
+        disposeWrappers(mapped.map((entry) => entry[kind]));
+        throw error;
+      } finally {
+        disposeWrappers(outputs);
+      }
+    }
+
+    // A Boolean can wrap a single solid in a compound. Offsetting that
+    // container yields a shell, even when its boundaries are closed.
+    const root = shape.wrapped;
+    const compound = root.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_COMPOUND;
+    const solids = compound ? [...rc.iterTopo(root, 'solid')] : [];
+    try {
+      if (compound && (solids.length !== 1 || root.NbChildren() !== 1)) {
+        fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'A local offset needs one solid without other geometry.');
+      }
+      builder = new oc.BRepOffset_MakeOffset();
+      builder.Initialize(solids[0] ?? root, 0, 1e-6, oc.BRepOffset_Mode.BRepOffset_Skin,
+        false, false, oc.GeomAbs_JoinType.GeomAbs_Intersection, false, true);
+      builder.SetOffsetOnFace(targetFace.wrapped, distance);
+      progress = new oc.Message_ProgressRange_1();
+      builder.MakeOffsetShape(progress);
+      if (!builder.IsDone()) {
+        fail(OFFSET_FEATURE_HISTORY_ERROR_CODES.operationFailed, 'OCCT could not complete the local face offset.',
+          { kernelError: builder.Error()?.value });
+      }
+      rawResult = builder.Shape();
+      resultShape = rc.cast(rawResult);
+      names = correspondingTable(faceTable, 'face');
+      names.explicitEdgeTable = correspondingTable(edgeTable, 'edge');
+      names.explicitVertexTable = correspondingTable(vertexTable, 'vertex');
+      names.diagnostics = [...(faceTable?.diagnostics || [])];
+      const outcome = { shape: resultShape, names, diagnostics: [...names.diagnostics] };
+      resultShape = null;
+      names = null;
+      return outcome;
+    } finally {
+      disposeTable(names);
+      safeDelete(resultShape);
+      safeDelete(rawResult);
+      safeDelete(progress);
+      safeDelete(builder);
+      disposeWrappers(solids);
+    }
+  }
+
   function planarThickenWithHistory({
     sourceFace,
     sourceFaceName,
@@ -771,6 +865,7 @@ export function createStudioOffsetFeatureHistory(rc) {
 
   return {
     shellWithHistory,
+    faceOffsetWithHistory,
     planarThickenWithHistory,
     disposeTable,
     exactFaces,

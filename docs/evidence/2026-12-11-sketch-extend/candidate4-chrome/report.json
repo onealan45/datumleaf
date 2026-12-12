@@ -1,0 +1,576 @@
+{
+  "schema": "datumleaf.offline-sketch-extend/v1",
+  "ok": true,
+  "startedAt": "2026-12-11T16:56:40.016Z",
+  "htmlSha256": "f68653f0e9ffee96ec0e4e17d9833b377720b7b20d6caec9dc32384de45c8068",
+  "verifier": {
+    "path": "scripts/offline-sketch-extend-smoke.mjs",
+    "sha256": "9500e80b5d73e1a65f8ffdc245ce3312b5f030803b6a3e9cba1dce7df946c014",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/sketch-extend.mjs",
+        "sha256": "ebdcc3be8c7a08dd60d22b76451c884b1e83c58ba234b69c14e028a8e8529196"
+      },
+      {
+        "path": "src/static/studio-v5-runtime-document.js",
+        "sha256": "591db552b9d20ac344b0feb5c71e4d731a06e7f1246982a47aa6e55942cb7b3c"
+      }
+    ]
+  },
+  "environment": {
+    "platform": "win32",
+    "node": "v24.19.0",
+    "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "browserChannel": "chrome",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "fixtureOrigin": "Typed open sketch creation; extension, constraints, extrusion, Undo/Redo and Save use visible controls and actual pointer input only.",
+  "checks": {
+    "humanAuthoredConstruction": {
+      "emptyStart": {
+        "sketches": 0,
+        "features": 0,
+        "bodies": 0
+      },
+      "sketchId": "constrained-sketch-l5g9dl",
+      "guide": {
+        "entityId": "sk0-l0",
+        "a": "sk0-p0",
+        "b": "sk0-p1",
+        "start": [
+          10,
+          -4
+        ],
+        "end": [
+          10,
+          12
+        ],
+        "construction": true
+      },
+      "line": {
+        "entityId": "sk3-l0",
+        "a": "sk3-p0",
+        "b": "sk3-p1",
+        "start": [
+          0,
+          0
+        ],
+        "before": [
+          6,
+          0
+        ],
+        "after": [
+          10,
+          0
+        ]
+      },
+      "sourceIdsAndConstraintsPreserved": true,
+      "guideUnchanged": true,
+      "constrained": {
+        "entities": [
+          {
+            "id": "sk0-p0",
+            "kind": "point",
+            "at": [
+              10,
+              -4
+            ],
+            "fixed": true
+          },
+          {
+            "id": "sk0-p1",
+            "kind": "point",
+            "at": [
+              10,
+              12
+            ]
+          },
+          {
+            "id": "sk0-l0",
+            "kind": "line",
+            "a": "sk0-p0",
+            "b": "sk0-p1",
+            "construction": true
+          },
+          {
+            "id": "sk3-p0",
+            "kind": "point",
+            "at": [
+              0,
+              0
+            ]
+          },
+          {
+            "id": "sk3-p1",
+            "kind": "point",
+            "at": [
+              10,
+              0
+            ]
+          },
+          {
+            "id": "sk3-l0",
+            "kind": "line",
+            "a": "sk3-p0",
+            "b": "sk3-p1"
+          },
+          {
+            "id": "sk6-p0",
+            "kind": "point",
+            "at": [
+              10,
+              8
+            ]
+          },
+          {
+            "id": "sk6-l0",
+            "kind": "line",
+            "a": "sk3-p1",
+            "b": "sk6-p0"
+          },
+          {
+            "id": "sk6-p1",
+            "kind": "point",
+            "at": [
+              0,
+              8
+            ]
+          },
+          {
+            "id": "sk6-l1",
+            "kind": "line",
+            "a": "sk6-p0",
+            "b": "sk6-p1"
+          },
+          {
+            "id": "sk6-l2",
+            "kind": "line",
+            "a": "sk6-p1",
+            "b": "sk3-p0"
+          }
+        ],
+        "constraints": [
+          {
+            "kind": "vertical",
+            "line": "sk0-l0"
+          },
+          {
+            "kind": "horizontal",
+            "line": "sk3-l0"
+          },
+          {
+            "id": "constraint-extend-pointOnLine-1",
+            "kind": "pointOnLine",
+            "point": "sk3-p1",
+            "line": "sk0-l0"
+          },
+          {
+            "kind": "pointOnLine",
+            "point": "sk6-p0",
+            "line": "sk0-l0"
+          },
+          {
+            "kind": "horizontal",
+            "line": "sk6-l1"
+          },
+          {
+            "kind": "equal",
+            "a": "sk6-l1",
+            "b": "sk3-l0"
+          },
+          {
+            "kind": "vertical",
+            "line": "sk6-l2"
+          }
+        ],
+        "blockInstances": [],
+        "relations": []
+      },
+      "body": {
+        "bodyId": "body-linked-extrude-rmfgx0",
+        "geometry": {
+          "solidCount": 1,
+          "volume": 320.0000000000001,
+          "surfaceArea": 304,
+          "centerOfMass": [
+            5,
+            4,
+            1.9999999999999996
+          ],
+          "shellCount": 1,
+          "faceCount": 6,
+          "edgeCount": 12,
+          "vertexCount": 8,
+          "bounds": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              10,
+              8,
+              4
+            ]
+          ],
+          "brepValid": true,
+          "valid": true
+        },
+        "error": null,
+        "lastValid": false
+      },
+      "canonicalHash": "f0841b87a52eb65829986b9822385f070737c54a584ddd14e81fbfd3ec2bf74d",
+      "reopenedHash": "f0841b87a52eb65829986b9822385f070737c54a584ddd14e81fbfd3ec2bf74d",
+      "projectSha256": "28a49ffa6ea90ed34bfd33b8ed36437a8536dbb78e8adfb0a34c81ce68ecab20",
+      "closedPathCompatibility": {
+        "lines": 4,
+        "points": 4,
+        "cancelledDraftPreservedDocument": true
+      }
+    },
+    "bilingualTool": {
+      "english": "Extend",
+      "traditionalChinese": "延伸",
+      "visible": true
+    },
+    "uniqueAndFiniteSelection": {
+      "endpointMessage": "Extend · overlapping endpoints are ambiguous. Choose a single free line or arc endpoint.",
+      "boundaryMessage": "Extend · overlapping boundaries are ambiguous. Click a single boundary away from their intersection.",
+      "finiteMessage": "Extend not applied: No forward intersection exists on the selected finite boundary.",
+      "draftUnchanged": true,
+      "activeDocumentHash": "2732fe7ca299fddd101fd78dec8e6d8677bb7fc567454ffedf2de50534620461",
+      "beforeDocumentHash": "2732fe7ca299fddd101fd78dec8e6d8677bb7fc567454ffedf2de50534620461"
+    },
+    "drivingDimensionRefused": {
+      "message": "Extend not applied: Extend conflicts with an existing constraint. No geometry or constraints were changed.",
+      "constraint": {
+        "id": "constraint-length-1",
+        "kind": "length",
+        "line": "extend-line",
+        "value": 6
+      },
+      "beforeDraftSha256": "d47606cb28354f221570f5835405c70fc7d9977691e29febe78bd30a0437d9c2",
+      "afterDraftSha256": "d47606cb28354f221570f5835405c70fc7d9977691e29febe78bd30a0437d9c2",
+      "activeDocumentUnchanged": true
+    },
+    "lineExtension": {
+      "constrained": {
+        "entities": [
+          {
+            "id": "a",
+            "kind": "point",
+            "at": [
+              0,
+              0
+            ],
+            "fixed": true
+          },
+          {
+            "id": "end",
+            "kind": "point",
+            "at": [
+              10,
+              0
+            ]
+          },
+          {
+            "id": "corner",
+            "kind": "point",
+            "at": [
+              10,
+              0
+            ],
+            "fixed": true
+          },
+          {
+            "id": "top-right",
+            "kind": "point",
+            "at": [
+              10,
+              8
+            ],
+            "fixed": true
+          },
+          {
+            "id": "top-left",
+            "kind": "point",
+            "at": [
+              0,
+              8
+            ],
+            "fixed": true
+          },
+          {
+            "id": "extend-line",
+            "kind": "line",
+            "a": "a",
+            "b": "end"
+          },
+          {
+            "id": "boundary",
+            "kind": "line",
+            "a": "corner",
+            "b": "top-right"
+          },
+          {
+            "id": "top",
+            "kind": "line",
+            "a": "top-right",
+            "b": "top-left"
+          },
+          {
+            "id": "left",
+            "kind": "line",
+            "a": "top-left",
+            "b": "a"
+          }
+        ],
+        "constraints": [
+          {
+            "id": "keep-horizontal",
+            "kind": "horizontal",
+            "line": "extend-line"
+          },
+          {
+            "id": "length-reference",
+            "kind": "length",
+            "line": "extend-line",
+            "driving": false
+          },
+          {
+            "id": "constraint-extend-coincident-1",
+            "kind": "coincident",
+            "a": "end",
+            "b": "corner"
+          }
+        ],
+        "blockInstances": [],
+        "relations": []
+      },
+      "endpoint": [
+        10,
+        0
+      ],
+      "dof": 0,
+      "status": "ok",
+      "sourceEntityId": "extend-line",
+      "sourcePointId": "end",
+      "documentHash": "c724626bf7b4b57713de13f2ab82316dbff355f7d1d20aa7fe7ae0c20c2170c2"
+    },
+    "undoRedo": {
+      "beforeHash": "2732fe7ca299fddd101fd78dec8e6d8677bb7fc567454ffedf2de50534620461",
+      "undoHash": "2732fe7ca299fddd101fd78dec8e6d8677bb7fc567454ffedf2de50534620461",
+      "extendedHash": "c724626bf7b4b57713de13f2ab82316dbff355f7d1d20aa7fe7ae0c20c2170c2",
+      "redoHash": "c724626bf7b4b57713de13f2ab82316dbff355f7d1d20aa7fe7ae0c20c2170c2"
+    },
+    "arcExtension": {
+      "constrained": {
+        "entities": [
+          {
+            "id": "center",
+            "kind": "point",
+            "at": [
+              30,
+              0
+            ],
+            "fixed": true
+          },
+          {
+            "id": "a",
+            "kind": "point",
+            "at": [
+              40,
+              0
+            ],
+            "fixed": true
+          },
+          {
+            "id": "end",
+            "kind": "point",
+            "at": [
+              20,
+              0
+            ]
+          },
+          {
+            "id": "corner",
+            "kind": "point",
+            "at": [
+              20,
+              0
+            ],
+            "fixed": true
+          },
+          {
+            "id": "extend-arc",
+            "kind": "arc",
+            "center": "center",
+            "a": "a",
+            "b": "end",
+            "ccw": true
+          },
+          {
+            "id": "boundary",
+            "kind": "line",
+            "a": "corner",
+            "b": "a"
+          }
+        ],
+        "constraints": [
+          {
+            "id": "radius-reference",
+            "kind": "radius",
+            "circle": "extend-arc",
+            "driving": false
+          },
+          {
+            "id": "constraint-extend-coincident-1",
+            "kind": "coincident",
+            "a": "end",
+            "b": "corner"
+          }
+        ],
+        "blockInstances": [],
+        "relations": []
+      },
+      "endpoint": [
+        20,
+        0
+      ],
+      "dof": 0,
+      "status": "ok",
+      "sourceEntityId": "extend-arc",
+      "sourcePointId": "end",
+      "center": [
+        30,
+        0
+      ],
+      "radius": 10,
+      "ccw": true
+    },
+    "exactExtrusions": {
+      "bodies": [
+        {
+          "bodyId": "body-linked-extrude-svnmvi",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 320.0000000000001,
+            "surfaceArea": 304,
+            "centerOfMass": [
+              5,
+              4,
+              1.9999999999999996
+            ],
+            "shellCount": 1,
+            "faceCount": 6,
+            "edgeCount": 12,
+            "vertexCount": 8,
+            "bounds": [
+              [
+                0,
+                0,
+                0
+              ],
+              [
+                10,
+                8,
+                4
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        },
+        {
+          "bodyId": "body-linked-extrude-ab8ges",
+          "geometry": {
+            "solidCount": 1,
+            "volume": 628.3185307179589,
+            "surfaceArea": 519.822971502571,
+            "centerOfMass": [
+              30,
+              4.244131815783875,
+              1.9999999999999996
+            ],
+            "shellCount": 1,
+            "faceCount": 4,
+            "edgeCount": 6,
+            "vertexCount": 4,
+            "bounds": [
+              [
+                20,
+                0,
+                0
+              ],
+              [
+                40,
+                10,
+                4
+              ]
+            ],
+            "brepValid": true,
+            "valid": true
+          },
+          "error": null,
+          "lastValid": false
+        }
+      ],
+      "named": [
+        {
+          "bodyId": "body-linked-extrude-svnmvi",
+          "counts": {
+            "face": 6,
+            "edge": 12,
+            "vertex": 8
+          }
+        },
+        {
+          "bodyId": "body-linked-extrude-ab8ges",
+          "counts": {
+            "face": 4,
+            "edge": 6,
+            "vertex": 4
+          }
+        }
+      ]
+    },
+    "freshContextReopen": {
+      "beforeHash": "aa726805a21b464ed66274a96e052f6e8f26d0933ca25fbd18416d29b291530e",
+      "afterHash": "aa726805a21b464ed66274a96e052f6e8f26d0933ca25fbd18416d29b291530e",
+      "exactGeometryUnchanged": true,
+      "projectSha256": "af9596aafe1707a4bed325088a4bcdd160c2219ae02924df821cd488c1208901",
+      "lineEndpoint": [
+        10,
+        0
+      ],
+      "arcEndpoint": [
+        20,
+        0
+      ]
+    }
+  },
+  "downloads": [
+    {
+      "filename": "authored-construction.mcad",
+      "suggestedFilename": "Authored construction and extension.mcad",
+      "bytes": 6640,
+      "sha256": "28a49ffa6ea90ed34bfd33b8ed36437a8536dbb78e8adfb0a34c81ce68ecab20"
+    },
+    {
+      "filename": "extended-profiles.mcad",
+      "suggestedFilename": "Line and arc extension.mcad",
+      "bytes": 8614,
+      "sha256": "af9596aafe1707a4bed325088a4bcdd160c2219ae02924df821cd488c1208901"
+    }
+  ],
+  "errors": [],
+  "networkRequests": [],
+  "completedAt": "2026-12-11T16:57:31.463Z"
+}

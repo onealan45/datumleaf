@@ -55,7 +55,7 @@ def inspect(shape: cq.Shape) -> dict:
             'boundsMm': [[bounds.xmin, bounds.ymin, bounds.zmin], [bounds.xmax, bounds.ymax, bounds.zmax]],
             'cylinders': sorted(cylinders, key=lambda item: item['axisPoint'][:2])}
 
-report = {'schema': 'formcad.independent-cad/v1', 'ok': False,
+report = {'schema': 'formcad.independent-cad/v1', 'ok': False, 'verifier': digest(Path(__file__)),
           'startedAt': datetime.now(timezone.utc).isoformat(),
           'environment': {'python': sys.version, 'platform': platform.platform(),
                           'cadquery': cq.__version__, 'nativeOCP': OCP.__version__},

@@ -1,0 +1,193 @@
+{
+  "schema": "datumleaf.measurement-exact/v1",
+  "ok": true,
+  "checks": {
+    "upstreamEdit": {
+      "unchangedPersistentEdgeName": "E(Ffeature-base-extrude:side:base-edge-bottom|Ffeature-base-extrude:side:base-edge-left)",
+      "values": [
+        {
+          "height": 8,
+          "volumeMm3": 1600.0000000000002,
+          "length": 8,
+          "coordinate": [
+            -10,
+            -5,
+            8
+          ]
+        },
+        {
+          "height": 12,
+          "volumeMm3": 2400,
+          "length": 12,
+          "coordinate": [
+            -10,
+            -5,
+            12
+          ]
+        },
+        {
+          "height": 12.123456789,
+          "volumeMm3": 2424.6913578000003,
+          "length": 12.123456789,
+          "coordinate": [
+            -10,
+            -5,
+            12.123456789
+          ]
+        }
+      ],
+      "savedSignatureLength": 8,
+      "noDisplayQuantization": true
+    },
+    "savedSignatureIsNotGeometry": {
+      "scalarAndPointAndNormalForgeryIgnored": true
+    },
+    "placementAndFreshAssembly": {
+      "angleDegrees": 31.234567,
+      "expectedWorldPoint": [
+        4.736017459887526,
+        -1,
+        13.551610449494163
+      ],
+      "fileSha256": "3ddb23ee995af2c90e28fe3de3e3982ce6e67d42bf5948fa5c5efe02c746f202"
+    },
+    "refusal": {
+      "cases": [
+        {
+          "id": "missing-name",
+          "result": {
+            "id": "length",
+            "name": "length",
+            "kind": "edge-length",
+            "valid": false,
+            "error": "No edge matched the stored persistent name \"missing-persistent-edge\".",
+            "code": "TOPOLOGY_REFERENCE_MISSING"
+          }
+        },
+        {
+          "id": "unnamed-signature",
+          "result": {
+            "id": "length",
+            "name": "length",
+            "kind": "edge-length",
+            "valid": false,
+            "error": "A saved measurement requires a body and one persistent edge name. Select the current topology again.",
+            "code": "MEASUREMENT_REFERENCE_INVALID"
+          }
+        },
+        {
+          "id": "missing-body",
+          "result": {
+            "id": "length",
+            "name": "length",
+            "kind": "edge-length",
+            "valid": false,
+            "error": "Referenced measurement body \"missing-occurrence\" no longer exists."
+          }
+        },
+        {
+          "id": "changed-topology-kind",
+          "result": {
+            "id": "length",
+            "name": "length",
+            "kind": "edge-length",
+            "valid": false,
+            "error": "The selected measurement reference is not a edge.",
+            "code": "MEASUREMENT_TOPOLOGY_KIND_CHANGED"
+          }
+        }
+      ],
+      "invalidFeatureRejectedAtDocumentBoundary": true,
+      "suppressedOwnerRefused": true,
+      "ambiguity": "Kernel-independent resolver rejects two distinct candidate records with the same name; no native table corruption was injected."
+    },
+    "partRadiusAndDiameter": {
+      "radii": [
+        {
+          "diameter": 30.123456,
+          "radius": 15.061728,
+          "circumference": 94.63562807033541
+        },
+        {
+          "diameter": 34.987654,
+          "radius": 17.493827,
+          "circumference": 109.9169567727416
+        }
+      ],
+      "persistedPartMeasurements": 3,
+      "fileSha256": "b8ef3809b0d20956c2b745a1feaa4535eebbaa5596fe58bb4c4ccd018dd01c0e"
+    },
+    "exactTypeRefusal": {
+      "curvedAngle": {
+        "id": "curved-angle",
+        "name": "curved-angle",
+        "kind": "face-angle",
+        "valid": false,
+        "error": "This measurement requires a current planar face; a curved face has no single plane normal.",
+        "code": "MEASUREMENT_PLANAR_FACE_REQUIRED"
+      },
+      "straightEdgeRadius": {
+        "id": "non-circular-radius",
+        "name": "non-circular-radius",
+        "kind": "radius",
+        "valid": false,
+        "error": "The current exact edge is not circular.",
+        "code": "MEASUREMENT_CIRCULAR_EDGE_REQUIRED"
+      }
+    }
+  },
+  "errors": [],
+  "inputs": {
+    "algorithm": "sha256-path-and-content-v1",
+    "digest": "871df3a1ea0ad5d17216543c56006de8fa81930ac18265923be38fbf5fff1774",
+    "fileCount": 416
+  },
+  "verifier": {
+    "path": "scripts/formcad-measurement-exact.mjs",
+    "sha256": "24ddc30fa63cb9c01aec6c5071ed20d1c779a56b3020b2fad0b2182d56561499",
+    "dependencies": [
+      {
+        "path": "tests/assembly-runtime/two-part-constrained.partmode.json",
+        "sha256": "38665db8d67bb30318f239c5c657bbc699d136918690fc5bc8477591c423ccc1"
+      },
+      {
+        "path": "src/static/studio-v5-inspection.js",
+        "sha256": "55748745f1222e7690fc40b689c4ecd177d72b7ee67dda13e0baf862aa2dbb56"
+      },
+      {
+        "path": "src/static/studio-project-file.js",
+        "sha256": "24ef5abcb6463e75d65550136bf6af8759c57c29ed1c59804ac5dfdd100f9177"
+      },
+      {
+        "path": "src/static/studio-topology-reference-resolver.js",
+        "sha256": "4a4d12df111a59b38f2a8aa86af1df61c8afb7ed34afd60cd8fb3f90d5cba2fd"
+      },
+      {
+        "path": "src/static/studio-topo-naming.js",
+        "sha256": "45c40f52400735cb48da9ca40562dc4fdffb0db538aed64f6b03ad4db79dfb10"
+      },
+      {
+        "path": "src/static/formcad-equipment.js",
+        "sha256": "2828af5be8dbaeb257d7234b369aa9bb91176de3207cb892c5c645c7aecdbd05"
+      },
+      {
+        "path": "src/static/studio-kernel.worker.js",
+        "sha256": "53301fc7e7d835022d9b6646e9b4ca965be867a6523b406a538face96896b2cc"
+      },
+      {
+        "path": "src/static/vendor/replicad.module.js",
+        "sha256": "e409951749d0b73151cd33ee65a35c2c50ec43190c47b61205a09d806c360d4a"
+      },
+      {
+        "path": "src/static/vendor/replicad_single.wasm",
+        "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
+      }
+    ]
+  },
+  "finalInputs": {
+    "algorithm": "sha256-path-and-content-v1",
+    "digest": "871df3a1ea0ad5d17216543c56006de8fa81930ac18265923be38fbf5fff1774",
+    "fileCount": 416
+  },
+  "inputsStable": true
+}

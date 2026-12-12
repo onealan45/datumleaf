@@ -1,0 +1,45 @@
+name: Prepare Windows offline CAD tests
+description: Build the local HTML, locate the chosen browser and install the print readers.
+inputs:
+  channel:
+    required: true
+    description: chrome or msedge
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22.13.1
+        cache: npm
+    - run: npm ci
+      shell: pwsh
+    - run: npm run build:offline
+      shell: pwsh
+    - name: Locate the installed target browser
+      shell: pwsh
+      env:
+        FORMCAD_CHANNEL: ${{ inputs.channel }}
+      run: |
+        $candidates = if ($env:FORMCAD_CHANNEL -eq 'chrome') {
+          @($env:CHROME_PATH,
+            "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
+        } else {
+          @($env:EDGE_PATH,
+            "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
+            "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")
+        }
+        $browserPath = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+        if (-not $browserPath) { throw "Installed target browser not found: $env:FORMCAD_CHANNEL" }
+        "FORMCAD_BROWSER_PATH=$browserPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        Write-Output "Browser: $browserPath"
+        (Get-Item -LiteralPath $browserPath).VersionInfo | Select-Object ProductVersion, FileVersion
+    - name: Prepare independent PDF inspection
+      shell: pwsh
+      run: |
+        python -m venv "$env:RUNNER_TEMP\formcad-pdf"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $pdfPython = "$env:RUNNER_TEMP\formcad-pdf\Scripts\python.exe"
+        & $pdfPython -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "FORMCAD_PDF_PYTHON=$pdfPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

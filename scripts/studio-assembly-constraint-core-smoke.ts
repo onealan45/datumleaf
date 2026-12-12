@@ -179,6 +179,29 @@ const pathTransform = pathSolved.transforms.get('path-follower');
 assert.ok(Math.hypot(pathTransform[12] - 5, pathTransform[13] - 3, pathTransform[14]) < 1e-7,
   'path mate did not settle on the exact cubic point at t=0.5');
 
+// Two cubic spans meet smoothly at [10, 5, 0], with an X tangent. The
+// follower keeps that tangent translation and all three rotations. Rotate
+// the same exact geometry through the coordinate axes to exercise pivot
+// selection without relying on the order of finite-difference rows.
+const knotPath = [];
+for (const axes of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+  const permute = (point: number[]) => axes.map((axis) => point[axis]!);
+  const knotInput = structuredClone(pathInput);
+  knotInput.occurrences[1]!.transform = translated(...permute([10, 10, 3]) as [number, number, number]);
+  knotInput.mates[0]!.path.segments = [
+    { kind: 'cubic-bezier', points: [[0, 0, 0], [5 / 3, 5 / 6, 0], [20 / 3, 5, 0], [10, 5, 0]].map(permute) },
+    { kind: 'cubic-bezier', points: [[10, 5, 0], [40 / 3, 5, 0], [55 / 3, 5 / 6, 0], [20, 0, 0]].map(permute) },
+  ];
+  const knot = solveAssemblyConstraintSystem(knotInput);
+  assert.equal(knot.satisfied, true);
+  assert.equal(knot.rank, 2, 'smooth spline knot gained a spurious constraint from projection roundoff');
+  assert.equal(knot.degreesOfFreedom.get('path-follower'), 4);
+  const expected = permute([10, 5, 0]);
+  const actual = knot.transforms.get('path-follower').slice(12, 15);
+  assert.ok(Math.hypot(...actual.map((value: number, axis: number) => value - expected[axis]!)) < 1e-6);
+  knotPath.push({ axes, rank: knot.rank, dof: knot.degreesOfFreedom.get('path-follower'), position: actual });
+}
+
 const linePathInput = {
   occurrences: [
     { id: 'line-path-owner', transform: identity, fixed: true },
@@ -248,6 +271,21 @@ assert.ok(Math.abs(distanceUpper.transforms.get('distance-follower-upper')[14] -
 assert.equal(distanceInactive.transforms.get('distance-follower-inactive')[14], 2,
   'in-range distance limit changed an admissible placement');
 assert.equal(distanceInactive.rank, 0, 'inactive distance limit contributed a constraint row');
+for (const [result, suffix, bound] of [[distanceLower, 'lower', 'minimum'], [distanceUpper, 'upper', 'maximum']] as const) {
+  assert.equal(result.rank, 0, 'a unilateral distance stop removed mechanism freedom');
+  assert.equal(result.degreesOfFreedom.get(`distance-follower-${suffix}`), 6);
+  assert.equal(result.activeLimitRank, 1);
+  assert.equal(result.activeLimits[0].bound, bound);
+  assert.deepEqual(result.redundantMateIds, [], 'a travel limit was mislabeled as a redundant equality');
+}
+assert.deepEqual(distanceInactive.activeLimits, []);
+const distanceLockedInput = distanceLimitInput('locked', 2);
+distanceLockedInput.mates[0]!.advanced = { minimum: 1, maximum: 1 };
+const distanceLocked = solveAssemblyConstraintSystem(distanceLockedInput);
+assert.equal(distanceLocked.rank, 1, 'zero-width distance bounds must remain a bilateral constraint');
+assert.equal(distanceLocked.degreesOfFreedom.get('distance-follower-locked'), 5);
+assert.ok(Math.abs(distanceLocked.transforms.get('distance-follower-locked')[14] - 1) < 1e-5);
+assert.deepEqual(distanceLocked.activeLimits, []);
 assert.deepEqual(distanceInactive.residuals[0].equations, [{ semantic: 'limit-distance', unit: 'linear', residual: 0 }],
   'inactive distance limit did not retain its zero equation row');
 
@@ -285,6 +323,13 @@ assert.ok(Math.abs(solvedAngle(angleUpper, 'angle-follower-upper') - 60) < 1e-5,
 assert.ok(Math.abs(solvedAngle(angleInactive, 'angle-follower-inactive') - 45) < 1e-10,
   'in-range angle limit changed an admissible orientation');
 assert.equal(angleInactive.rank, 0, 'inactive angle limit contributed a constraint row');
+for (const [result, suffix, bound] of [[angleLower, 'lower', 'minimum'], [angleUpper, 'upper', 'maximum']] as const) {
+  assert.equal(result.rank, 0, 'a unilateral angular stop removed mechanism freedom');
+  assert.equal(result.degreesOfFreedom.get(`angle-follower-${suffix}`), 6);
+  assert.equal(result.activeLimitRank, 1);
+  assert.equal(result.activeLimits[0].bound, bound);
+}
+assert.deepEqual(angleInactive.activeLimits, []);
 assert.deepEqual(angleInactive.residuals[0].equations, [{ semantic: 'limit-angle', unit: 'angular', residual: 0 }],
   'inactive angle limit did not retain its zero equation row');
 assert.ok(Math.abs(solvedAngle(angleZero, 'angle-follower-zero') - 30) < 1e-5,
@@ -482,6 +527,23 @@ const adapterProject = JSON.parse(readFileSync(
   'utf8',
 ));
 const adapterAssembly = adapterProject.assemblyDefinitions[0];
+// Three orthogonal datum pairs have the independent rigid solution [16,-1,0].
+// Small CG search directions must not be discarded by an absolute curvature
+// epsilon: that left a measurable ~1.4e-8 mm gap between the exact solids.
+const cornerClosure = [];
+for (const residualTolerance of [undefined, 1e-10]) {
+  const corner = solveStudioV5Assembly(adapterProject, adapterAssembly.id,
+    residualTolerance === undefined ? {} : { residualTolerance });
+  assert.equal(corner.state, 'fully-constrained');
+  assert.deepEqual(corner.errors, []);
+  const expected = translated(16, -1, 0);
+  const transform = corner.transforms.get('occurrence-moving');
+  const maximumTransformError = Math.max(...transform.map((value: number, index: number) => Math.abs(value - expected[index]!)));
+  assert.ok(maximumTransformError <= 1e-9, `orthogonal corner placement retained ${maximumTransformError} error`);
+  const maximumLinearResidual = Math.max(...corner.residuals.map((entry: any) => entry.maxLinearResidual));
+  assert.ok(maximumLinearResidual <= 1e-9, `orthogonal corner residual is ${maximumLinearResidual}`);
+  cornerClosure.push({ residualTolerance: residualTolerance ?? 'default', maximumTransformError, maximumLinearResidual });
+}
 const adapterMoving = adapterAssembly.occurrences.find((entry: any) => entry.id === 'occurrence-moving');
 adapterMoving.baseTransform[14] = 100_000;
 adapterAssembly.mates = adapterAssembly.mates.filter((entry: any) => entry.id === 'mate-corner-z');
@@ -522,6 +584,7 @@ assert.ok(chain.diagnostics.some((entry: any) => entry.code === 'ASSEMBLY_OCCURR
 
 console.log(JSON.stringify({
   full: { rank: solved.rank, state: solved.state, iterations: solved.iterations },
+  cornerClosure,
   under: { rank: under.rank, dof: under.components[0].degreesOfFreedom },
   redundantMateIds: duplicate.redundantMateIds,
   closedLoop: {
@@ -549,7 +612,7 @@ console.log(JSON.stringify({
       dof: symmetrySolved.degreesOfFreedom.get('symmetry-second'),
       antiparallelSolved: symmetryAntiparallel.satisfied,
     },
-    path: { rank: pathSolved.rank, dof: pathSolved.degreesOfFreedom.get('path-follower') },
+    path: { rank: pathSolved.rank, dof: pathSolved.degreesOfFreedom.get('path-follower'), smoothKnots: knotPath },
     linearCoupler: { rank: couplerSolved.rank },
     distanceLimits: { lower: distanceLower.satisfied, upper: distanceUpper.satisfied, inactiveRank: distanceInactive.rank },
     angleLimits: {

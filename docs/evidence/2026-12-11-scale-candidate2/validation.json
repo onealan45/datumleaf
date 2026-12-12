@@ -1,0 +1,33 @@
+{
+  "schema": "datumleaf.representative-baseline-validation/v1",
+  "reportSha256": "197e6368658013f1fa13deac7a4f45e212052368bdd1beb229862d1325a9caa7",
+  "htmlSha256": "9326fa39b4489aaf936940e6e9c6447e1cf72f6f2041621f070251c09c89ff47",
+  "baseline": {
+    "accepted": true,
+    "errors": []
+  },
+  "fullT16": {
+    "accepted": false,
+    "errors": [
+      "A baseline run cannot satisfy full T16 evidence.",
+      "The required representative cases are missing or duplicated.",
+      "Missing case equipment-100x1000",
+      "Missing case equipment-100x10000",
+      "equipment-1000x10000: tree selection samples are incomplete.",
+      "equipment-1000x10000: viewport selection samples are incomplete.",
+      "The worst-case scene needs 30 minutes of continuous real UI interaction.",
+      "The soak lacks rendered camera-motion evidence.",
+      "Twenty real open/clear/reopen cycles with data, BRep release, and memory checks are required.",
+      "The 30-minute soak needs actual process-memory samples spanning its active duration."
+    ]
+  },
+  "validationScope": "baseline and fullT16 above used the report-matching contract before the baseline sample-count requirement was raised to twenty. Historical evidence is not current acceptance.",
+  "afterTwentySampleRequirement": {
+    "accepted": false,
+    "errors": [
+      "Verifier, fixture generator, or equipment source differs from the recorded source.",
+      "equipment-1000x10000: tree selection samples are incomplete.",
+      "equipment-1000x10000: viewport selection samples are incomplete."
+    ]
+  }
+}

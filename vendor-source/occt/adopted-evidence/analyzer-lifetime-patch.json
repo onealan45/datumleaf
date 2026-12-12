@@ -1,0 +1,27 @@
+{
+  "bindingRecompiled": false,
+  "checkOnly": false,
+  "class": "BRepCheck_Analyzer",
+  "ok": true,
+  "patcherSha256": "f732dc632eef8ff41c087d75348908b4448bd9286552cd4b4921a116084292d7",
+  "requiredNextStep": "Remove the old BRepCheck_Analyzer binding object, rebuild it with the pinned compiler, and record its new hash in linker input evidence.",
+  "schema": "datumleaf.analyzer-binding-patch/v1",
+  "sources": [
+    {
+      "inputSha256": "2a9ccca339e74416d4605f0289bb0603502d1ce189eb370b66423765e81d5aac",
+      "originalSha256": "2a9ccca339e74416d4605f0289bb0603502d1ce189eb370b66423765e81d5aac",
+      "patchedSha256": "1411dba87d8502858ab2255d8b1fb055986b62e103d0df4db9b216fbbcaeb13b",
+      "path": "/opencascade.js/src/bindings.py",
+      "role": "generator",
+      "status": "applied"
+    },
+    {
+      "inputSha256": "895d660d0e7784fe1d5156bf1b63afcf455c70c26ac2b130d109601df2223aae",
+      "originalSha256": "895d660d0e7784fe1d5156bf1b63afcf455c70c26ac2b130d109601df2223aae",
+      "patchedSha256": "e32bc0106b87c88f3662e5417322cec43556d6d3fd443994da99e133c020b13a",
+      "path": "/opencascade.js/build/bindings/BRepCheck/BRepCheck_Analyzer.hxx/BRepCheck_Analyzer.cpp",
+      "role": "binding",
+      "status": "applied"
+    }
+  ]
+}

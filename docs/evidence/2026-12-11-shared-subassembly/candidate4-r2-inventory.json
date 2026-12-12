@@ -1,0 +1,11 @@
+{
+  "schema": "formcad.external-evidence/v1",
+  "reports": {
+    "windows-chrome-offline-subassembly-edit": {
+      "path": "docs/evidence/2026-12-11-shared-subassembly/completion-candidate4-subassembly-r2-chrome/report.json"
+    },
+    "windows-edge-offline-subassembly-edit": {
+      "path": "docs/evidence/2026-12-11-shared-subassembly/completion-candidate4-subassembly-r2-msedge/report.json"
+    }
+  }
+}

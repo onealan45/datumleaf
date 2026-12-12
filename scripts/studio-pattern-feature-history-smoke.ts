@@ -310,6 +310,27 @@ function buildFused(serialized: string | null, spacing: number): {
   }
 }
 
+// A gap preserves both solids. A shared face must disappear in a real union.
+for (const [spacing, expectedFaces] of [[6, 12], [4, 6]] as const) {
+  const build = buildFused(null, spacing);
+  try {
+    const { outcome } = build;
+    checkValid(`spacing ${spacing}`, outcome);
+    check(`spacing ${spacing} keeps the correct boundary`, outcome.names.faces.length === expectedFaces);
+    check('union volume', closeTo(rc.measureVolume(outcome.shape), 128));
+    if (spacing > 4) {
+      for (const id of ['seed', 'translated']) {
+        const name = module.patternInstanceSubshapeName('fuse-main', id, 'face', 'Fstock:4,2,2');
+        const face = outcome.names.faces.find(entry => entry.name === name)?.face;
+        check('separate faces retain occurrence identities', face && closeTo(centerOfFace(face)[0], id === 'seed' ? 4 : 10));
+      }
+    }
+  } finally {
+    history.disposeOutcome(build.outcome);
+    disposeSource(build.source, build.tables);
+  }
+}
+
 // Union mode consumes the occurrence builders' exact provenance and then the
 // boolean Modified/Generated history. Merged topology gets a contributor-set
 // name; indistinguishable contributor sets fail rather than receiving an

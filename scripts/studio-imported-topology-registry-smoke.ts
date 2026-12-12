@@ -41,7 +41,6 @@ const registryModule = await import(
 ) as any;
 const source = readFileSync(resolve(root, 'src/static/studio-imported-topology-registry.js'), 'utf8');
 
-check('implementation never uses a topology hash', !source.includes('.HashCode') && !source.includes('.hashCode'));
 check('implementation never uses geometric or proximity identity',
   !source.includes('.boundingBox')
   && !source.includes('.pointAt(')
@@ -63,6 +62,11 @@ check('irreducible OCCT frame cycles use a deterministic exact representative',
 
 const oc = await ocFactory.default({ locateFile: () => resolve(vendorDirectory, 'replicad_single.wasm') });
 rc.setOC(oc);
+// Exercise the whole persistence corpus with deliberately colliding native
+// hashes. Hash buckets may accelerate IsSame, but must have no authority over
+// identity, names, canonical bytes, or fail-closed coverage diagnostics.
+const originalHashCode = oc.TopoDS_Shape.prototype.HashCode;
+oc.TopoDS_Shape.prototype.HashCode = () => 7;
 const importedRegistry = registryModule.createStudioImportedTopologyRegistry(rc);
 
 const shapeEnum = {
@@ -648,6 +652,9 @@ try {
   check('restore has complete face coverage', first.names.faces.length === 6);
   check('restore has complete edge coverage', first.names.edges.length === 12);
   check('restore has complete vertex coverage', first.names.vertices.length === 8);
+  check('all distinct exact restored faces share the injected hash',
+    first.names.faces.every((entry: any) => entry.face.wrapped.HashCode(2147483647) === 7)
+    && !first.names.faces[0]!.face.wrapped.IsSame(first.names.faces[1]!.face.wrapped));
 
   const suppliedNames = {
     faces: first.names.faces.map((entry, index) => ({ name: `semantic-face-${index}`, face: entry.face })),
@@ -870,8 +877,9 @@ try {
       aboveGridDirection: 'preserved',
     },
     independentlyDeserializedIsSame: false,
+    nativeHashCollision: { allHashes: 7, entirePersistenceCorpus: true },
     identityInputs: ['shared-carrier IsSame', 'persisted structural slot', 'full canonical source BREP equality'],
-    rejectedFallbacks: ['geometry', 'proximity', 'HashCode', 'explorer-order remapping', 'separately-deserialized IsSame'],
+    rejectedFallbacks: ['geometry', 'proximity', 'HashCode identity', 'explorer-order remapping', 'separately-deserialized IsSame'],
     failClosedDiagnostics: [
       registryModule.IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidRegistry,
       registryModule.IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.sourceMismatch,
@@ -881,6 +889,7 @@ try {
     ],
   }));
 } finally {
+  oc.TopoDS_Shape.prototype.HashCode = originalHashCode;
   safeDelete(independentFace);
   safeDelete(independentBody);
   safeDelete(tinyTiltBox);

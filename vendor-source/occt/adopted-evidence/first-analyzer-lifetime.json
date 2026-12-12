@@ -1,0 +1,66 @@
+{
+  "schema": "datumleaf.analyzer-lifetime/v1",
+  "ok": true,
+  "environment": {
+    "node": "v22.13.1",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "policy": {
+    "warmupIterations": 64,
+    "measuredIterations": 2000,
+    "maximumHeapGrowthBytes": 8388608,
+    "operation": "new BRepCheck_Analyzer(shape, true, false); IsValid_2(); delete()",
+    "scope": "Native owner regression on fixed inputs. This is not T16 browser performance certification."
+  },
+  "checks": {
+    "validBox": true,
+    "openSolidRejected": true,
+    "validChecks": 2065,
+    "invalidChecks": 9,
+    "heapGrowthBytes": 0,
+    "inputBrepUnchanged": true,
+    "volumeMm3": 999.9999999999998
+  },
+  "samples": [
+    {
+      "iteration": 0,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 250,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 500,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 750,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1000,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1250,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1500,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 1750,
+      "wasmHeapBytes": 16777216
+    },
+    {
+      "iteration": 2000,
+      "wasmHeapBytes": 16777216
+    }
+  ],
+  "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "elapsedMs": 1453.2613609999999
+}

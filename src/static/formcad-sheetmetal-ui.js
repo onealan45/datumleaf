@@ -15,11 +15,11 @@ export function mountSheetMetalTools({ getProject, commitOperations, notify, new
   dialog.className = 'ws-v5-command';
   dialog.id = 'formcad-sheetmetal';
   dialog.setAttribute('aria-labelledby', 'formcad-sheetmetal-title');
-  dialog.innerHTML = `<form id="formcad-sheetmetal-form"><header><span>鈑金 · 90° 翻邊</span><h2 id="formcad-sheetmetal-title">展開與折彎參照</h2></header><div class="ws-v5-command-fields">
+  dialog.innerHTML = `<form id="formcad-sheetmetal-form"><header><span>鈑金 · 基板邊翻邊</span><h2 id="formcad-sheetmetal-title">展開與折彎參照</h2></header><div class="ws-v5-command-fields">
     <label class="is-wide">鈑金基板<select id="formcad-sheetmetal-base" required></select></label>
     <label class="is-wide">操作<select id="formcad-sheetmetal-action"><option value="flat">建立或檢視展開</option><option value="relief">新增角落避讓</option></select></label>
     <fieldset id="formcad-relief-fields" class="is-wide" hidden disabled><label>角落索引（由 0 起）<input id="formcad-relief-index" type="number" min="0" max="63" value="0" step="1"></label><label>避讓形狀<select id="formcad-relief-style"><option value="rectangular">矩形</option><option value="circular">圓形</option></select></label></fieldset>
-    <p class="is-wide">先建立基板與角落避讓，再新增翻邊，最後建立展開。支援基板邊緣的 90° 翻邊；展開線依 K-factor 計算。一般多層連續折彎尚未支援。</p>
+    <p class="is-wide">先建立基板與角落避讓，再新增翻邊，最後建立展開。支援基板直邊的 1°～179° 翻邊；展開線依角度與 K-factor 計算。一般多層連續折彎尚未支援。</p>
     <p id="formcad-flat-summary" class="is-wide" role="status"></p></div>
     <p id="formcad-flat-error" class="ws-v5-command-error" role="alert"></p>
     <footer><button type="button" id="formcad-flat-close">關閉</button><button type="button" id="formcad-flat-folded">顯示折彎件</button><button type="button" id="formcad-flat-dxf">下載 DXF</button><button type="submit" class="ws-primary" id="formcad-flat-apply">建立／顯示展開</button></footer></form>`;

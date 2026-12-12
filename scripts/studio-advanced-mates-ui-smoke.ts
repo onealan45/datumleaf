@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 type AdvancedMateFamily =
@@ -134,10 +135,6 @@ function rootAssembly(document: JsonRecord): JsonRecord {
   );
   assert.ok(assembly, 'browser document has no active assembly definition');
   return assembly;
-}
-
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
 }
 
 async function projectState(page: Page): Promise<JsonRecord> {
@@ -921,6 +918,19 @@ try {
   }
   await seedRuntimeAssembly(page);
   await clickVisible(page, '[data-workspace="assembly"]');
+
+  await clickVisible(page, '[data-assembly-mate="coincident"]');
+  await waitForMateDialog(page, true);
+  const faces = await page.$$eval(
+    '#bw-v5-command-form [name="anchorReference"] option[value*=":face:"]',
+    options => options.map(option => option.textContent),
+  );
+  assert.ok(faces.some(label => label?.includes('Top face · center -5, -5, 10 mm')),
+    `Coincident mate does not identify the top face of the source block: ${faces.join(', ')}`);
+  assert.ok(faces.some(label => label?.includes('Bottom face · center -5, -5, 0 mm')),
+    'Coincident mate does not identify the bottom face of the source block');
+  await clickVisible(page, '#bw-v5-command-cancel');
+  await waitForMateDialog(page, false);
 
   const advertisedButtons = await page.$$eval(
     '#ws-panel-assembly [data-assembly-mate]',

@@ -7,6 +7,9 @@
 // without that evidence, so a display mesh or guessed box cannot masquerade as
 // a drawing result.
 
+import { createStudioBom, studioBomIdentity } from './studio-bom.js';
+import { resolveStudioDrawingPose, studioDrawingPoseTransform } from './studio-drawing-pose.js';
+
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === 'object') {
@@ -46,39 +49,6 @@ function finiteTransform(value, label) {
   return value.map(Number);
 }
 
-function catalogConfiguredPartNumber(part, parameterOverrides) {
-  const catalog = part.extensions?.standardPartCatalog;
-  if (!catalog || !catalog.configurationData) return null;
-  const overridesKey = canonicalKey(parameterOverrides || {});
-  if (overridesKey === canonicalKey({})) return null;
-  for (const entry of Object.values(catalog.configurationData)) {
-    if (entry && canonicalKey(entry.dimensions || {}) === overridesKey) {
-      return String(entry.partNumber);
-    }
-  }
-  throw new Error('Standard-part occurrence overrides for family "' + String(catalog.familyId)
-    + '" match no catalog configuration; the BOM cannot assign an orderable part number.');
-}
-
-function partIdentity(part, parameterOverrides) {
-  const metadata = part.metadata || {};
-  const extensions = part.extensions || {};
-  const partNumber = catalogConfiguredPartNumber(part, parameterOverrides)
-    || String(metadata.partNumber || extensions.partNumber || part.id);
-  const revision = String(metadata.revision || extensions.revision || '');
-  const configurationKey = canonicalKey(parameterOverrides || {});
-  return {
-    key: canonicalKey({ partNumber, revision, configurationKey, partId: part.id }),
-    partId: part.id,
-    partNumber,
-    revision,
-    configurationKey,
-    configuration: canonical(parameterOverrides || {}),
-    description: String(metadata.description || part.name || part.id),
-    material: metadata.material || extensions.material || null,
-  };
-}
-
 function compareText(left, right) {
   return String(left).localeCompare(String(right), 'en', { numeric: true, sensitivity: 'base' });
 }
@@ -106,6 +76,7 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     throw new Error('Assembly drawing refuses a conflicting mate solution.');
   }
   const parts = new Map((project.partDefinitions || []).map((part) => [part.id, part]));
+  const pose = resolveStudioDrawingPose(project);
   const leaves = Array.isArray(assemblySolution.leafOccurrences) ? assemblySolution.leafOccurrences : [];
   const instances = [];
   const instanceIds = new Set();
@@ -118,14 +89,15 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     const instanceId = String(leaf.id || occurrencePath.join('/'));
     if (!instanceId || instanceIds.has(instanceId)) throw new Error('Assembly drawing occurrence instance ids are missing or ambiguous.');
     instanceIds.add(instanceId);
-    const identity = partIdentity(part, leaf.parameterOverrides || {});
+    const identity = studioBomIdentity(part, leaf.parameterOverrides || {}, 'part', project);
     instances.push({
       instanceId,
       occurrencePath,
       occurrenceName: String(leaf.name || part.name || part.id),
       definitionPartId: part.id,
-      transform: finiteTransform(leaf.transform, 'assembly drawing occurrence "' + instanceId + '" transform'),
+      transform: studioDrawingPoseTransform(pose, occurrencePath, finiteTransform(leaf.transform, 'assembly drawing occurrence "' + instanceId + '" transform')),
       visible: leaf.visible !== false,
+      bomExcluded: leaf.bomExcluded === true,
       identity,
       patternInstance: leaf.patternInstance ? canonical(leaf.patternInstance) : null,
     });
@@ -133,23 +105,8 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
   if (!instances.length) throw new Error('Assembly drawing has no unsuppressed part occurrences.');
   instances.sort((left, right) => compareText(left.instanceId, right.instanceId));
 
-  const grouped = new Map();
-  for (const instance of instances) {
-    if (!grouped.has(instance.identity.key)) grouped.set(instance.identity.key, []);
-    grouped.get(instance.identity.key).push(instance);
-  }
-  const bom = [...grouped].map(([key, entries]) => ({
-    key,
-    ...entries[0].identity,
-    quantity: entries.length,
-    instanceIds: entries.map((entry) => entry.instanceId).sort(compareText),
-    occurrencePaths: entries.map((entry) => entry.occurrencePath),
-  })).sort((left, right) =>
-    compareText(left.partNumber, right.partNumber) ||
-    compareText(left.revision, right.revision) ||
-    compareText(left.configurationKey, right.configurationKey) ||
-    compareText(left.partId, right.partId));
-  bom.forEach((entry, index) => { entry.itemNumber = index + 1; });
+  const bomResult = createStudioBom(project, { assemblySolution, assemblyId });
+  const bom = bomResult.flatRows;
   const itemByInstance = new Map(bom.flatMap((entry) => entry.instanceIds.map((instanceId) => [instanceId, entry.itemNumber])));
   const instanceLedger = instances.map((entry) => ({
     instanceId: entry.instanceId,
@@ -158,7 +115,8 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     occurrenceName: entry.occurrenceName,
     transform: entry.transform,
     visible: entry.visible,
-    bomItemNumber: itemByInstance.get(entry.instanceId),
+    bomItemNumber: itemByInstance.get(entry.instanceId) ?? null,
+    bomExcluded: entry.bomExcluded,
     patternInstance: entry.patternInstance,
   }));
   const projectionInstances = instanceLedger.filter((entry) => entry.visible);
@@ -185,15 +143,17 @@ export function createAssemblyDrawingPlan(project, assemblySolution, options = {
     schema: 'partmode.assembly-drawing-plan/v2',
     assemblyId,
     assemblyName: String(assembly.name || assembly.id),
-    units: project.units || 'mm',
+    drawingPose: { kind: pose.kind, explodedViewId: pose.explodedViewId, name: pose.name },
+    units: 'mm',
+    displayUnits: project.units || 'mm',
     revisionKey,
     solverState: assemblySolution.state,
     annotationProjectionView,
     placementLedgerFingerprint,
     annotationRepresentatives,
-    warnings: assemblySolution.state === 'under-constrained'
+    warnings: [...(assemblySolution.state === 'under-constrained'
       ? [{ code: 'ASSEMBLY_DRAWING_UNDER_CONSTRAINED', message: 'Drawing uses the persisted position of an under-constrained assembly.' }]
-      : [],
+      : []), ...bomResult.diagnostics],
     bom,
     instances: instanceLedger,
     projectionRequests: views.map((view) => ({

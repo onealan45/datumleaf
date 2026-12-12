@@ -1,0 +1,229 @@
+{
+  "schema": "datumleaf.equipment-datums/v1",
+  "ok": true,
+  "scope": "Eight-family installation origins after specification edits; actual rail/carriage datum-driven placement after a height change. No vendor or Windows certification.",
+  "environment": {
+    "platform": "linux",
+    "node": "v24.24.0"
+  },
+  "sources": [
+    {
+      "path": "scripts/formcad-equipment-datums.mjs",
+      "sha256": "d69073938080638083887a7a8f443632b8d6b0f9b2fd3e317c8a0ba47e852e31"
+    },
+    {
+      "path": "src/static/formcad-equipment.js",
+      "sha256": "2828af5be8dbaeb257d7234b369aa9bb91176de3207cb892c5c645c7aecdbd05"
+    },
+    {
+      "path": "src/static/studio-v5-modeling.js",
+      "sha256": "aa2c3915d7d34d95a59e623f626e781332f6f92e0f243101b972356640cac609"
+    },
+    {
+      "path": "src/static/studio-v5-assembly.js",
+      "sha256": "7511a0d97fc7347eb1eef59198d9e8a556a35c1298f59b1e8521b4ba6fd1c43a"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "f265f812e1acadc13169953ec3845f813f45e2802a51a4f756059b12373e93ff"
+    }
+  ],
+  "checks": {
+    "familyInstallationOrigins": [
+      {
+        "familyId": "aluminum-extrusion",
+        "edit": {
+          "length": 650
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "linear-rail",
+        "edit": {
+          "length": 660
+        },
+        "datumCount": 8,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "pneumatic-cylinder",
+        "edit": {
+          "extension": 75
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "motor",
+        "edit": {
+          "length": 90
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "bearing",
+        "edit": {
+          "width": 12
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "ballscrew",
+        "edit": {
+          "length": 700
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "sensor",
+        "edit": {
+          "length": 60
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      },
+      {
+        "familyId": "leveling-foot",
+        "edit": {
+          "stem_length": 80
+        },
+        "datumCount": 6,
+        "originAxesAndPlanesVerified": 6,
+        "stableReferenceIds": true,
+        "canonicalReopen": true,
+        "immutableEdit": true
+      }
+    ],
+    "nativeRailMounting": {
+      "before": {
+        "railBounds": [
+          [
+            -130,
+            -220,
+            750
+          ],
+          [
+            -110,
+            220,
+            765
+          ]
+        ],
+        "carriageBounds": [
+          [
+            -150,
+            -60,
+            765
+          ],
+          [
+            150,
+            60,
+            785
+          ]
+        ],
+        "carriageRenderTransform": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          765,
+          0,
+          1
+        ],
+        "mountingContactErrorMm": 0,
+        "validConnectedSolids": 2,
+        "effectiveDocumentHash": "a0cbdde5d7f3518cfd65da74b978a3efc372624407d81e86584b6b6910286cbe"
+      },
+      "after": {
+        "railBounds": [
+          [
+            -130,
+            -220,
+            750
+          ],
+          [
+            -110,
+            220,
+            770
+          ]
+        ],
+        "carriageBounds": [
+          [
+            -150,
+            -60,
+            769.9999999999983
+          ],
+          [
+            150,
+            60,
+            789.9999999999983
+          ]
+        ],
+        "carriageRenderTransform": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          769.9999999999983,
+          0,
+          1
+        ],
+        "mountingContactErrorMm": 1.7053025658242404e-12,
+        "validConnectedSolids": 2,
+        "effectiveDocumentHash": "619dcc8b9484dfe41f811cfee8551ccbaef87bed2d2c9c40e7d673cc2b1150b8"
+      },
+      "railHeightBeforeMm": 15,
+      "railHeightAfterMm": 20,
+      "datumZBeforeMm": 15,
+      "datumZAfterMm": 20,
+      "movingDatumIdsRetained": true,
+      "expectedCarriageShiftMm": 5,
+      "actualCarriageShiftMm": 4.999999999998295,
+      "originalMateCount": 2,
+      "originalMatesUnchanged": true,
+      "authoredPlacementsUnchanged": true
+    }
+  }
+}

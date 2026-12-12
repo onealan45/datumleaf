@@ -1,0 +1,27 @@
+{
+  "schema": "datumleaf.evidence-copy/v1",
+  "sourceDirectory": "D:\\Project\\Datumleaf-completion-20261211\\reports\\model-tree-20261211-candidate3-edge",
+  "transferVerifiedAgainstWindowsSha256": true,
+  "files": [
+    {
+      "path": "report.json",
+      "bytes": 8741,
+      "sha256": "e5d07f8c57187fb50d7f85a14893c35e64189bd0060a895071da5a36fb006171"
+    },
+    {
+      "path": "tree-window.png",
+      "bytes": 136621,
+      "sha256": "4c02916dcc18fccc2665cae5b80aaf69dd3acc95e6eed3a129e0d552e1e3dd9e"
+    },
+    {
+      "path": "tree-search-last.png",
+      "bytes": 128020,
+      "sha256": "cfe975911be67125fc9384217d0f6bb7afd556d649b90af478c4480522741251"
+    },
+    {
+      "path": "tree-mobile-part.png",
+      "bytes": 41648,
+      "sha256": "f9b793c3ed60688dcc59e7ef0cd20904854c9810e08c48ac6e3b15761d20b922"
+    }
+  ]
+}

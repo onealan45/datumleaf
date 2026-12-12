@@ -326,7 +326,7 @@ function mateRows(mate, transforms) {
         : distance > mate.advanced.maximum
           ? distance - mate.advanced.maximum
           : 0;
-      return [row(residual, 'linear', 'limit-distance')];
+      return [{ ...row(residual, 'linear', 'limit-distance'), limit: { value: distance, ...mate.advanced } }];
     }
     case 'limit-angle': {
       const cosine = Math.max(-1, Math.min(1, dot(targetDirection, moving.direction)));
@@ -334,7 +334,7 @@ function mateRows(mate, transforms) {
       const minimum = mate.advanced.minimum * Math.PI / 180;
       const maximum = mate.advanced.maximum * Math.PI / 180;
       const residual = angle < minimum ? angle - minimum : angle > maximum ? angle - maximum : 0;
-      return [row(residual, 'angular', 'limit-angle')];
+      return [{ ...row(residual, 'angular', 'limit-angle'), limit: { value: angle, minimum, maximum } }];
     }
     case 'gear': {
       // theta2 = -ratio * theta1 + offset. The gear couples only rotation;
@@ -360,7 +360,7 @@ function mateRows(mate, transforms) {
         const minimum = mate.advanced.minimum * Math.PI / 180;
         const maximum = mate.advanced.maximum * Math.PI / 180;
         const residual = twist < minimum ? twist - minimum : twist > maximum ? twist - maximum : 0;
-        rows.push(row(residual, 'angular', 'hinge-limit-angle'));
+        rows.push({ ...row(residual, 'angular', 'hinge-limit-angle'), limit: { value: twist, minimum, maximum } });
       }
       return rows;
     }
@@ -543,6 +543,7 @@ function evaluateRows(mates, transforms, characteristicLength) {
       unit: entry.unit,
       rawResidual: entry.value,
       residual: scaledValue(entry, characteristicLength),
+      ...(entry.limit ? { limit: entry.limit } : {}),
       values: new Map(),
     }));
   }
@@ -630,7 +631,10 @@ function solveNormalEquations(rows, variableCount, damping, options) {
   for (let iteration = 0; iteration < options.maxLinearIterations; iteration++) {
     const product = normalProduct(rows, direction, damping);
     const denominator = dotVectors(direction, product);
-    if (!(Math.abs(denominator) > EPSILON)) break;
+    // CG curvature and r·M⁻¹r scale with the square of the residual.
+    // An absolute epsilon here discards valid small corrections long before
+    // the linear residual reaches its requested tolerance.
+    if (!(denominator > 0) || !Number.isFinite(denominator) || !(rz > 0) || !Number.isFinite(rz)) break;
     const alpha = rz / denominator;
     for (let index = 0; index < variableCount; index++) {
       solution[index] += alpha * direction[index];
@@ -640,7 +644,7 @@ function solveNormalEquations(rows, variableCount, damping, options) {
     if (residualNorm <= target) break;
     preconditioned = Float64Array.from(residual, (value, index) => value / Math.max(diagonal[index], EPSILON));
     const nextRz = dotVectors(residual, preconditioned);
-    const beta = nextRz / Math.max(Math.abs(rz), EPSILON);
+    const beta = nextRz / rz;
     for (let index = 0; index < variableCount; index++) direction[index] = preconditioned[index] + beta * direction[index];
     rz = nextRz;
   }
@@ -650,7 +654,13 @@ function solveNormalEquations(rows, variableCount, damping, options) {
 function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeResidual = false) {
   const { basis, pivotColumns } = echelon;
   const augmentedColumn = options.variableCount;
-  for (const source of inputRows) {
+  // Eliminate the strongest equations first; otherwise a nearly zero row
+  // becomes a unit constraint before its roundoff can cancel against a
+  // well-scaled equation (for example a path projection at a spline knot).
+  const strength = (source) => Math.max(0, ...[...source.values]
+    .filter(([column]) => !columnFilter || columnFilter.has(column)).map(([, value]) => Math.abs(value)),
+    includeResidual ? Math.abs(source.residual) : 0);
+  for (const source of [...inputRows].sort((left, right) => strength(right) - strength(left))) {
     const vector = new Map();
     for (const [column, value] of source.values) {
       if ((!columnFilter || columnFilter.has(column)) && Math.abs(value) > options.rankTolerance) vector.set(column, value);
@@ -658,7 +668,9 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     if (includeResidual && Math.abs(source.residual) > options.rankTolerance) vector.set(augmentedColumn, -source.residual);
     const norm = Math.max(0, ...[...vector.values()].map(Math.abs));
     if (!(norm > options.rankTolerance)) continue;
-    for (const [column, value] of [...vector]) vector.set(column, value / norm);
+    // Scale large rows down without amplifying sub-unit roundoff into a
+    // separately constraining equation before elimination.
+    for (const [column, value] of [...vector]) vector.set(column, value / Math.max(1, norm));
     for (const pivot of pivotColumns) {
       const factor = vector.get(pivot) || 0;
       if (Math.abs(factor) <= options.rankTolerance) continue;
@@ -668,7 +680,8 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
         else vector.set(column, next);
       }
     }
-    const candidates = [...vector.keys()].filter((column) => Math.abs(vector.get(column)) > options.rankTolerance).sort((left, right) => left - right);
+    const candidates = [...vector.keys()].filter((column) => Math.abs(vector.get(column)) > options.rankTolerance)
+      .sort((left, right) => Math.abs(vector.get(right)) - Math.abs(vector.get(left)) || left - right);
     if (!candidates.length) continue;
     const pivot = candidates[0];
     const pivotValue = vector.get(pivot);
@@ -679,7 +692,6 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     }
     basis.set(pivot, vector);
     pivotColumns.push(pivot);
-    pivotColumns.sort((left, right) => left - right);
   }
   echelon.rank = basis.size;
   return echelon;
@@ -1000,18 +1012,31 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   const finalMaxResidual = maxResidual(finalRows);
   const residuals = mateResidualSummary(finalRows, options.residualTolerance);
   const residualByMate = new Map(residuals.map((entry) => [entry.mateId, entry]));
+  const travelLimitRows = new Set(finalRows.filter((entry) => entry.limit && entry.limit.minimum < entry.limit.maximum));
+  const structuralRows = finalRows.filter((entry) => !travelLimitRows.has(entry));
+  const travelLimitMateIds = new Set([...travelLimitRows].map((entry) => entry.mateId));
+  const activeLimits = [...travelLimitRows].flatMap((entry) => {
+    const tolerance = options.residualTolerance / (entry.unit === 'angular' ? options.characteristicLength : 1);
+    const { value, minimum, maximum } = entry.limit;
+    const bound = value <= minimum + tolerance ? 'minimum' : value >= maximum - tolerance ? 'maximum' : null;
+    return bound ? [{ mateId: entry.mateId, semantic: entry.semantic, unit: entry.unit, bound, value, minimum, maximum }] : [];
+  });
   const components = graphComponents(occurrences.map((entry) => entry.id), mates, fixedIds);
   let globalRank = 0;
   const degreesOfFreedom = new Map();
   for (const occurrence of occurrences) if (fixedIds.has(occurrence.id)) degreesOfFreedom.set(occurrence.id, 0);
   for (const component of components) {
     const componentMateIds = new Set(component.mateIds);
-    const componentRows = finalRows.filter((entry) => componentMateIds.has(entry.mateId));
+    const componentRows = structuralRows.filter((entry) => componentMateIds.has(entry.mateId));
     const componentColumns = new Set(component.occurrenceIds.flatMap((id) => {
       const offset = variableOffsets.get(id);
       return offset == null ? [] : [0, 1, 2, 3, 4, 5].map((axis) => offset + axis);
     }));
     component.rank = rankOf(componentRows, componentColumns, options, false);
+    component.activeLimits = activeLimits.filter((entry) => componentMateIds.has(entry.mateId));
+    component.activeLimitRank = component.activeLimits.length
+      ? Math.max(0, rankOf(finalRows.filter((entry) => componentMateIds.has(entry.mateId)), componentColumns, options, false) - component.rank)
+      : 0;
     component.variableCount = componentColumns.size;
     component.degreesOfFreedom = Math.max(0, component.variableCount - component.rank);
     component.state = component.degreesOfFreedom === 0 ? 'fully-constrained' : 'under-constrained';
@@ -1037,12 +1062,17 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   }
 
   const redundantMateIds = [];
+  const acceptedTravelLimits = new Set();
   const acceptedEchelon = { rank: 0, basis: new Map(), pivotColumns: [] };
   for (const mate of [...mates].sort((left, right) => left.id.localeCompare(right.id))) {
-    const mateRowsForRank = finalRows.filter((entry) => entry.mateId === mate.id);
+    const mateRowsForRank = structuralRows.filter((entry) => entry.mateId === mate.id);
     const previousRank = acceptedEchelon.rank;
     extendSparseEchelon(acceptedEchelon, mateRowsForRank, null, options, false);
-    if (acceptedEchelon.rank === previousRank && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    const hasTravelLimit = travelLimitMateIds.has(mate.id);
+    const travelKey = hasTravelLimit ? JSON.stringify({ kind: mate.kind, frames: mate.frames, value: mate.value, flip: mate.flip, advanced: mate.advanced }) : null;
+    if ((!hasTravelLimit || acceptedTravelLimits.has(travelKey)) && acceptedEchelon.rank === previousRank
+        && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    if (hasTravelLimit) acceptedTravelLimits.add(travelKey);
   }
   const conflicts = conflictSets(finalRows, components, residualByMate, options);
   const nullity = Math.max(0, variableCount - globalRank);
@@ -1064,6 +1094,8 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     maxScaledResidual: finalMaxResidual,
     iterations,
     rank: globalRank,
+    activeLimitRank: components.reduce((sum, component) => sum + component.activeLimitRank, 0),
+    activeLimits,
     variableCount,
     degreesOfFreedom,
     components,
@@ -1071,6 +1103,11 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     redundantMateIds,
     conflicts,
     diagnostics: [
+      ...activeLimits.map((entry) => ({
+        code: 'ASSEMBLY_TRAVEL_LIMIT_ACTIVE',
+        ...entry,
+        message: 'The ' + entry.bound + ' travel limit is active; inward motion remains available unless other mates constrain it.',
+      })),
       ...components.filter((component) => component.degreesOfFreedom > 0).map((component) => ({
         code: 'ASSEMBLY_UNDER_CONSTRAINED_COMPONENT',
         occurrenceIds: component.occurrenceIds,

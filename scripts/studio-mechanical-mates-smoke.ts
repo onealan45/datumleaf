@@ -529,6 +529,24 @@ check('hinge changed an in-range station', near(rotationAboutZ(hingeInside.trans
 check('hinge upper limit did not activate', near(rotationAboutZ(hingeHigh.transforms.get('occurrence-moving')), 45));
 check('in-range hinge limit did not retain the single rotational DOF',
   hingeInside.degreesOfFreedom.get('occurrence-moving') === 1);
+for (const [limited, bound] of [[hingeLow, 'minimum'], [hingeHigh, 'maximum']] as const) {
+  check('hinge stop removed the inward rotational DOF', limited.degreesOfFreedom.get('occurrence-moving') === 1);
+  const component = limited.solverComponents.find((entry: JsonRecord) => entry.occurrenceIds.includes('occurrence-moving'));
+  check('hinge stop did not distinguish structural rank from the active limit', component.rank === 5
+    && component.activeLimitRank === 1 && component.activeLimits[0].bound === bound);
+}
+const duplicateHingeProject = createMate(hingeLimitProject(30, hingeLimits), { ...hingeMate(hingeLimits), id: 'mate-hinge-copy' });
+const duplicateHinge = assemblyTools.solveStudioV5Assembly(duplicateHingeProject, 'assembly-two-blocks');
+assert.deepEqual(duplicateHinge.errors, []);
+assert.deepEqual(duplicateHinge.redundantMateIds, ['mate-hinge-copy']);
+assert.equal(duplicateHinge.degreesOfFreedom.get('occurrence-moving'), 1);
+const narrowedHingeProject = createMate(hingeLimitProject(30, hingeLimits), {
+  ...hingeMate({ minimum: 25, maximum: 35 }), id: 'mate-hinge-narrow',
+});
+const narrowedHinge = assemblyTools.solveStudioV5Assembly(narrowedHingeProject, 'assembly-two-blocks');
+assert.deepEqual(narrowedHinge.errors, []);
+assert.deepEqual(narrowedHinge.redundantMateIds, []);
+assert.equal(narrowedHinge.degreesOfFreedom.get('occurrence-moving'), 1);
 const hingeSigned = assemblyTools.solveStudioV5Assembly(
   hingeLimitProject(-60, { minimum: -45, maximum: -20 }),
   'assembly-two-blocks',

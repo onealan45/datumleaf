@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import puppeteer, { type Page } from 'puppeteer';
+import puppeteer, { type ElementHandle, type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 
@@ -40,10 +41,6 @@ function rootPart(document: JsonRecord): JsonRecord {
   return part;
 }
 
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
-}
-
 async function projectState(page: Page): Promise<JsonRecord> {
   return page.evaluate(() => {
     const studio = (window as any).__bwStudio;
@@ -59,14 +56,16 @@ async function projectState(page: Page): Promise<JsonRecord> {
   });
 }
 
-async function waitForSettlement(page: Page): Promise<void> {
+async function waitForSettlement(page: Page, expectedProjectId?: string): Promise<void> {
   try {
-    await page.waitForFunction(() => {
+    await page.waitForFunction((projectId) => {
       const studio = (window as any).__bwStudio;
       return studio
+        && studio.documentRevision() > 0
+        && (!projectId || studio.projectId() === projectId)
         && studio.mode()?.kind === 'idle'
         && studio.appliedRevision() === studio.documentRevision();
-    }, { polling: 100, timeout: 180_000 });
+    }, { polling: 100, timeout: 180_000 }, expectedProjectId);
   } catch (error) {
     const state = await page.evaluate(() => {
       const studio = (window as any).__bwStudio;
@@ -616,6 +615,8 @@ try {
   assert.ok(sourceHeight, 'body-pattern fixture has no source_height parameter');
   fixture.parameters = fixture.parameters.filter((entry: JsonRecord) => entry !== sourceHeight);
   fixture.partDefinitions[0].parameters.push(sourceHeight);
+  const fixtureFile = resolve(temporaryDirectory, 'advanced-patterns-source.mcad');
+  await writeFile(fixtureFile, JSON.stringify(fixture) + '\n');
 
   local = await startPartModeServer({
     distDir: resolve(repositoryRoot, 'dist'),
@@ -652,35 +653,15 @@ try {
   const response = await page.goto(local.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   assert.equal(response?.status(), 200, 'advanced-pattern UI route did not return HTTP 200');
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
-  await page.evaluate(async () => (window as any).__bwStudio.flushStorage());
-  await page.evaluate(async (documentFixture) => {
-    const database = await new Promise<IDBDatabase>((resolveOpen, rejectOpen) => {
-      const request = indexedDB.open('partmode-studio', 1);
-      request.addEventListener('success', () => resolveOpen(request.result), { once: true });
-      request.addEventListener('error', () => rejectOpen(request.error), { once: true });
-    });
-    try {
-      await new Promise<void>((resolveTransaction, rejectTransaction) => {
-        const transaction = database.transaction(['meta', 'projects'], 'readwrite');
-        transaction.objectStore('projects').put({
-          projectId: documentFixture.projectId,
-          title: documentFixture.name,
-          document: documentFixture,
-          commandRevision: 0,
-          updatedAt: '2000-01-01T00:00:00.000Z',
-        });
-        transaction.objectStore('meta').put({ key: 'activeProjectId', value: documentFixture.projectId });
-        transaction.addEventListener('complete', () => resolveTransaction(), { once: true });
-        transaction.addEventListener('abort', () => rejectTransaction(transaction.error), { once: true });
-        transaction.addEventListener('error', () => rejectTransaction(transaction.error), { once: true });
-      });
-    } finally {
-      database.close();
-    }
-  }, fixture);
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
-  await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
   await waitForSettlement(page);
+  const projectInput = await page.$('#bw-open-file') as ElementHandle<HTMLInputElement> | null;
+  assert.ok(projectInput, 'project-file input is missing');
+  await projectInput.uploadFile(fixtureFile);
+  await waitForSettlement(page, fixture.projectId);
+  const openedFixture = await readDocument(page);
+  assert.equal(openedFixture.projectId, fixture.projectId, 'advanced-pattern fixture was not opened');
+  assert.ok(rootPart(openedFixture).bodies.some((body: JsonRecord) => body.id === SOURCE_BODY_ID),
+    'opened advanced-pattern fixture lost its source body');
   assert.deepEqual(await page.evaluate(() => (window as any).__bwStudio.errors()), [],
     'advanced-pattern base fixture did not rebuild exactly');
 
@@ -755,7 +736,7 @@ try {
   const savedState = await projectState(page);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
-  await waitForSettlement(page);
+  await waitForSettlement(page, fixture.projectId);
   const reopenedState = await projectState(page);
   assert.equal(reopenedState.docJson, savedState.docJson,
     'save/reload changed canonical advanced-pattern document bytes');
