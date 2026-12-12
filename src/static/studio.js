@@ -15877,6 +15877,37 @@
     return appearance;
   }
 
+  function tintBody(mesh, selected) {
+    const surrounding = mesh.userData.editContextRole === 'surrounding';
+    mesh.material.color.set(surrounding ? 0x9aa7b2 : selected ? 0x67b7f0 : mesh.userData.unselectedColor);
+    mesh.material.emissive?.setHex(selected ? 0x102f46 : 0x000000);
+  }
+
+  // A settled tree click changes the highlight, not the assembly geometry.
+  // Reuse the exact placement, visibility and clipping of the current batches.
+  function refreshTreeHighlight() {
+    if (mode.kind !== 'idle' || latestAppliedRevision !== documentRevision || !sceneBatchObjects.length
+        || doc.rootDocument?.kind !== 'assembly' || assemblyEditContextTools.studioAssemblyEditContext(doc)) {
+      return syncBodyMeshState();
+    }
+    const selectedIds = v6SelectedBodyIds();
+    const visible = [];
+    for (const body of lastBodyResults) {
+      const mesh = bodyMeshes.get(body.bodyId);
+      if (!mesh) continue;
+      const selected = body.bodyId === selectedBodyId || selectedIds.has(body.bodyId)
+        || body.occurrenceInstance?.occurrencePath?.includes(selectedOccurrenceId);
+      tintBody(mesh, selected);
+      if (mesh.visible) visible.push(mesh);
+    }
+    const selected = bodyMeshes.get(selectedBodyId);
+    solidMesh = selected?.visible ? selected : visible[0] || null;
+    syncSceneSolidBatchColors(visible);
+    updateV6SelectionVisuals();
+    syncV6TreeSelectionClasses();
+    requestSceneRender();
+  }
+
   function syncBodyMeshState() {
     const isAssembly = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
     // The floor grid is useful construction context for a part, but it reads
@@ -15925,8 +15956,8 @@
       mesh.visible = shown;
       const appearance = syncInspectionDisplay(bodyId, mesh, result, editContextRole, appearanceContext);
       const selected = bodyId === selectedBodyId || (selectedContextBodyId != null && selectedContextBodyId === selectedBodyId) || occurrenceSelected || semanticBodyIds.has(bodyId) || (selectedContextBodyId && semanticBodyIds.has(selectedContextBodyId));
-      mesh.material.color.set(editContextRole === 'surrounding' ? 0x9aa7b2 : selected ? 0x67b7f0 : bodyBuildErrors.has(bodyId) ? 0xc47168 : appearance?.baseColor || 0xa7b8c9);
-      mesh.material.emissive?.setHex(selected ? 0x102f46 : 0x000000);
+      mesh.userData.unselectedColor = bodyBuildErrors.has(bodyId) ? 0xc47168 : appearance?.baseColor || 0xa7b8c9;
+      tintBody(mesh, selected);
       const line = linesByBody.get(bodyId);
       if (line) {
         line.userData.editContextRole = editContextRole;
@@ -17153,7 +17184,7 @@
     if (!deferRefresh) noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
-  function selectOccurrence(occurrenceId, { deferRefresh = false } = {}) {
+  function selectOccurrence(occurrenceId, { deferRefresh = false, fromTree = false } = {}) {
     if (!v6ApplyingSemanticAction) v6SemanticSelection = [];
     pulseInteractiveResolution();
     selectedOccurrenceId = occurrenceId;
@@ -17164,7 +17195,8 @@
     if (!deferRefresh) {
       syncAssemblySelectionRows();
       renderContext();
-      syncBodyMeshState();
+      if (fromTree) refreshTreeHighlight();
+      else syncBodyMeshState();
     }
     if (result) say('Selected component occurrence: ' + (result.occurrenceInstance?.occurrencePath?.join(' / ') || occurrenceId) + ' · exact body.');
     if (!deferRefresh) noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
@@ -17717,7 +17749,7 @@
       }
     }
     const runtime = event.target.closest('[data-runtime-occurrence-id]');
-    if (runtime && event.target.closest('[data-runtime-occurrence-action="select"]')) return selectOccurrence(runtime.dataset.runtimeOccurrenceId);
+    if (runtime && event.target.closest('[data-runtime-occurrence-action="select"]')) return selectOccurrence(runtime.dataset.runtimeOccurrenceId, { fromTree: true });
     const row = event.target.closest('[data-occurrence-id]');
     const action = event.target.closest('[data-occurrence-action]')?.dataset.occurrenceAction;
     if (!row || !action) return;
@@ -17732,7 +17764,7 @@
       }
       return;
     }
-    if (action === 'select') return selectOccurrence(occurrence.id);
+    if (action === 'select') return selectOccurrence(occurrence.id, { fromTree: true });
     if (action === 'visibility') return commit((occurrence.visible ? 'Hide ' : 'Show ') + occurrence.name, () => v5RuntimeTools.updateStudioV5ComponentOccurrence(doc, occurrence.id, { visible: !occurrence.visible }));
     if (action === 'suppress') return commit((occurrence.suppressed ? 'Restore ' : 'Suppress ') + occurrence.name, () => v5RuntimeTools.updateStudioV5ComponentOccurrence(doc, occurrence.id, { suppressed: !occurrence.suppressed }));
   });

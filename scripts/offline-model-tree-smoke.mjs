@@ -132,6 +132,12 @@ try {
   report.checks.initialWindow = { ...initial, analyticVolumeChecks: bodies.length, allAnalyticVolumes: true, absentOffscreenRow: true };
   await page.screenshot({ path: resolve(directory, 'tree-window.png') });
 
+  const display = id => page.evaluate(bodyId => window.__bwStudio.bodyDisplayState(bodyId), id);
+  const originalFirst = await display(first.bodyId);
+  const originalLast = await display(last.bodyId);
+  await rootRow(firstRoot).locator('[data-occurrence-action="select"]').click();
+  assert.deepEqual(await display(first.bodyId), { ...originalFirst, color: '#67b7f0' });
+  assert.deepEqual(await display(last.bodyId), originalLast);
   await rootRow(firstRoot).locator('[data-occurrence-action="expand"]').click();
   assert.equal(await rootRow(firstRoot).getAttribute('aria-expanded'), 'false');
   const collapsedRows = Number(await page.locator('#bw-assembly-tree').getAttribute('data-row-count'));
@@ -157,6 +163,9 @@ try {
   await search().fill(lastId);
   await leafRow(lastId).locator('[data-runtime-occurrence-action="select"]').click();
   await selected(lastId, last.bodyId); await bounded();
+  assert.deepEqual(await display(first.bodyId), originalFirst);
+  assert.deepEqual(await display(last.bodyId), { ...originalLast, color: '#67b7f0' });
+  assert.notEqual((await display(hiddenChild.bodyId)).color, '#67b7f0');
   await page.screenshot({ path: resolve(directory, 'tree-search-last.png') });
   await clearSearch();
   await rootRow(firstRoot).locator('[data-occurrence-action="select"]').focus();
