@@ -24,7 +24,7 @@ from fontTools.svgLib.path import parse_path
 from fontTools.svgLib.path.arc import EllipticalArc
 
 MM_PER_PT = 25.4 / 72
-VECTOR_TOLERANCE_MM = 0.003  # The writer rounds paper coordinates to 0.001 pt.
+VECTOR_TOLERANCE_MM = 0.003
 
 
 def file_identity(path):
@@ -142,7 +142,6 @@ def serialized_svg_paths(root, paper):
     number = r'[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?'
     box = [float(value) for value in root.attrib['viewBox'].split()]
     assert len(box) == 4 and box[2] > 0 and box[3] > 0
-    # [a,b,c,d,e,f] maps SVG coordinates to physical sheet millimetres.
     initial = (paper[0] / box[2], 0, 0, paper[1] / box[3],
                -box[0] * paper[0] / box[2], -box[1] * paper[1] / box[3])
     result = []
@@ -214,8 +213,6 @@ def distance_squared(point, segment):
 def flatten_cubic(points, result, depth=0):
     a, b, c, d = points
     chord = (*a, *d)
-    # The Bezier convex hull bounds distance to its chord. Both curve
-    # approximations reserve this error inside the total paper tolerance.
     if max(distance_squared(b, chord), distance_squared(c, chord)) <= CURVE_FLATNESS_MM ** 2:
         result.append(chord)
         return
@@ -252,8 +249,6 @@ def zero_extent_path(items):
 def segment_covered(segment, others, depth=0):
     a, b = segment[:2], segment[2:]
     tolerance_squared = POLYLINE_TOLERANCE_MM ** 2
-    # A tolerance capsule around one line is convex. Containment of both
-    # endpoints therefore proves coverage of the whole source segment.
     if any(distance_squared(a, other) <= tolerance_squared and distance_squared(b, other) <= tolerance_squared for other in others):
         return True
     middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
@@ -270,9 +265,6 @@ def segment_covered(segment, others, depth=0):
 def same_geometry(expected_items, actual_items, expected, actual):
     if any(abs(a - b) > VECTOR_TOLERANCE_MM for a, b in zip(expected['bounds'], actual['bounds'])):
         return False
-    # Identical segmentations can prove the bound directly through Bezier
-    # control-point convexity. Different arc subdivisions use full bidirectional
-    # curve coverage, not an equal segment-count assumption.
     if len(expected_items) == len(actual_items) and all(a[0] == b[0]
         and all(abs(x-y) <= POLYLINE_TOLERANCE_MM / math.sqrt(2) for x, y in zip(a[1], b[1]))
         for a, b in zip(expected_items, actual_items)):

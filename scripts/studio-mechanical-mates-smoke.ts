@@ -214,8 +214,6 @@ check('mechanical mate kind registry drifted',
   JSON.stringify(mechanicalTools.STUDIO_MECHANICAL_MATE_KINDS) === JSON.stringify(['gear', 'hinge'])
   && mechanicalTools.STUDIO_MECHANICAL_MATE_SCHEMA === 'partmode.mechanical-mate/v1');
 
-// Direct persistent lifecycle: create both families, edit both, canonical
-// save/reopen equality, and delete restoration.
 let lifecycle = source;
 for (const mate of [gearMate(), hingeMate({ minimum: 20, maximum: 45 })]) lifecycle = createMate(lifecycle, mate);
 check('direct CRUD did not persist both mechanical families',
@@ -243,7 +241,6 @@ check('hinge limits did not clear to the free-rotation null pair',
 const reopenedFreeHinge = runtime.canonicalStudioV5Project(JSON.parse(JSON.stringify(freeHingeLifecycle)));
 assert.deepEqual(reopenedFreeHinge, freeHingeLifecycle, 'free-hinge null limits did not survive canonical reopen');
 
-// Typed mate.create / mate.update / mate.delete lifecycles.
 const typedRecords = [gearMate(), hingeMate({ minimum: 20, maximum: 45 })];
 const typedCreated = agentTools.applyCadTransaction(source, {
   transactionId: 'transaction-mechanical-mates-create',
@@ -280,7 +277,6 @@ const typedDeleted = agentTools.applyCadTransaction(typedUpdated, {
 check('typed delete retained mechanical mate records', runtime.studioV5RootAssembly(typedDeleted).mates.length === 0);
 check('mechanical typed lifecycle mutated its caller', JSON.stringify(source) === sourceBytes);
 
-// Refusal families.
 assert.throws(
   () => createMate(source, {
     ...gearMate(), id: 'mate-gear-same-occurrence',
@@ -435,8 +431,6 @@ assert.throws(
   'mechanical mate accepted unsupported input fields',
 );
 
-// Gear: coupled rotation at three exact stations plus one authored offset
-// station, with translations left to the two revolute mounts.
 const gearSystem = (station: number, values?: JsonRecord): JsonRecord => projectForMates(
   [
     revoluteMate('mate-first-mount', 'datum-base-shaft-first', 'occurrence-moving'),
@@ -489,7 +483,6 @@ check('driven gear system is not exactly fully constrained',
   drivenGearComponent.rank === 12 && drivenGearComponent.degreesOfFreedom === 0
   && gearResults.get(45)!.state === 'fully-constrained');
 
-// Hinge: one concentric axis pair collapsing to a single rotational DOF.
 const freeHingeProject = projectForMates(
   [hingeMate()],
   { 'occurrence-moving': placed(5, 4, 3, 73) },
@@ -510,8 +503,6 @@ check('free hinge rank did not collapse the pair to one rotational DOF',
   && freeHingeSolved.degreesOfFreedom.get('occurrence-moving') === 1
   && freeHingeSolved.state === 'under-constrained');
 
-// Hinge limit stations mirror the AS002 limit-angle evidence: below, inside,
-// and above the authored range, plus one signed negative range.
 function hingeLimitProject(station: number, values: JsonRecord): JsonRecord {
   return projectForMates(
     [hingeMate(values)],
@@ -555,7 +546,6 @@ check(`signed hinge limit solve failed ${JSON.stringify(hingeSigned.errors)}`, h
 check('signed negative hinge limit did not activate',
   near(rotationAboutZ(hingeSigned.transforms.get('occurrence-moving')), -45));
 
-// Semantic registry and visible-command interaction contracts.
 const interactionContracts: JsonRecord[] = [
   {
     family: 'gear',
@@ -692,8 +682,6 @@ assert.throws(
   'hinge mate accepted duplicate role occurrences',
 );
 
-// Production-worker exact rebuilds bound to the current document hash, with
-// fresh-worker equality on the driven gear case.
 type ExactAssemblyBodyEvidence = {
   occurrenceBody: JsonRecord;
   renderSource: JsonRecord;

@@ -53,9 +53,6 @@ import { studioSha256BytesHex } from './studio-sha256.js';
 import { REFERENCE_MESH_MIME, validateProjectReferenceMeshes } from './studio-reference-mesh.js';
 import { assertStudioExternalSketchProject, StudioExternalSketchError } from './studio-external-sketch-contract.js';
 
-// Canonical schema-5 project boundary. Slice 5A-runtime now uses this boundary
-// for production multi-body part documents; later slices will consume the same
-// envelope for assembly and advanced-modeling behavior.
 
 export const STUDIO_V5_SCHEMA_VERSION = 5;
 
@@ -73,12 +70,8 @@ export const STUDIO_STEP_HEALING_LIMITS = Object.freeze({
 
 export const STUDIO_V5_PROJECT_LIMITS = Object.freeze({
   bytes: 20 * 1024 * 1024,
-  // 20 MiB document + up to 100 MiB decoded resources at base64 expansion,
-  // rounded up so parsing is bounded before JSON is allocated.
   fileBytes: 160 * 1024 * 1024,
   resourcesBytes: 100 * 1024 * 1024,
-  // Definitions own geometry; occurrences only own placement and overrides.
-  // Keep both storage and fully expanded hierarchy bounded independently.
   partDefinitions: 1000,
   assemblyDefinitions: 1000,
   occurrences: 10000,
@@ -437,9 +430,6 @@ function expectedStepHealingDrift(pre, post) {
   const maxBoundsDeltaMm = Math.max(...pre.boundsMm.flatMap((corner, side) =>
     corner.map((coordinate, axis) => Math.abs(post.boundsMm[side][axis] - coordinate))));
   const absoluteVolumeDeltaMm3 = Math.abs(post.volumeMm3 - pre.volumeMm3);
-  // Use the larger volume magnitude as the relative denominator. This keeps a
-  // transition between a zero-volume face/shell candidate and a positive solid
-  // finite and symmetric; the floor only defines the both-zero case.
   const relativeVolumeDenominatorMm3 = Math.max(
     Math.abs(pre.volumeMm3),
     Math.abs(post.volumeMm3),
@@ -2079,8 +2069,6 @@ function validatePart(part, path, counters, projectIds, materialIds, projectPara
             + (checked.recipe.kind === 'flat-pattern' ? 'flat pattern' : 'base flange') + ' must create one body.');
         }
         if (checked.recipe.kind === 'flat-pattern') {
-          // The flat-pattern body is a derived read-only artifact: no other
-          // feature may target, tool, or source it.
           for (const other of part.features) {
             if (other === feature) continue;
             const consumed = [
@@ -2398,8 +2386,6 @@ function detectParentOccurrenceCycles(occurrences, path) {
       fail('MISSING_REFERENCE', path + ' occurrence "' + occurrence.id + '" has a missing parentOccurrenceId.');
     }
   }
-  // Each parent link is traversed once. Rewalking every ancestor made a
-  // perfectly valid long equipment grouping chain quadratic in its size.
   const complete = new Set();
   for (const occurrence of occurrences) {
     if (complete.has(occurrence.id)) continue;
@@ -2962,10 +2948,6 @@ export function prepareStudioV5Project(candidate) {
   validateOptionalRecord(candidate.extensions, 'project.extensions');
   validateProjectReferenceMeshes(candidate);
 
-  // Configuration sets depend on already-validated part parameters and feature
-  // IDs. Keep them outside the core part records so selecting a row never
-  // rewrites the authored feature history, and canonicalize only after every
-  // referenced part has passed the schema boundary above.
   const prepared = clone(candidate);
   const configurationSets = requireArray(
     candidate.partConfigurationSets === undefined ? [] : candidate.partConfigurationSets,

@@ -109,9 +109,6 @@ try {
     eliminatedJsNumberPayloadLowerBoundBytes: expanded.edgeSegmentVertices * 3 * 2 * 8,
     note: 'The eliminated number storage is an arithmetic lower bound, not a measured old-process peak. JS array capacity and allocator overhead are excluded.' };
 
-  // The original code is compared in bounded chunks to avoid recreating its
-  // multi-gigabyte temporary arrays. Every occurrence and every byte still
-  // participates in the comparison in its original order.
   let offset = 0, chunks = 0;
   for (let first = 0; first < lines.length; first += 100) {
     const previous = baselineMergedEdgeGeometry(THREE, lines.slice(first, first + 100), key);

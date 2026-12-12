@@ -74,8 +74,6 @@ html = html.replace('</head>', '<script>window.__FORMCAD_OFFLINE__=true;</script
 html = html.replace('<head>', () => '<head>\n<meta http-equiv="Content-Security-Policy" content="' + contentSecurityPolicy + '">');
 html = html.replace('</body>', () => `<script id="formcad-kernel-source" type="text/plain">${escapeScript(workerSource)}</script>\n<script id="formcad-license-notices" type="application/json">${escapeScript(JSON.stringify(notices))}</script>\n<script>${escapeScript(main.outputFiles[0].text)}</script>\n</body>`);
 if (/<(?:script|link)\b[^>]*(?:src|href)="\/static\//i.test(html)) throw new Error('Unembedded executable/static resource remains.');
-// Validate the final embedded text as well as the bundler output. Insertion
-// must preserve replacement tokens ($&, $1) and closing-script literals.
 for (const [index, script] of [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].entries()) {
   if (!script[1].includes('json')) new Script(script[2], { filename: 'CAD-inline-' + index + '.js' });
 }

@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Run the bounded CAD regressions without confusing them with full PRD signoff.
-// Build once before invoking: npm ci && npm run build
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -171,7 +169,7 @@ async function run(test) {
       if (process.platform === 'win32') {
         spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
       } else process.kill(-child.pid, force ? 'SIGKILL' : 'SIGTERM');
-    } catch { /* Process may have exited between timeout and termination. */ }
+    } catch { }
   }
   const timeout = setTimeout(() => {
     timedOut = true;

@@ -1,6 +1,5 @@
 import { watchKernelRequest, KERNEL_IDLE_TIMEOUT_MS, KERNEL_TOTAL_TIMEOUT_MS } from '../src/static/studio-kernel-request.js';
 
-// Watches observed application work. It never generates progress or a result.
 export function watchEquipmentDownload(onFailure, options = {}) {
   const timers = options.timers || globalThis, now = options.now || (() => performance.now());
   const idleMs = options.idleMs ?? KERNEL_IDLE_TIMEOUT_MS, totalMs = options.totalMs ?? KERNEL_TOTAL_TIMEOUT_MS;
@@ -61,7 +60,7 @@ export function watchEquipmentDownload(onFailure, options = {}) {
         }
         terminal = { kind: result.kind, requestId: result.requestId, projectId: result.projectId, revision: result.revision };
         nativeWatch.finish();
-        armIdle(); // A real terminal checkpoint starts the bounded writer phase.
+        armIdle();
       }
     },
   };

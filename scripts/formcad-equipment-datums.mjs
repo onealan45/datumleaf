@@ -71,9 +71,6 @@ try {
       stableReferenceIds: true, canonicalReopen: true, immutableEdit: true });
   }
 
-  // Keep the existing product's rail, carriage and both actual mates. Remove
-  // unrelated equipment so this oracle exercises mounting updates with only
-  // two exact solids, independently of the larger example's volume tests.
   const full = createAutomationProject();
   const motion = full.assemblyDefinitions.find(assembly => assembly.id === 'assembly-automation-motion');
   const required = new Set(motion.mates.flatMap(mate => mate.occurrenceIds));
@@ -119,7 +116,6 @@ try {
     near(railBody.geometry.bounds[1][2], 750 + height, 'exact rail top');
     near(carriage.geometry.bounds[0][2], 750 + height, 'exact mounted carriage bottom');
     near(carriage.geometry.bounds[1][2], 770 + height, 'exact mounted carriage top');
-    // The render scene uses Y-up; the exact modeling coordinates above use Z-up.
     near(carriage.renderTransform[13], 750 + height, 'rendered carriage mounting height');
     const mountingContactErrorMm = Math.abs(railBody.geometry.bounds[1][2] - carriage.geometry.bounds[0][2]);
     near(mountingContactErrorMm, 0, 'rail/carriage mounting contact');

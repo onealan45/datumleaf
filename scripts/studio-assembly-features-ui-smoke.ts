@@ -486,8 +486,6 @@ try {
   await clickVisible(page, '[data-workspace="assembly"]');
   await assertHitTestable(page, '#bw-assembly-feature-open');
 
-  // Disconnected-human preview, stale-input invalidation, and Cancel must not
-  // mutate the authoritative document or history.
   const previewTargetBodyIds = await setTargetBodySelection(page, [OCCURRENCE_A, OCCURRENCE_B]);
   const beforeCancel = await projectState(page);
   await clickVisible(page, '#bw-assembly-feature-open');

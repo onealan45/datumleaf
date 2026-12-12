@@ -1,14 +1,3 @@
-// PartMode V8: agent-native parametric multi-body and assembly CAD, with no account required.
-// Geometry runs in a dedicated worker on OpenCascade WebAssembly (via replicad), the
-// same B-rep kernel family desktop CAD uses — so features are exact solids,
-// dimensions are millimetres, and export includes STEP, not just mesh STL.
-//
-// The document is a feature history: each feature is a 2D sketch (rectangles,
-// circles, polygons with typed dimensions) plus an operation — extrude, cut,
-// or revolve. Rebuild replays the history through the kernel, so any
-// dimension can be edited later and the part regenerates. The document
-// persists a local command/recovery journal in IndexedDB and round-trips as a
-// validated schema-5 JSON project file.
 (async () => {
   const stage = document.getElementById('bw-studio');
   if (!stage) return;
@@ -169,9 +158,6 @@
     say('Keyboard shortcuts reset.');
   });
   renderStudioShortcutEditor();
-  // Dynamic controls receive the same stable identity advertised by the V6
-  // registry. This is deliberately selector-to-contract plumbing, not an
-  // agent click layer: semantic actions still enter through the PartMode UI runtime.
   const V6_DYNAMIC_CONTROL_BINDINGS = Object.freeze([
     ['#bw-agent-activity', 'app.agent-activity.open'],
     ['.ws-agent-pair button[value="close"]', 'app.agent-activity.close'],
@@ -299,10 +285,6 @@
       localStorage.setItem(key, '1');
     } catch {}
   };
-  // First-visit overlay sequencing: the cookie banner and the template
-  // chooser must never render simultaneously. While the built page carries a
-  // cookie banner and no consent cookie is stored yet, the banner shows first
-  // and the chooser is revealed only after the banner is dismissed.
   const cookieConsentPending = () => {
     if (!document.getElementById('pm-cookie-banner')) return false;
     try {
@@ -540,9 +522,6 @@
               targetProject = hydrateProjectRecord(stored);
             } catch (error) {
               if (rejectedActiveProjectLoad?.projectId !== snapshot.projectId) throw error;
-              // The user explicitly selected a valid recovery snapshot for the
-              // rejected active project. Restore from that snapshot without
-              // hydrating or rewriting the rejected journal record first.
               targetProject = null;
             }
           }
@@ -585,9 +564,6 @@
         if (preserveAgent) emitAgentProjectTransition('Recovered another project');
       }
       if (preserveAgent) {
-        // The document mutation is authoritative before its async barriers.
-        // Keep the shared command/query service on that same revision even if
-        // persistence or renderer settlement later reports an unknown outcome.
         synchronizeAgentAfterHostChange(
           'Restore recovered state',
           'agent',
@@ -680,7 +656,6 @@
   });
   syncFullscreen();
 
-  // --- three viewer --------------------------------------------------------
   let THREE, OrbitControls, TransformControls;
   try {
     [THREE, { OrbitControls }, { TransformControls }] = await Promise.all([
@@ -700,10 +675,6 @@
     ? String(renderer.getContext().getParameter(debugRendererInfo.UNMASKED_RENDERER_WEBGL) || '')
     : '';
   const softwareWebgl = /swiftshader|llvmpipe|software/i.test(rendererName);
-  // A software rasterizer cannot sustain a full-resolution 1.6 MP CAD view,
-  // even after draw-call batching. Keep its idle canvas readable at half
-  // resolution, use a coarse buffer only while manipulating, and reserve the
-  // requested device resolution for explicit evidence/image capture.
   const fullPixelRatio = softwareWebgl ? Math.min(devicePixelRatio, 0.5) : devicePixelRatio;
   const interactivePixelRatio = softwareWebgl ? Math.min(fullPixelRatio, 0.2) : fullPixelRatio;
   let currentPixelRatio = fullPixelRatio;
@@ -725,10 +696,6 @@
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) return;
 
-    // MeshStandardMaterial needs image-based light for metallic faces that do
-    // not point at the key light. This generated studio panorama keeps that
-    // lighting local, deterministic, and available offline without shipping a
-    // photographic HDR asset or making a network request.
     const ambient = context.createLinearGradient(0, 0, 0, canvas.height);
     ambient.addColorStop(0, preset.skyColor);
     ambient.addColorStop(0.48, preset.background);
@@ -817,8 +784,6 @@
   }
 
   function adoptViewportCamera(next, target) {
-    // OrbitControls caches the camera's up basis in its constructor. Rebind
-    // through that constructor rather than modifying its private internals.
     if (next !== camera || orbitCameraUp.distanceToSquared(next.up) > 1e-12) {
       const previous = orbit;
       previous.dispose();
@@ -863,7 +828,6 @@
   }
 
   const partGroup = new THREE.Group();
-  // Kernel space is Z-up (CAD convention); three is Y-up.
   partGroup.rotation.x = -Math.PI / 2;
   scene.add(partGroup);
   const lightweightRenderer = lightweightPreviewTools.createStudioLightweightPreview(THREE, partGroup);
@@ -907,11 +871,6 @@
       completeRenderedFrame();
       return;
     }
-    // SwiftShader remains vertex-bound on the largest assemblies even at a
-    // tiny drawing-buffer resolution. During a pointer gesture, render a
-    // body-aware bounds LOD (same placement, visibility, color, and clipping)
-    // and omit the exact stencil/edge passes. The exact tessellation and caps
-    // stay resident and return automatically at the idle-quality boundary.
     const useInteractiveBatches = softwareWebgl
       && currentPixelRatio === interactivePixelRatio
       && sceneInteractiveBatchObjects.length > 0;
@@ -934,8 +893,6 @@
     completeRenderedFrame();
   }
 
-  // On phones the site header wraps and its height varies, so the fixed
-  // calc() in CSS overshoots — measure and pin the app to the viewport.
   function fitAppHeight() {
     if (!appEl) return;
     if (!window.matchMedia('(max-width: 760px)').matches) {
@@ -946,8 +903,6 @@
     appEl.style.height = Math.max(320, window.innerHeight - top) + 'px';
     syncSheetBottom();
   }
-  // Bottom sheets must stop above the mobile tab bar, or they swallow its
-  // taps. The offset is measured because the strip heights can wrap.
   function syncSheetBottom() {
     const tabs = document.getElementById('bw-mtabs');
     if (!tabs) return;
@@ -956,12 +911,6 @@
       document.documentElement.style.setProperty('--bw-sheet-bottom', Math.max(0, window.innerHeight - r.top) + 'px');
     }
   }
-  // The Studio used to redraw the complete scene on every animation frame,
-  // even while the camera and model were idle. That continuously saturated
-  // software-rendered/headless browsers and also competed with the kernel
-  // worker for CPU during exact rebuild and inspection work. Keep the rAF
-  // loop for OrbitControls damping, but only submit WebGL work when controls
-  // changed or application state dirtied the scene.
   let sceneRenderDirty = true;
   const requestSceneRender = () => { sceneRenderDirty = true; };
   window.addEventListener('resize', fitAppHeight);
@@ -1016,20 +965,14 @@
   appEl?.addEventListener('pointerdown', beginInteractiveResolution, { capture: true });
   appEl?.addEventListener('pointerup', endInteractiveResolution, { capture: true });
   new ResizeObserver(resize).observe(stage);
-  // Render only while the stage is actually visible — an open studio tab in
-  // the background must not drain a phone's battery.
   let stageVisible = true;
   new IntersectionObserver((entries) => {
-    // Last entry, not first: a batch can carry [hidden, visible] and the
-    // stale first entry would freeze the render loop.
     stageVisible = entries[entries.length - 1].isIntersecting;
     if (stageVisible) requestSceneRender();
   }).observe(stage);
   for (const eventName of ['click', 'change', 'input', 'keydown', 'pointermove']) {
     appEl?.addEventListener(eventName, requestSceneRender, { capture: true });
   }
-  // No document.hidden check: browsers already stop the animation-frame
-  // loop in hidden tabs, and some embedded webviews report hidden wrongly.
   renderer.setAnimationLoop(() => {
     if (!stageVisible) return;
     const controlsChanged = orbit.update();
@@ -1038,10 +981,6 @@
     renderScene();
   });
 
-  // --- kernel worker (lazy, revisioned) -----------------------------------
-  // OpenCascade never runs on the UI thread. Each request carries a project
-  // and document revision; visual replies older than the latest requested
-  // rebuild are ignored below.
   let kernelWorker = null;
   let kernelReady = null;
   let kernelWorkerProjectId = null;
@@ -1128,8 +1067,6 @@
   function beginLightweightProject(preview) {
     if (preview.documentHash !== currentDocumentHash()) throw new Error('The display preview no longer matches the active project.');
     cancelScheduledKernelRestart();
-    // Invalidate the previous request before rejecting it. Its completion may
-    // neither apply to this document nor turn preview data into an exact result.
     latestRequestedRevision = ++documentRevision;
     cancelStaleIsolatedKernelOperations();
     try { kernelWorker?.terminate(); } catch {}
@@ -1225,8 +1162,6 @@
         state.preview = { ...state.preview, templates: [...templates.values()].filter(template => used.has(template.sourceKey)), bodies };
         lightweightRenderer.show(state.preview);
         lightweightRenderer.select(state.selectedBodyId);
-        // Only this explicit scope has native authority. Neither the global
-        // body registry nor the document's applied revision is changed.
         state.hydration = result;
         renderLightweightStatus();
         requestSceneRender();
@@ -1251,8 +1186,6 @@
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const operation = [...kernelOperations.values()].filter((entry) => entry.request.projectId === projectId).at(-1);
     panel.hidden = !operation && !kernelRetryAvailable;
-    // A modal dialog makes its background inert. Keep the same cancellation
-    // control in the active modal, or outside an agent settlement's app lock.
     const modal = panel.hidden ? null : document.activeElement?.closest?.('dialog:modal')
       || [...document.querySelectorAll('dialog:modal')].at(-1);
     const host = modal || (!panel.hidden && appEl?.inert ? document.body : kernelOperationHome.parentNode);
@@ -1448,8 +1381,6 @@
         if (message?.kind === 'kernel-status') {
           if (message.status === 'ready') {
             clearTimeout(loadTimer);
-            // Do not bury a more useful project-open/import success message
-            // when a fresh project-scoped worker finishes loading.
             if ($('bw-studio-msg')?.textContent === loadingMessage) say(offlineEdition && document.documentElement.lang !== 'en' ? '幾何核心已就緒。' : 'Kernel ready.');
             resolve(worker);
           } else if (message.status === 'failed') {
@@ -1480,8 +1411,6 @@
           if (worker !== kernelWorker || (pending.liveTarget && !kernelDocumentTargetMatches(pending.liveTarget))) pending.reject(staleIsolatedKernelError());
           else pending.resolve(message);
         };
-        // A bounded test hook holds an already computed scoped reply on the
-        // host. Native evaluation never yields merely to simulate a delay.
         if (pending.terminalDelayMs) pending.terminalTimer = setTimeout(deliver, pending.terminalDelayMs);
         else deliver();
       });
@@ -1529,10 +1458,6 @@
   }
 
   function isolatedKernelCall(kind, revision, options = {}) {
-    // Some exact work (STEP/STL writing and detached preview meshing) must not
-    // mutate the authoritative worker's retained committed-project cache.
-    // A detached preview may intentionally carry a different document. Its
-    // lifetime belongs to the live host state that started it, not its candidate.
     const liveTarget = liveKernelDocumentTarget();
     const request = makeKernelRequest(kind, revision, options);
     const terminalDelayMs = nextIsolatedKernelReplyDelay || request.delayMs || 0;
@@ -1585,8 +1510,6 @@
           if (!kernelDocumentTargetMatches(liveTarget)) return finish(reject, staleIsolatedKernelError());
           finish(resolve, message);
         };
-        // This existing test hook delays delivery only after real native work.
-        // Cancellation must clear the timer and release the retained response.
         if (terminalDelayMs) terminalTimer = setTimeout(deliver, terminalDelayMs);
         else deliver();
       });
@@ -1609,10 +1532,6 @@
     if (Object.values(CAD_EXPORT_KERNEL_KINDS).includes(kind) || kind === 'drawing-v5') {
       return isolatedKernelCall(kind, revision, options);
     }
-    // OpenCascade writers/readers and retained TopoDS wrappers are scoped to
-    // one canonical project. A document replacement therefore gets a fresh
-    // worker instead of inheriting allocator/cache state from the previous
-    // project (especially after STEP interchange).
     if (kernelWorker && kernelWorkerProjectId && kernelWorkerProjectId !== projectId) {
       const previousWorker = kernelWorker;
       try { previousWorker.terminate(); } catch {}
@@ -1678,7 +1597,6 @@
     }
   }
 
-  // --- document ------------------------------------------------------------
   const makeProjectId = () => crypto.randomUUID?.() || 'project-' + Date.now() + '-' + Math.random().toString(36).slice(2);
   let projectId = makeProjectId();
   let doc = v5RuntimeTools.createEmptyStudioV5RuntimePartProject({
@@ -1699,12 +1617,10 @@
   function releaseRejectedActiveProjectProtection() {
     rejectedActiveProjectLoad = null;
   }
-  let meshBounds = null; // last applied worker mesh bounds
-  // Rebuild errors are derived state, never stored in the document (they
-  // would leak into undo snapshots and project files).
-  const buildErrors = new Map(); // feature id -> message
-  const bodyBuildErrors = new Map(); // body id -> message
-  const buildNotices = new Map(); // feature/pattern id -> non-fatal warning message (e.g. no-effect pattern instances)
+  let meshBounds = null;
+  const buildErrors = new Map();
+  const bodyBuildErrors = new Map();
+  const buildNotices = new Map();
   let lastKernelErrors = [];
   let lastKernelWarnings = [];
   let selectedBodyId = null;
@@ -1721,8 +1637,6 @@
   const exportBodyIds = new Set();
   let lastBodyResults = [];
   let lastEvaluationTrace = null;
-  // Command revisions are distinct from asynchronous kernel rebuild
-  // revisions. Humans and agents share this one persistent-edit sequence.
   let commandRevision = 0;
   let liveAgentService = null;
   let studioAddinHost = null;
@@ -1818,8 +1732,6 @@
 
   function renderFooterSelectionAndConstraints() {
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
-    // Selection refresh stays O(1); neither hashing the document nor walking
-    // the assembly is allowed on this frequently used pointer path.
     const count = v6SemanticSelection.length || Number(Boolean(primaryV6EntitySelection()));
     const selection = setFooterText('bw-status-selection', chinese ? '已選取 ' + count + ' 項' : count + ' selected');
     if (selection) selection.dataset.count = String(count);
@@ -1838,8 +1750,6 @@
     if (statusConstraintTrace !== lastEvaluationTrace || !statusConstraintSummary) {
       statusConstraintTrace = lastEvaluationTrace;
       const conflicts = lastEvaluationTrace?.conflicts || [];
-      // Component mobility counts independent system motion. Summing each
-      // occurrence's mobility would count a floating rigid group repeatedly.
       const components = lastEvaluationTrace?.solverComponents || [];
       const dofs = (components.length ? components.map(component => component.degreesOfFreedom)
         : Object.values(lastEvaluationTrace?.degreesOfFreedom || {})).filter(Number.isFinite);
@@ -1906,11 +1816,7 @@
     return v5RuntimeTools.prepareStudioV5RuntimeProject(candidate);
   }
 
-  // --- undo / redo -----------------------------------------------------------
-  // Snapshot-based command stack. Every document mutation goes through
-  // commit(); undo/redo/file-open/clear restore via replaceDocument() — the
-  // single pipeline that re-renders and rebuilds.
-  const undoStack = []; // [{label, snap}]
+  const undoStack = [];
   const redoStack = [];
   const STACK_MAX = documentHistoryTools.STUDIO_DOCUMENT_HISTORY_LIMITS.maxEntries;
   function trimHistoryStacks() {
@@ -1937,8 +1843,6 @@
         restoredRedo = restored.redoStack;
       }
     } catch {
-      // A corrupt command tail must never prevent the last committed document
-      // from opening. It is discarded and replaced on the next successful save.
       restoredUndo = [];
       restoredRedo = [];
     }
@@ -2673,9 +2577,6 @@
       status: 'running', operationId,
     });
     if (tool === 'cad_capabilities') {
-      // Route through capability selection so detail defaults to the compact
-      // summary; the full manifest with every operation schema has outgrown
-      // the relay's bounded response channel.
       const manifest = agentTools.selectCadCapabilities(agentTools.cadCapabilityManifest({
         exactKernel: true,
         studioVersion: activeAgentUsesVisibleProjection()
@@ -3121,9 +3022,6 @@
 
   async function liveAgentImportArtifact(args, correlationId = null) {
     const action = args.action;
-    // Project and STEP imports replace the whole project; the DXF sketch
-    // import mutates the active document, so it is gated on the ordinary
-    // edit grant instead of project replacement.
     const importFormatForPermission = action === 'import.begin'
       ? args.format
       : liveImportTransfers.get(args.transferId)?.format;
@@ -3253,8 +3151,6 @@
       throw new agentTools.CadAgentError('COMMAND_BLOCKED', 'Finish or cancel the active command before importing another project.');
     }
     if (transfer.format === 'dxf') {
-      // The DXF sketch import applies the typed sketch.importDxf operation to
-      // the active project instead of replacing it.
       const importCorrelationId = correlationId || transfer.transferId;
       assertLiveImportTarget(transfer.expectedTarget, 'before-parse');
       const sketchId = 'dxf-import-' + newId();
@@ -3512,9 +3408,6 @@
     if (typeof args.action === 'string' && args.action.startsWith('import.')) {
       return liveAgentImportArtifact(args, correlationId);
     }
-    // The artifact lifecycle is a negotiated wire-contract property.
-    // Durable visible-projection sessions complete only after the host proves
-    // an atomic, checksummed write; other sessions complete immediately.
     const durableHostLifecycle = activeAgentUsesVisibleProjection();
     if (args.path) throw new agentTools.CadAgentError('LIVE_PATH_NOT_AVAILABLE', 'A browser session cannot write an arbitrary host path. Request the artifact data and let the MCP host save it within its approved output root.');
     const unknownKeys = Object.keys(args).filter((key) => !['format', 'scope', 'entities', 'width', 'height', 'sketchFeatureId'].includes(key));
@@ -3926,9 +3819,6 @@
     return (hash >>> 0).toString(16).padStart(8, '0');
   }
 
-  // Stored topology references are either bare signatures or named
-  // { name, sig } wrappers. Kernel names are the semantic identity; signatures
-  // remain a geometric snapshot for display and fallback matching.
   const topologySigOf = (entry) => entry?.sig ?? entry;
   const topologyNameOf = (entry) => typeof entry?.name === 'string' && entry.name ? entry.name : null;
 
@@ -4189,8 +4079,6 @@
     const owner = unique[0].owner || unique[0];
     const deferRefresh = doc.rootDocument?.kind === 'assembly'
       && (owner.kind === 'body' || owner.kind === 'occurrence');
-    // The final semantic set owns highlighting. Refresh once after both the
-    // primary body/occurrence and the complete multi-selection are installed.
     selectV6Entity(unique[0], { deferRefresh });
     v6SemanticSelection = unique;
     if (deferRefresh) {
@@ -4510,10 +4398,6 @@
   }
 
   function v6ComparableHostState(snapshot) {
-    // Renderer settlement is derived from the semantic UI/document state and
-    // can advance between two otherwise equivalent human-input observations.
-    // Excluding it here prevents a completed frame from being misreported as
-    // a second human UI change.
     const {
       renderState: _renderState,
       renderedDocumentRevision: _renderedDocumentRevision,
@@ -4541,10 +4425,6 @@
 
   function captureV6HumanState(event) {
     if (event?.target?.closest?.('#bw-agent-activity, .ws-agent-pair')) return;
-    // A model-tree disclosure has a dedicated captured `toggle` listener
-    // below. Let that settled event be the single authoritative revision;
-    // the preceding click can otherwise sample the <details> default action
-    // in a separate task and report one human gesture twice.
     if (event?.type === 'click' && event?.target?.closest?.('summary[data-v6-control-id^="tree.section."]')) return;
     if (!v6InteractionRuntime || v6ApplyingSemanticAction || v6HostCaptureQueued) return;
     v6HostCaptureQueued = true;
@@ -4768,10 +4648,6 @@
             ? 'Return to assembly requires an active assembly edit context.'
             : 'This command requires an active assembly document.');
       }
-      // Selection and command-context preconditions are deliberately checked by
-      // openV6AgentCommand/openAssemblyCommand during ordered application. A
-      // batch may establish its selection in an earlier action, so inspecting
-      // the pre-batch selection here would reject a valid atomic sequence.
     }
     if (action.kind === 'command.bindSelection') {
       const field = v6AdvertisedCommandField(action.fieldId);
@@ -6899,8 +6775,6 @@
       }
     }
     if (v6AgentCommandDraft.commandId === 'assembly.feature' && fieldId === 'targetBodies') {
-      // Resolve and validate every runtime body before mutating the visible
-      // draft so a late invalid target cannot partially replace a valid set.
       assemblyFeatureTargetsFromBodySelections(entities);
     }
     invalidateV6CommandPreview();
@@ -7454,9 +7328,6 @@
         cancelV6PreviewRecord();
       }
       const candidate = liveAgentService.previewSnapshot(preview.previewId, preview.baseRevision);
-      // Render detached geometry in a disposable kernel worker. validate-v5
-      // intentionally omits mesh buffers, while using the authoritative
-      // rebuild worker here would contaminate its retained committed cache.
       const validationResult = await isolatedKernelCall('rebuild', documentRevision, {
         document: candidate.project,
       });
@@ -8917,9 +8788,6 @@
       if (lightweightProject?.hydrating) await lightweightProject.hydrationPromise;
       assertCurrentDocumentTarget(mutation.target);
       if (mutation !== latestDocumentMutation) throw new agentTools.CadAgentError('REVISION_CONFLICT', 'The lightweight document was superseded before exact loading.');
-      // A scoped request may have deliberately upgraded an unsupported closure
-      // to the complete build while this barrier was waiting. Keep its exact
-      // receipt; only an unresolved preview needs to start the full load.
       if (mutation.lightweight) {
         if (!lightweightProject) throw new agentTools.CadAgentError('REVISION_CONFLICT', 'The lightweight document no longer has its current display state.');
         loadFullExactProject();
@@ -8999,9 +8867,6 @@
 
   function getV6InteractionRuntime() {
     if (!v6InteractionRuntime) {
-      // Event cursors are local to one interaction runtime and restart from 1
-      // after reconnect. Keep historical rows, but never dedupe a new runtime
-      // against cursor values emitted by the previous session.
       agentFlightEventCursors.clear();
       v6InteractionRuntime = new v6InteractionTools.CadStudioInteractionRuntime({
         projectId: () => projectId,
@@ -9500,9 +9365,6 @@
           message.args.actions[0]?.kind === 'application.navigate' &&
           message.args.actions[0]?.target === 'cad-home';
         if (navigation) {
-          // Deliver the structured settlement before unloading Studio. The
-          // agent never has to infer success from a severed bridge, while the
-          // visible page still follows the same root link as the human Exit.
           setTimeout(() => window.location.assign('/'), 120);
         }
       } catch (reason) {
@@ -9549,8 +9411,6 @@
     const actor = metadata.actor || 'human';
     const blocked = blockedHumanDocumentMutation(actor);
     if (blocked) return blocked;
-    // Run the mutation (and normalization) BEFORE touching the stacks: a
-    // throwing mutation must leave undo history exactly as it was.
     const historyEntry = documentHistoryTools.createStudioDocumentHistoryEntry(label, doc);
     const snap = historyEntry.snap;
     const previous = doc;
@@ -9963,8 +9823,6 @@
     return commitHumanOperations(label, operations);
   }
 
-  // Shared post-change pipeline: prune dead selection, persist, re-render,
-  // rebuild. Used by commit() and replaceDocument().
   function afterDocumentChange(recoveryLabel = null, { preview = null } = {}) {
     cancelScheduledKernelRestart();
     if (preview) beginLightweightProject(preview);
@@ -9978,9 +9836,6 @@
         kind: 'turbine', revision: commandRevision,
       });
     }
-    // Generated artifacts and recovery receipts are exact-document evidence.
-    // A document mutation invalidates them immediately, before any asynchronous
-    // persistence/kernel settlement can expose the new revision.
     latestRecoveryReceipt = null;
     latestArtifactState = {
       status: 'idle',
@@ -9990,8 +9845,6 @@
     pendingGeneratedArtifacts.clear();
     const nextSelectionScope = JSON.stringify([doc.projectId, doc.rootDocument]);
     if (selectionDocumentScope !== null && selectionDocumentScope !== nextSelectionScope) {
-      // Runtime body IDs belong to the active definition. The previous kernel
-      // result cannot validate selection after navigation, including Undo/Redo.
       v6SemanticSelection = [];
       selectedFeatureId = selectedBodyId = selectedOccurrenceId = selectedMateId = null;
       selectedAssemblyFeatureId = selectedDatumId = selectedSketchId = null;
@@ -10073,8 +9926,6 @@
       lightweight: Boolean(preview),
     };
     latestDocumentMutation = mutation;
-    // Normal interactive edits remain fire-and-forget, while agent/recovery
-    // callers retain the original rejecting promises as explicit barriers.
     persistencePromise.catch(() => {});
     kernelPromise?.catch(() => {});
     return mutation;
@@ -10126,11 +9977,6 @@
     return mutation;
   }
 
-  // --- mode coordinator -----------------------------------------------------
-  // One discriminated state object owns "what is the user doing". Every
-  // editor announces open/close through setMode; entering a working mode
-  // from another working mode is a coordination bug (the feature buttons
-  // cancel the previous owner first), surfaced via console + label.
   let mode = { kind: 'idle' };
   const MODE_TEXT = {
     idle: () => {
@@ -10150,8 +9996,8 @@
     rebuilding: () => 'Rebuilding…',
   };
   const isWorking = (k) => k !== 'idle' && k !== 'rebuilding';
-  const modeLog = []; // recent mode kinds, for the automated checks
-  let currentOpType = null; // feature type owning the active operation (ribbon pressed state)
+  const modeLog = [];
+  let currentOpType = null;
   let preferredWorkspace = 'solid';
   let activeWorkspace = 'solid';
   const WORKSPACE_META = {
@@ -10227,9 +10073,6 @@
       showWorkspace(b.dataset.workspace, false, 'human');
     });
   });
-  // Ribbon tabs may surface the same real command in more than one context.
-  // Proxies keep one canonical control per command, avoiding duplicate IDs and
-  // duplicate feature state while preserving the dense desktop-CAD ribbon.
   document.querySelectorAll('[data-command-target]').forEach((b) =>
     b.addEventListener('click', () => {
       const target = $(b.dataset.commandTarget);
@@ -10249,9 +10092,6 @@
     }),
   );
   function setMode(next) {
-    // Passive recovery notices must never sit on top of an active modeling
-    // command. Starting work dismisses them immediately; their content stays
-    // available in Project > Recover.
     if (isWorking(next.kind) && next.kind !== mode.kind) hideTransitionToast(true);
     modeLog.push(next.kind);
     if (modeLog.length > 200) modeLog.shift();
@@ -10273,9 +10113,6 @@
     if (sketchTab) {
       const unavailableReason = sketchEntryUnavailableReason();
       const reason = $('bw-sketch-entry-reason');
-      // Sketch is a first-class ribbon tab, not a late-boot capability. Keep
-      // it enabled like every other workspace and explain any document-level
-      // precondition when the user invokes it.
       sketchTab.disabled = false;
       sketchTab.removeAttribute('aria-disabled');
       if (unavailableReason) {
@@ -10306,7 +10143,6 @@
   }
   const refreshModeLabel = () => setMode(mode);
 
-  // Keyboard: global shortcuts must not fire while a field has focus.
   const inField = () => {
     const el = document.activeElement;
     return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
@@ -10323,10 +10159,6 @@
     }
   });
 
-  // --- named parameters + expressions --------------------------------------
-  // Dimensions may be plain numbers or expressions over the parameters
-  // panel ("wall*2 + 1in"). The shared safe evaluator also supports units,
-  // comparisons, functions, constants and exponentiation without eval().
   function evalExpr(input, params) {
     const resolved = Object.create(null);
     const resolving = new Set();
@@ -10343,10 +10175,7 @@
     return expressionTools.evaluateStudioExpression(input, resolveParameter, { allowedNames: new Set(Object.keys(params)) });
   }
   const paramMap = () => Object.fromEntries(editableParameterRows().map(({ parameter }) => [parameter.name, parameter.value]));
-  /** Strict: throws with a clear message (used at rebuild). */
   const N = (v) => evalExpr(v, paramMap());
-  /** Safe: for canvas drawing — falls back so a bad expression can't blank
-   *  the sketcher while the user is mid-edit. */
   const NS = (v, fb) => {
     try {
       return evalExpr(v, paramMap());
@@ -12963,9 +12792,6 @@
       if (entity?.owner || entity?.kind !== 'body') {
         throw new v6InteractionTools.CadUiError('COMMAND_FIELD_INVALID', 'Assembly feature target ' + (index + 1) + ' must be a body selection.');
       }
-      // Runtime body IDs are opaque. Resolve the published body record and its
-      // occurrence metadata; never infer occurrence/body ownership by splitting
-      // the ID because schema-5 IDs may themselves contain colons.
       const result = lastBodyResults.find((entry) => entry.bodyId === entity.id);
       const target = assemblyFeatureTargetFromBodyResult(result);
       const key = target.occurrenceId + '\u0000' + target.partId + '\u0000' + target.bodyId;
@@ -13130,9 +12956,6 @@
 
   function openAssemblyCommand(command, mateKind = null, mateId = null) {
     if (!v5Dialog || !v5Fields) return;
-    // Changing commands must also change dialog modality. In particular, a
-    // Fixed mate is modal while reference-based mates stay modeless so their
-    // faces can be picked in the viewport.
     if (v5Dialog.open) closeV5Command();
     const candidate = v5RuntimeTools.decorateStudioV5Project(v5RuntimeTools.canonicalStudioV5Project(doc));
     const isCreate = command === 'create';
@@ -14180,10 +14003,6 @@
 
   document.querySelectorAll('[data-v5-command]').forEach((button) => button.addEventListener('click', () => openV5Command(button.dataset.v5Command)));
 
-  // --- persistent face direct editing -------------------------------------
-  // Direct edits deliberately have their own human surface. The draft lives
-  // only in DOM controls; the document is copied and validated only on Apply,
-  // so Cancel cannot leave a partially-authored feature behind.
   const directEditDialog = $('bw-direct-edit');
   const directEditForm = $('bw-direct-edit-form');
   const directEditName = $('bw-direct-edit-name');
@@ -14214,8 +14033,6 @@
       try {
         selected.push({ bodyId: entry.owner.id, reference: v6StoredTopologyReference(entry) });
       } catch {
-        // Unnamed subshapes are intentionally absent from a persistence-bound
-        // feature authoring surface.
       }
     }
     return selected;
@@ -14234,7 +14051,7 @@
       if (entry.owner?.kind !== 'body' || entry.owner.id !== bodyId ||
           entry.topologySignature?.kind !== 'face' || entry.expectedGeometry !== geometry) continue;
       try { push(v6StoredTopologyReference(entry), true); }
-      catch { /* unnamed topology is not authorable */ }
+      catch { }
     }
     for (const reference of stored.filter(Boolean)) push(reference, false);
     return choices;
@@ -14764,8 +14581,6 @@
     latestRequestedRevision = revision;
     if (mode.kind === 'idle' || mode.kind === 'rebuilding') setMode({ kind: 'rebuilding' });
     if (!partFeatures().length && !(v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly')) {
-      // A cleared assembly keeps its project ID. Drop its grown WASM heap
-      // before another definition pool can start for the same project.
       if (lastBodyResults.some(body => body.occurrenceInstance)) compactIdleKernel();
       setMeshData(null);
       lastBodyResults = [];
@@ -14778,8 +14593,6 @@
       lastKernelWarnings = [];
       latestAppliedRevision = revision;
       if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics();
-      // If the kernel has been used, release its retained B-rep after any
-      // older queued rebuild. Do not create/load the worker for a blank first run.
       if (kernelWorker) kernelCall('release', revision).catch(() => {});
       renderHistory();
       const emptyError = $('bw-cmd-err');
@@ -14798,12 +14611,6 @@
     }
     let response;
     try {
-      // OpenCascade's Emscripten allocator cannot return grown linear-memory
-      // pages to the browser. Recreate the isolated worker at a bounded edit
-      // interval so transient preview/rebuild peaks do not become retained
-      // process memory. The committed document and GPU template cache remain
-      // authoritative; the replacement worker performs an ordinary cold
-      // rebuild and preserves selections/history.
       if (v5RuntimeTools.isStudioV5Project(doc)
         && successfulV5Rebuilds >= KERNEL_COMPACTION_REBUILD_INTERVAL) compactIdleKernel();
       response = await kernelCall('rebuild', revision, {
@@ -14836,7 +14643,6 @@
       }
       return null;
     }
-    // A slow earlier rebuild must never overwrite a newer requested state.
     if (response.revision !== latestRequestedRevision) {
       if (strict) {
         throw new agentTools.CadAgentError('REVISION_CONFLICT', 'A newer document rebuild superseded the requested kernel settlement.', {
@@ -15000,9 +14806,6 @@
     };
   }
 
-  // Topology metadata is extracted in the worker. The UI retains only
-  // serializable persistent names and signature snapshots, never OpenCascade
-  // wrappers on the main thread.
   const faceSig = (face) => deepCopy(topologySigOf(face));
   const faceMatches = (reference, face) => {
     const requested = topologySigOf(reference);
@@ -15020,13 +14823,13 @@
     return signatureMatches(topologySigOf(reference), topologySigOf(live));
   }
 
-  let edgeLines = []; // one pickable/rendered LineSegments batch per body
-  let cosmeticThreadLines = []; // persisted evidence-derived cosmetic helices
-  let solidMesh = null; // the shaded mesh, for face raycasts
-  let faceRanges = []; // [{t0, t1, faceId}] triangle ranges per B-rep face
-  let faceByHash = new Map(); // faceId -> serializable planar-face metadata
-  let bodyMeshes = new Map(); // body id -> independently selectable shaded mesh
-  let bodyTemplateCache = new Map(); // source key -> reusable GPU geometry and topology
+  let edgeLines = [];
+  let cosmeticThreadLines = [];
+  let solidMesh = null;
+  let faceRanges = [];
+  let faceByHash = new Map();
+  let bodyMeshes = new Map();
+  let bodyTemplateCache = new Map();
   let sectionCapObjects = [];
   let sectionCapFingerprint = null;
   let sceneBatchFingerprint = null;
@@ -15264,12 +15067,6 @@
   const clippingStyle = (material) => (material?.clippingPlanes || [])
     .map((plane) => [plane.normal.x, plane.normal.y, plane.normal.z, plane.constant]);
 
-  // BatchedMesh relies on WEBGL_multi_draw for one physical draw. Chrome's
-  // software renderer and older integrated GPUs do not expose that extension,
-  // so a 160-body assembly silently falls back to hundreds of draws. Merge the
-  // already-tessellated instance geometry instead: exact per-body meshes stay
-  // available as hidden picking proxies, while each visible material bucket is
-  // one physical draw on every WebGL2 implementation.
   function mergedMeshGeometry(meshes, includeColors = false) {
     const positions = [];
     const normals = [];
@@ -15346,8 +15143,6 @@
     if (!bounds || bounds.isEmpty()) return null;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
-    // Avoid zero-area boxes for sheet-like imported geometry while keeping
-    // the preview faithful to the body's actual local bounds.
     size.set(Math.max(size.x, 0.02), Math.max(size.y, 0.02), Math.max(size.z, 0.02));
     const geometry = new THREE.BoxGeometry(size.x, size.y, size.z);
     geometry.translate(center.x, center.y, center.z);
@@ -15465,15 +15260,10 @@
   }
 
   function setMeshData(mesh) {
-    // Both exact and display-only document replacement must release semantic
-    // references before their backing GPU objects are discarded.
     v6TopologyCache = null;
     clearV6SelectionOverlays();
     clearSectionCaps();
     clearLightweightProject();
-    // A document rebuild can finish while a new Press / Pull draft is already
-    // visible. Replace only committed geometry so that late kernel output does
-    // not erase the live draft preview underneath the user's pointer.
     const draftPreviews = partGroup.children.filter((child) => child.userData?.pressPullPreview);
     clearCosmeticThreadLines();
     clearSceneBatches();
@@ -15509,9 +15299,6 @@
       faceRanges.push({ t0: g.start / 3, t1: (g.start + g.count) / 3, faceId: g.faceId });
     }
     for (const face of mesh.planarFaces || []) faceByHash.set(face.faceId, face);
-    // Exact B-rep edge polylines and signatures were extracted in the worker.
-    // Render them as one disconnected LineSegments batch so a complex part
-    // does not become one GPU draw call per topological edge.
     const edges = edgeBatch(mesh.edges || []);
     if (edges.entries.length) {
       const line = new THREE.LineSegments(edges.geometry, EDGE_MAT.clone());
@@ -15521,7 +15308,6 @@
       partGroup.add(line);
       edgeLines.push(line);
     }
-    // Keep the translucent draft above the rebuilt committed body.
     for (const preview of draftPreviews) partGroup.add(preview);
   }
 
@@ -15531,8 +15317,6 @@
     return null;
   }
 
-  // Worker placements use a scene basis, while vertices and all children of
-  // partGroup use CAD coordinates. partGroup applies the CAD-to-scene rotation.
   function sceneMatrixToCad(matrix) {
     const cadToScene = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
     const sceneToCad = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
@@ -15883,8 +15667,6 @@
     mesh.material.emissive?.setHex(selected ? 0x102f46 : 0x000000);
   }
 
-  // A settled tree click changes the highlight, not the assembly geometry.
-  // Reuse the exact placement, visibility and clipping of the current batches.
   function refreshTreeHighlight() {
     if (mode.kind !== 'idle' || latestAppliedRevision !== documentRevision || !sceneBatchObjects.length
         || doc.rootDocument?.kind !== 'assembly' || assemblyEditContextTools.studioAssemblyEditContext(doc)) {
@@ -15910,10 +15692,6 @@
 
   function syncBodyMeshState() {
     const isAssembly = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
-    // The floor grid is useful construction context for a part, but it reads
-    // as geometry slicing through exploded and inspection-heavy assemblies.
-    // Assembly documents get the same clean presentation viewport every time;
-    // switching back to a part restores the grid here.
     syncConstructionGridVisibility();
     const editContext = v5RuntimeTools.isStudioV5Project(doc)
       ? assemblyEditContextTools.studioAssemblyEditContext(doc)
@@ -15984,9 +15762,6 @@
         cosmeticLine.material.clipIntersection = activeSectionPlanes(result).intersection;
       }
     }
-    // Demand-driven rendering may not submit a frame before callers perform
-    // picking or query rendered bounds. Keep the CAD-to-scene parent rotation
-    // and every reused child transform current at the same state boundary.
     partGroup.updateMatrixWorld(true);
     const activeBodyId = part?.metadata?.activeBodyId;
     const activeMesh = editContext
@@ -15995,10 +15770,6 @@
     const selectedMesh = editContext
       ? [...bodyMeshes.values()].find((mesh) => mesh.userData.editContextRole === 'active' && lastBodyResults.find((entry) => entry.bodyId === mesh.userData.bodyId)?.sourceBodyId === selectedBodyId)
       : bodyMeshes.get(selectedBodyId);
-    // A typed command changes the document synchronously while its first
-    // multi-body worker reply is still in flight. Keep the valid display and
-    // picking mesh during that brief hand-off; an empty body
-    // response still clears it in setBodyMeshData() before reaching here.
     if (bodyMeshes.size) {
       solidMesh = (activeMesh?.visible && activeMesh) || (selectedMesh?.visible && selectedMesh) || [...bodyMeshes.values()].find((mesh) => mesh.visible) || null;
     }
@@ -16125,10 +15896,6 @@
     edgeLines = nextLines;
     buildCosmeticThreadLines(bodies);
     for (const preview of draftPreviews) if (preview.parent !== partGroup) partGroup.add(preview);
-    // rebuild() immediately follows this geometry swap with renderHistory(),
-    // whose body-tree pass synchronizes visibility, appearance, placement,
-    // bounds, and section caps. Running the same pass here rebuilt every
-    // section stencil twice for each exact edit.
   }
 
   const faceForRange = (range) => range && faceByHash.get(range.bodyId ? range.bodyId + ':' + range.faceId : range.faceId);
@@ -16136,7 +15903,6 @@
     (!range.mesh || range.mesh === hit.object) && hit.faceIndex >= range.t0 && hit.faceIndex < range.t1,
   );
 
-  // --- body + history tree -------------------------------------------------
   function renderDatums() {
     const tree = $('bw-datum-tree');
     const summary = $('bw-datum-summary');
@@ -16318,8 +16084,6 @@
   }
 
   function resolveDocumentConstrainedSketch(part, sketchId, options) {
-    // Member editors pass a transient part. Resolve linked geometry against
-    // that draft so deleted/edited members cannot reappear from committed data.
     const project = doc.partDefinitions.some((entry) => entry === part) ? doc : {
       ...doc, partDefinitions: doc.partDefinitions.map((entry) => entry.id === part.id ? part : entry),
     };
@@ -16573,9 +16337,6 @@
         context.push(...resolved.solved.entities.filter((entity) =>
           prefixes.some((prefix) => entity.id.startsWith(prefix))));
       } catch {
-        // The authoritative transaction remains fail closed. Context geometry
-        // is an editor aid and must never make an otherwise invalid graph look
-        // editable.
       }
     }
     return context;
@@ -17165,8 +16926,6 @@
     }
     if (!deferRefresh) {
       if (doc.rootDocument?.kind === 'assembly') {
-        // Selecting an existing occurrence changes no tree structure or
-        // feature history. Keep the current rows and update their state.
         revealAssemblyTreeRow({ kind: 'body', id: bodyId });
         syncAssemblySelectionRows();
         renderContext();
@@ -17813,7 +17572,6 @@
     }
   });
 
-  // --- history panel -------------------------------------------------------
   function renderV6RevisionHistory() {
     const list = $('bw-v6-revision-history');
     if (!list) return;
@@ -17980,9 +17738,6 @@
         summary.textContent = partFeatures().length + ' feature' + (partFeatures().length === 1 ? '' : 's');
       }
     }
-    // Kernel replies rebuild the history DOM. If the guided tour is pointing
-    // at a feature row while that happens, rebind its highlight to the fresh
-    // node instead of leaving the walkthrough visibly detached.
     const openTour = $('bw-tour');
     if (openTour && !openTour.hidden) queueMicrotask(() => {
       if (!openTour.hidden) refreshTourTarget();
@@ -18090,7 +17845,6 @@
     $('bw-history').querySelectorAll('.dragging').forEach((row) => row.classList.remove('dragging'));
   });
 
-  // --- parameters panel ----------------------------------------------------
   function editableParameterRows() {
     const rows = (doc.parameters || []).map(parameter => ({ parameter, partId: null }));
     if (doc.rootDocument?.kind === 'part') {
@@ -18226,10 +17980,6 @@
     }]);
   });
 
-  // --- part configurations + deterministic design table ------------------
-  // This surface never edits document objects. Every mutation asks the
-  // schema-5 configuration runtime for a detached candidate, then gives that
-  // candidate to commit() for one undoable persistence/rebuild transaction.
   const configurationDialog = $('bw-configurations');
   let selectedPartConfigurationId = null;
   let configurationDesignTableDirty = false;
@@ -18764,7 +18514,6 @@
     if (imported) syncPartConfigurationDesignTable(true);
   });
 
-  // --- persistence ---------------------------------------------------------
   let storageWriteSequence = 0;
   let latestStorageWrite = Promise.resolve();
   let latestStorageSettlement = Promise.resolve(null);
@@ -18876,8 +18625,6 @@
         cause: String(error?.message || error),
       });
     });
-    // Preserve the historical non-throwing UI write chain, while settlement
-    // callers retain the strict promise and typed failure.
     latestStorageWrite = latestStorageSettlement.catch(() => undefined);
     return {
       settlement: latestStorageSettlement,
@@ -19017,8 +18764,6 @@
     const bodies = [];
     for (const body of lastBodyResults) {
       const mesh = bodyMeshes.get(body.bodyId);
-      // Suppressed geometry can be absent; it must not be replaced with a
-      // synthetic bounding box or promoted from a previous successful result.
       if (!mesh) { if (body.suppressed) continue; return null; }
       const sourceKey = projectFileTools.studioDisplaySourceKey(body);
       if (!templates.has(sourceKey)) {
@@ -19044,8 +18789,6 @@
     const button = $('bw-save-lightweight');
     button.disabled = true;
     try {
-      // Snapshot both sides before asynchronous hashing. Subsequent edits can
-      // never combine a newer document with this older display projection.
       const snapshot = v5RuntimeTools.canonicalStudioV5Project(doc);
       const preview = currentLightweightPreview();
       const result = await projectFileTools.encodeStudioProjectFile(snapshot, { preview });
@@ -19108,8 +18851,6 @@
     if (!mutation?.kernelPromise) return;
     const openTarget = { ...mutation.target };
     const cameraGeneration = v6CameraTransitionGeneration;
-    // Navigation may change coordinate frames. Wait for that exact document,
-    // and never override a later user camera choice or document mutation.
     mutation.kernelPromise.then(settlement => {
       if (settlement?.exactGeometry !== true || !(settlement.bodyCount > 0)
         || settlement.kernelRevision !== openTarget.kernelRevision
@@ -19138,8 +18879,6 @@
   ) {
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'before-pre-open-save');
-    // Finish all document normalization and preview eligibility checks before
-    // changing project identity, history, protection state or visible meshes.
     const importedDocument = normalizeDoc(imported.document);
     const preview = imported.preview?.documentHash === v5RuntimeTools.studioV5CanonicalHash(importedDocument) ? imported.preview : null;
     const previewRejected = Boolean(imported.preview && !preview) || Boolean(imported.warnings?.length);
@@ -19221,9 +18960,6 @@
     };
   }
 
-  // DXF profile import is a document mutation, not a project replacement: the
-  // typed sketch.importDxf operation lands the parsed profile as one
-  // first-class constraint-native sketch in the active part.
   function importDxfProfileIntoActivePart(bytes, filename) {
     const text = new TextDecoder().decode(bytes);
     const id = 'dxf-import-' + newId();
@@ -19243,7 +18979,7 @@
   $('bw-open-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    e.target.value = ''; // allow re-opening the same file later
+    e.target.value = '';
     pendingFileOpenController?.abort(new Error('An earlier import was superseded by a newer file selection.'));
     const controller = new AbortController();
     pendingFileOpenController = controller;
@@ -19278,7 +19014,6 @@
     }
   });
 
-  // --- export --------------------------------------------------------------
   function selectedExportBodyIds() {
     if (!v5RuntimeTools.isStudioV5Project(doc)) return [];
     const explicit = exportBodyIds.size > 0 || Boolean(selectedBodyId);
@@ -19417,11 +19152,6 @@
     return null;
   }
 
-  // --- 2D drawing sheet ------------------------------------------------------
-  // Third-angle layout: front bottom-left, top above it, right beside it, the
-  // pictorial iso top-right. One scale for the ortho views, snapped to a
-  // standard drawing scale; overall dimensions read straight off the exact
-  // projection extents (model mm).
   async function generateDrawingResult(views = null, { pdfOutput = false } = {}) {
     const hasBodies = v5RuntimeTools.isStudioV5Project(doc)
       ? lastBodyResults.some((body) => body.visible !== false && !body.suppressed)
@@ -20860,8 +20590,6 @@
       frame.dataset.sourceRevision = String(generated.sourceRevision);
       frame.setAttribute('aria-hidden', 'true');
       Object.assign(frame.style, { position: 'fixed', left: '-10000px', top: '0', width: '297mm', height: '210mm', border: '0', opacity: '0', pointerEvents: 'none' });
-      // srcdoc inherits the document's origin and CSP. It needs neither the
-      // browser PDF viewer nor a blob/network navigation to start printing.
       await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Print pages did not load within 15 seconds. Download the PDF to print it.')), 15_000);
         frame.addEventListener('load', () => { clearTimeout(timeout); resolve(); }, { once: true });
@@ -20883,8 +20611,6 @@
         dialog.dataset.printState = 'returned';
         dialog.dataset.afterPrintCount = String(Number(dialog.dataset.afterPrintCount) + 1);
         setDrawingPdfOutputState({ busy: false, status: '' });
-        // Retain a short observable lifetime after the native dialog returns;
-        // a new print always replaces the previous frame immediately.
         setTimeout(dispose, 5_000);
       }, { once: true });
       dialog.dataset.printState = 'requested';
@@ -20910,7 +20636,6 @@
     startOperation(openClearDecision, { nextLabel: 'clear this part' });
   });
 
-  // --- 2D sketcher ---------------------------------------------------------
   const sketch = (() => {
     const wrap = $('bw-sketch');
     const canvas = $('bw-sketch-canvas');
@@ -20921,23 +20646,20 @@
     wrap.addEventListener('change', captureV6HumanCommandInput);
     pressPull.addEventListener('input', captureV6HumanCommandInput);
     pressPull.addEventListener('change', captureV6HumanCommandInput);
-    let feature = null; // DRAFT copy being edited; the document is untouched until Apply
+    let feature = null;
     let reusableMemberTarget = null;
     let isNew = false;
     let tool = 'rect';
-    let pending = null; // in-progress placement
+    let pending = null;
     let view = { cx: 0, cy: 0, pxPerMm: 6 };
     let selShape = null;
     let refOutline = [];
     let previewGroup = null;
     let previewCamera = null;
     let pullDrag = null;
-    // Constraint-driven sketches: the draft's sketch.constrained is the
-    // source of truth; the solver renders solved geometry and the panel
-    // edits driving dimensions. Inline shapes stay the display fallback.
     let solverModulePromise = null;
-    let solverModule = null; // resolved module — lets post-preload work run synchronously
-    let solvedConstrained = null; // last solve of the draft's constrained sketch
+    let solverModule = null;
+    let solvedConstrained = null;
     let solveGeneration = 0;
     let activeSketchDrag = null;
     const MAX_SKETCH_DRAG_LATENCY_SAMPLES = 512;
@@ -20956,7 +20678,7 @@
       settleLatencyMs: null,
       droppedLatencySamples: 0,
     };
-    let dimBadgeHits = []; // canvas-space boxes for click-to-edit dimensions
+    let dimBadgeHits = [];
     let lastGeometryVisuals = [];
     let lastContextVisuals = [];
     let liveReusableContextEntities = [];
@@ -20999,15 +20721,10 @@
       }
       return inferModulePromise;
     }
-    // Once open() has preloaded a module, callers run synchronously so the
-    // close-click -> region-recognized flow has no visible async gap.
     function withModule(loaded, ensure, run) {
       if (loaded()) { run(); return; }
       ensure().then(() => run()).catch(() => {});
     }
-    // Existing constraint-native sketches keep inferred constraints. Blank
-    // Line, Arc, and Spline workflows also enter this model; inline-shape
-    // sketches remain inline so editing never rewrites authored data.
     const constrainedDrawing = () => isConstrained();
     function materializeConstrainedChain(rawPts, { closed = true, construction = false } = {}) {
       withModule(() => inferModule && solverModule, () => Promise.all([ensureInfer(), ensureSolver()]), () => {
@@ -21079,9 +20796,6 @@
       syncShapePanel();
       return true;
     }
-    // Project the reference outline (the face being sketched on) into the
-    // constrained model as fixed construction geometry, so new geometry can
-    // snap, chain, and dimension against the body's real edges.
     function projectReferenceOutline() {
       if (!feature) return;
       if (!isConstrained() && feature.sketch.shapes.length > 0) {
@@ -21192,8 +20906,6 @@
         captureV6HumanCommandInput({ target: { name: 'sketch' } });
       });
     }
-    // Constrained entities with solved coordinates substituted — mirror and
-    // offset compute against what the user sees, not the stored guesses.
     function solvedEntitiesSnapshot() {
       const constrained = feature?.sketch?.constrained;
       if (!constrained) return [];
@@ -21368,8 +21080,6 @@
           solvedConstrained = { ...result, byId, loops: loopResult.status === 'ok' ? loopResult.loops : null };
           if (loopResult.status === 'ok') {
             feature.sketch.shapes = constrainedLoopsToShapes(loopResult.loops);
-            // Constrained mode has no shape-level selection; keep the latest
-            // regenerated profile selected so Press / Pull stays reachable.
             selShape = feature.sketch.shapes[feature.sketch.shapes.length - 1] || null;
           }
         } else {
@@ -21414,9 +21124,6 @@
     let deferredCommit = null;
     let advancedOptionsOpen = false;
     let resultOptionsAvailable = false;
-    // Operation values live in DOM fields until Apply copies them into the
-    // draft — dirty detection must see them too, or a typed Height/Pattern
-    // is silently dropped when another operation starts.
     const opFieldsNow = () =>
       JSON.stringify([
         $('bw-sk-op-h').value,
@@ -21431,11 +21138,6 @@
       ]);
     function open(f, opts) {
       if (activeSketchDrag) cancelActiveSketchDrag('Sketch drag cancelled because another sketch opened.', false);
-      // Transactional edit: work on a deep copy so Cancel discards
-      // everything and undo snapshots never see half-applied changes.
-      // A caller (the face picker) can pass the control that started the
-      // whole operation so focus returns there, not to the face bar it
-      // just hid.
       openerEl = (opts && opts.opener) || document.activeElement;
       reusableMemberTarget = opts?.reusableMemberTarget ? deepCopy(opts.reusableMemberTarget) : null;
       deferredCommit = null;
@@ -21451,8 +21153,6 @@
       liveReusableContextResolved = false;
       openedJson = JSON.stringify(feature);
       refOutline = opts?.refOutline || [];
-      // Select from the DRAFT — selecting from the original would route the
-      // dimension panel's mutations straight into the committed document.
       selShape = feature.sketch.shapes[feature.sketch.shapes.length - 1] || null;
       wrap.hidden = false;
       if (operationControls) operationControls.hidden = Boolean(reusableMemberTarget);
@@ -21505,20 +21205,11 @@
       solvedConstrained = null;
       setTool(isConstrained() ? 'select' : 'rect');
       syncDofPill();
-      // Preload the solver and inference modules so drawing and dimension
-      // edits run without a visible async gap.
       ensureSolver();
       ensureInfer();
       ensureConstraintEditor();
       if (isConstrained()) resolveConstrained();
-      // Workspace activation changes the surrounding ribbon and inspector in
-      // successive animation frames. Follow that short reflow until the
-      // drawing buffer and pointer coordinate space have both settled.
       settleResize();
-      // Centre the view on what matters: the face outline (its plane origin
-      // can be far from the face itself) and any existing shapes. Without
-      // this, sketch-on-face can open onto empty grid with the face off
-      // screen entirely.
       const xs = [], ys = [];
       for (const poly of refOutline) for (const p of poly) { xs.push(p[0]); ys.push(p[1]); }
       for (const s of f.sketch.shapes) {
@@ -21571,8 +21262,6 @@
       };
       open(draft, { ...opts, reusableMemberTarget: target });
     }
-    // The two pattern number fields mean ΔX/ΔY for linear runs and centre
-    // X/Y for circular rings; relabel as the kind changes.
     function syncPatternFields() {
       const kind = $('bw-sk-pat').value;
       $('bw-sk-pat-nums').hidden = kind === 'none';
@@ -21603,8 +21292,6 @@
     }
     $('bw-sk-result')?.addEventListener('change', syncResultFields);
 
-    // Read a dimension field: keeps plain numbers as numbers, keeps valid
-    // expressions as strings, throws (with the field name) otherwise.
     function readDim(id, label) {
       const raw = $(id).value.trim();
       try {
@@ -21868,8 +21555,6 @@
         if (isConstrained() && solvedConstrained && solvedConstrained.status !== 'ok') {
           return say('Resolve the sketch conflict before applying — ' + ((solvedConstrained.diagnostics || [])[0]?.message || 'constraints do not solve.'));
         }
-        // A face sketch drawn outside the face makes detached geometry —
-        // warn (non-blocking) so a floating boss isn't a mystery.
         if (refOutline.length) {
           const xs = [], ys = [];
           for (const poly of refOutline) for (const p of poly) { xs.push(p[0]); ys.push(p[1]); }
@@ -21883,13 +21568,8 @@
         }
         const draft = feature;
         if (!isNew && !partFeatures().some((x) => x.id === draft.id)) {
-          // The feature was deleted while this editor was open (undo, history
-          // delete): applying would resurrect it.
           say('That feature no longer exists — nothing to apply.');
         } else {
-          // Commit after the mode returns to idle (below) so the rebuild's
-          // Rebuilding state is announced instead of being masked by the
-          // still-open editor mode.
           const wasNew = isNew;
           editedFeatureId = wasNew ? null : draft.id;
           deferredCommit = () =>
@@ -21904,9 +21584,6 @@
       const focusTarget = openerEl && document.contains(openerEl) ? openerEl : null;
       openerEl = null;
       setMode({ kind: 'idle' });
-      // Restore focus while the logical destination is enabled. The commit
-      // immediately enters Rebuilding, but aria-disabled keeps this tab in the
-      // accessibility tree and no longer ejects keyboard focus to <body>.
       focusTarget?.focus();
       if (deferredCommit) {
         const run = deferredCommit;
@@ -21990,9 +21667,6 @@
         canvas.height = height;
         draw2d();
       }
-      // Chromium can blur a focused element after the resize event itself.
-      // The bounded settle passes call resize again, so focus recovery belongs
-      // here even when the drawing buffer already has the correct dimensions.
       recoverVisibleSketchFocus();
     }
     function scheduleResize() {
@@ -22006,16 +21680,9 @@
       resize();
       if (frames > 1) requestAnimationFrame(() => settleResize(frames - 1));
       if (frames === 12) {
-        // The exact kernel preview can finish after the first animation-frame
-        // batch and reveal the final inspector/ribbon footprint. Recheck at
-        // bounded milestones; hidden sketches are ignored by resize().
         for (const delay of [50, 250, 1_000]) setTimeout(resize, delay);
       }
     }
-    // Canvas attributes are its drawing buffer, not its layout contract.
-    // Resize explicitly for viewport and control-layout changes; observing the
-    // canvas or its flex siblings here can feed drawing-buffer mutations back
-    // into layout and lock an existing-feature edit in Chromium.
     window.addEventListener('resize', scheduleResize, { passive: true });
 
     function threeShape(s) {
@@ -22162,9 +21829,6 @@
       }
       feature.h = height;
       $('bw-sk-op-h').value = String(height);
-      // Preserve the view the user chose while shaping the solid. Back and
-      // Cancel restore the pre-command camera; a successful Apply should not
-      // make the finished part jump away from the preview.
       leavePressPull(false, true);
       close(true);
     }
@@ -22211,7 +21875,6 @@
       const w = canvas.width / dpr(), h = canvas.height / dpr();
       ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
       ctx.clearRect(0, 0, w, h);
-      // grid
       const step = view.pxPerMm >= 4 ? 1 : view.pxPerMm >= 1.2 ? 5 : 10;
       ctx.strokeStyle = '#24313f';
       ctx.lineWidth = 1;
@@ -22234,7 +21897,6 @@
         ctx.stroke();
       }
       if (!feature) return;
-      // reference outline of the face being sketched on
       if (refOutline.length) {
         ctx.strokeStyle = '#8fa7c0';
         ctx.setLineDash([6, 5]);
@@ -22249,7 +21911,6 @@
         }
         ctx.setLineDash([]);
       }
-      // shapes (constrained sketches draw exact solved entities instead)
       if (isConstrained()) {
         drawReusableMemberContext();
         drawConstrainedSketch();
@@ -22263,7 +21924,6 @@
           ctx.stroke();
         }
       }
-      // pending
       if (pending && pending.kind === 'carc') {
         drawPendingArc();
       } else if (pending && pending.kind === 'mirror') {
@@ -22356,7 +22016,6 @@
       ctx.strokeStyle = '#e67e22';
       ctx.setLineDash([5, 4]);
       ctx.lineWidth = 1.5;
-      // placed picks as dots
       ctx.fillStyle = '#e67e22';
       for (const p of pts) {
         const [px, py] = toPx(p[0], p[1]);
@@ -22370,7 +22029,6 @@
         const [bx, by] = toPx(cursor[0], cursor[1]);
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       } else if (pts.length === 2) {
-        // chord plus, once the cursor bows out, the live three-point arc
         const [ax, ay] = toPx(pts[0][0], pts[0][1]);
         const [bx, by] = toPx(pts[1][0], pts[1][1]);
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
@@ -22389,7 +22047,6 @@
       }
       ctx.setLineDash([]);
     }
-    // Stroke one solved entity (axis pick, offset source) as a highlight.
     function strokeSolvedEntity(entityId, color) {
       const constrained = feature?.sketch?.constrained;
       if (!constrained) return;
@@ -22624,7 +22281,6 @@
       }
       paintBatches(buildPaintBatches(dynamicEntities));
       if (activeSketchDrag) return;
-      // constraint badges + dimension labels
       const lineMid = (line) => { const a = at(line.a), b = at(line.b); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
       const GLYPH = { horizontal: 'H', vertical: 'V', parallel: '∥', perpendicular: '⊥', tangent: '⌒', equal: '=', concentric: '◎', midpoint: '◈', symmetric: '⇔', pointOnLine: '⌁', pointOnCircle: '◦' };
       const anchorOf = (constraint) => {
@@ -22668,7 +22324,7 @@
           resolved = isReference
             ? solverModule.measureSketchDimension(constrained, constraint, { presolved: solvedConstrained })
             : N(constraint.value);
-        } catch { /* label falls back to the raw expression */ }
+        } catch { }
         const label = (constraint.kind === 'radius' ? 'R' : constraint.kind === 'angle' ? '∠' : '') +
           (resolved === null ? (isReference ? '?' : String(constraint.value)) : String(Math.round(resolved * 100) / 100)) +
           (constraint.kind === 'angle' ? '°' : ' mm') +
@@ -22800,9 +22456,6 @@
     }
 
     function updateSketchFromDragResult(result) {
-      // Drag results are fresh, source-independent objects. Adopt them for the
-      // transient draft instead of serializing the entire 500/1,000-entity
-      // sketch twice on every pointer sample.
       feature.sketch.constrained = result.sketch;
       const entities = result.entities || [];
       const baseline = activeSketchDrag.sourceSolved;
@@ -22909,9 +22562,6 @@
       state.pendingTarget = null;
       try {
         const result = sketchDragTools.previewStudioSketchDrag(state.session, target, {
-          // The session baseline is deeply frozen. Reuse its unchanged solved
-          // entries during high-frequency UI previews; authored sketch output
-          // remains a separate deep-owned object.
           reuseFrozenBaselineEntities: true,
         });
         if (activeSketchDrag !== state) return;
@@ -22929,9 +22579,6 @@
     function scheduleSketchDragFrame(state) {
       state.telemetry.scheduledFrames++;
       state.frameRequest = requestAnimationFrame(() => runSketchDragPreview(state, 'raf'));
-      // requestAnimationFrame can be suspended in background tabs and some
-      // embedded/headless browser states. Keep the same coalesced work item
-      // live with a bounded one-frame fallback instead of dropping input.
       state.frameTimer = setTimeout(() => runSketchDragPreview(state, 'timeout'), 16);
     }
 
@@ -23066,7 +22713,6 @@
       }
     }
 
-    // pointer handling: click-click placement, wheel zoom, drag-pan (2nd button or two fingers not handled; single-pointer pan via 'pan' tool)
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const f = Math.exp(-e.deltaY * 0.0015);
@@ -23122,9 +22768,6 @@
     }, { capture: true });
     canvas.addEventListener('dblclick', () => {
       if (tool !== 'poly' || pending?.kind !== 'poly') return;
-      // The closing double-click also registered as ordinary clicks, so the
-      // point list carries duplicates; collapse them (and a wrapped-around
-      // last point) before handing the profile to the kernel.
       const pts = [];
       for (const p of pending.pts) {
         const last = pts[pts.length - 1];
@@ -23152,9 +22795,6 @@
         say(closed ? 'A closed profile needs at least three connected lines.' : 'An open line needs at least two points.');
         return false;
       }
-      // A blank Line sketch starts the constraint-native path just like Arc
-      // and Spline. Existing inline-shape sketches remain inline so editing
-      // never silently rewrites their authored representation.
       if (constrainedDrawing() || feature.sketch.shapes.length === 0) {
         pending = null;
         materializeConstrainedChain(pts, { closed });
@@ -23181,8 +22821,6 @@
 
     function clickAt(mx, my) {
       if (isConstrained()) {
-        // Dimension badges are click-to-edit; draw tools fall through and
-        // materialize new constrained geometry alongside the existing sketch.
         const [cpx, cpy] = toPx(mx, my);
         const hit = dimBadgeHits.find((box) => cpx >= box.x && cpx <= box.x + box.w && cpy >= box.y && cpy <= box.y + box.h);
         if (hit && tool === 'select') { focusConstraintDim(hit.index); return; }
@@ -23193,9 +22831,6 @@
         }
       }
       if (tool === 'arc') {
-        // Arc geometry only exists in constrained sketches. A blank sketch
-        // starts one; an inline-shape sketch cannot mix (the re-solve would
-        // clobber its free shapes).
         if (!isConstrained() && feature.sketch.shapes.length > 0) {
           say('Arc draws into constrained sketches — this sketch uses free shapes.');
           return;
@@ -23348,9 +22983,6 @@
           }
           const result = inferModule.trimEntityAt({ sketch: snapshot, entityId: hit.entityId, at: hit.at, idPrefix: 'sk' + constrained.entities.length });
           if (!result) return;
-          // The trim ran over solved coordinates; splice its structural
-          // outcome back onto the real model so untouched entities keep
-          // their expressions and original guesses.
           const removed = new Set(result.removedEntityIds);
           if (reusableMemberTarget && relationReferencesAny(constrained.relations, removed)) {
             say('Trim would remove geometry used by a reusable-sketch placement relation. Delete or rewrite that relation first.');
@@ -23384,8 +23016,6 @@
           captureV6HumanCommandInput({ target: { name: 'sketch' } });
         });
       } else if (tool === 'spline') {
-        // Splines only exist in constrained sketches; like Arc, a blank
-        // sketch starts one but an inline-shape sketch cannot mix.
         if (!isConstrained() && feature.sketch.shapes.length > 0) {
           say('Spline draws into constrained sketches — this sketch uses free shapes.');
           return;
@@ -23449,8 +23079,6 @@
           }
         }
       } else if (tool === 'select') {
-        // Not findLast: ES2023, missing on the older mobile browsers this
-        // studio explicitly targets.
         selShape = null;
         for (let i = feature.sketch.shapes.length - 1; i >= 0; i--) {
           if (hitShape(feature.sketch.shapes[i], mx, my)) {
@@ -23490,8 +23118,6 @@
     }
     function commitPending() {
       const s = pending;
-      // Two clicks in the same spot make degenerate geometry the kernel
-      // rejects much later with a cryptic error — catch it here instead.
       if (s.kind === 'rect' && (s.w < 1 || s.h < 1)) {
         return say('Click the opposite corner a little further away (1 mm minimum).');
       }
@@ -23527,7 +23153,6 @@
       return false;
     }
 
-    // exact-dimension panel for the selected shape
     function syncConstraintPanel() {
       const p = $('bw-sk-dims');
       const constrained = feature.sketch.constrained;
@@ -23553,9 +23178,6 @@
         return '<option value="' + escAttr(entry.kind) + '"' + (unavailable ? ' disabled' : '') + '>'
           + escAttr(entry.label) + (unavailable ? ' · unavailable for reusable sketches' : '') + '</option>';
       }).join('');
-      // Constraint rows render in exact document order: DOM row order must
-      // always equal the constraint list order, and each row carries its
-      // stable constraint id so tools and tests can target it after rebuilds.
       const constraintRows = (constrained.constraints || []).map((constraint, index) =>
         '<div class="sk-constraint-row" data-constraint-id="' + escAttr(constraint.id ?? '') + '"><code>' + escAttr(labelOf(constraint)) + '</code><span>' + escAttr(constraint.kind) + (constraint.driving === false ? ' · reference' : '') + '</span>'
         + '<button type="button" data-cdel="' + index + '" data-v6-control-id="sketch.constraint.delete" aria-label="Delete ' + escAttr(labelOf(constraint)) + '">Delete</button></div>').join('');
@@ -23648,9 +23270,6 @@
           constraintEditorModule.sketchConstraintEntityOptions(constrained, editorSpec.kind, operand.key).length === 0)
           || (editorSpec.kind === 'pierce' && (Boolean(reusableMemberTarget) || !pierceCurves.length || !piercePlanes.length));
       };
-      // A refused add is never a silent no-op: the solver's actual reason is
-      // surfaced in the panel's own error region next to the add form, in
-      // addition to the transient status line.
       const setConstraintFormError = (message) => {
         const region = $('bw-sk-constraint-error');
         if (region) {
@@ -23769,8 +23388,6 @@
         return;
       }
       const s = selShape;
-      // Dimension fields accept parameter expressions ("wall*2"), so they
-      // are text inputs showing the raw stored value.
       const escAttr = (v) => String(v).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
       const dimensionControlIds = {
         w: 'sketch.shape.dimension.w',
@@ -23908,7 +23525,6 @@
     };
   })();
 
-  // --- edge picker (fillet / chamfer) --------------------------------------
   const picker = (() => {
     const bar = $('bw-pick');
     bar.addEventListener('input', captureV6HumanCommandInput);
@@ -23930,7 +23546,7 @@
       ambiguousReference = false;
       pickCycle = null;
       isNew = !partFeatures().some((x) => x.id === f.id);
-      feature = deepCopy(f); // transactional: document untouched until Apply
+      feature = deepCopy(f);
       setMode({ kind: 'picking-edges', feat: feature.type, count: 0 });
       bar.hidden = false;
       $('bw-pick-title').textContent = (isNew ? 'New ' : 'Edit ') + OP_LABEL[f.type].toLowerCase();
@@ -23939,8 +23555,6 @@
       $('bw-pick-tangent-label').hidden = f.type !== 'fillet';
       $('bw-pick-tangent').checked = f.type === 'fillet' && f.tangentPropagation === true;
       openedTangentPropagation = $('bw-pick-tangent').checked;
-      // Use the kernel's exactly-one rule for each stored reference and target
-      // body. A single ambiguous reference must not turn into a multi-edge edit.
       const available = v6TopologyInventory().filter((entry) => entry.topologySignature.kind === 'edge' && entry._entry?.sig);
       const targetBodyIds = f.resultPolicy?.targetBodyIds || [];
       const scopes = targetBodyIds.length
@@ -23954,8 +23568,6 @@
             matchesSignature: (signature, entry) => sigMatches2(signature, entry._entry.sig) });
           resolved.add(match._entry);
         } catch (error) {
-          // The feature's own rounding can replace a formerly unique edge.
-          // That missing display edge still permits a radius-only edit.
           if (error.code === 'TOPOLOGY_REFERENCE_AMBIGUOUS') ambiguousReference = true;
           else if (error.code !== 'TOPOLOGY_REFERENCE_MISSING') throw error;
         }
@@ -23968,12 +23580,8 @@
       }
       syncCount();
       if (ambiguousReference) say('The stored edge reference is ambiguous. Reselect the intended edge before applying.', true);
-      // A deferred command handoff can leave focus in the now-hidden sketch
-      // form. Put keyboard ownership on the canvas so Escape reliably cancels
-      // the picker instead of merely blurring a stale input.
       renderer.domElement.focus({ preventScroll: true });
     }
-    // Signature-vs-signature comparison (both already quantized).
     const sigMatches2 = (a, b) =>
       Math.abs(a.l - b.l) < 0.05 && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) < 0.05;
 
@@ -23998,10 +23606,6 @@
         feature.r = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
         if (feature.type === 'fillet') feature.tangentPropagation = $('bw-pick-tangent').checked;
         else delete feature.tangentPropagation;
-        // Store the persistent topology name next to its signature snapshot.
-        // An actively picked unnamed edge stays unnamed; it must never inherit
-        // a former name merely because its geometry looks similar. A
-        // radius-only edit with no re-pick keeps feature.edges unchanged below.
         const pickedEntries = edgeLines.flatMap((line) => (line.userData.edgeEntries || [])
           .filter((entry) => entry.sig && line.userData.pickedSignatures?.has(edgeSignatureKey(entry.sig))));
         if (pickedEntries.some((entry) => !topologyNameOf(entry))) {
@@ -24013,8 +23617,6 @@
         }));
         if (picked.length) feature.edges = picked;
         else if (isNew) return say('Pick at least one edge (click the dark lines on the part).');
-        // else: editing — the feature's own rounding replaced the original
-        // edges on screen, so a radius-only edit keeps the stored edges.
         const draft = feature;
         let run = null;
         if (!isNew && !partFeatures().some((x) => x.id === draft.id)) {
@@ -24111,14 +23713,9 @@
       return true;
     }
 
-    // Click-to-toggle edges (with a drag guard so orbiting doesn't pick).
     const ray = new THREE.Raycaster();
     ray.params.Line = { threshold: 1.2 };
     let down = null;
-    // Overlapping-edge disambiguation: when several edges fall inside the
-    // pick threshold at one screen position, repeated clicks at that position
-    // cycle the toggle target through every candidate (nearest first) instead
-    // of always retargeting the nearest edge.
     let pickCycle = null;
     function overlappingEdgeCandidates(ptr) {
       ray.setFromCamera(ptr, camera);
@@ -24176,8 +23773,6 @@
       semanticSelections,
       setSemanticInput,
       setSemanticSelection,
-      // Test-only surface: the overlap candidates the disambiguation cycle
-      // sees at a fractional canvas position, nearest first.
       overlapCandidatesAt: (fx, fy) =>
         overlappingEdgeCandidates(new THREE.Vector2(fx * 2 - 1, -(fy * 2 - 1)))
           .map((candidate) => ({ sig: deepCopy(candidate.signature), distance: candidate.distance })),
@@ -24192,7 +23787,6 @@
     };
   })();
 
-  // Debug handle for automated tests; not part of the public surface.
   window.__bwStudio = {
     sceneInstancingState: () => ({
       renderSerial,
@@ -24207,8 +23801,6 @@
       edgeBatches: sceneBatchObjects.filter((entry) => entry.userData.sceneEdgeBatch).length,
       edgeInstances: sceneBatchObjects.filter((entry) => entry.userData.sceneEdgeBatch)
         .reduce((sum, entry) => sum + (entry.userData.formcadInstanceCount || 0), 0),
-      // The four interleaved matrix attributes own one shared typed array.
-      // Count its payload once; these bytes exclude the original picking proxies.
       edgeBufferBytes: sceneBatchObjects.filter((entry) => entry.userData.sceneEdgeBatch).reduce((sum, entry) => {
         const arrays = new Set(Object.values(entry.geometry.attributes).map((attribute) =>
           attribute.isInterleavedBufferAttribute ? attribute.data.array : attribute.array));
@@ -24262,10 +23854,6 @@
           guideCount: partGroup.children.filter((entry) => entry.userData.directEditGuide).length,
         };
       }
-      // TransformControls normally settles its invisible picker matrices during
-      // the next rendered frame. Browser gates can inspect this hook in the
-      // same task that attached the gizmo, so settle them synchronously before
-      // returning a coordinate intended for a real pointer hit-test.
       transformHelper.updateMatrixWorld(true);
       preview.object.updateMatrixWorld(true);
       camera.updateMatrixWorld(true);
@@ -24288,8 +23876,6 @@
         axis: transformControls.axis,
         dragging: transformControls.dragging,
         handleOrigin: { x: originScreen[0], y: originScreen[1] },
-        // TransformControls' local Z arrow occupies this screen-space ray.
-        // Browser gates still dispatch real pointer events to the canvas.
         pointerStart: { x: originScreen[0] + dx * 28, y: originScreen[1] + dy * 28 },
         pointerEnd: { x: originScreen[0] + dx * 88, y: originScreen[1] + dy * 88 },
         guideCount: partGroup.children.filter((entry) => entry.userData.directEditGuide).length,
@@ -24772,8 +24358,6 @@
       const signature = edgeSignatureForHit(hit);
       return hit && signature ? { sig: signature, dist: hit.distance } : null;
     },
-    // Overlap disambiguation evidence: candidates at the picker's own 1.2 mm
-    // trusted-click threshold, nearest first, plus the current cycle state.
     pickCandidatesAt: (fx, fy) => picker.overlapCandidatesAt(fx, fy),
     pickCycleState: () => picker.cycleStateForTest(),
     pickedEdgeSignatures: () => edgeLines.flatMap((line) =>
@@ -24790,12 +24374,10 @@
       return hit ? { faceIndex: hit.faceIndex, dist: Math.round(hit.distance) } : null;
     },
     pickFace: (i) => {
-      // Test shortcut: return the sig of the i-th planar face.
       const face = [...faceByHash.values()][i];
       return face ? faceSig(face) : null;
     },
     pickSigs: (n) => {
-      // Toggle the first n distinct pickable edges directly (test shortcut).
       const out = [];
       for (const l of edgeLines) {
         const selected = edgeSignaturesForLine(l).filter((signature) => l.userData.pickedSignatures?.has(edgeSignatureKey(signature)));
@@ -24811,9 +24393,6 @@
     },
   };
 
-  // Copy one B-rep face's triangles into a standalone highlight mesh (no
-  // shared GPU buffers — disposing shared attributes would strip the main
-  // mesh). Used by the face picker and the shell picker.
   function buildFaceHighlight(range, color, opacity) {
     const sourceMesh = range?.mesh || solidMesh;
     if (!sourceMesh) return null;
@@ -24851,7 +24430,6 @@
     mesh.material.dispose();
   }
 
-  // --- shell picker (hollow a part, pick the opening faces) ----------------
   const shellPick = (() => {
     const bar = $('bw-shell');
     bar.addEventListener('input', captureV6HumanCommandInput);
@@ -24859,12 +24437,12 @@
     let feature = null;
     let isNew = false;
     let cycleIdx = -1;
-    let cycleMesh = null; // orange preview of the cycled face
+    let cycleMesh = null;
     let touched = false;
     let openedT = '';
     let openerEl = null;
     let deferredCommit = null;
-    const picked = new Map(); // faceId -> {name, sig, mesh}
+    const picked = new Map();
 
     const targetBodyId = () => feature?.resultPolicy?.targetBodyIds?.[0] || selectedBodyId || null;
     const planarRanges = () => faceRanges.filter((range) =>
@@ -24876,16 +24454,13 @@
       currentOpType = 'shell';
       touched = false;
       isNew = !partFeatures().some((x) => x.id === f.id);
-      feature = deepCopy(f); // transactional: document untouched until Apply
+      feature = deepCopy(f);
       setMode({ kind: 'picking-faces', count: 0 });
       cycleIdx = -1;
       bar.hidden = false;
       $('bw-shell-title').textContent = (isNew ? 'New ' : 'Edit ') + 'shell';
       $('bw-shell-t').value = f.t ?? 2;
       openedT = $('bw-shell-t').value;
-      // Preselect openings whose signature still matches (edit case). After
-      // a shell has applied, its opening faces are gone from the display
-      // shape, so this often finds nothing — thickness-only edits still work.
       picked.clear();
       for (const r of planarRanges()) {
         const face = faceForRange(r);
@@ -24922,8 +24497,6 @@
         }));
         if (references.length) feature.faces = references;
         else if (isNew) return say('Pick at least one face to open — that face becomes the mouth of the hollow.');
-        // else: edit with no re-pick keeps the stored openings (they are not
-        // visible on the shelled part), so thickness edits just work.
         const draft = feature;
         if (!isNew && !partFeatures().some((x) => x.id === draft.id)) {
           say('That feature no longer exists — nothing to apply.');
@@ -25108,7 +24681,6 @@
     };
   })();
 
-  // --- face picker (sketch-on-face for extrude / cut) ----------------------
   const facePick = (() => {
     const bar = $('bw-face');
     let draft = null;
@@ -25142,8 +24714,6 @@
       setTimeout(recoverFacePickerFocus, 50);
     }
     function close(toSketch) {
-      // Capture the opener BEFORE hiding the bar — hiding blurs the clicked
-      // button, so document.activeElement would already be <body>.
       const opener = openerEl && document.contains(openerEl) ? openerEl : null;
       bar.hidden = true;
       draft = null;
@@ -25151,8 +24721,6 @@
       $('bw-face-use').hidden = true;
       setMode({ kind: 'idle' });
       openerEl = null;
-      // On cancel, restore focus here; on hand-off, pass the opener to the
-      // sketcher so it restores focus to the ribbon button that started it.
       if (toSketch) return opener;
       if (opener) opener.focus();
       return null;
@@ -25166,9 +24734,6 @@
     $('bw-face-base').addEventListener('click', useBasePlane);
     $('bw-face-cancel').addEventListener('click', () => close(false));
 
-    // Step-through selection: precision clicks are hard on phones, and flat
-    // faces can hide behind each other. Next face highlights each planar
-    // face in turn; Use this face takes it.
     const planarRanges = () => faceRanges.filter((range) => (!range.mesh || range.mesh === solidMesh) && faceForRange(range));
     function clearHighlight() {
       dropHighlight(highlight);
@@ -25257,10 +24822,6 @@
   })();
 
 
-  // --- view presets ---------------------------------------------------------
-  // Fixed directions (three.js is Y-up here); centre and distance come from
-  // the real part bounds — partGroup rotates -90° about X, so a CAD-space
-  // bounding-sphere centre (x,y,z) sits at world (x, z, -y).
   function partView() {
     if (lightweightProject) {
       const box = lightweightRenderer.bounds();
@@ -25316,7 +24877,7 @@
   function syncViewPressed(name) {
     document.querySelectorAll('[data-view], [data-cube-view]').forEach((b) => {
       const viewName = b.dataset.view || b.dataset.cubeView;
-      if (viewName === 'fit') return; // Fit is momentary, not a state
+      if (viewName === 'fit') return;
       b.setAttribute('aria-pressed', viewName === name ? 'true' : 'false');
       b.classList.toggle('on', viewName === name);
     });
@@ -26067,7 +25628,6 @@
     } catch (error) { say(String(error?.message || error)); }
   });
 
-  // Assembly double-click edits the hit part. Standalone flat faces align the view.
   renderer.domElement.addEventListener('dblclick', (e) => {
     if (mode.kind === 'idle' && doc.rootDocument?.kind === 'assembly' && !v5Dialog?.open) {
       const candidates = selectableCandidatesAt(e.clientX, e.clientY);
@@ -26099,17 +25659,12 @@
     const face = faceForRange(range);
     if (!face) return;
     const n = face.sig.n;
-    // CAD Z-up normal -> three Y-up direction
     const dir = new THREE.Vector3(n[0], n[2], -n[1]).normalize();
     const r = partRadius();
     v6CameraTransitionGeneration++;
     frameViewportCamera(orbit.target.clone(), r / 2.1, dir);
   });
 
-  // --- operation coordinator -----------------------------------------------
-  // Single entry point for anything that opens an editor (feature buttons,
-  // history Edit, context Edit). A working mode with untouched state is
-  // dropped silently; touched state asks before being discarded.
   function activeDraftDirty() {
     if (mode.kind === 'sketching' || mode.kind === 'press-pull') return sketch.isDirty();
     if (mode.kind === 'picking-edges') return picker.isDirty();
@@ -26172,9 +25727,6 @@
     if (!request) return false;
     cancelAllEditors();
     runOperation(request.fn);
-    // Closing a modal restores its prior focus after this click handler. Move
-    // focus back to the newly opened command on the next frame so its Escape
-    // and Enter keys are owned by that command, not a now-hidden draft field.
     requestAnimationFrame(focusActiveWorkspace);
     return true;
   }
@@ -26277,7 +25829,6 @@
     return true;
   }
 
-  // --- editable component templates --------------------------------------
   const templateDialog = $('bw-templates');
   let templateLibrary = [];
   let templateCategories = [];
@@ -26398,9 +25949,6 @@
       list.appendChild(card);
     }
     $('bw-template-count').textContent = filtered.length + ' template' + (filtered.length === 1 ? '' : 's');
-    // Refresh the detail pane as well as the cards. The initial beginner
-    // selection is established before the first render, so only updating an
-    // invalid selection would leave the right-hand pane empty on first open.
     setTemplateSelection(
       selectedTemplate && filtered.includes(selectedTemplate)
         ? selectedTemplate
@@ -26412,9 +25960,6 @@
     const module = await templatesReady;
     templateLibrary = module.STUDIO_TEMPLATES;
     templateCategories = module.STUDIO_TEMPLATE_CATEGORIES;
-    // The library contains advanced standards parts and assemblies, but its
-    // first impression should be the beginner part that teaches the normal
-    // feature workflow. Preserve later user selections within the session.
     selectedTemplate ||= templateLibrary.find((template) => template.id === 'starter-plate') || templateLibrary[0] || null;
     const nav = $('bw-template-categories');
     for (const category of ['All parts', ...templateCategories]) {
@@ -26448,8 +25993,6 @@
     templateLibraryFromWelcome = !$('bw-welcome')?.hidden;
     if (templateLibraryFromWelcome) hideWelcome();
     await ensureTemplateLibrary();
-    // Navigation instructions must not depend on an invisible filter left by
-    // an earlier visit. Every library entry starts from the complete catalog.
     resetTemplateLibraryFilters();
     if (typeof templateDialog?.showModal === 'function') {
       if (!templateDialog.open) templateDialog.showModal();
@@ -26542,9 +26085,6 @@
         : 'Ready to edit.',
       previous ? () => restoreTemplateTransition(previous, template.name, { preserveAgent }) : null,
     );
-    // The project title and dialog state update synchronously. Restore focus
-    // in that same transition so keyboard navigation cannot observe a loaded
-    // template whose active element is the now-closed dialog control.
     focusActiveWorkspace();
     requestAnimationFrame(focusActiveWorkspace);
   }
@@ -26570,7 +26110,6 @@
     useTemplate(templateLibrary.find((template) => template.id === button.dataset.welcomeTemplate));
   }));
 
-  // --- first-run walkthrough ---------------------------------------------
   const tourEl = $('bw-tour');
   let tourIndex = 0;
   let tourKind = 'part';
@@ -26659,9 +26198,6 @@
     else sketch.open(f);
   }
 
-  // --- mobile panel tabs (Model / Parameters / Project bottom sheets) -------
-  // Sheet state lives on the application root because the model tree and the
-  // inspector sit on opposite sides of the canvas on desktop.
   const sideEl = appEl;
   function syncMtabs() {
     const p = $('bw-mtab-params'), h = $('bw-mtab-history'), j = $('bw-mtab-project');
@@ -26674,8 +26210,6 @@
     const wasOpen = sideEl.classList.contains(cls);
     sideEl.classList.remove('m-open-params', 'm-open-history', 'm-open-project');
     if (!wasOpen) {
-      // The properties sheet and a tab sheet share the bottom edge — close
-      // the selection so they never stack.
       if (selectedFeatureId) selectFeature(null);
       sideEl.classList.add(cls);
     }
@@ -26701,7 +26235,6 @@
     }
   });
 
-  // --- selection + context properties panel ---------------------------------
   let selectedFeatureId = null;
   function selectFeature(id) {
     if (!v6ApplyingSemanticAction) v6SemanticSelection = [];
@@ -27215,10 +26748,6 @@
         fields += patField(circ ? 'Centre Y' : 'ΔY (mm)', 'b', circ ? f.pattern.cy : f.pattern.dy);
       }
     }
-    // Which named parameters this feature's expressions reference. Only
-    // dimension fields can hold expressions — walking the whole feature
-    // would false-match a parameter named like a structural enum
-    // ('cut', 'rect', 'linear', …) against f.type / shape.kind / pattern.kind.
     if ((doc.parameters || []).length) {
       const exprs = [];
       const num = (v) => {
@@ -27253,8 +26782,6 @@
         try {
           evaluated = N(raw);
         } catch (err2) {
-          // Inline error: mark the field, keep the bad value on screen so
-          // the user can fix it rather than retype it.
           inp.classList.add('field-err');
           if (errEl) {
             errEl.textContent = String(err2?.message || err2);
@@ -27305,9 +26832,6 @@
         }
         inp.classList.remove('field-err');
         if (errEl) errEl.hidden = true;
-        // Apply onto the CURRENT feature at commit time (not a deepCopy of
-        // the render-time f) so a quick tab between pattern fields never
-        // reverts a sibling field that committed a microtask earlier.
         const pattern = deepCopy(partFeatures().find((x) => x.id === f.id)?.pattern);
         if (!pattern) return;
         if (key === 'n') pattern.n = value;
@@ -27364,7 +26888,6 @@
     });
   }
 
-  // --- global keys: Escape, Enter, Delete, F, Space-pan ---------------------
   function cancelCurrent() {
     if (mode.kind === 'sketching') {
       if (!sketch.cancelStep()) $('bw-sk-cancel').click();
@@ -27526,13 +27049,11 @@
     }
     if (configurationDialog?.open) return;
     if (inField()) {
-      // Enter inside a numeric field commits that field (blur fires the
-      // change handler); it must not also Apply the whole editor.
       if (e.key === 'Enter') {
         document.activeElement.blur();
         if (mode.kind === 'press-pull') sketch.applyPressPull();
       }
-      return; // every other global key defers to the field
+      return;
     }
     if (!e.metaKey && !e.ctrlKey && !e.altKey && mode.kind === 'idle') {
       const key = e.key.toLowerCase();
@@ -27582,7 +27103,6 @@
     if (e.key === ' ') orbit.mouseButtons.LEFT = navMode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
   });
 
-  // --- feature buttons -----------------------------------------------------
   function openBasicFeatureCommand(type, { semantic = false, selections = [], forceNewBody = false } = {}) {
     if (directEditDialog?.open) closeDirectEdit();
     loadKernel();
@@ -27683,8 +27203,6 @@
     hideWelcome();
   }
   function startBlankProject({ preserveAgent = false, context = null } = {}) {
-    // Starting blank is a deliberate project choice. Persist that choice so
-    // reload never replaces the user's empty canvas with the example part.
     releaseRejectedActiveProjectProtection();
     projectId = makeProjectId();
     doc = v5RuntimeTools.createEmptyStudioV5RuntimePartProject({
@@ -27714,7 +27232,6 @@
   });
   $('bw-welcome-open')?.addEventListener('click', () => $('bw-open-file')?.click());
 
-  // --- boot ----------------------------------------------------------------
   commandSearchUi = createStudioCommandSearch({ root: appEl, dialog: $('bw-command-search'),
     input: $('bw-command-search-input'), results: $('bw-command-search-results'), count: $('bw-command-search-count'),
     showWorkspace: name => showWorkspace(name, true), notify: say,
@@ -27744,18 +27261,12 @@
     say('Restored your part — rebuilding…');
     afterDocumentChange();
   } else if (alreadySeeded) {
-    // The user has been here and deliberately has an empty document (for
-    // example after Clear + reload, or undoing everything): keep it empty.
     hideWelcome();
     afterDocumentChange();
   } else if (!welcomeSeen && storageAvailable) {
-    // A brand-new user gets an explicit starting decision over the real
-    // modeling canvas. No sample geometry is silently inserted.
     afterDocumentChange();
     showWelcome();
   } else {
-    // If first-run preference storage is unavailable, keep a normal empty
-    // schema-5 project and enter the editor without inventing sample data.
     doc = v5RuntimeTools.createEmptyStudioV5RuntimePartProject({
       projectId,
       name: 'Untitled part',

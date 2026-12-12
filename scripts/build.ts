@@ -171,7 +171,6 @@ function releaseSha(): string {
     }).trim();
     if (/^[0-9a-f]{40}$/.test(head)) return head;
   } catch {
-    // A first local build may happen before the initial commit.
   }
   return 'local';
 }
@@ -571,8 +570,6 @@ const cookiesHtml = `<!doctype html>
 `;
 writeFileSync(resolve(distRoot, 'cookies.html'), cookiesHtml);
 
-// Keep the executable Node control plane as an exact allowlist. Every module
-// copied into the release is also bound by bytes and SHA-256 in release.json.
 const runtimeModulePaths = Object.freeze([
   'account-store.js',
   'google-oidc.js',

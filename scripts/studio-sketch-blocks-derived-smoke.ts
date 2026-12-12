@@ -952,7 +952,6 @@ semicircleExactProject = apply(semicircleExactProject, 'create-semicircle-naming
   },
 ]);
 
-// The same profile inline lacks the linked sketch's point IDs at sweep creation.
 const { entities: inlineEntities, constraints: inlineConstraints } = semicircleBlockConstrained();
 const inlineSemicircle = apply(projectTools.createEmptyStudioV5PartProject({
   projectId: 'sketch-semicircle-inline', name: 'Inline semicircle', units: 'mm',

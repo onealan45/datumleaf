@@ -26,7 +26,6 @@ report = {'schema': 'datumleaf.project-units-native/v1', 'ok': False,
           'sourceReport': {'path': str(args.source_report), 'sha256': digest(args.source_report)},
           'htmlSha256': source.get('htmlSha256'),
           'environment': {'cadquery': cq.__version__, 'ocp': OCP.__version__}, 'checks': {}}
-# Independent rectangular-solid oracles, in physical millimetres.
 expected = {'part': [([-10, -5, 0, 10, 5, 8], 20 * 10 * 8)],
             'assembly': [([-10, -5, 0, 10, 5, 8], 20 * 10 * 8), ([22, -4, 0, 34, 4, 14], 12 * 8 * 14)]}
 try:

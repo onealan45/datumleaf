@@ -110,9 +110,6 @@ async function memory(page) {
 }
 
 async function orbitMeasure(page) {
-  // Start away from the polar singularity. A closed pointer path can return
-  // to the same direction after rotating, so endpoint equality is not a
-  // valid no-motion oracle; measure changes on completed rendered frames.
   await page.locator('[data-view="iso"]:visible').click();
   await page.locator('[data-nav-mode="orbit"]:visible').click();
   const canvas = page.locator('#bw-studio > canvas').first();
@@ -219,10 +216,6 @@ try {
     assert.equal(activeCase.initial.sourceGeometryCount, entry.definitions);
     if (entry.group !== 'equipment') {
       assert.equal(activeCase.initial.instancing.instances, entry.bodies, 'All synthetic repeated bodies must use instancing.');
-      // The source mesh and partGroup use CAD coordinates. The worker wire
-      // transform is scene-space; the UI boundary must convert it back before
-      // applying the CAD-to-scene parent rotation. Asymmetric Y placement
-      // catches a visually plausible but incorrect double rotation.
       const probes = [0, Math.floor(entry.bodies / 2) + 50, entry.bodies - 1].map((index) => rootOccurrence(project, index));
       activeCase.cadPlacementChecks = await page.evaluate((expected) => {
         const s = window.__bwStudio;

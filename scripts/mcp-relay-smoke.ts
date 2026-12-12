@@ -554,10 +554,6 @@ try {
     quotaDetails.scope === 'account' && quotaDetails.resource === 'studios' && quotaDetails.limit === 8,
   );
 
-  // Older edit keys may have been persisted before artifact permissions
-  // existed. Authentication must honor that exact stored ceiling instead of
-  // silently upgrading the key to today's edit defaults. In particular, a
-  // drawing grant request must fail before the browser sees an approval.
   const legacyAccount = await signUp(origin, 'relay_legacy');
   const legacyKey = await createEditKey(origin, legacyAccount, 'Legacy edit smoke key');
   const legacyStudio = await registerStudio(origin, legacyAccount, 'tab-legacy', 'Legacy browser');
@@ -574,9 +570,6 @@ try {
     toolErrorCode(legacyDrawingConnect, 'legacy drawing connect') === 'GRANT_CEILING_EXCEEDED',
   );
 
-  // A bounded follow-up request must be the first and only approval event.
-  // If the forbidden request reached the browser queue, this poll would
-  // expose it before the valid request and the assertions below would fail.
   const legacyBoundedConnect = callTool(origin, legacyKey.rawKey, 'partmode_connect', {
     studioId: legacyStudio.studioId,
     clientLabel: 'Legacy bounded request',

@@ -236,9 +236,6 @@ async function selectCylindricalFaceThroughViewport(page: Page, bodyId: string):
     const box = await canvas.boundingBox();
     assert.ok(box, '3D modeling canvas has no bounds');
     let selected: JsonRecord | null = null;
-    // Center-out ring sweep across the full canvas. frame() fits every visible
-    // body, so once the fixture seeds additional bodies the target face can sit
-    // well outside the central region.
     const sweep = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85];
     for (const fy of sweep) {
       for (const fx of sweep) {
@@ -396,8 +393,6 @@ async function assertStoredThreadRetargetLocked(page: Page, input: {
   assert.match(target, /support locked; delete and recreate to retarget/iu,
     `${input.label}: stored edit did not explain immutable support`);
 
-  // A synthetic event reaches the defensive handler even though ordinary
-  // pointer/keyboard activation cannot reach this hidden, disabled button.
   await page.$eval('#bw-thread-capture', (element) => {
     element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
@@ -757,9 +752,6 @@ try {
   await waitForDialog(page, false);
   assert.deepEqual(await projectState(page), beforeCancel, 'Cancel mutated the authoritative Thread document');
 
-  // Closing a dialog while its exact preview is still in flight must reset
-  // its controls immediately. The stale run may finish after a new session is
-  // open, but it must not disable, unlock, publish, or orphan anything there.
   stage('inflight-close-and-reopen');
   const beforeInFlightClose = await projectState(page);
   await openThreadCreate(page);
@@ -811,9 +803,6 @@ try {
   assert.equal((await page.evaluate(() => (window as any).__bwStudio.detachedPreviewForTest()))?.activePreviewVisible,
     false, 'in-flight close/reopen leaked detached viewport geometry');
 
-  // An authoritative edit does not change the dialog's local draft token.
-  // Delay the detached exact render until a real document mutation lands and
-  // prove the old candidate can never be published as a current visual.
   stage('authoritative-edit-during-exact-preview');
   const beforeAuthoritativeRace = await projectState(page);
   await openThreadCreate(page);
@@ -837,10 +826,6 @@ try {
   });
   await page.waitForFunction(() => {
     const error = document.getElementById('bw-thread-error')?.textContent || '';
-    // Document changes now cancel detached work immediately, before the
-    // Thread-specific post-render guard can run. Wait for the observable
-    // refusal, then check its cause separately so a different failure is
-    // reported instead of spending three minutes waiting for old wording.
     return error.length > 0
       && (window as any).__bwStudio.isolatedKernelPendingForTest() === 0
       && (document.getElementById('bw-thread-apply') as HTMLButtonElement | null)?.disabled === true
@@ -884,9 +869,6 @@ try {
   await replaceValue(page, '#bw-thread-span-end', '0.35');
   await selectValue(page, '#bw-thread-runout', 'full-profile');
 
-  // A human can keep editing while the exact worker is busy. The completed
-  // response must be cancelled rather than attached to the newer visible
-  // values, and Apply must stay disabled.
   await replaceValue(page, '#bw-thread-name', 'Stale in-flight Thread draft');
   await page.evaluate(() => (window as any).__bwStudio.delayNextKernelReply(500));
   await clickVisible(page, '#bw-thread-preview');
@@ -901,8 +883,6 @@ try {
   assert.equal((await page.evaluate(() => (window as any).__bwStudio.detachedPreviewForTest()))?.activePreviewVisible,
     false, 'stale in-flight Thread preview leaked detached viewport geometry');
 
-  // A completed exact preview is still only a disposable draft. Cancel must
-  // remove its detached geometry and leave authoritative history untouched.
   stage('completed-preview-cancel');
   await clickVisible(page, '#bw-thread-preview');
   await waitForPreview(page);
@@ -1101,9 +1081,6 @@ try {
   assert.deepEqual(await page.evaluate(() => (window as any).__bwStudio.cosmeticThreadOverlaysForTest()), [],
     'modeled Thread delete left a cosmetic viewport artifact');
 
-  // Cosmetic is a real viewport representation backed by the same current
-  // exact topology evidence. It must never mutate the solid, and its helix
-  // must survive reload, update from an edit, and disappear on delete.
   stage('cosmetic-thread-create');
   const cosmeticSelected = await selectCylindricalFaceThroughViewport(page, SOURCE_BODY_ID);
   await openThreadCreate(page);

@@ -4,5 +4,4 @@
 *.jpg -text
 *.pdf -text
 *.zip -text
-# CAD exchange fixtures retain the exact bytes and formatting of their producer.
 *.step -text -diff

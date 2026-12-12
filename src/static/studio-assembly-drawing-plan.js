@@ -1,12 +1,3 @@
-// Deterministic assembly drawing plan, BOM, and balloon annotations.
-//
-// Geometry remains an exact-kernel responsibility: the worker consumes the
-// projection requests below, places every solved occurrence, runs one complete
-// OCCT HLR pass per view, and evaluates exact camera-frame B-rep support only
-// for deterministic BOM representatives. This module refuses projection bounds
-// without that evidence, so a display mesh or guessed box cannot masquerade as
-// a drawing result.
-
 import { createStudioBom, studioBomIdentity } from './studio-bom.js';
 import { resolveStudioDrawingPose, studioDrawingPoseTransform } from './studio-drawing-pose.js';
 

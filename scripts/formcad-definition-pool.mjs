@@ -51,7 +51,6 @@ if (!isMainThread && (workerData?.definitionTerminationDelayMs || workerData?.fa
           const entry=data.snapshot.results[0][1];
           if(++replies===2)entry.geometry.volume+=1;
           if(replies!==1)return;
-          // Track the first parent's exact handles by the transferred mesh identity.
           const set=WeakMap.prototype.set;
           WeakMap.prototype.set=function(shape,value) {
             if(value?.serialized===entry.serialized) {
@@ -150,8 +149,6 @@ try {
   assert.equal((await memory(client)).memory.activeDefinitionWorkers,0);
   report.checks.coldWarm={definitions:50,exactEvidenceSha256:coldDigest,progressTotal:100,monotonicScopedProgress:true,workersAfterReply:0};
 
-  // The first exact graph must be disposed if the second restore fails with
-  // more work already in flight. No child or geometry operation is simulated.
   client=await fresh({failSecondRestore:true});
   await assert.rejects(rebuild(client,large.project,1),/changed exact physical properties/);
   const afterFailure=(await memory(client)).memory;
@@ -251,8 +248,6 @@ try {
   assert(!client.messages.some(message=>message.kind==='rebuild-result' && ['obsolete-release','overtaken-rebuild'].includes(message.requestId)));
   report.checks.cancelSupersede={maximumObservedWorkers:during.activeDefinitionWorkers,afterRelease:released,afterNewDocument:retained,noObsoleteResult:true,currentRevision:4};
 
-  // Count real nested workers, then cancel before doing the full heavy build.
-  // The fixture packs complete modules of 100 definitions.
   const many=createRepresentativeScaleProject(300,300);
   report.checks.poolLimits=[];
   for (const [fixture,cpus,memoryGiB,expected] of [
@@ -274,17 +269,11 @@ try {
     report.checks.poolLimits.push({definitions:fixture.project.partDefinitions.length,cpus,memoryGiB:memoryGiB??null,observed});
   }
 
-  // A pool's snapshots can be complete while its real child threads are still
-  // terminating. Widen only the await after actual termination to deterministically
-  // send release/rebuild inside that cleanup window; production geometry and
-  // messages remain unchanged, and no thread is simulated.
   for (const replacement of ['release', 'rebuild']) {
     client=await fresh({terminationDelayMs:200});
     const obsoleteId='cleanup-obsolete-'+replacement;
     const pending=rebuild(client,large.project,1,{requestId:obsoleteId});pending.catch(()=>{});
     const cleanupBuildStarted = performance.now();
-    // This condition follows the entire real 50-definition build. Use its
-    // existing request deadline, not the short active-worker discovery wait.
     await until(()=>client.messages.some(message=>message.kind==='definition-cleanup-observed'&&message.actualChildTerminated), requestTimeoutMs);
     const cleanupBuildWaitMs = performance.now() - cleanupBuildStarted;
     const next=replacement==='release'

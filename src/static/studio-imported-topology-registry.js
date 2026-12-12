@@ -1,38 +1,3 @@
-// Persistent topology for imported OCCT solids.
-//
-// A BREP reopen creates new TopoDS_TShape instances. Comparing a separately
-// deserialized face, edge, or vertex with a subshape of the reopened solid is
-// therefore not a persistence mechanism: TopoDS_Shape::IsSame is false even
-// when both objects came from identical BREP text.
-//
-// This registry stores one carrier BREP. The carrier contains the imported
-// solid and exact references to each of its subshapes in the *same* OCCT shape
-// graph. A marker is identified by a persisted structural slot encoded in the
-// orientation multiplicities of one repeated exact child. Geometry, explorer
-// order, HashCode, serialized subshape comparison, and proximity never select
-// a subshape. The source BREP
-// is retained separately and compared as full canonical text, not as a hash,
-// so a stale registry cannot be applied to a replacement import.
-//
-// Import-boundary persistence contract:
-//   const captured = registry.capture({ shape: importedSolid, registryId });
-//   resource.data = base64(captured.sourceBrep);
-//   resource.extensions.studioImportedStep.topologyRegistry = captured.registry;
-//   feature.extensions.studioImportedStep.topologyRegistry = captured.featureReference;
-//
-// Rebuild contract:
-//   registry.restore({
-//     sourceBrep: decodedResourceData,
-//     registry: resource.extensions.studioImportedStep.topologyRegistry,
-//     expectedRegistryRef: feature.extensions.studioImportedStep.topologyRegistry,
-//   });
-//
-// The restore result owns `{ shape, names: {faces, edges, vertices} }` and must
-// be disposed with `disposeOutcome`. A persistent-topology-required rebuild of
-// an older imported-step feature with no registry must fail; it must not create
-// names from the reopened shape. Resource budgets must include UTF-8 bytes for
-// both `sourceBrep` and `registry.carrierBrep`.
-
 export const IMPORTED_TOPOLOGY_REGISTRY_SCHEMA = 'partmode.imported-topology-registry/v1';
 export const IMPORTED_TOPOLOGY_REGISTRY_VERSION = 1;
 
@@ -69,19 +34,10 @@ const SLOT_BASE = 16;
 const SLOT_DIGIT_COUNT = 4;
 const MAX_SLOT = SLOT_BASE ** SLOT_DIGIT_COUNT - 1;
 const MAX_CANONICAL_BREP_REOPEN_PASSES = 32;
-// OCCT rebuilds gp_Ax2/gp_Ax3 frames from cross products while reading
-// analytic curve and surface records. Near-zero double-roundoff components can
-// therefore drift for hundreds of reopen passes or differ between a solid and
-// its co-serialized carrier even though the geometry is unchanged. Quantize
-// only the nine dimensionless direction coefficients to the measured stable
-// sub-picoradian grid; origins and scalar parameters remain exact.
 const CANONICAL_ANALYTIC_FRAME_GRID = 1e-12;
 const BREP_NUMBER_TOKEN = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[Ee][-+]?\d+)?$/;
 const compareCodeUnits = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const ANALYTIC_SURFACE_FRAME_TOKEN_COUNTS = Object.freeze({
-  // GeomTools surface record type: plane, cylinder, cone, sphere, torus.
-  // A cone's semi-angle is written on the following line; its reference
-  // radius remains the final token of the frame line.
   1: 13,
   2: 14,
   3: 14,
@@ -89,7 +45,6 @@ const ANALYTIC_SURFACE_FRAME_TOKEN_COUNTS = Object.freeze({
   5: 15,
 });
 const ANALYTIC_CURVE_FRAME_TOKEN_COUNTS = Object.freeze({
-  // GeomTools 3D curve record type: circle, ellipse, parabola, hyperbola.
   2: 14,
   3: 15,
   4: 14,
@@ -224,9 +179,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     compound: oc.TopAbs_ShapeEnum.TopAbs_COMPOUND,
   });
 
-  // A hash narrows the native identity comparisons; it never selects a name
-  // or an exact subshape. Colliding entries remain distinct until IsSame says
-  // otherwise, including when every native hash has the same value.
   function exactIndex(values) {
     const buckets = new Map();
     for (const value of values) {
@@ -303,9 +255,6 @@ export function createStudioImportedTopologyRegistry(rc) {
         oc.BRepTools.Clean(reopened.wrapped, true);
         const next = normalizeBrepAnalyticFrameNoise(reopened.serialize());
         if (next === current) {
-          // Verify once more from a new OCCT graph. This is deliberately more
-          // than bounded convergence: the returned bytes must themselves be
-          // an exact clean serialize/reopen fixed point.
           let verification = null;
           try {
             verification = rc.deserializeShape(next);
@@ -325,11 +274,6 @@ export function createStudioImportedTopologyRegistry(rc) {
         lastDifference = firstBrepDifference(current, next);
         const previousPass = seen.get(next);
         if (previousPass !== undefined) {
-          // Some valid gp_Ax2/gp_Ax3 records form an irreducible two-state
-          // serialize/reopen cycle at full double precision. Every phase in a
-          // deterministic cycle has the same geometry. Select its exact
-          // code-unit-minimum BREP as the canonical representative instead of
-          // rounding nonzero model data or depending on the starting phase.
           return [...seen.entries()]
             .filter(([, seenPass]) => seenPass >= previousPass)
             .map(([candidate]) => candidate)
@@ -483,9 +427,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     for (const orientation of slotOrientations) {
       const digit = remainder % SLOT_BASE;
       remainder = Math.floor(remainder / SLOT_BASE);
-      // One sentinel occurrence in each orientation makes a registry marker
-      // independently recognizable. The additional 0..15 occurrences encode
-      // one base-16 digit. Child ordering is never read.
       for (let index = 0; index <= digit; index++) {
         const occurrence = child.Oriented(orientation);
         try { builder.Add(marker, occurrence); }
@@ -546,8 +487,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     let edgeMaker = null;
     try {
       point = oc.BRep_Tool.Pnt(sourceVertex.wrapped);
-      // Marker geometry is never queried during restore. Its only purpose is
-      // to make a valid auxiliary edge that retains the exact source vertex.
       tokenPoint = new oc.gp_Pnt_3(point.X() + 1, point.Y() + 2, point.Z() + 3);
       tokenMaker = new oc.BRepBuilderAPI_MakeVertex(tokenPoint);
       tokenVertex = tokenMaker.Vertex();
@@ -738,9 +677,6 @@ export function createStudioImportedTopologyRegistry(rc) {
       builder.Add(rawCarrier, source.wrapped);
       const entries = [];
       let slot = 0;
-      // This is the one-time import capture, where no older identity exists.
-      // Enumeration assigns fresh opaque entries once; restore never assigns
-      // by enumeration position and only accepts self-decoding markers.
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
         for (const subshape of sourceTables[info.tableKey]) {
@@ -758,9 +694,6 @@ export function createStudioImportedTopologyRegistry(rc) {
       carrier = rc.cast(rawCarrier);
       safeDelete(rawCarrier);
       rawCarrier = null;
-      // TopoDS_Builder makes a child occurrence non-free when it is inserted
-      // into the carrier. Persist the canonical body evidence after that
-      // administrative flag transition so save/reopen comparison is exact.
       sourceBrep = canonicalBrep(source);
       const registry = {
         schema: IMPORTED_TOPOLOGY_REGISTRY_SCHEMA,
@@ -789,9 +722,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     }
   }
 
-  // Capture a complete existing F/E/V name set into a private shared-identity
-  // carrier. Unlike one-time import capture, names already exist and must move
-  // to the checkpoint solid only through authoritative OCCT history.
   function captureNamed({ shape, registryId, names }) {
     if (!validRegistryId(registryId) || !names || typeof names !== 'object') {
       fail(
@@ -926,8 +856,6 @@ export function createStudioImportedTopologyRegistry(rc) {
             }
             mappedNames[info.tableKey].push({
               name: entry.name,
-              // Borrow the uniquely resolved source wrapper. sourceTables
-              // owns it until the carrier has finished serializing.
               [info.wrapperKey]: matches[0],
             });
             claimedSources.add(matches[0]);

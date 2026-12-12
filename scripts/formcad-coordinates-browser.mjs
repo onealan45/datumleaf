@@ -1,4 +1,3 @@
-// Real file:// CAD placement and hit-test regression for the scene-basis boundary.
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';

@@ -578,10 +578,6 @@ results.closedRevolveHistory = closedRevolveHistory;
 }
 
 {
-  // A multi-edge open spine generates one lateral face per profile edge per
-  // spine segment. Exact Generated(spine edge) intersection names them with
-  // deterministic :seg:N suffixes anchored at the start cap; assembly order
-  // of the authored spine edges must not change the name set.
   const base = buildSegmentedSweep(4, false);
   const repeated = buildSegmentedSweep(4, false);
   const reversedAssembly = buildSegmentedSweep(4, true);

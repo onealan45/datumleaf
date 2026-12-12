@@ -136,7 +136,6 @@ check('duplicate shape ids are explicit', duplicateShapeIds.diagnostics.some((it
 const mixedUnsafe = inlineProfileCreationSources([targetShape, { kind: 'circle', x: 3, y: 3, r: 1 }], evaluate) as SourceOutcome;
 check('one unsafe shape suppresses all otherwise valid sources', !mixedUnsafe.complete && mixedUnsafe.entities.length === 0);
 
-// Prove that the semantic sources name actual OCCT faces, not just JSON rows.
 const rc = await import(pathToFileURL(resolve(vendorDir, 'replicad.module.js')).href) as any;
 const ocFactory = await import(pathToFileURL(resolve(vendorDir, 'replicad-oc.module.js')).href) as any;
 const topologyModule = await import(pathToFileURL(resolve(root, 'src/static/studio-topo-naming.js')).href) as any;

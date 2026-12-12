@@ -1,11 +1,3 @@
-// Persistent topology provenance for solid pattern occurrences and fused
-// pattern results.
-//
-// Topology identity in this module is deliberately narrow: exact
-// TopoDS_Shape::IsSame comparisons and the Modified/Generated history owned by
-// the OCCT operation that produced the result. Explorer order, HashCode,
-// geometry, proximity, and display-mesh identifiers are never identity inputs.
-
 export const PATTERN_FEATURE_HISTORY_ERROR_CODES = Object.freeze({
   invalidInput: 'PATTERN_FEATURE_HISTORY_INVALID_INPUT',
   missingProvenance: 'PATTERN_FEATURE_HISTORY_MISSING_PROVENANCE',
@@ -490,14 +482,12 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
-  // Takes ownership of the embind list returned by Modified/Generated.
   function drainList(list) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
     let assigned = null;
     try {
-      // Embind returns an additional owned list from Assign.
       assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
@@ -554,7 +544,6 @@ export function createStudioPatternFeatureHistory(rc) {
       validateCompleteTables(right.shape, right.names);
       progress = new oc.Message_ProgressRange_1();
       builder = new oc.BRepAlgoAPI_Fuse_3(left.shape.wrapped, right.shape.wrapped, progress);
-      // The shape-taking constructor has already built this exact fusion.
       if (!builder.IsDone()) {
         fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.operationFailed, 'OCCT could not fuse pattern occurrences.', {
           reason: 'fuse-builder-not-done',
@@ -596,8 +585,6 @@ export function createStudioPatternFeatureHistory(rc) {
           disposeWrappers(modified);
           disposeWrappers(generated);
         }
-        // Boolean history may omit unchanged topology. Exact IsSame survival
-        // is the only permissible fallback.
         for (const kind of ['face', 'edge', 'vertex']) {
           for (const candidate of candidatesByKind[kind]) {
             if (candidate.wrapped.IsSame(record.wrapper.wrapped)) register(candidate.wrapped, record);
@@ -664,8 +651,6 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
-  // Separate solids share no topology. Keep the existing shape handles and
-  // names, and reserve Boolean history for touching or overlapping bounds.
   function disjointCompound(parts) {
     if (parts.length < 2) return null;
     const boxes = [];

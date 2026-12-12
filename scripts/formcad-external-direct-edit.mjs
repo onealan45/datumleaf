@@ -1,5 +1,3 @@
-// Exercise the production worker on a geometry-only STEP made by native
-// CadQuery. All geometry oracles are analytic; mesh coordinates are not used.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -143,9 +141,6 @@ try {
   assert.equal(imported.kind, 'import-result'); assert.equal(imported.manifest.exactGeometry, true);
   let project = reopen(imported.project);
   assert.equal(project.partDefinitions.length, 1);
-  // Foreign STEP without recovered product structure imports through the
-  // production flat-solid assembly wrapper. Activate its actual part through
-  // the normal document operation; retain the owning assembly and resources.
   if (project.rootDocument.kind === 'assembly') {
     const originalRoot = structuredClone(project.rootDocument);
     project = reopen(applyCadTransaction(project, {
@@ -223,8 +218,6 @@ try {
     stepBytes: finalStep.length, stepSha256: digest(finalStep), importedResourceCount: reopened.resources.length,
     featureCount: runtime.studioV5RootPart(reopened).features.length };
   if (options.python) {
-    // Independent native importer; all expected values come from the fixture
-    // dimensions and authored operations, never from the worker's answer.
     const native = JSON.parse(execFileSync(options.python, [resolve(root, 'scripts/formcad-direct-edit-native.py'), exportedPath], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1_000_000 }));
     assert.equal(native.ok, true);
     report.checks.nativeStepReadback = { ...native, stepSha256: digest(finalStep) };

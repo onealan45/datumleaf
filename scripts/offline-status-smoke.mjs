@@ -53,8 +53,6 @@ async function fresh() {
   context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
   await context.addInitScript(() => {
     window.__statusObservations = [];
-    // Observe the real footer and its existing kernel progress source. No
-    // canonical state, event, request, response or timing is replaced.
     document.addEventListener('DOMContentLoaded', () => {
       const element = document.getElementById('bw-status-kernel');
       new MutationObserver(() => {

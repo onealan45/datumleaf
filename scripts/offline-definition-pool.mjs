@@ -80,8 +80,6 @@ try{
   const context=await browser.newContext({offline:true,viewport:{width:1440,height:1000}});
   await context.addInitScript(()=>{
     const trace=window.__datumleafPoolTrace={workerSerial:0,messages:[]},NativeWorker=window.Worker;
-    // Observe real production replies without changing message delivery,
-    // worker configuration, native geometry, cancellation or lifetime.
     window.Worker=class extends NativeWorker{
       constructor(url,options){super(url,options);const workerSerial=++trace.workerSerial;
         this.addEventListener('message',event=>{

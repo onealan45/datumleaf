@@ -1,7 +1,3 @@
-// Editable starter parts for CAD Studio. This is deliberately data, not a
-// collection of opaque meshes: every card opens a normal parameter list and
-// feature history that can be edited, undone, saved, and exported.
-
 import { createStudioV5PartProject } from './studio-project-v5.js';
 import { createStandardPartProject, STANDARD_PART_FAMILIES } from './studio-standard-parts.js';
 import { createJetEngineAssemblyProject } from './studio-jet-engine.js';

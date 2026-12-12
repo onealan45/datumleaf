@@ -52,8 +52,6 @@ function cameraRecord(value) {
   if (vectorLength(cross) <= 1e-6) fail('Camera up cannot be parallel to its view direction.');
   const lens = studioCameraLens(value);
   if (lens.projection === 'orthographic' && lens.orthographicHeight === undefined) fail('An orthographic view must include its height.');
-  // Do not add defaults to existing records: legacy cameras remain byte-for-
-  // byte compatible and are interpreted as perspective by the viewport.
   return { position, target, up, ...lens };
 }
 

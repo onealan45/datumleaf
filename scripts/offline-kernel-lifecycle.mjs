@@ -42,8 +42,6 @@ const settled = () => page.waitForFunction(() => window.__bwStudio.appliedRevisi
 async function beginDelayedOutput(control) {
   await page.evaluate(() => window.__bwStudio.delayNextIsolatedKernelReply(5000));
   await page.locator(control).click();
-  // Observe a real terminal result before delaying its host settlement. This
-  // exercises cancellation after native work without depending on CPU speed.
   await page.waitForFunction(() => window.__bwStudio.isolatedKernelTerminalPendingForTest() === 1);
   assert.equal((await snapshot()).isolated, 1);
 }
@@ -74,8 +72,6 @@ try {
   page.on('console', (message) => { if (message.type() === 'error') report.errors.push(message.text()); });
   await page.goto(pathToFileURL(html).href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle');
-  // Delay only the terminal reply, after actual native geometry is built.
-  // Cancellation must terminate that worker and reject the stale settlement.
   await page.evaluate(() => window.__bwStudio.delayNextKernelReply(5000));
   await page.locator('#bw-open-file').setInputFiles(fixturePath);
   await page.waitForFunction((id) => window.__bwStudio.projectId() === id, project.projectId);

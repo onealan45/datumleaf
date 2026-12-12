@@ -1,10 +1,3 @@
-// Simultaneous rigid-body assembly constraint core.
-//
-// This module is deliberately independent of the project schema and OCCT. The
-// project adapter resolves persistent datum/topology references into local
-// frames, then this core solves every active mate together. It never applies a
-// mate as a one-way alignment, so declaration order cannot choose the result.
-
 const EPSILON = 1e-12;
 const SUPPORTED_GEOMETRY_KINDS = new Set(['plane', 'cylinder', 'cone', 'sphere']);
 const CONVENTIONAL_MATE_KINDS = new Set([
@@ -126,10 +119,6 @@ function alignedDirectionRows(anchorDirection, movingDirection, sign, semantic) 
 
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-// Rotation of a world frame about its own axis direction, measured against
-// the deterministic tangent basis of that direction. The stored local frame
-// evaluates to zero at an identity placement, so the coupled gear equation is
-// anchored to the authored axis frames rather than an arbitrary datum.
 function axisRotationAngle(frame) {
   const [tangent, cotangent] = tangentBasis(frame.direction);
   return Math.atan2(dot(frame.xDirection, cotangent), dot(frame.xDirection, tangent));
@@ -156,10 +145,6 @@ function normalizedPolynomial(coefficients) {
   return result.map((value) => value / retainedScale);
 }
 
-// Isolate every real root in [0, 1] by recursively partitioning at the roots
-// of the derivative. Degree-five point-to-cubic stationarity polynomials are
-// therefore evaluated against the exact Bezier span, never a display mesh or
-// sampled polyline.
 function unitIntervalPolynomialRoots(inputCoefficients) {
   const coefficients = normalizedPolynomial(inputCoefficients);
   const degree = coefficients.length - 1;
@@ -337,8 +322,6 @@ function mateRows(mate, transforms) {
       return [{ ...row(residual, 'angular', 'limit-angle'), limit: { value: angle, minimum, maximum } }];
     }
     case 'gear': {
-      // theta2 = -ratio * theta1 + offset. The gear couples only rotation;
-      // shaft translations remain governed by the other mates on each axis.
       const firstAngle = axisRotationAngle(anchor);
       const secondAngle = axisRotationAngle(moving);
       const offsetRadians = mate.advanced.offset * Math.PI / 180;
@@ -481,13 +464,6 @@ function applyDelta(transform, delta, options) {
   return perturbedTransform(perturbedTransform(perturbedTransform(result, 3, limitedRotation[0]), 4, limitedRotation[1]), 5, limitedRotation[2]);
 }
 
-// Direction alignment and unsigned angular limits have legitimate stationary
-// maxima at exactly 180 degrees, while a lower angular limit has a cusp at
-// exactly 0 degrees. A centered-difference Gauss-Newton step is therefore zero
-// at those feasible starting states. Probe a small, deterministic set of rigid
-// rotations only when the ordinary step is stationary, and accept a probe only
-// when it strictly lowers the complete simultaneous objective. Irreducible
-// systems still reach the unchanged rank/augmented-rank conflict classifier.
 function rotatedAroundLocalPoint(transform, component, amount, localPoint, options) {
   const fixedPoint = transformPoint(transform, localPoint);
   const rotated = perturbedTransform(transform, component, amount);
@@ -631,9 +607,6 @@ function solveNormalEquations(rows, variableCount, damping, options) {
   for (let iteration = 0; iteration < options.maxLinearIterations; iteration++) {
     const product = normalProduct(rows, direction, damping);
     const denominator = dotVectors(direction, product);
-    // CG curvature and r·M⁻¹r scale with the square of the residual.
-    // An absolute epsilon here discards valid small corrections long before
-    // the linear residual reaches its requested tolerance.
     if (!(denominator > 0) || !Number.isFinite(denominator) || !(rz > 0) || !Number.isFinite(rz)) break;
     const alpha = rz / denominator;
     for (let index = 0; index < variableCount; index++) {
@@ -654,9 +627,6 @@ function solveNormalEquations(rows, variableCount, damping, options) {
 function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeResidual = false) {
   const { basis, pivotColumns } = echelon;
   const augmentedColumn = options.variableCount;
-  // Eliminate the strongest equations first; otherwise a nearly zero row
-  // becomes a unit constraint before its roundoff can cancel against a
-  // well-scaled equation (for example a path projection at a spline knot).
   const strength = (source) => Math.max(0, ...[...source.values]
     .filter(([column]) => !columnFilter || columnFilter.has(column)).map(([, value]) => Math.abs(value)),
     includeResidual ? Math.abs(source.residual) : 0);
@@ -668,8 +638,6 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     if (includeResidual && Math.abs(source.residual) > options.rankTolerance) vector.set(augmentedColumn, -source.residual);
     const norm = Math.max(0, ...[...vector.values()].map(Math.abs));
     if (!(norm > options.rankTolerance)) continue;
-    // Scale large rows down without amplifying sub-unit roundoff into a
-    // separately constraining equation before elimination.
     for (const [column, value] of [...vector]) vector.set(column, value / Math.max(1, norm));
     for (const pivot of pivotColumns) {
       const factor = vector.get(pivot) || 0;
@@ -1045,10 +1013,6 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     for (const occurrenceId of component.occurrenceIds) {
       if (fixedIds.has(occurrenceId)) continue;
       if (!component.occurrenceMobilityExact) {
-        // The component rank/nullity above is still exact. Recomputing a
-        // rank-revealing elimination with each six-column occurrence block
-        // removed is intentionally bounded; returning null is safer than a
-        // guessed per-occurrence DOF count on very large graphs.
         degreesOfFreedom.set(occurrenceId, null);
         continue;
       }
@@ -1079,9 +1043,6 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   const state = conflicts.length ? 'over-constrained' : nullity === 0 ? 'fully-constrained' : 'under-constrained';
   const satisfied = finalMaxResidual <= options.residualTolerance;
   const convergenceFailed = !satisfied && conflicts.length === 0;
-  // A capped or conflicting nonlinear iterate is diagnostic evidence, not a
-  // valid assembly placement. Reject it at the solver boundary so callers
-  // receive either the original placement or their own last-valid solution.
   const acceptedTransforms = satisfied ? transforms : inputTransforms;
   return {
     transforms: acceptedTransforms,

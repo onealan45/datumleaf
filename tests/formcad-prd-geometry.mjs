@@ -1,6 +1,3 @@
-// Numeric oracles from MCAD-PRD-v1.0 T01, T07 and T11. These use the same
-// OCCT worker as the product, but compare results to independent dimensions
-// and closed-form values. They do not certify the browser workflow.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -54,8 +51,6 @@ function reopen(document) {
 
 let exactReader;
 async function verifyHoleEdges(body, width) {
-  // Read analytic cylinders from the returned exact B-rep, not the authored
-  // sketch expressions or the rounded selectable-display signatures.
   if (!exactReader) {
     const vendor = resolve(dirname(fileURLToPath(import.meta.url)), '../src/static/vendor');
     globalThis.require = createRequire(import.meta.url);
@@ -169,8 +164,6 @@ try {
   close('T01 width edited to 150 (mm³)', changedResult.bodies[0].geometry.volume, 71095.22131576614);
   await verifyHoleEdges(changedResult.bodies[0], 150);
   close('T01 edited width (mm)', changedResult.bodies[0].geometry.bounds[1][0] - changedResult.bodies[0].geometry.bounds[0][0], 150);
-  // Ask OCCT for the physical center; a positive/negative formula error that
-  // preserves total removed volume would still move the centroid.
   const plateProperties = await request(changed, 'inspect-v5', { mode: 'properties' });
   close('T01 symmetric hole centroid x (mm)', plateProperties.inspection.properties[0].centerOfMassMm[0], 0);
   close('T01 symmetric hole centroid y (mm)', plateProperties.inspection.properties[0].centerOfMassMm[1], 0);
@@ -183,7 +176,6 @@ try {
   const flatId = sheetPart.bodies.find(body => body.createdByFeatureId === 'sheet-flat').id;
   const flat = sheetResult.bodies.find(body => body.bodyId === flatId);
   const folded = sheetResult.bodies.find(body => body.bodyId !== flatId);
-  // Separate physical folded volume and neutral-axis developed area oracles.
   close('T07 folded exact volume (mm³)', folded.geometry.volume, 8392.699081698724, 2e-4);
   close('T07 flat exact volume (mm³)', flat.geometry.volume, 8376.991118430776, 2e-4);
 

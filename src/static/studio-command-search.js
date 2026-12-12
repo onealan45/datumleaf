@@ -1,5 +1,3 @@
-// The command search invokes the same visible controls as the ribbon. It does
-// not duplicate command implementations or bypass their eligibility checks.
 export function createStudioCommandSearch({ root, dialog, input, results, count, showWorkspace, canOpen, notify }) {
   const resultLimit = 60;
   let entries = [];

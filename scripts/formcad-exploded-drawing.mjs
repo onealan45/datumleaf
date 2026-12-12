@@ -73,7 +73,6 @@ try {
   const balloon = exploded.manifest.annotations.balloons.find(entry => entry.instanceId === DRAWING_MOVING_OCCURRENCE);
   near(balloon.anchor[0] - originalBalloon.anchor[0], 100, 'Balloon anchor follows exact exploded support');
   assert.equal(balloon.evidence.kind, 'occt-brep-camera-support');
-  // Request the same exact named vertices used by an associative dimension.
   const rebuilt = await request('rebuild', project), movingBody = rebuilt.bodies.find(body => body.bodyId === DRAWING_MOVING_BODY);
   const vertices = movingBody.mesh.topologyVertices;
   const vertexReference = vertex => ({ bodyId: DRAWING_MOVING_BODY, topologyKind: 'vertex', name: vertex.name });

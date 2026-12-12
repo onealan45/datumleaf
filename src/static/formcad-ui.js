@@ -1,5 +1,3 @@
-// Datumleaf offline presentation. Geometry and commands remain in the CAD modules.
-// User-authored names, parameter expressions and document values are not translated.
 if (window.__FORMCAD_OFFLINE__ === true) {
   document.documentElement.lang = 'zh-Hant-TW';
   document.title = 'Datumleaf｜離線機械設計';

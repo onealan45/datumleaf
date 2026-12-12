@@ -117,8 +117,6 @@ export interface AgentKey {
   label: string;
   access: AgentKeyAccess;
   grantCeiling: AgentGrantCeiling;
-  /** Explicit opt-in, chosen at creation: this key may run server-side CAD
-   * sessions with no browser approval step. Never mutable afterward. */
   headless: boolean;
   createdAt: string;
   expiresAt: string | null;

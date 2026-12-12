@@ -1,10 +1,6 @@
-// The tree's logical rows stay independent of its mounted DOM. Search and
-// keyboard navigation therefore address the complete model at every scale.
 export const modelTreeSearchTerms = value => String(value || '').trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
 export const modelTreeTextMatches = (text, terms) => terms.every(term => String(text).toLocaleLowerCase().includes(term));
 
-// Resolve the authored owner of a rendered leaf without treating a generated
-// occurrence or a stale path as an editable child of the active assembly.
 export function assemblyOccurrenceOwner(project, occurrencePath) {
   if (project?.rootDocument?.kind !== 'assembly' || !Array.isArray(occurrencePath) || !occurrencePath.length) return null;
   let assembly = project.assemblyDefinitions.find(entry => entry.id === project.rootDocument.assemblyId);

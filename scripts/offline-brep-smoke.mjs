@@ -67,7 +67,6 @@ try{
   const multiple=await call('export-brep',assembly,{bodyIds:assemblyBuilt.bodies.map(body=>body.bodyId)});assert(multiple.errors.some(error=>error.code==='BREP_SINGLE_SOLID_REQUIRED'));assert(!multiple.blobText);
   report.checks.assemblyPlacement={sourceBodyId:source.bodyId,volume:source.geometry.volume,bounds:source.geometry.bounds,preserved:true};
   report.checks.failClosed={missingUnits:missingUnits.code,disguisedJson:disguisedJson.code,empty:empty.code,surfaceImport:surfaceImport.code,surfaceExport:'BREP_SINGLE_SOLID_REQUIRED',multipleExport:'BREP_SINGLE_SOLID_REQUIRED'};
-  // Exercise the actual file controls as well as the Worker protocol.
   await page.setViewportSize({width:1920,height:1080});
   const sourcePath=resolve(dirname(reportPath),'brep-source.mcad');await writeFile(sourcePath,JSON.stringify(project,null,2)+'\n');
   await page.locator('#bw-open-file').setInputFiles(sourcePath);

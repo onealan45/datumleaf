@@ -1,7 +1,3 @@
-// Proves the typed CAD op registry executes without a browser: the exact
-// partmode.cad.agent/v1 envelope surface (capabilities, sketch.solve,
-// preview, commit, exact-geometry query) runs under plain Node against the
-// headless kernel, ending in a hashed STEP export of the committed document.
 import { createHash } from 'node:crypto';
 import { createHeadlessAgentHost } from '../src/headless/agent-host.js';
 
@@ -31,9 +27,6 @@ check(
   (manifest.queries as Array<Record<string, any>>)?.some((entry) => entry.kind === 'sketch.solve'),
 );
 
-// Fully constrained 40x30 rectangle: fixed corner, horizontal/vertical
-// pairs, two driving dimensions. The solver must report zero DOF and one
-// closed loop.
 const solved = await host.request(
   envelope({
     kind: 'query',
@@ -154,6 +147,4 @@ console.log(
   }),
 );
 host.dispose();
-// The wasm runtime and the module-hooks thread can hold the event loop open;
-// evidence is printed, so end the process explicitly.
 process.exit(0);

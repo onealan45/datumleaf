@@ -56,8 +56,6 @@ async function settled(prior = -1) {
 async function open(path) {
   await context?.close();
   context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
-  // Read the native response consumed by the real download. Never replace a
-  // worker request, response, canonical document, operation or geometry.
   await context.addInitScript(() => {
     const NativeWorker = window.Worker;
     window.Worker = class extends NativeWorker {
@@ -179,8 +177,6 @@ try {
     independentAssembledDrawingHash: displayOnly.geometryHash };
   console.log(JSON.stringify({ stage: 'created-saved-view' }));
 
-  // Capture exact named vertices from the displayed native body. Author their
-  // association in the visible engineering-drawing form, without document edits.
   await openDrawing();
   const vertices = await page.evaluate(bodyId => window.__explodedNativeVertices[bodyId], DRAWING_MOVING_BODY);
   assert(vertices.length === 8 && vertices.every(vertex => vertex.name), 'Native box vertices retain their exact persistent topology names');
@@ -254,8 +250,6 @@ try {
   await page.screenshot({ path: resolve(output, 'exploded-drawing-reopened.png'), fullPage: true });
   console.log(JSON.stringify({ stage: 'verified-fresh-context-reopen' }));
 
-  // Delete the saved view through its actual design-tree command. A drawing
-  // that still references it must refuse output until the user selects a pose.
   await closeDrawing(); await page.locator('[data-workspace="assembly"]').click();
   const beforeDelete = await state();
   await page.locator('[data-inspection-kind="explode"][data-inspection-id="' + savedView.id + '"] [data-inspection-action="delete"]').click();

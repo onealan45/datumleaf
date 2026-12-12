@@ -1,5 +1,3 @@
-// Exercise real offline output controls. No local HTTP server, injected CAD
-// results, web-security switches or browser cache are used.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -265,8 +263,6 @@ try {
     ...(options.channel ? { channel: options.channel } : { executablePath }) });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, offline: true, acceptDownloads: true });
   context.on('request', request => { if (/^https?:/u.test(request.url())) report.networkRequests.push(request.url()); });
-  // Observation only; this does not replace print(), change its output, or
-  // modify browser permissions. It runs in new print frames as well.
   await context.addInitScript(() => {
     window.__formcadObservedPrintEvents = 0;
     window.__formcadObservedAfterPrintEvents = 0;
@@ -382,8 +378,6 @@ try {
   assert.equal(print.sourceRevision, state.revision, 'Printed pages must use the current exact drawing revision');
   print.status = 'beforeprint-and-afterprint-observed';
   report.checks.print = print;
-  // Render those exact captured vector pages through Chromium's real printing
-  // pipeline as an additional check on physical pagination (not only CSS text).
   const printDocument = await page.locator('iframe[title*="print"]').evaluate(frame => frame.srcdoc);
   const printHtmlPath = resolve(outputDir, 'captured-print-pages.html');
   await writeFile(printHtmlPath, printDocument);
@@ -396,9 +390,6 @@ try {
   const actualPaperSizes = [...printedPdf.toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/gu)]
     .map(match => [Number(match[1]) * 25.4 / 72, Number(match[2]) * 25.4 / 72]);
   assert.equal(actualPaperSizes.length, 2, 'Real browser printing must produce exactly two physical pages');
-  // Chromium's print backend quantizes a CSS paper edge to approximately one
-  // 96-dpi CSS pixel. This allowance applies only to the paper MediaBox, never
-  // to model dimensions or vector-scale checks above.
   const paperQuantizationMm = 25.4 / 96 + 0.002;
   for (const [index, expected] of [[297, 210], [420, 297]].entries()) {
     near(actualPaperSizes[index][0], expected[0], paperQuantizationMm); near(actualPaperSizes[index][1], expected[1], paperQuantizationMm);
@@ -409,8 +400,6 @@ try {
     sha256: createHash('sha256').update(printedPdf).digest('hex') });
   report.checks.printVectorReadback = await independentlyInspectPrint(printPdfPath, 'print-vector-inspection.json', 2, ['PM-BASE-100', 'PM-MOVING-200'], 16);
 
-  // A Chinese name/PN and engineering symbols must survive the browser's
-  // actual PDF serializer. An ASCII-only direct PDF must fail explicitly.
   const unicode = structuredClone(assembly);
   unicode.projectId = 'formcad-unicode-output';
   unicode.name = '精密機構總圖 Ø6 ±0.02';

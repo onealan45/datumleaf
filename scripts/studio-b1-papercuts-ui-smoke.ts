@@ -1,10 +1,3 @@
-// B1 friction-log papercuts (Phase 3 polish pass), proven in a real browser:
-// PM-UX-033 first-visit overlay sequencing (cookie banner before the template
-// chooser, never simultaneous), PM-UX-034 constraint-add refusals surfaced in
-// the panel's own error region, PM-UX-035 stable constraint-row targeting in
-// document order with accessible add-form controls, PM-UX-036 the docked
-// fillet/chamfer picker panel with a sane minimum width off the viewport
-// centre, and PM-UX-037 overlapping-edge pick disambiguation by cycling.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -104,7 +97,6 @@ try {
   });
   assert.match(await browser.version(), /Chrome\//u, 'Puppeteer did not launch a real Chrome runtime');
 
-  // --- Papercut 1: first-visit overlay sequencing ---------------------------
   const firstVisitContext = await browser.createBrowserContext();
   const firstVisitPage = await firstVisitContext.newPage();
   const firstVisitWatch = watchPage(firstVisitPage);
@@ -148,7 +140,6 @@ try {
     'cookie banner and template chooser were visible in the same frame');
   assert.match(await firstVisitPage.evaluate(() => document.cookie), /partmode_cookie_consent=essential-v1/u,
     'banner dismissal did not store the essential-only choice');
-  // The chooser stays individually functional after the handoff.
   await clickVisible(firstVisitPage, '#bw-welcome-templates');
   await firstVisitPage.waitForFunction(() =>
     (document.getElementById('bw-templates') as HTMLDialogElement | null)?.open === true,
@@ -158,7 +149,6 @@ try {
     (document.getElementById('bw-templates') as HTMLDialogElement | null)?.open !== true
       && (document.getElementById('bw-welcome') as HTMLElement | null)?.hidden === false,
   { polling: 50, timeout: 10_000 });
-  // A revisit with stored consent shows the chooser immediately, banner-free.
   await firstVisitPage.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
   await waitForStudio(firstVisitPage);
   await firstVisitPage.waitForFunction(() =>
@@ -176,7 +166,6 @@ try {
   await firstVisitPage.close();
   await firstVisitContext.close();
 
-  // --- Papercuts 2 and 3: constraint add refusals and row targeting ---------
   const editorContext = await browser.createBrowserContext();
   const page = await editorContext.newPage();
   const editorWatch = watchPage(page);
@@ -218,8 +207,6 @@ try {
   assert.ok(rowState.deleteLabels.every((label) => label.startsWith('Delete ')),
     `row delete controls lack accessible names: ${JSON.stringify(rowState.deleteLabels)}`);
 
-  // A conflicting driving dimension must be refused with the solver's actual
-  // reason in the panel's error region, never as a silent no-op.
   await page.evaluate(() => {
     const kind = document.getElementById('bw-sk-constraint-kind') as HTMLSelectElement;
     kind.value = 'length';
@@ -259,7 +246,6 @@ try {
   assert.equal(refusal.constraintCount, 3, 'refused add mutated the constraint list');
   assert.equal(refusal.rowCount, 3, 'refused add changed the rendered rows');
 
-  // A subsequent valid add clears the error region and appends its row last.
   await page.evaluate(() => {
     const kind = document.getElementById('bw-sk-constraint-kind') as HTMLSelectElement;
     kind.value = 'parallel';
@@ -293,7 +279,6 @@ try {
   await page.close();
   await editorContext.close();
 
-  // --- Papercuts 4 and 5: picker docking and overlap pick cycling -----------
   const pickerContext = await browser.createBrowserContext();
   const pickerPage = await pickerContext.newPage();
   const pickerWatch = watchPage(pickerPage);
@@ -377,8 +362,6 @@ try {
   assert.ok(!overlaps(dock.bar, dock.cube), 'picker panel overlaps the view cube');
   assert.ok(!overlaps(dock.bar, dock.navRail), 'picker panel overlaps the canvas navigation rail');
 
-  // Locate a screen position where the plate's top and bottom contour edges
-  // both fall inside the picker's trusted 1.2 mm click threshold.
   const overlapTarget = await pickerPage.evaluate(() => {
     const studio = (window as any).__bwStudio;
     studio.setViewForTest('top');

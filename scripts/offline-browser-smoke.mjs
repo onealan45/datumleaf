@@ -57,9 +57,6 @@ const createPage = async (viewport = { width: 1920, height: 1080 }, programPath 
   });
   const page = await context.newPage();
   await page.addInitScript(() => {
-    // Observe the actual SVG Blob used by the preview. Reading it directly
-    // preserves the offline app's connect-src 'none' policy; fetch(blob:) is
-    // intentionally blocked by that policy and is not a product requirement.
     const svgBlobs = new Map(), createObjectURL = URL.createObjectURL;
     window.__datumleafTestSvgBlobs = svgBlobs;
     URL.createObjectURL = function (blob) {
@@ -125,8 +122,6 @@ const download = async (page, selector, filename) => {
   return { path, suggestedFilename: item.suggestedFilename() };
 };
 const collectWorkerGarbage = async () => {
-  // A normal DevTools collection makes native ownership regressions repeatable.
-  // No browser security, filesystem or network policy is changed by this call.
   const cdp = await browser.newBrowserCDPSession();
   const { targetInfos } = await cdp.send('Target.getTargets');
   let count = 0;
@@ -304,7 +299,6 @@ try {
     assert(await activePage.locator('#bw-copy-error').isVisible());
     assert(await activePage.locator('#bw-copy-dialog').isVisible());
   }
-  // Exercise the output limit without allocating a 160 MiB document.
   await activePage.evaluate(() => {
     const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size');
     window.__restoreBlobSize = () => Object.defineProperty(Blob.prototype, 'size', size);

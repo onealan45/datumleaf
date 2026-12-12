@@ -117,7 +117,6 @@ check(
   naming.persistentVertexNameFromEdgeNames(['edge:z', 'edge:a']) === 'V(6:edge:a|6:edge:z)',
 );
 
-// Ordinary box: twelve uniquely named edges produce eight exact vertex names.
 const boxVertices = new Map<string, Vertex>();
 for (const x of [0, 1]) for (const y of [0, 1]) for (const z of [0, 1]) {
   const id = `v${x}${y}${z}`;
@@ -148,7 +147,6 @@ check('box names all eight vertices', box.counts.namedVertexCount === 8 && box.v
 check('box vertex names each use three named incidences', box.vertexTable.every((entry) => entry.incidentEdgeNames.length === 3));
 check('box has no diagnostics', box.diagnostics.length === 0);
 
-// Reordering edges and reversing endpoint presentation cannot change identity.
 const reorderedBoxEdges = [...boxEdges].reverse().map((value) => ({
   ...value,
   a: value.b,
@@ -164,8 +162,6 @@ check(
   JSON.stringify(reorderedBox.diagnostics) === JSON.stringify(box.diagnostics),
 );
 
-// Two distinct exact vertices intentionally occupy the same coordinates. Each
-// belongs to a different named-edge triangle and must remain separately named.
 const coincidentA = vertex('coincident-a', [50, 50, 50]);
 const coincidentB = vertex('coincident-b', [50, 50, 50]);
 const a1 = vertex('a1', [51, 50, 50]);
@@ -186,7 +182,6 @@ check('same-coordinate exact vertex B is named', coincidentNames.has('coincident
 check('same-coordinate distinct vertices keep different names', coincidentNames.get('coincident-a') !== coincidentNames.get('coincident-b'));
 check('same-coordinate graph names all exact vertices', coincident.counts.namedVertexCount === 6);
 
-// A persistently split edge names its new junction from the two child names.
 const splitLeft = vertex('split-left', [0, 0, 0]);
 const splitJunction = vertex('split-junction', [5, 0, 0]);
 const splitRight = vertex('split-right', [10, 0, 0]);
@@ -204,8 +199,6 @@ check(
   JSON.stringify(splitEntry.incidentEdgeNames) === JSON.stringify(['E:source#0', 'E:source#1']),
 );
 
-// Missing edge names are explicit. A vertex with two remaining authoritative
-// names can still be named, while the other endpoints fail closed.
 const missing0 = vertex('missing-0', [0, 0, 0]);
 const missing1 = vertex('missing-1', [1, 0, 0]);
 const missing2 = vertex('missing-2', [0, 1, 0]);
@@ -219,8 +212,6 @@ check('insufficient named incidence emits unnameable diagnostics', Boolean(diagn
 check('vertex with two authoritative names remains nameable', missing.vertexTable.some((entry) => entry.vertex.id === 'missing-0'));
 check('vertices with one authoritative name remain unnamed', !missing.vertexTable.some((entry) => entry.vertex.id === 'missing-1' || entry.vertex.id === 'missing-2'));
 
-// Repeating the same exact edge is diagnosed but counted once, so it cannot
-// corrupt an otherwise valid box incidence set.
 const firstBoxEdge = boxEdges[0];
 check('box has a first edge for duplicate-incidence coverage', firstBoxEdge);
 const duplicateEdgeInput: Edge = { ...firstBoxEdge };
@@ -230,7 +221,6 @@ check('repeated exact edge emits duplicate incidence diagnostic', duplicateInput
 check('repeated exact edge is counted once', duplicateIncidence.counts.exactEdgeCount === 12);
 check('repeated exact edge does not change named box vertices', JSON.stringify(tableSnapshot(duplicateIncidence)) === JSON.stringify(tableSnapshot(box)));
 
-// The same persistent name on distinct exact edges is not authoritative.
 const duplicateNameA = vertex('duplicate-name-a', [0, 0, 0]);
 const duplicateNameB = vertex('duplicate-name-b', [1, 0, 0]);
 const duplicateNameC = vertex('duplicate-name-c', [0, 1, 0]);
@@ -244,8 +234,6 @@ check('duplicate persistent edge name emits ambiguity diagnostic', duplicateName
 check('duplicate persistent edge name is excluded from incidence', duplicateNames.counts.authoritativeNamedEdgeCount === 1);
 check('duplicate persistent edge name cannot silently name a vertex', duplicateNames.vertexTable.length === 0);
 
-// Two exact vertices sharing the same two named edges are topologically
-// ambiguous even if a coordinate heuristic would choose or merge one.
 const ambiguousA = vertex('ambiguous-a', [7, 7, 7]);
 const ambiguousB = vertex('ambiguous-b', [7, 7, 7]);
 const ambiguous = derive([

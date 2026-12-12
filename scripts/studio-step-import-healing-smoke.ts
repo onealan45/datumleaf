@@ -174,9 +174,6 @@ function detachedBoxFaces(): any[] {
   const box = rc.makeBox([...BOX_MIN], [...BOX_MAX]);
   const sourceFaces = box.faces;
   try {
-    // Serializing every face separately deliberately severs shared TopoDS edge
-    // and vertex identity. The resulting STEP fixture contains six exact face
-    // records, not a shell disguised as six array entries.
     return sourceFaces.map((face: any) => rc.deserializeShape(face.serialize()));
   } finally {
     sourceFaces.forEach(safeDelete);
@@ -1008,9 +1005,6 @@ for (const fixture of Object.values(fixtures)) {
   } finally { native.dispose(); }
 }
 const rawEntries: Array<[string, RawStepEvidence]> = [];
-// This precondition probe uses the main-thread OCCT instance directly. Keep
-// its virtual filesystem operations sequential; concurrency is exercised
-// below through the production worker's explicit STEP-reader serialization.
 for (const [id, fixture] of Object.entries(fixtures)) {
   rawEntries.push([id, await inspectRawStep(fixture)]);
 }

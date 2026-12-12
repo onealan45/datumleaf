@@ -19,9 +19,6 @@ export function normalizeSmbiosUuid(value) {
   return uuid;
 }
 
-// Dependency injection is used by the unit test. Verifiers call this without
-// replacing the real process/OS readers. A failed Windows read never degrades
-// to hostname, a generated value, or a CI/boot/session identifier.
 export async function getHostIdentity({ platform = process.platform, run = executeFile,
   getHostname = hostname, requireWindowsHardware = false } = {}) {
   if (platform === 'win32') {
@@ -32,8 +29,6 @@ export async function getHostIdentity({ platform = process.platform, run = execu
           { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 16384 }));
         break;
       } catch (error) {
-        // A cold CIM provider can time out on a new runner. Never retry an
-        // access refusal or include subprocess output in the identity error.
         const timeout = error?.code === 'ETIMEDOUT' || (error?.killed === true && typeof error?.code !== 'string');
         if (timeout && attempt === 1) continue;
         const reason = timeout ? ' (two 30-second query timeouts)'

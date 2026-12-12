@@ -184,10 +184,6 @@ function serialize(page, items, manifest) {
       const offset = last[0].map((value,index) => (value-a[index])/(entry.lines.length-1));
       const spacing = (dx*offset[1]-dy*offset[0])/length;
       if (Math.abs(spacing) < PAGE_VECTOR_TOLERANCE_MM) fail('Section hatch spacing is invalid.');
-      // PDF serializes points to 0.001 pt. Recover the authored periodic family
-      // from its endpoints and require every emitted line to agree within that
-      // rounding. One normal CAD hatch family preserves holes and avoids huge
-      // artificial repeat periods in receiving CAD renderers.
       entry.lines.forEach((line,index) => line.forEach((p,end) => {
         const expected = [a,b][end].map((value,axis) => value + offset[axis]*index);
         if (Math.hypot(p[0]-expected[0],p[1]-expected[1]) > PAGE_VECTOR_TOLERANCE_MM) fail('Section hatch lines do not form one consistent pattern.');

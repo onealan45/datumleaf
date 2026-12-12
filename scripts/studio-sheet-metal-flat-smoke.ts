@@ -1,14 +1,3 @@
-// Focused acceptance gate for SM004 flat patterns in partmode.sheet-metal/v1.
-//
-// The gate authors a bend-table-driven sheet-metal enclosure (base flange,
-// four edge flanges, four corner reliefs in both styles), derives the exact
-// flat pattern as a read-only body, asserts the closed-form developed lengths
-// and flat volume against independently computed values, rebuilds folded and
-// flat bodies in the production worker, and exports the flat outline through
-// the partmode.dxf/v1 sketch writer with an independent re-parse. Bend-line
-// annotations, drawing flat-pattern views, and unfold/fold remain explicit
-// exclusions.
-
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -94,7 +83,6 @@ function canonicalReopen(project: JsonRecord, label: string): { saved: string; r
   return { saved, reopened };
 }
 
-// --- minimal independent DXF parser (this file only, not the writer) --------
 
 interface DxfEntity {
   type: string;
@@ -159,10 +147,6 @@ function groupValue(entity: DxfEntity, code: number): number {
   return Number(found![1]);
 }
 
-// ---------------------------------------------------------------------------
-// Enclosure fixture: 120 x 80 base, bend table, four same-side edge flanges,
-// four corner reliefs (two rectangular, two circular).
-// ---------------------------------------------------------------------------
 
 const thickness = 2;
 const bendRadius = 2;
@@ -247,8 +231,6 @@ check('flat-pattern recipe drifted from its authored contract', flatChecked.reci
   && flatChecked.recipe.flangePolicy === 'derived-read-only-exact-flat-pattern'
   && flatChecked.recipe.complianceStatus === 'k-factor-neutral-axis-design-aid-not-manufacturing-certification');
 
-// Closed-form developed lengths: every flange develops by exactly its stored
-// bend allowance plus flange length over the relief-shortened segment.
 check('flat plan lost a developed flange row', Array.isArray(flatChecked.plan.developed)
   && flatChecked.plan.developed.length === 4);
 for (const row of flatChecked.plan.developed) {
@@ -256,9 +238,6 @@ for (const row of flatChecked.plan.developed) {
     row.developedLength === developedLength
     && row.effectiveLength === segmentLengths[row.segmentIndex]! - 2 * reliefSize);
 }
-// The plan sums its exact per-feature terms in feature order; the independent
-// closed form here associates differently, so the aggregate comparison uses a
-// 1e-9 relative bound while every per-feature stored term stays bit-exact.
 const aggregate = (actual: number, expected: number): boolean =>
   Math.abs(actual - expected) <= Math.abs(expected) * 1e-9;
 check('flat plan area is not the exact closed form',
@@ -272,9 +251,6 @@ check('flat body did not appear as one additional derived body',
 const flatBodyId = rootPart(docFlat).bodies.find((body: JsonRecord) => body.createdByFeatureId === 'flat-pattern').id as string;
 const { reopened: flatReopened } = canonicalReopen(docFlat, 'flat pattern');
 
-// ---------------------------------------------------------------------------
-// Read-only and lifecycle refusals.
-// ---------------------------------------------------------------------------
 
 expectAtomicFailure('duplicate flat pattern per base', flatReopened, [{
   kind: 'sheetMetal.flatPattern.create',
@@ -308,8 +284,6 @@ check('flat-pattern rename was refused', rootPart(flatRenamed).features
 const flatSnapshot = JSON.stringify(flatReopened);
 {
   const tampered = clone(flatReopened);
-  // featureOrder is the history authority; the features array itself may be
-  // stored in any permutation, so the tamper moves the order entry.
   const order = rootPart(tampered).featureOrder;
   const [flatId] = order.splice(order.indexOf('flat-pattern'), 1);
   order.splice(order.indexOf('flange-0'), 0, flatId);
@@ -334,8 +308,6 @@ const afterFlatBodyDelete = apply(flatReopened, 'delete-flat-body', [{
 check('flat body delete did not cascade only the flat-pattern feature',
   rootPart(afterFlatBodyDelete).features.length === 9 && rootPart(afterFlatBodyDelete).bodies.length === 1);
 
-// An associative flange edit changes the derived flat plan without touching
-// the stored flat recipe.
 const docLonger = apply(flatReopened, 'edit-flange-length', [{
   kind: 'sheetMetal.flange.update', input: { featureId: 'flange-1', patch: { flangeLength: 30 } },
 }]);
@@ -345,9 +317,6 @@ check('flange-length edit did not flow into the derived flat plan',
   aggregate(longerChecked.plan.flatArea, longerFlatArea)
   && JSON.stringify(longerChecked.recipe) === JSON.stringify(flatChecked.recipe));
 
-// ---------------------------------------------------------------------------
-// DXF export of the flat outline through the partmode.dxf/v1 sketch writer.
-// ---------------------------------------------------------------------------
 
 const flatExport = runtime.studioSheetMetalFlatPatternSketch(flatReopened, 'flat-pattern') as JsonRecord;
 check('flat DXF export plan drifted from the validated document plan',
@@ -365,8 +334,6 @@ const dxfArcs = parsed.entities.filter((entity) => entity.type === 'ARC');
 check('flat DXF entity census is wrong (12 developed lines, 4 rectangular relief lines, 2 relief arcs)',
   dxfLines.length === 16 && dxfArcs.length === 2 && parsed.entities.length === 18);
 
-// Every DXF line matches one plan chain line exactly, and every plan line is
-// drawn exactly once.
 const planLines = (flatChecked.plan.entities as JsonRecord[]).filter((entity) => entity.kind === 'line');
 check('plan chain census disagrees with the DXF census',
   planLines.length === 16 && (flatChecked.plan.entities as JsonRecord[]).length === 18);
@@ -390,9 +357,6 @@ check('flat DXF extents disagree with the developed outline',
   nearPoint(parsed.extmin, [-developedLength, -developedLength])
   && nearPoint(parsed.extmax, [width + developedLength, height + developedLength]));
 
-// ---------------------------------------------------------------------------
-// Source-ownership checks for the flat-dxf artifact surface.
-// ---------------------------------------------------------------------------
 
 const [studioSource, mcpSource, relaySource, agentSource, packageSource] = await Promise.all([
   readFile(resolve(root, 'src/static/studio.js'), 'utf8'),
@@ -410,9 +374,6 @@ check('relay permission map omits flat-dxf', relaySource.includes("'flat-dxf': '
 check('agent capability manifest omits flat-dxf', agentSource.includes("format: 'flat-dxf'"));
 check('package scripts omit the flat gate', packageSource.includes('"smoke:sheet-metal-flat"'));
 
-// ---------------------------------------------------------------------------
-// Production-worker exact rebuilds: folded enclosure plus derived flat body.
-// ---------------------------------------------------------------------------
 
 interface BodyEvidence {
   body: JsonRecord;

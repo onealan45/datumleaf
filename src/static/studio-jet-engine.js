@@ -1,27 +1,3 @@
-// Native schema-5 conceptual turbofan assembly.
-//
-// Every body is an exact feature result built through the ordinary typed
-// document surface. Bodies of revolution (spinner, disks, shafts, drums,
-// liners, cases with wall thickness and flanges) are advanced 360-degree
-// Revolve features of closed profile sketches around an authored axis datum.
-// Every blade, vane, and strut row is a Loft of staggered airfoil sections on
-// authored section planes, so fan, compressor, and turbine rows carry real
-// chord, camber, and twist rather than extruded slabs. One exact seed body per
-// row is placed by authored mates and multiplied by an assembly circular
-// occurrence pattern around the engine axis.
-//
-// No component relies on unconstrained fixed placement: each subassembly
-// grounds exactly one anchor component with an authored Fixed mate and places
-// every other component with concentric, distance, and angular mates (or three
-// coincident plane mates for the off-axis fuel injector), and the root
-// assembly mates its modules the same way. The template also ships a saved
-// named exploded layout with axial separation, a saved longitudinal section
-// view, and an initialized drawing book sheet whose assembly drawing carries
-// the deterministic BOM and balloon plan.
-//
-// The model is intentionally a demonstrator, not an aerodynamic, structural,
-// manufacturing, certification, or airworthiness definition.
-
 const translationMatrix = (x = 0, y = 0, z = 0) => [
   1, 0, 0, 0,
   0, 1, 0, 0,
@@ -67,11 +43,6 @@ const MATERIALS = Object.freeze([
   }, 'Conceptual fan case, inlet, and cold-section housing material.'),
 ]);
 
-// ---------------------------------------------------------------------------
-// Datum helpers. Every part carries the same authored mate frame set:
-// the engine axis (local +X), a YZ station plane for axial distance mates,
-// an XY plane and a ZX plane for angular clocking mates.
-// ---------------------------------------------------------------------------
 
 const datumId = (partId, suffix) => `${partId}:datum:${suffix}`;
 
@@ -108,8 +79,6 @@ function mateFrameDatums(partId) {
   ];
 }
 
-// Profile plane for bodies of revolution: sketch u maps to axial X and
-// sketch v maps to radial +Z, so profile points are authored as (x, r).
 function revolveProfilePlane(partId) {
   return {
     id: datumId(partId, 'profile-plane'),
@@ -120,8 +89,6 @@ function revolveProfilePlane(partId) {
   };
 }
 
-// Airfoil section plane at blade span station z: sketch u maps to axial X
-// and sketch v maps to tangential Y.
 function bladeSectionPlane(partId, index, z) {
   return {
     id: datumId(partId, `section-${index + 1}`),
@@ -156,9 +123,6 @@ function partMetadata(partNumber, description) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Bodies of revolution.
-// ---------------------------------------------------------------------------
 
 function revolvePart({ slug, name, materialSlug, profile, description, role, extraDatums = () => [] }) {
   const partId = `part-jet-${slug}`;
@@ -212,9 +176,6 @@ function revolvePart({ slug, name, materialSlug, profile, description, role, ext
   };
 }
 
-// Thin conical case shell with wall thickness and bolt flanges at both ends.
-// Front is the higher local x. Points run inner surface front-to-back, then
-// rear flange, outer surface, and front flange.
 function caseProfile(xFront, rFront, xRear, rRear, thickness, flangeHeight = 3.5, flangeWidth = 4) {
   const slope = (rFront - rRear) / (xFront - xRear);
   const outer = (x) => rRear + slope * (x - xRear) + thickness;
@@ -230,8 +191,6 @@ function caseProfile(xFront, rFront, xRear, rRear, thickness, flangeHeight = 3.5
   ];
 }
 
-// Disk with a bored hub, thin web, and full-width rim, authored as one closed
-// I-section profile of revolution.
 function diskProfile(halfWidth, bore, rimInner, rimOuter, webHalfWidth) {
   return [
     [-halfWidth, bore],
@@ -249,14 +208,7 @@ function diskProfile(halfWidth, bore, rimInner, rimOuter, webHalfWidth) {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// Airfoil blade rows.
-// ---------------------------------------------------------------------------
 
-// Closed airfoil outline: NACA-style thickness distribution over a circular
-// arc camber line, rotated by the stagger angle about mid-chord. Points are
-// (axial, tangential) millimetres. camber and thickness are fractions of
-// chord; a negative camber mirrors the section for vanes and turbine rows.
 function airfoilSectionPoints({ chord, camber, thickness, staggerDeg }) {
   const halfThickness = (s) => {
     const t = thickness * chord;
@@ -280,8 +232,6 @@ function airfoilSectionPoints({ chord, camber, thickness, staggerDeg }) {
   });
 }
 
-// One blade or vane seed body: a Loft of staggered airfoil sections on
-// authored span-station planes. Sections are ordered root to tip.
 function bladePart({ slug, name, materialSlug, sections, description, role }) {
   const partId = `part-jet-${slug}`;
   const bodyId = `${partId}:body`;
@@ -349,9 +299,6 @@ function bladePart({ slug, name, materialSlug, sections, description, role }) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Occurrences, mates, and patterns.
-// ---------------------------------------------------------------------------
 
 function partOccurrence(id, name, partId, station = {}, extensions = {}) {
   return {
@@ -388,8 +335,6 @@ function groundMate(scope, occurrenceId, name) {
   };
 }
 
-// Concentric on the engine axis, axial distance between station planes, and a
-// 90-degree angular mate that removes the remaining clocking rotation.
 function axialPlacementMates(scope, anchor, target, axialOffset) {
   const base = `${scope}:mate:${target.occurrenceId}`;
   return [
@@ -444,9 +389,6 @@ function circularOccurrencePattern(assemblyId, occurrenceId, occurrenceName, tot
   };
 }
 
-// Builds one module subassembly. Components are declared with their engine
-// stations; the first component grounds the module and every other component
-// is placed by authored mates relative to it.
 function moduleAssembly(id, name, components, metadata = {}) {
   const occurrences = [];
   const mates = [];
@@ -510,10 +452,6 @@ function rootOccurrence(sequence, slug, label, assemblyId, elevationZ) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Drawing book: one ISO A3 sheet whose assembly drawing carries the exact
-// BOM and balloon plan produced by the drawing pipeline.
-// ---------------------------------------------------------------------------
 
 function shippedDrawingBook() {
   return {
@@ -545,18 +483,10 @@ function shippedDrawingBook() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// The engine.
-// ---------------------------------------------------------------------------
 
 export function createJetEngineAssemblyProject(options = {}) {
-  // Engine axis runs along +X with the inlet forward (+X). All stations are
-  // millimetres. Document +Z is the viewport up axis, so the whole engine is
-  // elevated along +Z and the modeling grid reads as a floor below the
-  // assembly instead of construction geometry slicing it.
   const ELEVATION_Z = 100;
 
-  // Blade row plan: distinct counts, chords, and stagger angles per stage.
   const bladeRowPlan = {
     fanBlades: 16,
     outletGuideVanes: 14,
@@ -568,9 +498,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     exhaustStruts: 6,
   };
 
-  // Gas-path cones. Blade tips, vane roots, and embed depths are derived from
-  // these instead of hand-typed so rows always hug their cases without
-  // clearance or poke-through mistakes.
   const compCaseInnerAt = (x) => 36.5 + ((45.5 - 36.5) * (x - 20)) / 66;
   const turbCaseInnerAt = (x) => 42 + ((54.5 - 42) * (-16 - x)) / 48;
   const exhCaseInnerAt = (x) => 40 + ((54.5 - 40) * (x + 108)) / 44;
@@ -587,7 +514,6 @@ export function createJetEngineAssemblyProject(options = {}) {
   const TIP_CLEARANCE = 1;
   const CASE_EMBED = 1.2;
 
-  // ---- Fan and LP spool parts -------------------------------------------
   const spinner = revolvePart({
     slug: 'spinner-cone',
     name: 'Spinner cone',
@@ -640,7 +566,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ],
   });
 
-  // ---- Compressor parts -------------------------------------------------
   const compCase = revolvePart({
     slug: 'compressor-case',
     name: 'Compressor case',
@@ -706,7 +631,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ],
   });
 
-  // ---- Combustor parts --------------------------------------------------
   const combCase = revolvePart({
     slug: 'combustor-case',
     name: 'Combustor outer case',
@@ -779,7 +703,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ],
   });
 
-  // ---- Turbine parts ----------------------------------------------------
   const turbCase = revolvePart({
     slug: 'turbine-case',
     name: 'Turbine case',
@@ -843,7 +766,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ],
   });
 
-  // ---- Exhaust parts ----------------------------------------------------
   const exhCase = revolvePart({
     slug: 'exhaust-case',
     name: 'Exhaust case',
@@ -884,7 +806,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ],
   });
 
-  // ---- Fan case parts ---------------------------------------------------
   const fanCase = revolvePart({
     slug: 'fan-case',
     name: 'Fan case',
@@ -918,7 +839,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ],
   });
 
-  // ---- Modules ----------------------------------------------------------
   const component = (occurrenceId, name, shortName, part, x, patternMembers, z = 0) => ({
     occurrenceId, name, shortName, part, x, z, ...(patternMembers ? { patternMembers } : {}),
   });
@@ -972,8 +892,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     ...component('occ-jet-03-injectors', `${bladeRowPlan.fuelInjectors} fuel injectors`, 'Injector ring', injector, 19, bladeRowPlan.fuelInjectors, 37),
     mates: 'planar',
     buildMates(scope, anchor, self) {
-      // The injector sits off the engine axis, so it is placed by three
-      // coincident plane mates against injector-station datums on the dome.
       const domeOccurrenceId = 'occ-jet-03-dome';
       const domePartId = combDome.id;
       const base = `${scope}:mate:${self.occurrenceId}`;
@@ -995,8 +913,6 @@ export function createJetEngineAssemblyProject(options = {}) {
       ];
     },
   };
-  // The injector seed is mated to the dome, so the dome must solve first in
-  // the same module; declaration order keeps the intent readable.
   const combustorModule = moduleAssembly('assembly-jet-03-annular-combustor', '03 Annular Combustor', [
     component('occ-jet-03-comb-case', 'Combustor outer case', 'Combustor case', combCase, 2),
     component('occ-jet-03-dome', 'Combustor dome ring', 'Dome', combDome, 16.5),
@@ -1067,7 +983,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     fanCaseModule,
   ];
 
-  // ---- Root assembly ----------------------------------------------------
   const rootOccurrences = [
     rootOccurrence(1, 'fan-spool', 'Fan and LP Spool', fanModule.id, ELEVATION_Z),
     rootOccurrence(2, 'axial-compressor', 'Axial Compressor', compressorModule.id, ELEVATION_Z),
@@ -1077,8 +992,6 @@ export function createJetEngineAssemblyProject(options = {}) {
     rootOccurrence(6, 'fan-case', 'Fan Case and OGVs', fanCaseModule.id, ELEVATION_Z),
   ];
 
-  // Root mates reference each module's anchor component through its
-  // subassembly path. The compressor module grounds the engine.
   const moduleAnchors = [
     { root: rootOccurrences[0], anchorOccurrenceId: 'occ-jet-01-fan-disk', partId: fanDisk.id, station: 111, shortName: 'Fan module' },
     { root: rootOccurrences[1], anchorOccurrenceId: 'occ-jet-02-comp-case', partId: compCase.id, station: 53, shortName: 'Compressor module' },

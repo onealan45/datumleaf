@@ -1,7 +1,3 @@
-// Proves the CAD kernel executes without a browser: the unmodified worker
-// module rebuilds the release fixture and exports STEP under plain Node.
-// Evidence is exact geometry state (body validity, solid counts, mesh bytes)
-// plus the hashed STEP artifact, the same fixture the browser gate builds.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -77,6 +73,4 @@ console.log(
   }),
 );
 kernel.dispose();
-// The wasm runtime and the module-hooks thread can hold the event loop open;
-// evidence is printed, so end the process explicitly.
 process.exit(0);

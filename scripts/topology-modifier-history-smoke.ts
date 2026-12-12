@@ -176,8 +176,6 @@ const results: Record<string, unknown> = {};
   ];
   let outcome: ModifierOutcome | null = null;
   try {
-    // PartMode passes a negative public thickness, which the Replicad-compatible
-    // wrapper negates into the existing outward raw OCCT offset.
     outcome = topology.shellWithNames(shape, [openingFace], table, -1);
     checkValidSolid(oc, rc, 'shell result', outcome.shape);
     const propagated = exactName(outcome, 'Fsource:shell-wall');

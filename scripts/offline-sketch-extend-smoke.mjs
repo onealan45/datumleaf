@@ -165,8 +165,6 @@ async function authorConstructionAndExtend() {
   report.downloads.push({ filename, suggestedFilename: download.suggestedFilename(), bytes: bytes.length, sha256: sha256(bytes) });
   const reopened = await open(savedPath); assert.equal(studioV5CanonicalHash(reopened.document), canonicalHash); assert.deepEqual(reopened.bodies, built.bodies);
   assert.deepEqual(constrained(reopened.document, sketchId), constrained(built.document, sketchId));
-  // Keep the original click-first-point-to-close path under a real pointer
-  // oracle as well. Cancelling this draft must leave the saved model intact.
   await newMembers('Closed line compatibility'); await page.locator('[data-sktool="line"]').click();
   for (const at of [[-20, -10], [-10, -10], [-10, 0], [-20, 0], [-20, -10]]) await clickPoint(at);
   const legacy = await draft(); assert.equal(legacy.entities.filter(e => e.kind === 'line').length, 4);

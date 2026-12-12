@@ -4,8 +4,6 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
 
-// Exercise the production timer callbacks with a deterministic clock. This is
-// a control-flow unit, not a browser, native-kernel or performance claim.
 const root = resolve(import.meta.dirname, '..');
 const path = 'src/static/studio.js';
 const source = await readFile(resolve(root, path), 'utf8');

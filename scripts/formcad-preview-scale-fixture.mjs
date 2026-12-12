@@ -1,6 +1,3 @@
-// Prepare a saved display preview from the unchanged representative project.
-// This records the expensive full exact build separately; it measures neither
-// browser cold opening nor selected-part hydration and cannot pass T16.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -85,8 +82,6 @@ function closeNumbers(actual, expected, tolerance, name) {
   }
 }
 
-// Independent envelopes of these five authored nominal families, in mm.
-// Worker mesh.bounds includes tessellation padding and is not an exact oracle.
 function analyticBounds(definition) {
   const p = definition.parameters;
   switch (definition.family) {
@@ -99,8 +94,6 @@ function analyticBounds(definition) {
   }
 }
 
-// Read authored fixed placements directly, without asking the worker solver
-// to certify its own occurrence count or returned placement matrices.
 function authoredLeaves(project) {
   const assemblies = new Map(project.assemblyDefinitions.map(assembly => [assembly.id, assembly]));
   const leaves = new Map();
@@ -198,8 +191,6 @@ function nativePreview(result, project, manifest) {
         expectedVolumeMm3: expected.expectedVolumeMm3, expectedLocalBounds, nativeWorldGeometry: body.geometry,
         nativeMeshBoundsWithTessellationPadding: body.mesh.bounds, topologyCounts: body.mesh.topologyCounts,
         buffers, rawSource: 'native-response.v8: result.bodies entry identified by nativeMeshBodyId' });
-      // Transferred worker arrays are already detached from the worker. Reuse
-      // them once per source; never expand geometry for every occurrence.
       previewTemplates.push({ sourceKey, vertices: body.mesh.vertices, normals: body.mesh.normals, triangles: body.mesh.triangles });
     }
     const displayBody = { bodyId: body.bodyId, sourceKey, bodyName: body.bodyName, partId, sourceBodyId: body.sourceBodyId,

@@ -1,8 +1,3 @@
-// Deterministic dependency manifest for the canonical self-contained project
-// artifact. PartMode stores reusable definitions and imported exact resources
-// inside the project document, so this manifest is the pack-and-go contract:
-// every referenced definition/resource is present before bytes are exported.
-
 export class StudioProjectBundleError extends Error {
   constructor(code, message, details = {}) {
     super(message);

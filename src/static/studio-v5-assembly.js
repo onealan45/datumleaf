@@ -244,17 +244,12 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
   const assemblies = new Map((project.assemblyDefinitions || []).map((assembly) => [assembly.id, assembly]));
   const parts = new Map((project.partDefinitions || []).map((part) => [part.id, part]));
   const solving = new Set();
-  // Reused subassembly definitions have the same local solve within one
-  // document evaluation. Placement is applied by the owning occurrence below.
   const solved = new Map();
   const previousByAssembly = options.previousByAssembly || new Map();
   const resolveBodyReference = typeof options.resolveBodyReference === 'function'
     ? options.resolveBodyReference
     : null;
   const enumerateOnly = options.enumerateOnly === true;
-  // Local datum frames are transform-independent; resolving them once per
-  // (part, datum) keeps multi-pass solving linear instead of re-walking the
-  // datum graph for every mate application.
   const datumFrameCache = new Map();
   const variantDocuments = new Map();
   const variantKey = (partId, overrides) => partId + '|' + JSON.stringify(Object.entries(overrides || {}).sort(([a], [b]) => a.localeCompare(b)));

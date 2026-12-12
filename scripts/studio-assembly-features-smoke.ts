@@ -432,8 +432,6 @@ try {
   check('late target failure leaked a partial first-target cut',
     failedA.exactBrep === baseA.exactBrep);
 
-  // A second fresh worker must derive identical B-reps, topology, and evidence
-  // from reopened document bytes rather than retained shapes or test fixtures.
   await firstKernel.dispose();
   firstKernel = null;
   secondKernel = await createHeadlessKernel();

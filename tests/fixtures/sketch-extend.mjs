@@ -7,8 +7,6 @@ export function blankSketchExtensionProject() {
   return createEmptyStudioV5PartProject({ projectId: 'prd-sketch-extend-authored', name: 'Authored construction and extension', units: 'mm' });
 }
 
-// Two genuinely open profiles. Extend must close their topology by retaining
-// the authored endpoint IDs and adding coincidence to the boundary endpoint.
 export function lineExtensionSketch() {
   return {
     entities: [point('a', [0, 0], true), point('end', [6, 0]), point('corner', [10, 0], true),

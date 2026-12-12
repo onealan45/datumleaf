@@ -1,13 +1,3 @@
-// Worker-thread entry for the headless CAD kernel.
-//
-// The browser kernel worker is synchronous wasm: a single rebuild occupies
-// its thread for as long as the geometry takes. In the browser that thread
-// is a Web Worker and the page stays responsive. On the server the same
-// module must not run on the main thread, or one tenant's transaction
-// freezes HTTP, the browser relay, and authentication for every other
-// tenant. This module supplies the same three browser seams the in-process
-// host used to (a self shim, /static/ and /assets/ import resolution, a
-// disk-backed fetch) inside a real worker thread, and bridges parentPort.
 import { readFile } from 'node:fs/promises';
 import { register } from 'node:module';
 import path from 'node:path';
@@ -20,9 +10,6 @@ if (!port) throw new Error('kernel-thread must run as a worker thread');
 const staticDir = String((workerData as { staticDir?: unknown })?.staticDir ?? '');
 if (!staticDir) throw new Error('kernel-thread requires workerData.staticDir');
 
-// Match a nested browser Worker without exposing a general URL loader. The
-// production kernel uses this bounded capability for independent definitions;
-// each child still runs this same entry and the same production kernel module.
 (globalThis as Record<string, unknown>).__FORMCAD_CREATE_DEFINITION_WORKER__ = () => {
   const child = new Worker(new URL('./kernel-thread.js', import.meta.url), { workerData: { staticDir } });
   const target = new EventTarget();
@@ -60,9 +47,6 @@ const toWorker = new Set<(event: { data: Record<string, unknown> }) => void>();
 (globalThis as Record<string, unknown>).self = {
   location: { href: pathToFileURL(path.join(staticDir, 'vendor') + path.sep).href },
   postMessage(message: Record<string, unknown>, transfer?: unknown[]) {
-    // The worker posts DOM-style transfer lists (ArrayBuffers behind mesh
-    // typed arrays); node:worker_threads accepts the same objects under its
-    // own readonly Transferable type.
     if (Array.isArray(transfer) && transfer.length) {
       port.postMessage(message, transfer as Parameters<typeof port.postMessage>[1]);
     } else {
@@ -100,8 +84,6 @@ const deliverMessage = (message: Record<string, unknown>) => {
 };
 
 port.on('message', (message: Record<string, unknown>) => {
-  // Node may dispatch messages while the browser module is still importing.
-  // Preserve them until its message handlers exist, matching Web Worker startup.
   if (!workerModuleReady) startupMessages.push(message);
   else deliverMessage(message);
 });

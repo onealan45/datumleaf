@@ -1,5 +1,3 @@
-// Exact, bounded surface features. This module does not emulate geometry with
-// display meshes: every result is constructed and validated by the loaded OCCT.
 export const FORMCAD_SURFACE_SCHEMA = 'formcad.surface/v1';
 export const FORMCAD_SURFACE_OPERATIONS = Object.freeze(['plane', 'boundary', 'loft', 'sweep', 'trim', 'extend', 'sew', 'offset', 'thicken', 'solidify']);
 const solidOperations = new Set(['thicken', 'solidify']);
@@ -83,8 +81,6 @@ export function assertFormcadSurfaceFeature(feature, label = 'surface feature') 
   return feature;
 }
 
-// A pure project edit helper. The caller still submits the returned document
-// through the application's canonical validator and transaction coordinator.
 export function appendFormcadSurfaceFeature(project, input) {
   const next = structuredClone(project);
   const part = next.partDefinitions?.find((entry) => entry.id === input.partId);
@@ -178,7 +174,6 @@ export function buildFormcadSurface(rc, feature, { evaluate = Number, getSource 
   const sources = () => formcadSurfaceSourceIds(feature).map((id) => {
     const source = getSource?.(id);
     if (!source?.shape || source.error || source.body?.kind !== 'surface') fail('Source body ' + id + ' is not a current valid surface.');
-    // OCCT builders may modify attached topology. Never mutate a cached source.
     return keep(rc.deserializeShape(source.shape.serialize()));
   });
   const sewn = (inputs, tolerance) => {

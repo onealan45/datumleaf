@@ -421,7 +421,6 @@ try {
   assert.deepEqual(await projectState(page), beforeCancel,
     'Cancel changed treatment document bytes, hash, revision, or undo/redo history');
 
-  // Trim -> extend, preserving member/body/end association identity.
   let beforeApply = await projectState(page);
   await openCreateDialog(page, 'trim-extend');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', HTML_LIKE_TREATMENT_NAME);
@@ -482,7 +481,6 @@ try {
   assert.equal(afterTrimDelete.exact.bodies.find((entry: JsonRecord) => entry.bodyId === MEMBER_A_BODY_ID)?.exactBrep,
     baselineBodyA.exactBrep, 'visible typed trim delete did not restore the source BREP bytes');
 
-  // Miter -> cope, preserving both exact member/body/end associations.
   beforeApply = await projectState(page);
   await openCreateDialog(page, 'corner');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', 'Visible miter corner');
@@ -527,7 +525,6 @@ try {
     'visible Cope did not remove exact overlapping member material');
   await deleteTreatment(page, cornerId, 'visible typed corner history delete', 'history');
 
-  // Gusset dimensions remain editable while both member/end associations stay locked.
   beforeApply = await projectState(page);
   await openCreateDialog(page, 'gusset');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', 'Visible gusset');
@@ -579,7 +576,6 @@ try {
   assert.ok(!part.bodies.some((entry: JsonRecord) => entry.id === gussetBody.id),
     'visible typed gusset delete left its owned body');
 
-  // End-cap thickness edit, durable save/reload, then typed cleanup.
   beforeApply = await projectState(page);
   await openCreateDialog(page, 'end-cap');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', 'Visible end cap');

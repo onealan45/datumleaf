@@ -23,8 +23,6 @@ export function studioBomIdentity(definition, parameterOverrides = {}, kind = 'p
   if (catalog?.configurationData && configurationKey !== '{}') {
     const match = Object.values(catalog.configurationData).find((entry) => entry && keyOf(entry.dimensions || {}) === configurationKey);
     if (!match) throw new Error('Standard-part occurrence overrides for family "' + catalog.familyId + '" match no catalog configuration; the BOM cannot assign an orderable part number.');
-    // Preserve an authored custom PN. The family's original catalog PN follows
-    // the active row, as do explicitly selected per-occurrence catalog sizes.
     if (explicitOccurrenceConfiguration || Object.values(catalog.configurationData).some((entry) => entry?.partNumber === partNumber)) partNumber = String(match.partNumber);
   }
   const revision = String(metadata.revision || extensions.revision || '');

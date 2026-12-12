@@ -97,7 +97,6 @@ const configurationSet: JsonRecord = {
     {
       id: 'cfg-small',
       name: 'Small',
-      // Intentionally reverse insertion order. Canonical output must not care.
       parameterOverrides: { width: 20, height: 'width / globalScale' },
       featureSuppressionOverrides: { 'feature-fillet': true, 'feature-cut': false },
     },

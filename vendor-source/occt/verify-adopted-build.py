@@ -152,8 +152,6 @@ for name, payload in payloads.items():
         check(evidence / name, payload)
 assert plain(record['sourceArchive']) == plain(payloads['occt-source-inputs.tar.gz'])
 
-# Patch text alone is insufficient: the actual link must contain every rebuilt
-# owner object exactly once, with the current source/patch/compiler identities.
 shape_inputs = read(ROOT / CANDIDATE / 'shape-lifetime-inputs.json')
 assert set(shape_inputs['classes']) == OWNERS
 shapes = read(evidence / 'shape-rebuild.json')

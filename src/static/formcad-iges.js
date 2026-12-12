@@ -6,8 +6,6 @@ const units = Object.freeze({
 const nameFlags = Object.freeze({ INCH: 1, IN: 1, MM: 2, FT: 4, MI: 5, M: 6, KM: 7, MIL: 8, UM: 9, CM: 10, UIN: 11 });
 function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
 
-// OCCT 7.6.2 IGESData_GlobalSection parameters 13–15 and
-// IGESData_BasicEditor::UnitNameFlag / UnitFlagValue define this mapping.
 export function formcadIgesMetadata(bytes) {
   const text = new TextDecoder('latin1').decode(bytes);
   const lines = text.split(/\r?\n/).filter(line => line.trim());

@@ -9,9 +9,6 @@ import { assertStudioSheetMetalFeature } from './studio-sheet-metal.js';
 import { hasStudioExactTangentFilletPolicy } from './studio-kernel-robustness.js';
 import { assertFormcadSurfaceFeature } from './formcad-surfaces.js';
 
-// Schema-5 feature records are persisted and may be evaluated long after the
-// UI that created them has changed. Keep their accepted type vocabulary in one
-// fail-closed contract shared by document validation and kernel dispatch.
 export const STUDIO_V5_FEATURE_TYPES = Object.freeze([
   'boolean',
   'boolean-split-side',
@@ -182,11 +179,6 @@ const contract = (execution, resultPolicyKinds) => Object.freeze({
   resultPolicyKinds: Object.freeze([...resultPolicyKinds]),
 });
 
-// A persisted feature type is only meaningful together with the execution
-// context selected by its result policy. Keeping this matrix beside the type
-// vocabulary prevents a recognized modifier (for example Chamfer) from being
-// routed through an unrelated profile-solid constructor merely because a
-// malformed document labelled it `new-body`.
 export const STUDIO_V5_FEATURE_CONTRACTS = Object.freeze({
   boolean: contract('body-boolean', ['add', 'subtract', 'intersect']),
   'boolean-split-side': contract('linked-body', ['new-body']),
@@ -251,9 +243,6 @@ export function assertStudioV5FeatureContract(feature) {
   return featureContract;
 }
 
-// Structural execution contract shared by the save boundary and the worker.
-// It deliberately does not evaluate parameter expressions; callers evaluate
-// domains in their own parameter scope after this shape/cardinality gate.
 export function assertStudioV5FeatureStructure(feature, path = 'feature') {
   assertStudioV5FeatureContract(feature);
   const type = feature.type;

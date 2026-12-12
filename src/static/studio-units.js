@@ -1,6 +1,3 @@
-// Project units are a display preference. Exact geometry, stored numeric
-// dimensions and exchange coordinates use millimetres; angles use degrees.
-// Explicit unit expressions (for example, 1 in) normalize at the boundary.
 export const STUDIO_CANONICAL_LENGTH_UNIT = 'mm';
 export const STUDIO_MILLIMETRES_PER_INCH = 25.4;
 

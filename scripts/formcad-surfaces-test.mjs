@@ -79,7 +79,6 @@ try {
   near(sewn.geometry.surfaceArea,2*Math.PI*10*30+2*Math.PI*10**2);
   const solid = make('solid','solidify',{sourceBodyIds:['sewn'],tolerance:1e-6});
   assert.equal(solid.geometry.brepValid,true); near(solid.geometry.volume,Math.PI*10**2*30);
-  // Invalid inputs must produce an explicit error, not a placeholder or stale mesh.
   for (const [id,operation,data] of [
     ['open-solid','solidify',{sourceBodyIds:['plane'],tolerance:1e-6}],
     ['disconnected','sew',{sourceBodyIds:['lower-cap','upper-cap'],tolerance:1e-6}],
@@ -99,7 +98,7 @@ try {
   assert.throws(()=>assertFormcadSurfaceFeature({type:'surface',operation:'trim',surface:{schema:FORMCAD_SURFACE_SCHEMA},resultPolicy:{kind:'surface'}}));
   report.rejected.push('trim-without-source-or-bounds');
   assert.equal(shapes.get('plane').constructor.name,'Face');
-  near(rc.measureArea(shapes.get('plane')),6000); // dependent builders must not mutate sources
+  near(rc.measureArea(shapes.get('plane')),6000);
   report.ok = true;
 } catch (error) {
   report.failure = { message: String(error), stack: error?.stack };

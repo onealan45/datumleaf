@@ -1,6 +1,3 @@
-/* Editor island, review queue, history, and login. Same design language as
-   the site: hairline borders, panel grays, Wikipedia-ish density. */
-
 .page-actions { float: right; display: flex; gap: 6px; margin: 2px 0 8px 12px; }
 .pa-btn {
   display: inline-block; padding: 4px 12px; font-size: 12.5px; font-family: var(--sans);
@@ -63,7 +60,6 @@
   padding: 8px 12px; font-size: 13px; margin: 0 0 12px;
 }
 
-/* Review queue and history */
 .review { max-width: 780px; margin: 0 auto; }
 .rv-notice { background: var(--hl); border: 1px solid var(--link); border-radius: 2px; padding: 8px 12px; font-size: 13px; }
 .rv-cs { border: 1px solid var(--line); border-radius: 2px; background: var(--bg); padding: 12px 14px; margin: 0 0 14px; }
@@ -87,7 +83,6 @@
 .login-form input { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 2px; }
 .login-form button { font: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--rule); border-radius: 2px; background: var(--panel); cursor: pointer; }
 
-/* Community */
 .pa-form { display: contents; }
 .si-h { border: 0; margin: 0 0 8px; font-size: 14px; font-family: var(--sans); font-weight: 600; }
 .login-col { flex-direction: column; align-items: stretch; max-width: 360px; }
@@ -96,7 +91,6 @@
 .cs-status.rejected { border-color: var(--warn); color: var(--warn); }
 .pf-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }
 .pf-stats b { font-size: 16px; }
-/* Self-authored user page: article-like text rules, scoped to the profile. */
 .pf-page { margin: 14px 0 18px; max-width: 720px; }
 .pf-page h2 { font-size: 18px; margin: 20px 0 8px; }
 .pf-page h3 { font-size: 15px; margin: 16px 0 6px; }
@@ -125,18 +119,15 @@
 .t-replyform { margin: 8px 0 0; }
 .t-resolved { opacity: 0.75; background: var(--panel); }
 
-/* Machine findings */
 .rv-analysis { margin-top: 10px; border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: 2px; background: var(--panel); padding: 8px 12px; }
 .rv-an-h { font-weight: 600; font-size: 12px; font-family: var(--sans); margin: 0 0 4px; color: var(--muted); }
 .an-note { color: #ac6600; }
 .t-resolveform { margin: 6px 0 0; }
 
-/* Moderation */
 .mod-panel { border-left: 3px solid var(--warn); }
 .mod-danger { color: var(--warn); border-color: var(--warn) !important; }
 .mod-blocked { color: #fff; background: var(--warn); border-color: var(--warn); }
 
-/* Verification */
 .vf-banner { clear: both; border-radius: 2px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
 .vf-none { background: #fef6e7; border: 1px solid #ac6600; }
 .vf-machine { background: var(--hl); border: 1px solid var(--link); }
@@ -148,7 +139,6 @@
 .vf-form select, .vf-form input { font: inherit; font-size: 12px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 2px; }
 .vf-form button { align-self: flex-start; font: inherit; font-size: 12px; padding: 4px 12px; border: 1px solid var(--rule); border-radius: 2px; background: var(--bg); cursor: pointer; }
 
-/* Article + specs editing */
 .ed-article { font: inherit; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; padding: 8px 10px; border: 1px solid var(--line); border-radius: 2px; width: 100%; box-sizing: border-box; background: var(--bg); color: var(--ink); resize: vertical; }
 .ed-article:focus { outline: 0; border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
 .ed-spec-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 30px; gap: 6px; align-items: center; margin-bottom: 6px; }
@@ -158,7 +148,6 @@ a.redlink { color: var(--warn); }
 a.ib-report { display: block; text-align: center; text-decoration: none; padding: 5px 0; }
 .motto { font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--muted); margin: 0 0 16px; }
 
-/* /intelligence deep-dive: figures, tables, code */
 .bi { max-width: 780px; }
 .bi p { line-height: 1.6; }
 .bi-fig { margin: 18px 0 22px; border: 1px solid var(--line); background: var(--panel); border-radius: 2px; padding: 14px 14px 10px; }
@@ -170,7 +159,6 @@ a.ib-report { display: block; text-align: center; text-decoration: none; padding
 .bi-table td { border: 1px solid var(--line); padding: 6px 9px; vertical-align: top; line-height: 1.5; }
 .bi-table td:first-child { font-weight: 600; white-space: nowrap; }
 
-/* Talk page context and guidance */
 .talk-sub { font-size: 13px; color: var(--muted); margin: -6px 0 14px; line-height: 1.6; }
 .talk-sub .vf-tag { margin-right: 4px; }
 .talk-help { background: var(--panel); border: 1px solid var(--line); border-radius: 2px; padding: 10px 13px; font-size: 12.5px; line-height: 1.6; margin: 0 0 14px; }
@@ -178,13 +166,11 @@ a.ib-report { display: block; text-align: center; text-decoration: none; padding
 .t-resolvebtn { font: inherit; font-size: 12.5px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--bg); color: var(--muted); cursor: pointer; }
 .t-resolvebtn:hover { background: var(--hl); }
 
-/* Admin dashboard */
 .adm-health { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
 .adm-chip { font-size: 12px; padding: 3px 10px; border-radius: 2px; border: 1px solid var(--line); background: var(--panel); }
 .adm-ok { border-color: var(--ok); color: var(--ok); }
 .adm-down { border-color: var(--warn); color: var(--warn); }
 
-/* In-flight proposal note on item pages */
 .pending-note { clear: both; background: var(--hl); border: 1px solid var(--link); border-radius: 2px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
 .adm-merge { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; }
 .adm-merge input { font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 2px; width: 240px; }

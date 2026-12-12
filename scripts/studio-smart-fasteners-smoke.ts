@@ -595,9 +595,6 @@ try {
       && initialPlan.mates.filter((entry: JsonRecord) => entry.kind === 'concentric')
         .every((entry: JsonRecord) => entry.flip === undefined));
 
-  // This collision is intentionally discovered only after the core apply path
-  // has prepared all three canonical catalog imports. The exported operation
-  // must still leave the caller byte-for-byte unchanged on that late failure.
   const lateCollisionInput = clone(source);
   const lateCollisionInputBytes = JSON.stringify(lateCollisionInput);
   thrown('direct apply late group-ID collision after catalog preparation', () =>
@@ -729,9 +726,6 @@ try {
   }
   assertCompleteExactBody(initialBodies.get(TARGET_OCCURRENCE_ID), 'initial target plate');
 
-  // 11.204 mm is deliberately just beyond the M6x20 complete-stack boundary:
-  // 11.204 + 1.6 washer + 5.2 nut + 2 * 1.0 pitch = 20.004 mm. Rounding the
-  // measured OCCT grip to 0.01 mm would incorrectly select M6x20.
   const thresholdSource = plateAssembly({
     projectId: 'project-smart-fastener-threshold',
     height: 11.204,
@@ -827,8 +821,6 @@ try {
     }],
   ), /target occurrence\/body\/feature|already owned/iu);
 
-  // A second fresh worker must derive the same plan, B-reps, placement and
-  // evidence from document bytes rather than a retained in-process fixture.
   await firstKernel.dispose();
   firstKernel = null;
   secondKernel = await createHeadlessKernel();
@@ -891,9 +883,6 @@ try {
     JSON.stringify(updatedGroup.mateIds) === JSON.stringify(initialGroup.mateIds));
   check('update did not persist the M6x30 selection', updatedGroup.selections.screw.designation === 'M6x30');
 
-  // Reset the second fresh worker's exact cache so every updated role publishes
-  // a complete payload, including unchanged washer/nut variants that an
-  // incremental response may legitimately reference from its prior render.
   requestSerial += 1;
   const release = await secondKernel.request({
     kind: 'release',

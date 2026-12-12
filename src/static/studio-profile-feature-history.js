@@ -1,26 +1,3 @@
-// Persistent creation naming for profile-driven schema-5 features.
-//
-// This module deliberately owns the raw OCCT builders. Replicad's convenient
-// revolve/loft/sweep wrappers dispose those builders before callers can query
-// Generated/FirstShape/LastShape, which is exactly the history needed for
-// persistent topology provenance.
-//
-// The public builders return { shape, names, diagnostics }. `shape` and every
-// face in `names` are replicad wrappers owned by the caller. Use
-// disposeOutcome() or disposeNameTable() when the outcome leaves a cache.
-//
-// Identity is always TopoDS_Shape::IsSame. No HashCode, traversal index, or
-// geometric signature assigns a persistent name. If one semantic source maps
-// to several exact faces and OCCT history cannot distinguish them, all of those
-// faces stay unnamed behind an explicit ambiguity diagnostic.
-//
-// One exception is exact, not geometric: a sweep whose open spine has several
-// edges generates one lateral face per profile edge per spine segment. Those
-// faces are distinguished by intersecting Generated(profile edge) with
-// Generated(spine edge), ordered by the authored spine chain anchored at the
-// start cap, and named with a :seg:N suffix. Ties, closed or branching
-// spines, and unanchorable chains remain fail-closed.
-
 export const PROFILE_FEATURE_HISTORY_CODES = Object.freeze({
   ambiguousCap: 'PROFILE_HISTORY_AMBIGUOUS_CAP',
   ambiguousGeneratedFace: 'PROFILE_HISTORY_AMBIGUOUS_GENERATED_FACE',
@@ -94,14 +71,12 @@ export function createStudioProfileFeatureHistory(rc) {
   const exactEdges = (shape) => exactSubshapes(shape, oc.TopAbs_ShapeEnum.TopAbs_EDGE);
   const exactVertices = (shape) => exactSubshapes(shape, oc.TopAbs_ShapeEnum.TopAbs_VERTEX);
 
-  // Takes ownership of an embind TopTools_ListOfShape result.
   function drainShapeList(list) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
     let assigned = null;
     try {
-      // Embind returns an additional owned list from Assign.
       assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
@@ -287,12 +262,6 @@ export function createStudioProfileFeatureHistory(rc) {
       }
     }
 
-    // A closed BRepPrimAPI revolution does not report the annular face swept by
-    // a radial profile edge from Generated(edge). It does, however, report the
-    // two circular result edges from Generated(each exact endpoint vertex).
-    // Intersecting the result faces incident to every such generated-edge group
-    // gives the swept face by exact OCCT history alone. One group or several
-    // candidate faces is insufficient and remains fail-closed.
     if (!matches.length && options.vertexBoundaryFallback) {
       const sourceVertices = exactVertices(source.edge);
       const faceEdges = resultFaces.map((face) => exactEdges(face));
@@ -344,10 +313,6 @@ export function createStudioProfileFeatureHistory(rc) {
     return matches;
   }
 
-  // Exact spine segmentation for sweeps. Each entry of the returned map takes
-  // a result face to the ordinal of the authored spine edge that generated it,
-  // anchored so segment 0 touches the start cap. Pure IsSame identity; any
-  // structural ambiguity returns null and callers stay fail-closed.
   function spineSegmentIndexMap(builder, spine, startCapRaw, resultFaces) {
     const spineEdges = exactEdges(spine);
     if (spineEdges.length < 2) { disposeWrappers(spineEdges); return null; }

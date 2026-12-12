@@ -194,10 +194,6 @@ function driftEvidence(pre, post) {
 }
 
 function modelDiagonal(bounds) {
-  // Quantize only the scale estimate, never the geometry. A sub-policy defect
-  // must not enlarge its own healing allowance (for example, an 8.00 mm body
-  // with a face displaced to 8.02 mm). The 0.1 mm quantum is twice the global
-  // tolerance ceiling, so this cannot erase geometry accepted by the policy.
   const extents = bounds[0].map((value, axis) => {
     const extent = bounds[1][axis] - value;
     return Math.round(extent / POLICY_SCALE_QUANTUM_MM) * POLICY_SCALE_QUANTUM_MM;
@@ -247,8 +243,6 @@ function evidenceBase(context, policy) {
     schema: STEP_HEALING_SCHEMA,
     sourceSha256: context.sourceSha256,
     sourceByteLength: context.sourceByteLength,
-    // The production importer replaces this sentinel with the SHA-256 of the
-    // canonical BREP bytes captured for each accepted body resource.
     healedBrepSha256: '0'.repeat(64),
     policy,
   };
@@ -398,8 +392,6 @@ export function createStudioStepImportHealing(rc) {
 
   function prepare(rootShape, context = {}) {
     const inspectedRoot = inspectExactShape(oc, rc, rootShape);
-    // Preserve the exact source shape internally while applying accounting
-    // checks; no mesh or bounding-box substitute can enter this boundary.
     inspectedRoot.shape = rootShape;
     const pre = publicMetrics(inspectedRoot);
     const policy = policyFor(pre, context.maxCandidates);

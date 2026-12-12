@@ -179,10 +179,6 @@ async function clickOneTopContourSeed(page: Page): Promise<JsonRecord> {
         if (!hit?.sig) continue;
         seen.add(JSON.stringify(hit.sig));
         const candidate = candidates.find((entry: JsonRecord) => matches(hit.sig, entry.topologySignature));
-        // Prefer a straight member of the contour. Averaging the full
-        // hit-band for one line lands on its projected centre instead of the
-        // looser 1.5 mm locator threshold's first boundary pixel; the actual
-        // picker deliberately uses the tighter 1.2 mm trusted-click threshold.
         if (!candidate || candidate.topologySignature.curveType !== 'LINE') continue;
         const x = rect.left + fx * rect.width;
         const y = rect.top + fy * rect.height;
@@ -541,8 +537,6 @@ try {
   await assertCurrentPublicTopologyComplete(page, baselineBody, 'rounded stock baseline');
   const sourceDigest = sha256(baselineBody.exactBrep);
 
-  // The ordinary classic ribbon command, a trusted canvas pick, the visible
-  // checkbox, and a changed radius are a transactional draft until Cancel.
   const beforeCancel = await projectState(page);
   await openClassicFillet(page);
   await clickOneTopContourSeed(page);
@@ -557,9 +551,6 @@ try {
   assert.deepEqual(await projectState(page), beforeCancel,
     'Cancel mutated document bytes, hash, revision, or history');
 
-  // Open the same classic picker through the typed visible-command runtime.
-  // Real human controls update its typed draft, the production worker runs an
-  // exact preview, and the human-owned visible Apply commits that preview.
   const typedToken = await openTypedFillet(page);
   await waitForPicker(page, true);
   assert.equal(await page.$eval('#bw-pick-title', (element) => element.textContent), 'New fillet',
@@ -646,8 +637,6 @@ try {
     'save/reopened tangent Fillet',
   );
 
-  // Visible radius-only edit retains the one authored source seed and tangent
-  // checkbox even though the result Fillet has replaced that source edge.
   await clickVisible(page, '[data-workspace="solid"]');
   await clickVisible(page, `${historySelector(filletId)} [data-edit="${filletId}"]`);
   await waitForPicker(page, true);

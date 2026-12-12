@@ -1,6 +1,3 @@
-// FORMCAD changes, AGPL-3.0-only. Repeated occurrences keep one GPU geometry.
-// The original hidden body meshes remain the authoritative picking targets.
-// The caller groups by render material first and owns all returned resources.
 export function createEdgeTemplate(THREE, edges = []) {
   const vertexCount = edges.reduce((count, edge) =>
     count + 2 * Math.max(0, Math.floor((edge.points?.length || 0) / 3) - 1), 0);
@@ -26,9 +23,6 @@ export function createEdgeTemplate(THREE, edges = []) {
   return { geometry, entries };
 }
 
-// Count the actual edge-entry ranges before allocating. This preserves every
-// occurrence and its exact ordering without retaining double-precision JS
-// number arrays beside their final Float32 GPU buffers.
 export function createMergedEdgeBuffers(THREE, lines, signatureKey) {
   const vertexCount = lines.reduce((count, line) => count
     + (line.userData.edgeEntries || []).reduce((total, entry) => total + entry.count, 0), 0);
@@ -100,8 +94,6 @@ export function createSharedEdgeBatches(THREE, lines) {
       clippingPlanes: group[0].material.clippingPlanes,
       clipIntersection: group[0].material.clipIntersection,
     });
-    // Apply occurrence placement before Three.js computes view-space clipping.
-    // Picking continues to use the original per-body LineSegments objects.
     material.onBeforeCompile = shader => {
       shader.vertexShader = 'attribute vec4 occurrenceMatrix0;\nattribute vec4 occurrenceMatrix1;\n'
         + 'attribute vec4 occurrenceMatrix2;\nattribute vec4 occurrenceMatrix3;\n' + shader.vertexShader;
@@ -125,7 +117,6 @@ export function createSharedSolidBatches(THREE, meshes, { castShadow = false } =
   const entries = new Map();
   const objects = [];
   for (const mesh of meshes) {
-    // Three.js does not support negatively scaled instance transforms.
     if (mesh.matrix.determinant() <= 0) {
       uniqueMeshes.push(mesh);
       continue;

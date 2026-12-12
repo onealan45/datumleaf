@@ -28,8 +28,6 @@ function trend(points) {
     sustainedPositiveTrend: slope > 0 && thirds[1] > thirds[0] && thirds[2] > thirds[1] };
 }
 
-// Describes the raw measurements; no arbitrary growth allowance certifies a
-// leak-free process. Release acceptance additionally needs a bound review.
 export function representativeMemoryAssessment(entry) {
   const samples = entry.memory?.samples ?? [];
   const cycles = entry.openCloseCycles?.samples ?? [];

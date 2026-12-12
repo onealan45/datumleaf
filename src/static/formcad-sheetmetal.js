@@ -1,8 +1,6 @@
 import { studioSheetMetalFlatPatternSketch, studioV5RootPart } from './studio-v5-runtime-document.js';
 import { createStudioSketchDxf } from './studio-drawing-dxf.js';
 
-// The base profile is the inside tangent boundary; flangeLength is the straight
-// leg after the bend. A bend center is halfway along its developed neutral arc.
 export function createFlatPatternWithBendLines(project, flatFeatureId) {
   const { sketch, plan, recipe } = studioSheetMetalFlatPatternSketch(project, flatFeatureId);
   const part = studioV5RootPart(project);

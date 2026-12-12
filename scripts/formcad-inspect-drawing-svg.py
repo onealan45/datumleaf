@@ -35,7 +35,6 @@ def ink(page):
 
 
 def missing_ink(source, target, width, height):
-    # One 72-dpi pixel allows only antialiasing/float serialization differences.
     stride = width + 2
     padded = bytearray(stride * (height + 2))
     for y in range(height):

@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { canonicalStudioV5Project } from '../../src/static/studio-v5-runtime-document.js';
 
-// Four occurrences of the same exact extruded solid. The first pair shares
-// depth; the second has different depth. No hand-authored display mesh.
 export function createCameraProjectionProject() {
   const project = JSON.parse(readFileSync(new URL('../assembly-runtime/two-part-constrained.partmode.json', import.meta.url), 'utf8'));
   project.projectId = 'project-camera-projection';

@@ -1,5 +1,3 @@
-// IndexedDB command and recovery journal for PartMode.
-
 const DB_NAME = 'partmode-studio';
 const DB_VERSION = 1;
 const PROJECTS = 'projects';

@@ -1,8 +1,6 @@
 import { studioV5RootPart } from './studio-v5-runtime-document.js';
 import { appendFormcadSurfaceFeature, assertFormcadSurfaceFeature, FORMCAD_SURFACE_SCHEMA } from './formcad-surfaces.js';
 
-// All edits enter Studio's canonical document commit, including undo, validation,
-// dependency checks and exact worker rebuild. No mesh-only preview is persisted.
 export function mountSurfaceTools({ getProject, commitProject, beginOperation, notify, newId }) {
   const anchor = document.querySelector('[data-v5-command="loft"]');
   if (!anchor) return;
@@ -105,9 +103,6 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
   function definition() {
     return advancedMode() ? JSON.parse($('fc-surface-json').value) : basicDefinition();
   }
-  // Only offer a basic edit when every datum can make the form round trip.
-  // In particular, oblique/mixed-profile lofts and comma-bearing expressions
-  // stay in the explicit JSON mode instead of being flattened or discarded.
   function canUseBasic(operation, data) {
     const scalar = value => !/[\r\n]/u.test(String(value));
     const rowCell = value => scalar(value) && !String(value).includes(',');

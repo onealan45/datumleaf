@@ -2004,13 +2004,6 @@ function featureFromOperation(project, kind, input, aliases) {
   return base;
 }
 
-// --- constrained sketches --------------------------------------------------
-// A feature sketch may carry `constrained: { entities, constraints }` as its
-// source of truth. After every operation the constrained form is re-solved
-// against the current parameters and the solved geometry is written back as
-// exact line/arc/circle entities (the kernel's exactSketchEntities path) plus
-// an approximate polygon form for inline-profile rendering. Parameter edits therefore
-// re-solve dependent sketches automatically.
 
 function exactEntitiesFromConstrainedLoops(loops) {
   const entities = [];
@@ -2289,7 +2282,6 @@ function applyOperation(project, operation, aliases, effects) {
     else studioV5RootAssembly(candidate).name = name;
   } else if (kind === 'project.setUnits') {
     if (input.units !== 'mm' && input.units !== 'in') fail('INVALID_UNITS', 'Project units must be "mm" or "in".');
-    // Inspection/readout preference only; canonical lengths remain mm.
     candidate.units = input.units;
   } else if (kind === 'project.clear') {
     const cleared = createEmptyStudioV5PartProject({
@@ -3696,16 +3688,12 @@ export class CadCommandService {
   async query(request = {}) {
     const kind = request.kind || 'geometry.validity';
     if (kind === 'sketch.solve') {
-      // Stateless constraint solve: lets an agent iterate on a constrained
-      // sketch (and read dof / diagnostics / closed loops) without touching
-      // the document. Dimensions may reference project/part parameters.
       const constrained = assertRecord(request.sketch, 'query.sketch');
       const part = this.project.rootDocument?.kind === 'part' ? studioV5RootPart(this.project) : null;
       let parameters = new Map();
       try {
         parameters = part ? studioV5ParameterValues(this.project, part) : new Map();
       } catch {
-        // Parameter problems surface per-dimension below instead.
       }
       const resolveDimension = (value) => evaluateStudioV5Expression(value, parameters);
       const resolvePierce = part ? createStudioV5PierceResolver(this.project, part.id) : undefined;
@@ -3885,10 +3873,6 @@ export class CadCommandService {
       ...(adapterResult?.commitReceipt ? { commitReceipt: clone(adapterResult.commitReceipt) } : {}),
       ...(adapterResult?.settlement ? { settlement: clone(adapterResult.settlement) } : {}),
     };
-    // A persistence/render barrier can fail after the authoritative document
-    // mutation has already landed. Preserve that committed state and journal
-    // entry, then return a typed, idempotently cached outcome that explicitly
-    // says the mutation applied instead of pretending it rolled back.
     if (adapterResult?.settlementError) {
       fail('COMMIT_SETTLEMENT_FAILED', 'The CAD change committed, but one or more required settlement barriers failed.', {
         commitApplied: true,

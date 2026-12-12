@@ -118,10 +118,6 @@ function evaluatedCandidate(candidate, options, requireSolvable) {
   return result;
 }
 
-// Extend keeps authored IDs, dimensions, expressions, and reusable-sketch
-// metadata. A solvable result alone is insufficient: the solver must produce
-// the requested endpoint without moving any other geometry to accommodate a
-// driving constraint. Otherwise the entire edit is refused.
 export function extendSketchEntity(sketch, input, options = {}) {
   const candidate = preparedSource(sketch);
   if (candidate.derivedFrom) fail('SKETCH_EXTEND_DERIVED_READONLY', 'Edit the source of a derived sketch before extending it.');
@@ -375,9 +371,6 @@ export function deleteSketchConstraint(sketch, selector, options = {}) {
     entities: source.entities,
     constraints: source.constraints.filter((_constraint, constraintIndex) => constraintIndex !== index),
   });
-  // Deletion is a recovery operation. Return the remaining solve state even
-  // when another conflict is still present so users can remove conflicts one
-  // at a time instead of being trapped by the pre-existing sketch state.
   const result = evaluatedCandidate(candidate, options, false);
   return { sketch: candidate, constraint: clone(removed), result };
 }

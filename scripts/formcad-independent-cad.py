@@ -78,9 +78,6 @@ try:
     for actual, expected in zip(evidence['dimensionsMm'], [150, 60, 8], strict=True):
         near(actual, expected)
     assert len(evidence['cylinders']) == 4
-    # The browser four-hole template authors 64 x 34 mm fixed hole spacing.
-    # This is the T04 exchange case; T01's edge-linked holes are a separate
-    # exact-kernel fixture and must not be conflated with this template.
     expected_centers = [(-32, -17), (-32, 17), (32, -17), (32, 17)]
     for cylinder, (x, y) in zip(evidence['cylinders'], expected_centers, strict=True):
         near(cylinder['radius'], 3)
@@ -93,8 +90,6 @@ try:
     evidence['absoluteTolerance'] = 2e-5
     report['checks']['independentPlateReadback'] = evidence
 
-    # A foreign STEP fixture with no FORM CAD feature history. Its small boss,
-    # planar faces and four cylindrical holes support subsequent T05 cases.
     plate = cq.Workplane('XY').box(100, 60, 8, centered=(True, True, False))
     plate = plate.faces('>Z').workplane().pushPoints([(-40, -20), (-40, 20), (40, -20), (40, 20)]).hole(6)
     boss = cq.Workplane('XY').workplane(offset=8).rect(20, 16).extrude(4)

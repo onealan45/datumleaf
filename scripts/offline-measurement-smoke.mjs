@@ -181,7 +181,6 @@ function verifyAssemblyMeasurements(result, height) {
   near(resultValue(result, 'Exact point distance'), height, 'Exact point distance');
   near(resultValue(result, 'Perpendicular planes', 'deg'), 90, 'Exact face angle');
   near(resultValue(result, 'Base wall thickness'), height, 'Exact wall thickness');
-  // OCCT's bounding box includes the 1e-7 mm tolerance on each side.
   pointNear(resultValue(result, 'Base bounding box'), [20, 10, height], 'Exact bounding box', report.tolerances.boundingBoxMm);
   near(resultValue(result, 'Twelve millimetre gap'), 12, 'Exact clearance');
   return { height, effectiveDocumentHash: result.effectiveDocumentHash, results: result.measurementResults };
@@ -244,7 +243,6 @@ try {
   const duplicateMessage = await page.locator('#bw-v5-command-error').textContent(); assert.match(duplicateMessage, /distinct/i);
   assert.equal((await documentState()).canonicalHash, beforeInvalid.canonicalHash);
   const endpoints = [await chooseReference(0, topCorner, 'Distance start'), await chooseReference(1, bottomCorner, 'Distance end')];
-  // A corrected selection must commit once after the rejected draft.
   await finishMeasurement('Exact point distance', 'point-distance', endpoints);
   report.checks.invalidFormRefused = { missingMessage, duplicateMessage, canonicalDocumentPreserved: true };
   await beginMeasurement('Perpendicular planes', 'face-angle');

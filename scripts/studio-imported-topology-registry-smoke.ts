@@ -62,9 +62,6 @@ check('irreducible OCCT frame cycles use a deterministic exact representative',
 
 const oc = await ocFactory.default({ locateFile: () => resolve(vendorDirectory, 'replicad_single.wasm') });
 rc.setOC(oc);
-// Exercise the whole persistence corpus with deliberately colliding native
-// hashes. Hash buckets may accelerate IsSame, but must have no authority over
-// identity, names, canonical bytes, or fail-closed coverage diagnostics.
 const originalHashCode = oc.TopoDS_Shape.prototype.HashCode;
 oc.TopoDS_Shape.prototype.HashCode = () => 7;
 const importedRegistry = registryModule.createStudioImportedTopologyRegistry(rc);
@@ -749,8 +746,6 @@ try {
     }
   }
 
-  // This is the failure mode the carrier solves: identical independently read
-  // BREP text does not preserve TopoDS_TShape identity.
   independentBody = rc.deserializeShape(captured.sourceBrep);
   check('a separately deserialized body is not IsSame', !independentBody.wrapped.IsSame(reopened.shape.wrapped));
   const independentFaces = importedRegistry.exactFaces(independentBody);

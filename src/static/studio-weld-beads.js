@@ -1,9 +1,5 @@
 import { assertStudioStructuralMemberPart } from './studio-structural-members.js';
 
-// Source-owned contract for one exact, modeled, continuous equal-leg straight
-// fillet bead. The production worker still has to prove that the two persisted
-// face/edge pairs resolve to one physically valid shared straight joint; this
-// module deliberately validates only the durable document-side associations.
 export const STUDIO_WELD_BEAD_SCHEMA = 'partmode.weld-bead/v1';
 export const STUDIO_WELD_BEAD_KINDS = Object.freeze(['fillet']);
 

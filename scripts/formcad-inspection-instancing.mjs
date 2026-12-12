@@ -18,8 +18,6 @@ const report = { schema: 'datumleaf.inspection-instancing/v1', ok: false,
   sourceSha256: digest(fixture), workerSha256: digest(source),
   wasmSha256: digest(await readFile(resolve(staticDir, 'vendor/replicad_single.wasm'))),
   comparison: 'Production source-property reuse versus native integration of every placed B-rep; identical geometry and placements.',
-  // Absolute tolerance covers small properties; the tensor comparison scales
-  // with the full tensor norm so a near-zero product of inertia is meaningful.
   tolerances: { absolute: 2e-5, relative: 2e-10 }, checks: {} };
 
 function close(actual, expected, label, scale = Math.max(1, Math.abs(actual), Math.abs(expected))) {
@@ -102,9 +100,6 @@ try {
   document.rootDocument = { kind: 'assembly', assemblyId: 'inspection-instancing' };
   const project = prepareStudioV5Project(document);
   const reused = await inspect(staticDir, project, 'production');
-  // The oracle preserves the production build, B-rep placement, materials and
-  // result protocol. Only mass-property evaluation returns to direct native
-  // integration of every placed shape, without source reuse or tensor math.
   const block = /      let sourcePhysical = sourcePhysicalProperties\.get\(runtime\.exactShape\);[\s\S]*?      const physical = rigidPhysicalProperties\(sourcePhysical, runtime\.exactPlacement \|\| assemblyIdentityMatrix\(\)\);/g;
   assert.equal([...source.matchAll(block)].length, 1, 'The independent native oracle must replace exactly one inspection computation.');
   const oracleSource = source.replace(block, '      const physical = shapePhysicalProperties(shape, { includeInertia: true });');

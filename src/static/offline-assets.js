@@ -1,4 +1,3 @@
-// Installed only by the offline packager. No resource loader or network fallback.
 window.__FORMCAD_OFFLINE__ = true;
 let kernelUrl = null;
 function createKernelWorker() {
@@ -15,4 +14,3 @@ Object.defineProperty(window, '__FORMCAD_ASSETS__', {
   writable: false,
   configurable: false,
 });
-// The document owns this URL. Keeping it alive also supports worker recovery and BFCache.

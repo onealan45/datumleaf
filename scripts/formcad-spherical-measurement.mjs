@@ -38,7 +38,6 @@ async function authorMeasurements(project, label) {
   const face = body.mesh.topologyFaces.find(entry => entry.name && entry.sig.topologyKind === 'spherical-face');
   assert(face, 'The current sphere must expose a persistent spherical face.');
   const reference = { bodyId: body.bodyId, name: face.name, topologyKind: 'face',
-    // Deliberately wrong hints must never become reported measurements.
     signature: { ...structuredClone(face.sig), r: 999, c: [999, 998, 997] } };
   for (const kind of ['radius', 'diameter']) project = createStudioV5Measurement(project,
     { id: label + '-' + kind, name: label + ' ' + kind, kind, definition: { bodyIds: [body.bodyId], references: [reference] } });

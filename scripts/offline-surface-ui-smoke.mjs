@@ -107,8 +107,6 @@ try{
   const [newOperationsDownload]=await Promise.all([activePage.waitForEvent('download'),activePage.locator('#bw-save-file').click()]);const newOperationsPath=resolve(dirname(reportPath),'boundary-trim-extend.mcad');await newOperationsDownload.saveAs(newOperationsPath);
   activePage=await createPage();await activePage.locator('#bw-open-file').setInputFiles(newOperationsPath);await state(activePage,4);assert.deepEqual(JSON.parse(await activePage.evaluate(()=>window.__bwStudio.docJson())),newOperationsDocument);report.checks.boundaryTrimExtendRoundTrip={canonicalDocumentEqual:true,bodyCount:4};
 
-  // Author one cumulative T06 workflow through the visible form. The open
-  // sweep, closed sewn shell and final solid must keep different semantics.
   activePage=await createPage();
   await activePage.locator('#bw-param-add').click();
   await activePage.locator('[data-pname="0"]').fill('surfaceHeight');await activePage.locator('[data-pname="0"]').press('Tab');

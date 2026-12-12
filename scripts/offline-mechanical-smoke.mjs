@@ -111,7 +111,6 @@ async function inspectStation(station) {
   assert(pairs.length <= 1);
   const gapMm = clearance[0].minimumClearanceMm;
   const overlapMm3 = pairs.reduce((sum, pair) => sum + pair.interferenceVolumeMm3, 0);
-  // The 12 x 8 carriage spans [station, station + 14]. The stop spans [50, 58].
   assert(Math.abs(gapMm - Math.max(0, 36 - station, station - 58)) < 1e-6);
   assert(Math.abs(overlapMm3 - 96 * Math.max(0, Math.min(station + 14, 58) - Math.max(station, 50))) < 1e-6);
   await page.locator('[data-inspection-context="clear"]').click();

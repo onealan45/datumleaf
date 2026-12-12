@@ -104,7 +104,6 @@ try {
   const solidInspection=await inspection(['thick']);
   assert.deepEqual(solidInspection.errors,[]);near(solidInspection.inspection.aggregate.volumeMm3,18000);
   report.checks.inspection={surfaceRejected:surfaceInspection.code,mixedRejected:mixedInspection.code,solidVolume:solidInspection.inspection.aggregate.volumeMm3};
-  // Also route the fixture through real file input, production renderer and saver.
   await page.locator('#bw-open-file').setInputFiles(fixturePath);
   await page.waitForFunction(()=>window.__bwStudio?.appliedRevision()===window.__bwStudio?.documentRevision() && window.__bwStudio?.bodyResults().length===9,null,{timeout:60000});
   const visible=await page.evaluate(()=>({triangles:window.__bwStudio.triCount(),errors:window.__bwStudio.errors(),document:window.__bwStudio.docJson()}));
@@ -115,7 +114,6 @@ try {
   report.checks.ui={triangles:visible.triangles,projectRoundTrip:true,savedPath};
   await page.waitForFunction(()=>{const state=window.__bwStudio.renderResolutionState();return state.currentPixelRatio===state.fullPixelRatio;},null,{timeout:10000});
   await page.screenshot({path:resolve(dirname(reportPath),'offline-surfaces-1920.png')});
-  // Do not retain megabytes of raw B-rep in the report; retain verifiable digests.
   for(const body of report.checks.initial.bodies){body.exactBrepSha256=createHash('sha256').update(body.exactBrep||'').digest('hex');delete body.exactBrep;}
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.networkRequests,[]);
   report.ok=true;

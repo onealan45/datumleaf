@@ -1,9 +1,3 @@
-// Configuration-controlled ISO metric standard-part content.
-//
-// The dimensional rows below are a deliberately bounded nominal subset. They
-// create normal editable schema-5 documents and exact kernel solids; they are
-// not manufacturing certification or a substitute for a licensed standard.
-
 import { normalizeStudioPartConfigurationSet } from './studio-part-configurations.js';
 
 const officialSource = (standard, edition, title, url, status) => Object.freeze({

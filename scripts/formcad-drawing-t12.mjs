@@ -1,6 +1,3 @@
-// Complete T12 through the offline application's visible controls. Persistent
-// references are authored once from real OCCT vertex names, never re-guessed
-// after edits. Independent PyMuPDF inspects the bytes actually downloaded.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -211,7 +208,6 @@ try {
     svg: await inspectSvg('initial-100', ['100 mm', 'T12-PLATE', 'T12 plate'], 50),
     dxf: await inspectDxf('initial-100', ['100 mm', 'T12-PLATE', 'T12 plate'], 50) };
 
-  // One edited assembly drives geometry, persistent dimensions and BOM together.
   if (await page.locator('#bw-drawing-pdf').isVisible()) await page.locator('#bw-drawing-pdf-close').click();
   await page.locator('[data-pval="0"]').fill('150');
   await page.locator('[data-pval="0"]').press('Tab');

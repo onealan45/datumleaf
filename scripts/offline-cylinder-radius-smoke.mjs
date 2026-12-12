@@ -149,7 +149,6 @@ try {
   page = await createPage(); await page.locator('#bw-open-file').setInputFiles(stepPath);
   report.checks.browserStepReadback = await exact(4);
   report.checks.savedArtifacts = { projectSha256: sha256(await readFile(projectPath)), stepSha256: sha256(await readFile(stepPath)) };
-  // Replay all four edits in the single-file kernel, then export from the UI.
   const directory = dirname(reportPath);
   execFileSync(process.execPath, [resolve(root, 'scripts/formcad-external-direct-edit.mjs'),
     '--report', resolve(directory, 'history.json')], { timeout: 180_000 });

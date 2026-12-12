@@ -75,8 +75,6 @@ try:
     space = document.modelspace()
     assert len(space), 'Drawing has no CAD entities'
     counts = Counter(entity.dxftype() for entity in space)
-    # Use the reader's standard Unicode and TEXT escape decoding, not a second
-    # implementation of the writer. Native CAD keeps TEXT editable.
     text_entities = list(space.query('TEXT'))
     for entity in text_entities:
         entity.dxf.text = ezdxf.decode_dxf_unicode(entity.dxf.text)
@@ -119,8 +117,6 @@ try:
     requested_font = context.fonts['datumleaf']
     render_font = requested_font
     if render_font.family.casefold() != 'arial':
-        # The DXF declares Arial. Use its local metric-compatible substitute
-        # on Linux instead of ezdxf's unrelated default condensed font.
         render_font = fonts.font_manager.get_font_face('LiberationSans-Regular.ttf')
         assert render_font.family.casefold() == 'liberation sans', 'Install local Arial or Liberation Sans for independent text comparison'
         context.fonts['datumleaf'] = render_font
@@ -133,9 +129,6 @@ try:
     native_pdf = fitz.open(stream=rendered, filetype='pdf')
     assert len(native_pdf) == 1
     actual_size = [native_pdf[0].rect.width*25.4/72,native_pdf[0].rect.height*25.4/72]
-    # ezdxf 1.4.5 PyMuPdfRenderBackend truncates its own page dimensions to
-    # whole points. DXF coordinates/header dimensions above remain strict;
-    # raster comparison allows this reader's sub-pixel canvas quantization.
     assert all(actual <= expected and expected-actual < 25.4/72 for actual,expected in zip(actual_size,size)), 'Unexpected independent reader page dimensions'
     report['readerRenderSizeMm'] = actual_size
     if args.compare_pdf:

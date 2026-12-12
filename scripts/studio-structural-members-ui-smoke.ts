@@ -101,9 +101,6 @@ async function exactSettlement(page: Page, bodyId: string, expectedProfileEdges:
     'visible and isolated-worker exact bounds disagree');
   assert.ok(closeTo(settlement.ordinary?.geometry?.volume, settlement.body.geometry.volume),
     'visible and isolated-worker exact volumes disagree');
-  // The production rebuild serializes every schema-5 body with
-  // requirePersistentTopology=true. A body error or missing exact BREP is the
-  // fail-closed outcome when any exact face, edge, or vertex lacks a name.
   return settlement;
 }
 

@@ -1,10 +1,3 @@
-// OpenCascade worker for PartMode.
-//
-// The UI owns documents, commands, selection and rendering. This worker owns
-// the WASM kernel, B-rep shapes, exact rebuilds, topology extraction and
-// exports. Every reply carries the caller's request id and document revision;
-// the UI is responsible for discarding stale visual results.
-
 let rc = null;
 let topo = null;
 let offsetFeatureHistory = null;
@@ -19,8 +12,6 @@ let currentBodyCache = new Map();
 let currentAssemblySolutions = new Map();
 let currentAssemblySolutionKey = null;
 let currentRevision = -1;
-// At most one selected part variant is retained by lightweight mode. Its
-// authority is local to that scope and never advances currentRevision.
 let currentPartHydration = null;
 const preparedDefinitionMeshes = new WeakMap();
 const activeDefinitionPools = new Set();
@@ -327,9 +318,6 @@ function sketchEntityEnds(entity) {
   return null;
 }
 
-// Twin of catmullRomBeziers in studio-sketch-solver.js — keep in sync. The
-// worker cannot import the solver module (it ships standalone), so the
-// spline-to-bezier conversion is duplicated here verbatim.
 function sketchSplineBeziers(points) {
   const closed = points.length > 2
     && Math.abs(points[0][0] - points[points.length - 1][0]) <= 1e-9
@@ -541,10 +529,6 @@ function exactSketchLoopRecords(sketch, N) {
     loops.push({
       profileId: 'sketch-profile:circle:' + entity.id,
       traced: [{ entity, reversed: false }],
-      // One exact circle entity is one periodic semantic source. The ordinary
-      // drawCircle helper deliberately constructs two semicircles, which
-      // yields two indistinguishable cylindrical side faces after extrusion
-      // and therefore cannot own one persistent entity name fail-closed.
       drawing: rc.drawSingleCircle(radius).translate(center),
       polygon,
     });
@@ -611,10 +595,6 @@ function featureProfileDrawings(feature, N, NS) {
     return exactSketchDrawings(feature.sketch, N).map((drawing) => patternedDrawing(drawing, feature.pattern, N, NS));
   }
   return feature.sketch.shapes.map((shape) => {
-    // An explicitly identified inline shape participates in the stable
-    // semantic-source contract. Use the matching construction primitive too:
-    // drawSingleCircle produces one cylindrical source, whereas drawCircle
-    // splits it into indistinguishable semicylinders.
     const stable = typeof shape?.id === 'string' && shape.id.trim()
       ? inlineStableShapeDrawing(rc, shape, N)
       : null;
@@ -662,10 +642,6 @@ function basePlaneNormal(plane) {
   return [0, 0, 1];
 }
 
-// Offset of a feature's sketch plane along its base-plane normal. `sketch.z` is
-// a dimension like every other, so it may be a parameter expression. Evaluate
-// it with the strict evaluator rather than reading the raw value, which used to
-// leave an expression as a string and silently place the sketch at z=0.
 function sketchPlaneOffset(feature, N) {
   const z = feature.sketch?.z;
   if (z == null || z === '') return 0;
@@ -754,11 +730,6 @@ function studioHoleWizardPlacement(feature, accumulated, N) {
   }
 }
 
-// The persisted Hole Wizard remains one normal Cut feature. Its pilot uses
-// the regular Through All path above; this helper adds only the exact
-// counterbore/countersink envelope to the Boolean tool. The recess direction
-// is derived from the target body's exact bounds, so top and bottom XY
-// placements both cut inward without a UI-only direction flag.
 function studioHoleWizardRecess(feature, accumulated, N) {
   const placement = studioHoleWizardPlacement(feature, accumulated, N);
   const { definition, origin, inward, targetScale } = placement;
@@ -776,10 +747,6 @@ function studioHoleWizardRecess(feature, accumulated, N) {
   }
   const bottom = origin.map((value, index) => value + inward[index] * dimensions.recessDepth);
   const radialExtension = outwardMargin * Math.tan((dimensions.includedAngleDegrees / 2) * Math.PI / 180);
-  // A revolved radial section preserves the conical/pilot junction as one
-  // authoritative circular edge. A two-wire loft represents the same solid
-  // but splits that circle into indistinguishable semicircles, which cannot
-  // satisfy exact persistent-topology identity.
   let cone = rc.draw([dimensions.pilotDiameter / 2, bottom[2]])
     .lineTo([dimensions.recessDiameter / 2 + radialExtension, outerOrigin[2]])
     .lineTo([0, outerOrigin[2]])
@@ -791,15 +758,6 @@ function studioHoleWizardRecess(feature, accumulated, N) {
   return cone;
 }
 
-// A Through All tool is a property of the current target, not a magic model
-// size. Project the target's exact OCCT bounding box into the authored sketch
-// frame and extend both caps by a strict, scale-aware margin. The projection
-// of all eight box corners is conservative for every B-rep inside the box,
-// including a support face whose normal is not aligned with a base plane.
-//
-// Returning the shifted plane as well as the extent gives solid construction,
-// creation naming and sketch-pattern transforms one authoritative placement.
-// No caller is allowed to reconstruct either cap independently.
 function throughAllCutSweep(target, authoredPlane, authoredNormal) {
   if (!target || !authoredPlane) {
     throw new Error('Through All Cut requires one exact target body and one authored sketch plane.');
@@ -1077,8 +1035,6 @@ function studioHoleWizardCreationNameTable(feature, solid, accumulated, N) {
   const localEvidence = (point) => {
     const offset = point.map((value, index) => value - origin[index]);
     const axial = offset.reduce((sum, value, index) => sum + value * inward[index], 0);
-    // This bounded slice owns the XY support plane, so radial angle is an
-    // authoritative discriminator for OCCT's two semicircular junction edges.
     const angle = Math.atan2(offset[1], offset[0]);
     const radial = Math.hypot(offset[0], offset[1]);
     return { axial, angle, radial };
@@ -1202,17 +1158,11 @@ function studioHoleWizardCreationNameTable(feature, solid, accumulated, N) {
   }
 }
 
-// Assign creation names to an extrude/cut solid built from exact sketch
-// entities. Mirrors featureSolid's exact base-plane or support-face placement
-// so the expected sweep history is tied to stable feature/entity identifiers.
-// Patterned features use their own operation-history naming path.
 function creationNameTable(feature, solid, N, part = null, accumulated = null, accumulatedNames = []) {
   if (!topo || !solid) return [];
   if (feature.pattern) return [];
   if (feature.type !== 'cut' && feature.type !== 'extrude') return [];
   if (feature.extensions?.holeWizard) return studioHoleWizardCreationNameTable(feature, solid, accumulated, N);
-  // First-class constrained features reference their entities via sketchId;
-  // resolve the current sketch exactly like geometry execution does.
   let sketch = feature.sketch;
   if (feature.sketchId && part) {
     const partSketch = (part.sketches || []).find((entry) => entry.id === feature.sketchId);
@@ -1253,9 +1203,6 @@ function creationNameTable(feature, solid, N, part = null, accumulated = null, a
   let plane = null;
   let lookups = null;
   let supportNormal = null;
-  // Mirrors featureSolid's plane arithmetic exactly, including the sketch
-  // plane offset. Otherwise creation names are computed against a solid
-  // that sits somewhere else and every name misses.
   const planeOffset = sketchPlaneOffset({ ...feature, sketch }, N);
   const authoredDepth = exactExtrusionDepth(feature, N);
   if (feature.onFace) {
@@ -1858,22 +1805,14 @@ function restoreFeatureCheckpoint(checkpoint) {
 
 function privateShapeWithNames(shape, names) {
   if (!topo) throw new Error('authoritative private topology copy is unavailable');
-  // Boolean builders receive private B-reps. OCCT ModifiedShape history moves
-  // every persistent name to the copy; explorer indices never assign names.
   const identity = new rc.Transformation();
   try { return topo.transformWithNames(shape, identity, names || []); }
   finally { identity.delete(); }
 }
 
-// OpenCascade is built without exceptions, so a refused operation surfaces as a
-// bare integer. Translate it for whoever reads the error, a human in the UI or
-// an agent reading the diagnostics channel, and keep the raw code so the
-// failure stays traceable.
 function friendlyError(feature, error) {
   let message = String(error?.message || error);
   const type = feature?.type || feature?.featureType || '';
-  // Only a bare integer is a kernel code. An empty or 'Error' message is just
-  // as opaque and gets the same hint, but must not claim a code it never had.
   const kernelCode = /^\d+$/.test(message.trim()) ? message.trim() : null;
   if (kernelCode || /^Error$/i.test(message.trim()) || !message.trim()) {
     const hint =
@@ -1939,10 +1878,6 @@ function exactVolumeProperties(shape, { includeCenterOfMass = false, includeIner
   let faces = [];
   try {
     faces = shape.faces;
-    // Gauss integration is fast for the ordinary analytic and swept solids.
-    // On trimmed extrusion surfaces its boundary quadrature can underestimate
-    // error (notably ellipses and splines), so use Gauss-Kronrod for those.
-    // Only request the moments that the caller actually consumes.
     const needsBoundaryIntegration = faces.some(face => face.geomType === 'EXTRUSION_SURFACE');
     const tolerance = needsBoundaryIntegration ? 1e-10 : 1e-12;
     const relativeError = needsBoundaryIntegration
@@ -2134,8 +2069,6 @@ function solidValidity(shape, solids, volume) {
   };
 }
 
-// Intermediate features need validity and volume only. Keep the same
-// integration settings as the final measurement, including trimmed surfaces.
 function featureVolume(shape) {
   return shapeVolume(shape, { includeCenterOfMass: true });
 }
@@ -2166,10 +2099,6 @@ function bodyGeometry(shape, kind = 'solid') {
   };
 }
 
-// A subtract that changes no volume has very different causes, and saying
-// "does not intersect" for all of them sends you looking in the wrong place.
-// Inspect the tool to name the real one. Only called on the failure path, so
-// the healthy rebuild pays nothing for it.
 function subtractFailureMessage(tool) {
   let geometry = null;
   try { geometry = bodyGeometry(tool); } catch {}
@@ -2177,11 +2106,6 @@ function subtractFailureMessage(tool) {
   if (geometry.solidCount === 0 || !(geometry.volume > 1e-8)) {
     return 'the subtract feature built no solid from its sketch. Check for zero-area, duplicate or self-crossing shapes';
   }
-  // Only the tool's own validity proves degeneration. Bounding boxes cannot: a
-  // small cut just outside a round body shares an AABB with it and is a plain
-  // miss. Profiles that touch at a single point fail to fuse and leave an
-  // invalid tool, which is exactly what separates the two cases. Several
-  // separate profiles in one sketch stay valid and are never blamed here.
   if (!geometry.brepValid) {
     return 'the subtract feature removed no material because its sketch profiles did not build usable geometry. '
       + 'Shapes that touch at a single point, such as a rectangle exactly tangent to a circle, stay separate instead of merging. '
@@ -2190,10 +2114,6 @@ function subtractFailureMessage(tool) {
   return 'the subtract feature does not intersect its target body';
 }
 
-// How many sketch-pattern instances of a cut feature cannot touch the target
-// body at all (their footprint lies entirely outside the body's bounds in
-// the sketch plane). A conservative 2D check: it never flags an instance
-// that could cut, so a nonzero count is always a real silent no-op.
 function patternInstanceMisses(feature, targetBounds, N, NS) {
   const pattern = feature.pattern;
   if (!pattern || !Array.isArray(targetBounds) || targetBounds.length !== 2) return { missed: 0, count: 0 };
@@ -2266,9 +2186,6 @@ function orientedBounds(shape, matrix, tolerance = 1e-7) {
   return { center: studioV5TransformPoint(matrix, center), axes, extents };
 }
 
-// Full 15-axis separating-axis test for two rigidly transformed local AABBs.
-// These OBBs conservatively contain the exact B-reps, so a separating axis is
-// a safe proof of non-interference before any expensive OCC extrema/Boolean.
 function orientedBoundsOverlap(left, right) {
   if (!left || !right) return true;
   const R = Array.from({ length: 3 }, () => [0, 0, 0]);
@@ -2389,10 +2306,6 @@ function meshContainsPoint(envelope, point) {
   return insideVotes >= 2;
 }
 
-// Tessellation deflection bounds the exact surface to 0.5 mm on each body.
-// If no transformed triangle AABBs approach within the combined 1 mm
-// envelope, the exact B-rep surfaces cannot cross and no OCC distance query
-// or Boolean is needed. Containment remains a separate check below.
 function ensureTriangleCells(envelope) {
   if (envelope.triangleCells) return envelope.triangleCells;
   const cells = new Map();
@@ -2534,10 +2447,6 @@ function meshSurfacesMayMeet(left, right) {
   return false;
 }
 
-// Conservative surface-cell broad phase. Exact B-rep Booleans still produce
-// every reported volume; tessellation only proves obviously separated
-// surfaces. The expanded cells cover mesh deflection, while a containment
-// vote retains swallowed-solid cases whose boundaries do not cross.
 function collisionEnvelopesOverlap(left, right) {
   if (!left || !right) return true;
   const smaller = left.cells.size <= right.cells.size ? left.cells : right.cells;
@@ -2572,9 +2481,6 @@ function interferenceEquivalenceKey(left, right) {
   return leftKey + '|' + rightKey + '|' + (forwardSource < inverseSource ? forwardSource : inverseSource);
 }
 
-// Inspection only needs the exact common volume, not a simplified result B-rep.
-// Running OCC's common builder directly avoids the expensive post-Boolean
-// topology simplification performed by Shape.intersect on complex lofts.
 function exactIntersectionVolume(left, right) {
   let intersection = null;
   let intersector = null;
@@ -2600,9 +2506,6 @@ function exactIntersectionVolume(left, right) {
 function batchInterferenceVolumes(left, candidates, tolerance = 0) {
   const volumes = new Map(candidates.map((entry) => [entry.index, 0]));
   if (!candidates.length) return volumes;
-  // A positive exact shape distance proves that two solids cannot have a
-  // volumetric intersection. Use that exact predicate after the conservative
-  // mesh/cell broad phase so nearby surfaces do not force a Boolean Common.
   let exactCandidates = candidates;
   let distanceQuery = null;
   try {
@@ -2615,8 +2518,6 @@ function batchInterferenceVolumes(left, candidates, tolerance = 0) {
         (boundsContain(leftEnvelope.bounds, rightEnvelope.bounds) && meshContainsPoint(leftEnvelope, rightEnvelope.point))
         || (boundsContain(rightEnvelope.bounds, leftEnvelope.bounds) && meshContainsPoint(rightEnvelope, leftEnvelope.point))
       );
-      // Boundary distance remains positive when one solid is wholly inside
-      // another, so contained candidates must still reach Boolean Common.
       if (containmentPossible) return true;
       try { return distanceQuery.distanceTo(entry.shape) <= contactTolerance; }
       catch { return true; }
@@ -2628,8 +2529,6 @@ function batchInterferenceVolumes(left, candidates, tolerance = 0) {
   }
   if (!exactCandidates.length) return volumes;
   for (const candidate of exactCandidates) {
-    // Keep attribution exact per pair. A compound common is slower for complex
-    // lofts and can assign a valid solid to the wrong overlapping bounds.
     volumes.set(candidate.index, exactIntersectionVolume(left, candidate.entry));
   }
   return volumes;
@@ -2877,10 +2776,6 @@ function threadProfileGeometry(definition, support) {
   } else if (root?.form !== 'flat' || root.radius !== 0) {
     throw new Error('Internal ISO thread profile requires its exact flat root.');
   }
-  // Two percent of the profile depth keeps OCCT's linear-law endpoint
-  // nondegenerate. The terminal scale is chosen from this same overlap, so
-  // the scaled profile still touches the support at exactly one radial point
-  // and removes zero endpoint area.
   const overlap = Math.max(modeledDepth * 0.02, 1e-6, support.radius * 2e-7, pitch * 2e-6);
   const slope = Math.tan(Math.PI / 3);
   const crestHalfWidth = pitch / 2 - profile.crest.truncationHeight / slope;
@@ -2909,10 +2804,6 @@ function studioThreadGrooveDrawing(definition, geometry) {
     depth, overlap, slope, crestHalfWidth, flatRootHalfWidth, rootRadius,
   } = geometry;
   if (definition.threadKind === 'external') {
-    // Anchor the sweep just outside the major cylinder. This makes a zero-law
-    // endpoint exactly tangent to the support instead of leaving a finite
-    // groove. At full scale the circular H/6 root reaches the declared minor
-    // radius and is tangent to both 60-degree flanks.
     const outerX = 0;
     const outerHalfWidth = crestHalfWidth + overlap / slope;
     const rootX = -(depth + overlap);
@@ -2925,9 +2816,6 @@ function studioThreadGrooveDrawing(definition, geometry) {
       .threePointsArcTo([tangentX, -tangentHalfWidth], [rootX, 0])
       .close();
   }
-  // Internal roots are the source-owned flat ISO truncation. The sweep is
-  // anchored just inside the bore so its tapered endpoint likewise touches,
-  // but does not cut, the current cylindrical support.
   const innerX = 0;
   const innerHalfWidth = crestHalfWidth + overlap / slope;
   const rootX = depth + overlap;
@@ -2938,9 +2826,6 @@ function studioThreadGrooveDrawing(definition, geometry) {
     .close();
 }
 
-// Temporary Boolean tools need one geometrically valid solid, not a report of
-// their mass, surface area or inertia. Published and intermediate cut results
-// still pass bodyGeometry, including the unchanged precision and volume gates.
 function validStudioThreadTool(shape) {
   if (solidCount(shape) !== 1) return false;
   const analyzer = new (rc.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
@@ -2985,9 +2870,6 @@ function buildStudioThreadAllowanceTool(definition, support, geometry, resolvedS
 function buildStudioThreadAxialClip(support, geometry, resolvedSpan) {
   const startStation = support.start + resolvedSpan.startMm;
   const origin = threadVectorAddScaled(support.axisPoint, support.axisDirection, startStation);
-  // This cylinder represents only the authored axial slab. Its generous
-  // radial extent must never trim the groove profile; exact Common below is
-  // therefore an axial clip for external and internal threads alike.
   const radius = support.radius + geometry.depth + geometry.overlap * 8;
   const clip = rc.makeCylinder(
     radius,
@@ -3053,12 +2935,6 @@ function buildStudioThreadGrooveSegment(definition, support, geometry, segment, 
       threadVectorCross(radialDirection, support.axisDirection),
       'Thread helical profile plane normal',
     );
-    // Replicad's default sweep plane derives from helix tangent and its
-    // Sketch default world-Z direction. That flips the radial profile axis for
-    // left-hand internal helices and is wrong for arbitrary support axes. An
-    // explicit radial/axial plane makes the ISO profile orientation independent
-    // of handedness and world coordinates: plane X is radial, plane Y is the
-    // exact cylinder axis, and the helical wire supplies only the sweep path.
     profilePlane = new rc.Plane(helixStart, radialDirection, planeNormal);
     if (segment.startFactor !== 1 || segment.endFactor !== 1) {
       lawOwner = threadLinearLaw(segment.length, segment.startFactor, segment.endFactor);
@@ -3067,10 +2943,6 @@ function buildStudioThreadGrooveSegment(definition, support, geometry, segment, 
       () => studioThreadGrooveDrawing(definition, geometry).sketchOnPlane(profilePlane),
       {
         frenet: true,
-        // `round` forces Replicad's withCorrection flag even when the caller
-        // explicitly disables profile/spine orthogonalization. Transformed
-        // keeps correction false, preserving the authored radial/axial ISO
-        // section while the Frenet frame carries it along the analytic helix.
         transitionMode: 'transformed',
         forceProfileSpineOthogonality: false,
         withContact: false,
@@ -3124,10 +2996,6 @@ function buildStudioThreadGroove(definition, support, geometry, resolvedSpan) {
     throw new Error('Thread runout profile is unsupported.');
   }
 
-  // OCCT's pipe-shell cost grows sharply when one analytic helix carries many
-  // turns. Keep each exact sweep at or below one pitch, then apply the
-  // phase-continuous authored pieces independently. This bounded construction
-  // supports the source-owned practical ceiling of seven modeled turns.
   segments = segments.flatMap((segment) => {
     if (
       segment.startFactor !== 1
@@ -3204,9 +3072,6 @@ function formcadSurfaceTopologyNames(shape, featureId) {
   const names = [];
   const claimed = new Set();
   const own = (entry, kind) => {
-    // Geometry fingerprints survive exact save/reopen and unchanged rebuilds.
-    // A changed face gets a new identity; stale face references fail closed
-    // instead of silently attaching to a different surface after a dimension edit.
     const name = threadExactSubshapeName(kind[0].toUpperCase() + featureId + ':surface:exact:', entry);
     if (claimed.has(name)) throw new Error('Surface topology has ambiguous coincident ' + kind + ' identities.');
     claimed.add(name);
@@ -3287,9 +3152,6 @@ function completeStudioThreadNames(shape, sourceShape, sourceNames, featureId) {
   const vertices = importedTopologyRegistry.exactVertices(shape);
   const sourceSerialization = topo.serializationNames(sourceShape, sourceNames || []);
   const result = [];
-  // Preserve every diagnostic that existed before this feature. Newly split
-  // thread topology is not assigned an inherited name at all; it receives a
-  // feature-owned exact digest below, so there is no ambiguity to erase.
   result.diagnostics = structuredClone([
     ...(sourceNames?.diagnostics || []),
     ...(sourceSerialization.diagnostics || []),
@@ -3475,10 +3337,6 @@ function modeledThreadV2Outcome(feature, shape, names, definition) {
     const geometry = threadProfileGeometry(definition, support);
     const sourceBrepSha256 = studioV5Sha256Hex(canonicalStudioBrepEvidence(rc, shape));
     if (definition.mode === 'cosmetic') {
-      // Cosmetic Thread is a typed no-op on the exact solid. Keep the same
-      // OCCT shape and name-table owners so even topology ordering and
-      // canonical BREP bytes remain unchanged; the caller transfers those
-      // owners instead of deleting them.
       resultShape = shape;
       resultNames = names;
       borrowedResultOwners = true;
@@ -3821,10 +3679,6 @@ function buildStudioDirectEditModifier(feature, shape, names, N, evaluateBody) {
       throw new Error('Direct Edit operation "' + String(feature.operation) + '" is unsupported.');
     }
 
-    // Prove the selected face owns complete persistent boundary identity before
-    // the prism builder receives any topology. The complete tables use exact
-    // IsSame membership and are never inferred from coordinates or traversal
-    // order.
     completeTables = completePatternTopologyTables(shape, names || []);
     targetEdges = offsetFeatureHistory.exactEdges(targetFace);
     targetVertices = topo.exactVertices(targetFace);
@@ -3859,11 +3713,6 @@ function buildStudioDirectEditModifier(feature, shape, names, N, evaluateBody) {
     assertCompleteFeatureTopology(tool.shape, tool.names, 'Direct Edit ' + feature.id + ' exact prism');
 
     const before = bodyGeometry(shape);
-    // The prism owns complete explicit boundary tables for standalone proof.
-    // Its start boundary is IsSame with the target boundary, however, so the
-    // Boolean receives face provenance only for the tool. This preserves the
-    // target's higher-precedence opaque edge/vertex identities while new tool
-    // topology is named from its complete face history after the Boolean.
     booleanToolNames = studioDirectEditFaceOnlyNames(tool.names);
     const booleanKind = signedDistance > 0 ? 'fuse' : 'cut';
     outcome = topo.booleanWithNames(
@@ -4065,8 +3914,6 @@ function applyBodyModifier(document, part, feature, shape, N, names = [], evalua
         edgeTable: lookups.edgeTable,
         propagateExplicitTopology: topo.propagateExplicitTopology,
         featureId: feature.id,
-        // Preserve Replicad's public sign convention used by the previous
-        // implementation. The history module negates this value for OCCT.
         thickness: -positiveFeatureValue(
           feature.t,
           N,
@@ -4245,13 +4092,6 @@ function mappedSectionPointRecords(points, section) {
   return section.reversed ? [ordered[0], ...ordered.slice(1).reverse()] : ordered;
 }
 
-// BRepBuilderAPI_MakeWire may replace an input edge while connecting it to the
-// preceding edge. OCCT exposes the authoritative edge after every Add through
-// Edge(); keeping the pre-builder wrapper silently loses history for every
-// rewritten edge. Capture only those exact builder results and prove that each
-// is present exactly once in the completed wire before exposing it as a
-// persistent profile source. No endpoint, geometry, or traversal-order match
-// is permitted here.
 function assembleProfileWireWithSources(sourceEdges) {
   if (!profileFeatureHistory) throw new Error('persistent profile topology history is unavailable');
   const oc = rc.getOC();
@@ -4555,10 +4395,6 @@ function pathWire3d(document, part, sketch, N, stack = []) {
     return wire;
   }
   if (!reference && sketch.entities?.[0]?.kind === 'spline') {
-    // A plain spline spine stays one BSpline edge: BRepOffsetAPI_MakePipeShell
-    // rejects the equivalent multi-Bezier wire (and its scale law requires a
-    // single-edge spine), so the exact per-span Bezier representation is used
-    // only for reference-curve projection, not for pipe spines.
     const points = evaluatedSketchPoints(sketch, N);
     const edge = rc.makeBSplineApproximation(points, { tolerance: 1e-4, degMax: 5 });
     try {
@@ -4635,10 +4471,6 @@ function buildStudioV5Loft(document, part, feature, N) {
     profileSketch3dData(document, part, sketch, feature.sections[index], N));
   try {
     const oc = rc.getOC();
-    // Schema-5 dimensions are stored in millimetres; a 1e-4 mm Loft
-    // approximation is already well below display, export, and inspection
-    // tolerances. The previous 1e-6 mm solver target made every ordinary
-    // three-section blade rebuild pay for nanometre-scale fitting.
     const continuity = loftContinuity(oc, feature);
     return attachProfileHistoryDiagnostics(profileFeatureHistory.loftWithHistory({
       featureId: feature.id,
@@ -5055,9 +4887,6 @@ function weldBeadExactCommonVolume(left, right, label) {
   let common = null;
   let result = null;
   try {
-    // OCCT Boolean builders may attach operation state to their operands. Use
-    // private B-reps for evidence-only intersection queries so proving a weld
-    // never mutates either cached structural-member result.
     leftInput = privateShapeWithNames(left, []);
     rightInput = privateShapeWithNames(right, []);
     progress = new oc.Message_ProgressRange_1();
@@ -5365,10 +5194,6 @@ function sheetMetalExpectedVolume(shape, expected, label, featureId) {
   }
 }
 
-// Extrude a closed line/arc profile with complete creation naming. Unlike the
-// weldment prism helper, the profile may contain exact circular arcs; the
-// final entity must be a line returning to the profile start so the drawing
-// close() completes that authored segment.
 function sheetMetalProfilePrism({ featureId, entities, origin, xDirection, normal, extent }) {
   if (!topo) throw new Error('persistent topology naming is unavailable for Sheet metal');
   if (!(Math.abs(extent) > 1e-7) || !Number.isFinite(extent)) throw new Error('Sheet-metal prism extent is invalid.');
@@ -5453,9 +5278,6 @@ function buildStudioSheetMetalNewBody(document, part, feature, N) {
     );
   }
   if (checked.recipe.kind === 'flat-pattern') {
-    // The derived flat pattern extrudes the exact developed outline computed
-    // at the document boundary: base profile plus relief-shortened developed
-    // flange extensions minus relief cutouts, in the base profile plane.
     const thickness = checked.base.recipe.thickness;
     const frame = resolveStudioV5Datums(document, part.id).resolve(checked.base.supportDatumId);
     if (frame?.kind !== 'plane') throw new Error('Flat-pattern profile support is not a datum plane.');
@@ -5512,11 +5334,6 @@ function buildStudioSheetMetalNewBody(document, part, feature, N) {
   }
 }
 
-// Corner relief cuts the exact square or quarter-disc base cutout at one
-// perpendicular shared corner, through the full sheet thickness, before any
-// edge flange of the base replays. The cut prism is positioned from the
-// evaluated base profile corner in the base datum plane and its removed
-// volume must equal the closed-form relief area times thickness exactly.
 function buildStudioSheetMetalCornerRelief(document, part, feature, shape, names, checked) {
   const thickness = checked.base.recipe.thickness;
   const frame = resolveStudioV5Datums(document, part.id).resolve(checked.base.supportDatumId);
@@ -5672,9 +5489,6 @@ function buildStudioSheetMetalModifier(document, part, feature, shape, names, N)
     if (dot(cross(tangent, attachmentNormal), sheetNormal) < 1 - 1e-7) {
       throw new Error('Edge flange supports do not define one exact orthonormal bend frame.');
     }
-    // The attachment face must remain exactly the full-edge-by-thickness
-    // rectangle so the folded increment attaches across the entire sheet
-    // boundary. A partial-width flange is a named exclusion of this slice.
     const cornerTolerance = Math.max(1e-6, Math.max(length, thickness) * 1e-9);
     const cornerKeys = new Set();
     for (const boundary of attachmentFaceEdges) {
@@ -6108,11 +5922,6 @@ function exactProfilePatternTransforms(feature, N, accumulated, accumulatedNames
   }
 }
 
-// Build inline sketch-level patterns as explicit exact solid occurrences.
-// The previous path fused transformed 2D drawings and then attempted to infer
-// names from the final geometry. Here every occurrence starts from one fully
-// named source solid, is transformed through OCCT history, and is fused through
-// OCCT Boolean history. Incomplete source provenance blocks the operation.
 function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accumulatedNames, part) {
   if (!topo || !patternFeatureHistory) throw new Error('persistent topology history is unavailable for Sketch pattern');
   if (!feature?.extensions?.exactSketchEntities || !feature.pattern) return null;
@@ -6806,18 +6615,13 @@ async function buildV5Document(document, options = {}) {
   const signing = new Set();
   const results = new Map();
   const errors = [];
-  const warnings = []; // non-fatal diagnostics: { severity:'warning', code, bodyId, featureId, featureType, message }
+  const warnings = [];
   const evaluatedBodyIds = [];
   const reusedBodyIds = [];
   const evaluatedFeatureIds = [];
   const reusedFeatureIds = [];
   const evaluatedPatternInstanceIds = [];
   const reusedPatternInstanceIds = [];
-  // Parameter state is scoped to the records that actually consume it. Part
-  // parameters shadow project parameters exactly as the evaluator does, and
-  // transitive expression dependencies are included. This lets a downstream
-  // edit reuse upstream feature checkpoints without making cache correctness
-  // depend on a lossy hash or on unrelated parameters elsewhere in the part.
   const effectiveParameterByName = new Map();
   for (const parameter of document.parameters || []) {
     effectiveParameterByName.set(parameter.name, { scope: 'project', parameter });
@@ -7066,9 +6870,6 @@ async function buildV5Document(document, options = {}) {
     const variantDocument = structuredClone(document);
     const variantPart = (variantDocument.partDefinitions || []).find((entry) => entry.id === part.id);
     if (!variantPart) throw new Error('variable pattern source part is missing from its rebuild document');
-    // A variable occurrence is a seed-feature rebuild, never a recursive body
-    // pattern evaluation. Removing the selected part's pattern recipes makes
-    // that boundary explicit in both the validated document and worker call.
     variantPart.bodyPatterns = [];
     for (const name of variableContract.names) {
       const parameter = (variantPart.parameters || []).find((entry) => entry.name === name);
@@ -7113,8 +6914,6 @@ async function buildV5Document(document, options = {}) {
       .filter((feature) => feature && !feature.suppressed && enabledFeatureIds.has(feature.id));
     const activeFeatureDescriptors = activeFeatures.map((feature, index) => ({
       featureId: feature.id,
-      // Store the complete stable source rather than a bounded hash: a cache
-      // collision must never make an edited CAD feature reuse stale geometry.
       signature: stableSource(signatureStateForFeatures(bodyId, activeFeatures.slice(0, index + 1))),
     }));
     let rebuildPlan = planStudioFeatureRebuild(
@@ -7135,8 +6934,6 @@ async function buildV5Document(document, options = {}) {
         threadEvidence = restored.threadEvidence;
         featureCheckpoints = cached.featureCheckpoints.slice(0, rebuildPlan.reusablePrefixLength);
       } catch {
-        // Checkpoints are an optimization. Corrupt or stale payloads trigger a
-        // deterministic cold rebuild and are never allowed to affect geometry.
         rebuildPlan = planStudioFeatureRebuild(activeFeatureDescriptors, []);
       }
     }
@@ -7145,8 +6942,6 @@ async function buildV5Document(document, options = {}) {
     let currentFeature = null;
     const finishFeature = (feature, descriptor, checkedResult = null) => {
       if (!shape) throw new Error('the feature produced no geometry');
-      // The Boolean path has just checked this exact result. Carry that local
-      // evidence across assignment; a different shape still gets a full check.
       const geometry = checkedResult?.shape === shape
         ? checkedResult.geometry
         : body.kind === 'surface' ? formcadSurfaceGeometry(rc, shape) : checkFeatureSolid(shape);
@@ -7157,12 +6952,6 @@ async function buildV5Document(document, options = {}) {
       }
       const currentThreadEntry = threadEvidence.find((entry) => entry.featureId === feature.id);
       const cosmeticThreadNoOp = currentThreadEntry?.mode === 'cosmetic';
-      // Thread evidence describes the exact result topology at the point where
-      // that Thread feature completed. Only a cosmetic Thread is an exact
-      // shape no-op, so only it may carry earlier still-current records across
-      // this feature boundary. Every geometry-changing feature invalidates all
-      // earlier Thread records. A modeled Thread retains only its own freshly
-      // generated record; any other geometry feature retains none.
       if (!cosmeticThreadNoOp) {
         threadEvidence = currentThreadEntry?.mode === 'modeled'
           ? cloneThreadEvidence([currentThreadEntry])
@@ -7172,11 +6961,6 @@ async function buildV5Document(document, options = {}) {
       if (cosmeticThreadNoOp && !previousCheckpoint?.topologyCarrier) {
         throw new Error('Cosmetic Thread requires an exact predecessor checkpoint.');
       }
-      // A cosmetic thread is intentionally the same exact solid. Reuse the
-      // predecessor's immutable topology carrier rather than serializing an
-      // extra copy whose OCCT bookkeeping order could change byte evidence.
-      // Restoring this carrier is therefore byte-identical to restoring the
-      // body immediately before the cosmetic feature, including after reopen.
       const surfaceBrep = body.kind === 'surface' ? canonicalStudioBrepEvidence(rc, shape) : null;
       const checkpoint = body.kind === 'surface'
         ? {
@@ -7302,15 +7086,6 @@ async function buildV5Document(document, options = {}) {
                   const tool = evaluateBody(toolBodyId);
                   if (!source.shape || source.error || !tool?.shape || tool.error) throw new Error('Boolean Split source or tool has no valid exact solid');
                   if (!boundsOverlap(source.shape, tool.shape)) throw new Error('the splitting tool does not intersect the target body');
-                  // A split evaluates two sibling results from the same source
-                  // and tool. Cached Replicad wrappers must stay immutable:
-                  // OCC Boolean builders may attach mutable operation state to
-                  // their operands even though they return a new shape. Give
-                  // each side private inputs so evaluating Outside can never
-                  // poison the subsequent Inside result or the body cache.
-                  // Shape.clone() is a TopoDS partner, not a deep B-rep copy.
-                  // Round-trip the bounded exact operands so OCC cannot share
-                  // mutable topology between the two sibling Boolean builders.
                   const sourceInput = privateShapeWithNames(source.shape, source.names || []);
                   const toolInput = privateShapeWithNames(tool.shape, tool.names || []);
                   try {
@@ -7482,8 +7257,6 @@ async function buildV5Document(document, options = {}) {
           const beforeVolume = policy.kind === 'subtract' ? featureVolume(shape) : null;
           const after = checkFeatureSolid(next);
           checkedResult = { shape: next, geometry: after };
-          // The tool solid stays alive until the checks below have run: when one
-          // fails it is the only thing that can explain why.
           const rejectBoolean = (message) => {
             safeDelete(next);
             disposeNameTable(nextNames);
@@ -7496,8 +7269,6 @@ async function buildV5Document(document, options = {}) {
             rejectBoolean(subtractFailureMessage(tool));
           }
           safeDelete(tool);
-          // A patterned cut can succeed overall while single instances land
-          // entirely outside the body — the classic silent no-op. Flag them.
           if (policy.kind === 'subtract' && feature.pattern && !feature.onFace) {
             const { missed, count } = patternInstanceMisses(feature, optimalShapeBounds(shape, 'Body'), N, NS);
             if (missed > 0) {
@@ -7528,9 +7299,6 @@ async function buildV5Document(document, options = {}) {
         ...(Array.isArray(error?.diagnostics)
           ? { diagnostics: structuredClone(error.diagnostics) }
           : {}),
-        // The agent protocol surfaces this string verbatim, so it goes through
-        // the same translation the UI gets. An agent should never be handed a
-        // bare OpenCascade integer.
         message: friendlyError(currentFeature || { type: 'body' }, error),
       };
       errors.push(failure);
@@ -7539,9 +7307,6 @@ async function buildV5Document(document, options = {}) {
     if (failure) {
       safeDelete(shape);
       disposeNameTable(names);
-      // A failed history is not renderable geometry. The prior valid entry may
-      // remain in the worker's private cache for an exact undo/repair, but it
-      // must never become the runtime result for the invalid revision.
       const result = {
         signature,
         shape: null,
@@ -7576,9 +7341,6 @@ async function buildV5Document(document, options = {}) {
   }
 
   for (const body of part.bodies) evaluateBody(body.id);
-  // Boolean tool bodies remain addressable dependencies so suppression,
-  // repair, and undo can recover them, but `keepTools: false` must not leave
-  // the consumed solid rendered or exported as an independent body.
   const consumedBodyIds = new Map();
   for (const feature of part.features || []) {
     if (feature.suppressed || !enabledFeatureIds.has(feature.id) || feature.type !== 'boolean' || feature.resultPolicy?.keepTools !== false) continue;
@@ -7611,9 +7373,6 @@ async function buildV5Document(document, options = {}) {
       if (sourceTables) patternFeatureHistory.disposeTables(sourceTables);
       const failure = { bodyId: pattern.sourceBodyId, featureId: pattern.id, featureType: 'pattern', code: featureFailureCode({ type: 'pattern' }, error), message: friendlyError({ type: 'pattern' }, error) };
       errors.push(failure);
-      // A pattern whose source lacks complete exact topology is not allowed to
-      // resurrect stale occurrences from a previous revision. Keep the source
-      // body and explicit error, but publish no generated pattern geometry.
       continue;
     }
     const skipped = new Set(pattern.skippedIndices || []);
@@ -7729,10 +7488,6 @@ async function buildV5Document(document, options = {}) {
           throw new Error('generated occurrence is not exactly one valid solid');
         }
         if (pattern.kind === 'variable') {
-          // Variable occurrences publish their own B-rep instead of borrowing
-          // the seed mesh. Preserve all three exact topology tables on the
-          // serialization face table so display/export cannot derive weaker
-          // edge or vertex identity from geometry alone.
           namedOutcome.names.faces.explicitEdgeTable = namedOutcome.names.edges;
           namedOutcome.names.faces.explicitVertexTable = namedOutcome.names.vertices;
         }
@@ -7784,8 +7539,6 @@ async function buildV5Document(document, options = {}) {
             const next = volumeProbe.fuse(operand);
             safeDelete(volumeProbe);
             volumeProbe = next;
-            // An instance that adds no volume is fully swallowed by the
-            // union — silently, unless we say so.
             if (shapeVolume(volumeProbe) - volumeBefore <= Math.max(1e-7, volumeBefore * 1e-9)) silentInstances++;
           } finally {
             safeDelete(operand);
@@ -7889,9 +7642,6 @@ function applyRigidMatrix(shape, matrix) {
 }
 
 function rigidPhysicalProperties(properties, matrix) {
-  // Match the rotations and small-transform cutoffs used by applyRigidMatrix.
-  // Exact mass properties belong to the source B-rep; a rigid placement changes
-  // its center and tensor frame, not its volume or surface area.
   const rotation = rigidMatrixAxisAngle(matrix);
   const angle = Math.abs(rotation.angle) > 1e-10 ? rotation.angle * Math.PI / 180 : 0;
   const [x, y, z] = rotation.axis;
@@ -8620,9 +8370,6 @@ function applyStudioAssemblyFeatures(document, solution, runtimeBodies, effectiv
       });
     }
 
-    // Final validation is a separate pass. No runtime pointer changes until
-    // every candidate has current B-rep, geometry, and complete topology
-    // evidence, so a late failure cannot leak a partially applied feature.
     for (const candidate of candidates.values()) {
       const runtime = candidate.runtime;
       const localGeometry = bodyGeometry(candidate.shape);
@@ -8721,8 +8468,6 @@ const DEFINITION_BATCH_SIZE = 32;
 function definitionWorkerCount(taskCount) {
   if (taskCount < DEFINITION_BATCH_SIZE) return 0;
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
-  // Each child has its own OCCT heap. Keep the small pool on devices that
-  // report little or no memory, and amortize each extra heap over a full batch.
   const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 7 : 4;
   const usefulWorkers = Math.max(4, Math.floor(taskCount / DEFINITION_BATCH_SIZE));
   return Math.min(maxWorkers, usefulWorkers, Math.floor(capacity / 2));
@@ -8732,8 +8477,6 @@ function createDefinitionWorker() {
   if (typeof globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ === 'function') {
     return globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__();
   }
-  // The offline bootstrap supplies a parent-owned Blob factory above. The
-  // unbundled HTTP worker can load this same module URL directly.
   return new Worker(self.location.href, { type: 'module' });
 }
 
@@ -8812,11 +8555,6 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
       const index = nextTask++;
       const task = tasks[index];
       if (!task) return;
-      // This document is an exact-definition input, not a project clone.
-      // Whole-project display references (for example imported meshes) own
-      // resources intentionally absent from this independent geometry task.
-      // Carrying those references without their resources makes a valid
-      // assembly fail schema validation inside its child worker.
       const definitionDocument = {
         schemaVersion: document.schemaVersion, projectId: document.projectId,
         name: document.name, units: document.units,
@@ -8839,14 +8577,11 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
         const { task, reply } = pending;
         const snapshot = await reply;
         options.assertCurrent?.();
-        // Keep one request in flight while the parent restores this exact graph.
         pending = dispatch(worker);
         try {
           builds.set(task.variantKey, restoreDefinitionSnapshot(task, snapshot));
-          // Count both the child build and the parent restore as soon as they finish.
           options.onProgress?.('definitions', 2 * builds.size, totalWork);
         } catch (error) {
-          // The pool will abort the prefetched request. Preserve the restore error.
           pending?.reply.catch(() => {});
           throw error;
         }
@@ -8860,11 +8595,6 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
     }));
     activeDefinitionPools.delete(controller);
     finishPool();
-    // All child messages may already have arrived when a newer request aborts
-    // this pool during asynchronous thread termination. A successful snapshot
-    // must not survive that cleanup window and repopulate the parent's cache.
-    // Resolve the cleanup barrier first so the newer request can proceed even
-    // when this guard rejects the obsolete work.
     options.assertCurrent?.();
   }
 }
@@ -8933,8 +8663,6 @@ function restoreDefinitionSnapshot(task, snapshot) {
       const canonical = restoreFeatureCheckpoint(entry.featureCheckpoints?.at(-1));
       let retained = false;
       try {
-        // A new heap owns a new exact graph. Recompute physical properties on
-        // that graph; evidence from the child shape is never reused as-is.
         const geometry = bodyGeometry(canonical.shape, entry.body.kind);
         if (!geometry.valid || stableSource(geometry) !== stableSource(entry.geometry)) {
           throw new Error('An independent definition changed exact physical properties across its checkpoint.');
@@ -8954,15 +8682,9 @@ async function buildV5Assembly(document, options = {}) {
   await loadKernel();
   options.assertCurrent?.();
   if (document.rootDocument?.kind !== 'assembly') throw new Error('This worker request requires a schema-5 assembly document.');
-  // Reject malformed Smart Fastener ownership before either the enumeration
-  // pass or the authoritative exact solve. In particular, two generated
-  // stacks may never claim the same occurrence/body/feature target.
   assertStudioSmartFastenersProject(document);
   assertStudioAssemblyFeaturesProject(document);
   const effectiveDocumentHash = studioV5CanonicalHash(document);
-  // The first pass is deliberately non-authoritative: it only expands the
-  // hierarchy far enough to enumerate unique part variants. Named topology is
-  // never trusted from the authored mate signature during this pass.
   const provisionalSolution = assignAssemblyVariantIdentity(solveStudioV5Assembly(
     document,
     document.rootDocument.assemblyId,
@@ -8990,12 +8712,6 @@ async function buildV5Assembly(document, options = {}) {
     occurrence.variantKey = variantKey;
     occurrence.variantId = variantId;
     if (variantTasks.has(variantKey)) continue;
-    // The canonical assembly has many reusable definitions but only a small
-    // number of actual parameter variants. Cloning the complete project once
-    // per ordinary (non-overridden) definition added avoidable latency to
-    // every edit. Exact document evaluation is read-only, so share the
-    // canonical document unless this variant genuinely needs an isolated
-    // parameter patch.
     const authoredPart = document.partDefinitions.find((entry) => entry.id === partId);
     const variantPart = studioEffectivePartDefinition(document, authoredPart, parameterOverrides);
     const variantDocument = variantPart === authoredPart ? document : {
@@ -9008,7 +8724,6 @@ async function buildV5Assembly(document, options = {}) {
   let parallelTasks = options.parallelDefinitions === true && canCreateWorker
       && !options.cache?.size && !document.metadata?.editContext
     ? [...variantTasks.values()].filter((task) => independentDefinition(task.part)) : [];
-  // Small edits and reused checkpoints keep their existing single-kernel path.
   if (definitionWorkerCount(parallelTasks.length) < 2) parallelTasks = [];
   const totalDefinitionWork = Math.max(1, variantTasks.size + parallelTasks.length);
   options.onProgress?.('definitions', 0, totalDefinitionWork);
@@ -9029,10 +8744,6 @@ async function buildV5Assembly(document, options = {}) {
       partBuilds.set(task.variantKey, built);
       if (!parallelBuild) options.onProgress?.('definitions', ++completed, totalDefinitionWork);
     }
-  // This is the only authoritative assembly solve. Every persistent named
-  // body reference is re-resolved one-to-one against the just-built variant's
-  // current OCCT name table and its analytic frame is recomputed from that
-  // exact face. Resolver failures enter the normal mate error channel.
   options.onProgress?.('placements', 0, Math.max(1, provisionalSolution.leafOccurrences.length));
   const solution = assignAssemblyVariantIdentity(solveStudioV5Assembly(
     document,
@@ -9909,10 +9620,6 @@ function buildSmartFastenerEvidence(document, context) {
   };
 }
 
-// Enumerate exact OCCT vertices without using hash codes or coordinates for
-// identity. Replicad's private topology iterator deduplicates by HashCode only;
-// that is fine for display edges, but it is not a safe persistent-reference
-// boundary because distinct topology can collide or occupy one point.
 function exactVertexHandles(topologyShape) {
   const oc = rc.getOC();
   const explorer = new oc.TopExp_Explorer_2(
@@ -9957,8 +9664,6 @@ function exactEdgeEndpointVertices(edge, shapeVertices) {
       return matches.length === 1 ? matches[0] : null;
     });
     if (endpoints.some((vertex) => !vertex) || endpoints.length < 1 || endpoints.length > 2) return [];
-    // A closed edge has one exact vertex which is both endpoints. Preserve that
-    // topology explicitly; the vertex namer will count its incidence once.
     return endpoints.length === 1 ? [endpoints[0], endpoints[0]] : endpoints;
   } finally {
     for (const vertex of discovered) safeDelete(vertex);
@@ -9992,8 +9697,6 @@ function createTopologyDisplayLookup(topologies, topologyKind, options) {
           topologyKind, exactMatchCount: matches.length }],
       });
     }
-    // This ID only joins this mesh to its exact source. Persistent names still
-    // come exclusively from the authoritative topology history, never indices.
     return matches[0].id;
   };
 }
@@ -10011,9 +9714,6 @@ function serializeShape(shape, nameTable = null, options = {}) {
         exactBrep: options.includeExactBrep === true ? canonicalStudioBrepEvidence(rc, shape) : null };
     }
   }
-  // Raw OCCT BREP is intentionally opt-in. The mutation acceptance gate uses
-  // it to prove that checkpointed and cold rebuilds are byte deterministic;
-  // normal interactive rebuilds do not pay the serialization or message cost.
   const exactBrep = options.includeExactBrep === true ? canonicalStudioBrepEvidence(rc, shape) : null;
   let wireNames = {
     diagnostics: [],
@@ -10023,9 +9723,6 @@ function serializeShape(shape, nameTable = null, options = {}) {
     dispose: () => {},
   };
   if (nameTable?.length && topo) {
-    // Naming failures are correctness failures, not permission to erase all
-    // persistent names from the response. Let them reach the worker's explicit
-    // error channel.
     wireNames = topo.serializationNames(shape, nameTable);
   }
   let shapeFaces = [];
@@ -10071,8 +9768,6 @@ function serializeShape(shape, nameTable = null, options = {}) {
     const topologyFaces = [];
     for (const face of shapeFaces) {
       const displayHash = faceDisplayId(face);
-      // A colliding display id cannot identify either exact face. Keep the
-      // triangles for rendering, but omit both selectable topology records.
       if (ambiguousFaceHashes.has(displayHash)) continue;
       const name = wireNames.getFaceName(face);
       const signature = faceSignature(face);
@@ -10232,9 +9927,6 @@ function testOnlyDisplayHashCollisionFor(request, bodyId) {
   const injection = request?.testOnlyTopologyDisplayHashCollision;
   if (injection?.bodyId !== bodyId) return null;
   if (injection.topologyKind !== 'face' && injection.topologyKind !== 'edge') return null;
-  // This deliberately cannot choose a hash value or the number of affected
-  // subshapes. Tests can exercise correlation failure, but cannot turn this
-  // hook into another runtime identity scheme.
   return { topologyKind: injection.topologyKind };
 }
 
@@ -10259,9 +9951,6 @@ function disposeRejectedBuildResult(result, previous) {
 function retainPrivateFailureCheckpoint(nextCache, previousCache, cacheKey, result) {
   if (!result?.error) return;
   const previous = previousCache.get(cacheKey);
-  // Only successful exact entries enter the cache. Retaining the same object
-  // keeps its shape/name ownership singular, while the failed response remains
-  // completely shape-less and cannot expose this checkpoint.
   if (previous?.shape && !previous.error) nextCache.set(cacheKey, previous);
 }
 
@@ -10332,9 +10021,6 @@ function independentPartHydrationPlan(context, selection) {
   if (!part || !part.bodies.some(body => body.id === selection.sourceBodyId && !body.suppressed)) {
     throw codedFeatureError('PART_HYDRATION_SELECTION_INVALID', 'The selected source body is missing or suppressed.');
   }
-  // Local shapes do not prove assembly poses. The first scoped path accepts
-  // authored placements only; geometry-dependent mates, assembly cuts and
-  // generated fastening closures explicitly request the ordinary full build.
   const activeAssemblyDependency = document.assemblyDefinitions.some(assembly =>
     assembly.mates.some(mate => !mate.suppressed)
     || (assembly.extensions?.assemblyFeatures?.features || []).some(feature => !feature.suppressed)
@@ -10355,8 +10041,6 @@ function independentPartHydrationPlan(context, selection) {
   const variantKey = exactPartVariantKey(part.id, parameterOverrides);
   const effectivePart = studioEffectivePartDefinition(document, part, parameterOverrides);
   return {
-    // Keep every canonical definition and resource: external-sketch sources
-    // and parameter/configuration dependencies still resolve normally.
     document: effectivePart === part ? document : { ...document, partDefinitions: document.partDefinitions.map(entry => entry.id === part.id ? effectivePart : entry) },
     partId: part.id, parameterOverrides,
     occurrences: solution.leafOccurrences.filter(leaf => !leaf.suppressed && exactPartVariantKey(leaf.definition.partId, leaf.parameterOverrides || {}) === variantKey),
@@ -10674,10 +10358,6 @@ async function rebuildV5Assembly(request) {
     }
     serializationCompleted = true;
   } finally {
-    // Runtime meshes and optional B-rep bytes are detached message data. The
-    // occurrence overlays are private to this rebuild and must be released on
-    // both success and serialization refusal. A failed serialization also
-    // cannot publish the newly built source shapes into the retained cache.
     disposeAssemblyFeatureOverlays(built);
     if (!serializationCompleted) disposeV5Build(built);
   }
@@ -10796,10 +10476,6 @@ function evaluateSavedMeasurement(measurement, placedByBodyId) {
     }
     return entry;
   };
-  // Stored display signatures are quantized hints, never measurement values.
-  // Resolve the persistent name against this request's exact result, including
-  // its current variant and assembly-feature history. A missing or ambiguous
-  // name is a repair condition; it cannot fall back to the saved signature.
   const readReference = (reference, topologyKind, read) => {
     if (typeof reference?.bodyId !== 'string' || typeof reference?.name !== 'string' || !reference.name) {
       throw codedFeatureError('MEASUREMENT_REFERENCE_INVALID', 'A saved measurement requires a body and one persistent ' + topologyKind + ' name. Select the current topology again.');
@@ -10996,8 +10672,6 @@ async function inspectV5(request) {
     errors.push({ bodyId: runtime.bodyId, featureType: 'inspection', message: 'Selected body has no exact geometry to inspect.' });
   }
   const placed = [];
-  // A request owns these immutable source-shape objects. Cache by that actual
-  // object, never a source ID or a native hash that another shape may share.
   const sourcePhysicalProperties = new Map();
   const collisionMeshes = new Map();
   const envelopeFor = entry => {
@@ -11310,10 +10984,6 @@ function resolvedPartDrawingManifest(document, part, context) {
   };
 }
 
-// Hidden-line-removed orthographic projections for a 2D drawing sheet. The
-// heavy lifting is OCCT's HLR via replicad drawProjection; the client lays
-// the returned per-view SVG paths out on a dimensioned sheet. Runs in a
-// disposable worker (like exports) because HLR mutates global kernel state.
 function normalizedDrawingViewRequests(value, document = null) {
   const source = Array.isArray(value) && value.length ? value : ['front', 'top', 'right', 'iso'];
   if (source.length > 16) throw new Error('Drawing supports at most sixteen exact views per request.');
@@ -11952,10 +11622,6 @@ function drawingBoundaryDefinition(value, label) {
   const bounded = (entry, field, positive = false) => {
     const number = Number(entry);
     if (!Number.isFinite(number) || Math.abs(number) > 1_000_000 || (positive && !(number > 0))) throw new Error(label + ' ' + field + ' is invalid.');
-    // Drawing-view persistence canonicalizes authored geometry to 12 decimal
-    // places. Preserve that same value here so exact worker evidence remains
-    // byte-for-byte bound to the persisted boundary, including oblique-view
-    // bounds that naturally contain more than nine fractional digits.
     return Math.round(number * 1e12) / 1e12;
   };
   if (kind === 'rect') return {
@@ -13384,8 +13050,6 @@ async function drawingDocument(request) {
           for (const runtime of runtimes) {
             const matrix = projectionInstance.transform;
             const shape = applyRigidMatrix(runtime.exactShape, matrix);
-            // This local drawing record shares the exact source, but never
-            // changes the physical solved runtime used by mates or inspection.
             placed.push({ runtime: { ...runtime, exactPlacement: matrix }, shape });
             instanceShapes.push(shape);
             if (topologyBodyIds.has(runtime.bodyId)) {
@@ -13959,9 +13623,6 @@ function exportNativeSingleSolidBrep(shape) {
       try { solids.push(rc.cast(wrapped)); } finally { wrapped.delete(); }
     }
     if (solids.length !== 1 || !bodyGeometry(solids[0]).valid) throw codedFeatureError('BREP_SINGLE_SOLID_REQUIRED', 'BREP export requires exactly one valid closed solid.');
-    // A Boolean result may be a Compound containing one Solid. Extract the
-    // actual solid root only when all exact topology belongs to that solid;
-    // never discard accompanying surface or wire geometry to make export pass.
     for (const kind of ['shell','face','edge','vertex']) {
       if (topologyCount(shape,kind) !== topologyCount(solids[0],kind)) throw codedFeatureError('BREP_SINGLE_SOLID_REQUIRED', 'BREP export refuses solid geometry mixed with additional surfaces or wires.');
     }
@@ -14104,11 +13765,6 @@ async function exportV5AssemblyDocument(request) {
     selected.length === available.length && available.every((runtime) => requestedIds.has(runtime.bodyId));
   const hasOccurrenceAssemblyFeatures = selected.some((runtime) =>
     Array.isArray(runtime.assemblyFeatureIds) && runtime.assemblyFeatureIds.length > 0);
-  // XCAF reusable part labels intentionally describe shared definitions. An
-  // occurrence-only assembly cut cannot use that path without exporting the
-  // uncut source shape. Flatten those exact solved occurrence B-reps instead;
-  // this preserves the actual CAD result and explicitly reports the hierarchy
-  // limitation rather than silently substituting geometry.
   const structuredCompleteAssembly = completeAssembly && !hasOccurrenceAssemblyFeatures;
   const errors = [
     ...built.errors.filter((error) => !error.bodyId || requestedIds.has(error.bodyId)),
@@ -14504,9 +14160,6 @@ async function withStepReaderPolicy(read, dispose = safeDelete) {
   const oc = rc.getOC();
   const unitKey = 'xstep.cascade.unit';
   const sameParameterKey = 'read.stdsameparameter.mode';
-  // OCCT registers its STEP Interface_Static controls lazily when the first
-  // reader is constructed. Initialise that registry before snapshotting it;
-  // blindly writing an absent key returns false and provides no unit policy.
   const policyInitializer = new oc.STEPControl_Reader_1();
   policyInitializer.delete();
   if (!oc.Interface_Static.IsPresent(unitKey) || !oc.Interface_Static.IsPresent(sameParameterKey)) {
@@ -14774,9 +14427,6 @@ async function importV5Brep(request) {
     const filename = String(request.filename || 'import.brep').slice(0,200);
     const name = filename.replace(/\.(brep|brp)$/i,'') || 'Imported BREP';
     const record = importedBodyRecord({bodyId:'body-brep-1',featureId:'feature-brep-1',resourceId:'resource-brep-1'},name,shape);
-    // The existing imported-step schema stores native BREP plus a complete
-    // topology carrier. Reuse that storage contract while retaining real source
-    // format metadata; no STEP translator or renamed mesh is involved.
     record.resource.name = name + ' exact OCCT BREP';
     record.resource.extensions.studioImportedStep.source = 'brep';
     record.feature.name = 'Imported BREP: ' + name;
@@ -14919,6 +14569,4 @@ self.addEventListener('message', (event) => {
   });
 });
 
-// Start initialization as soon as the module worker is alive. Requests that
-// arrive during the WASM load await the same promise.
 loadKernel().catch(() => {});

@@ -55,7 +55,6 @@ try {
   const spline = wireFromEdges([own(rc.makeBezierCurve([points[0], [5, -4, 0], [15, -4, 0], points[1]])),
     ...points.slice(1).map((point, index) => own(rc.makeLine(point, points[(index + 2) % 4])))], 'spline');
   const face = own(rc.makeFace(spline.wire));
-  // Cubic boundary integral -integral(y dx) is exactly 42 mm²; the rectangle is 200 mm².
   check('bezier', face, spline.sources, [0, 0, 8], (200 + 42) * 8, 6);
   check('reversed', face, spline.sources, [0, 0, -8], (200 + 42) * 8, 6);
   const outer = rectangle([[-20, -20, 0], [20, -20, 0], [20, 20, 0], [-20, 20, 0]], 'outer');

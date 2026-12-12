@@ -1052,11 +1052,6 @@ function topologyNameHash(value) {
   return hash.toString(16).padStart(16, '0');
 }
 
-// The public subshape schema intentionally stays closed. A persistent kernel
-// topology name therefore travels through stableId: short names are reversible
-// directly, while unusually long names use a deterministic ID backed by this
-// module's internal registry. The registry is repopulated whenever Studio
-// rebuilds its live topology inventory.
 export function cadUiTopologyStableId(topologyName, fallbackStableId) {
   if (typeof topologyName !== 'string' || !topologyName) return fallbackStableId;
   const directStableId = TOPOLOGY_NAME_STABLE_ID_PREFIX + topologyName;
@@ -1532,9 +1527,6 @@ function commandWeldBeadSupports(draft) {
 function commandGeometryReference(reference, role, occurrenceId) {
   if (reference.owner) {
     let ownerId = reference.owner.id;
-    // Assembly viewport bodies are published as <occurrence>:<definition-body>
-    // instances, while the canonical mate graph owns the definition-local body
-    // and carries the occurrence separately. Never persist the runtime body ID.
     const runtimePrefix = occurrenceId ? occurrenceId + ':' : '';
     if (reference.owner.kind === 'body' && runtimePrefix && ownerId.startsWith(runtimePrefix)) {
       ownerId = ownerId.slice(runtimePrefix.length);
@@ -3803,9 +3795,6 @@ export class CadStudioInteractionRuntime {
     };
     this.eventsBuffer.push(event);
     if (this.eventsBuffer.length > MAX_EVENTS) this.eventsBuffer.splice(0, this.eventsBuffer.length - MAX_EVENTS);
-    // The host may project a bounded, redacted event summary into a visible
-    // activity surface. The runtime event remains authoritative even if that
-    // optional presentation callback is unavailable or fails.
     try { this.adapter.onEvent?.(clone(event)); } catch {}
     for (const wake of this.waiters) wake();
     this.waiters.clear();
@@ -3864,11 +3853,6 @@ export class CadStudioInteractionRuntime {
       for (const scope of scopesFromHostChange(kind, payload)) this.hostTouchedScopes.add(scope);
     }
     const snapshot = this.snapshot();
-    // V6 consumers historically receive a complete mirror on every host
-    // change. The V8 semantic projector owns its own snapshot/delta stream,
-    // so duplicating the full mirror into every source event defeats bounded
-    // deltas. Keep the V6 default and let a negotiated adapter suppress only
-    // the redundant event payload.
     const includeSnapshot = this.adapter.includeEventSnapshots?.() !== false;
     const eventPayload = includeSnapshot
       ? { ...clone(payload), snapshot }

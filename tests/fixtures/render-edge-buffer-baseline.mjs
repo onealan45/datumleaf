@@ -1,6 +1,3 @@
-// Regression oracle extracted from the actual pre-change studio.js.
-// Source commit711b5877d894f59ff98d76ac99e4d6cfa6345522; SHA-256 1c5e0a5ab620a5633bc4fda06b3f5c7f26b84a5d422df0a75f3fa4857f5515da.
-// Only the enclosing bucket loop is replaced with a callable function.
 export function baselineEdgeTemplate(THREE, edges = []) {
     const positions = [];
     const entries = [];

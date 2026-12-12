@@ -19,8 +19,6 @@ const DEFAULT_SHEET_HEIGHT_MM = 210;
 const encoder = new TextEncoder();
 const utf8Length = (value) => {
   let bytes = value.length;
-  // Count only non-ASCII additions; measuring a large SVG must not allocate a
-  // second complete UTF-8 buffer before the actual download.
   for (const match of value.matchAll(/[^\x00-\x7f]/gu)) bytes += match[0].codePointAt(0) < 0x800 ? 1 : 2;
   return bytes;
 };
@@ -135,8 +133,6 @@ function encodedPdfText(value, maximum = 120) {
     const byte = code >= 160 && code <= 255 ? code : PDF_WINANSI_EXTRA.get(character);
     if (byte !== undefined) return '\\' + byte.toString(8).padStart(3, '0');
     supported = false;
-    // A print-only stream carries the original text in controlled metadata.
-    // PDF download is rejected before these placeholders can become a file.
     return '?';
   }).join('');
   return { original, encoded, supported };
@@ -963,8 +959,6 @@ function validatedViews(response, project = null) {
     }
     const derivedEvidence = validatedDerivedEvidence(source, response, sectionPaths, viewBox, currentProject);
     const bytes = (paths) => paths.reduce((sum, entry) => sum + utf8Length(entry), 0);
-    // Alternate tangent-edge presentations must fit the same bound. Count the
-    // larger delivered set rather than charging duplicated native classes twice.
     pathCount += Math.max(visible.length + hidden.length,
       regularVisible.length + regularHidden.length + tangentVisible.length + tangentHidden.length) + sectionPaths.length;
     pathBytes += Math.max(bytes(visible) + bytes(hidden),
@@ -1921,11 +1915,6 @@ function buildPdf(pages, title) {
   return bytes;
 }
 
-// Convert only the vector operators emitted by drawingContent above. This is
-// not an external PDF reader: PDF and browser print share the same validated
-// page layout, geometry, annotations, tables and source revision. Unknown
-// operators fail explicitly so a future PDF feature cannot silently disappear
-// from a printed drawing.
 function drawingPrintSvg(page, pageIndex, vectorItems = null) {
   requireOutputBudget(utf8Length(page.content));
   const escape = (value) => String(value).replace(/[&<>"']/gu, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);

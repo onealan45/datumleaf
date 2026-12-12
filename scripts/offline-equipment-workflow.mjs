@@ -69,8 +69,6 @@ async function bounded(promise, milliseconds, message) {
 async function newPage() {
   const context = await browser.newContext({ offline: true, acceptDownloads: true, viewport: { width: 1920, height: 1080 } });
   await context.addInitScript(() => {
-    // Observe the actual response used by the visible download. This neither
-    // replaces messages nor asks the kernel to regenerate a different drawing.
     const NativeWorker = window.Worker;
     window.Worker = class extends NativeWorker {
       constructor(...args) {
@@ -124,7 +122,6 @@ async function settled() {
   await page.waitForFunction(count => {
     const studio = window.__bwStudio;
     if (studio?.mode().kind !== 'idle' || studio.appliedRevision() !== studio.documentRevision()) return false;
-    // bodyResults() deep-copies the entire assembly. Check one consistent snapshot.
     const bodies = studio.bodyResults();
     return bodies.length === count && bodies.every(body => !body.error && !body.lastValid && body.geometry?.valid);
   }, expectedBodyCount, { timeout: 180000 });
@@ -227,8 +224,6 @@ async function drawingDownload(selector, filename) {
     throw error;
   } finally {
     stop = true; watch.finish(); page.off('download', received);
-    // Do not await a pending evaluation after a frozen-page timeout; the outer
-    // browser cleanup will close it. Its errors are already handled above.
     void monitor;
     await bounded(page.evaluate(() => { if (window.__equipmentDownloadTrace) window.__equipmentDownloadTrace.armed = false; }),
       1000, 'The drawing page did not respond during watch cleanup.').catch(() => {});

@@ -179,10 +179,6 @@ const pathTransform = pathSolved.transforms.get('path-follower');
 assert.ok(Math.hypot(pathTransform[12] - 5, pathTransform[13] - 3, pathTransform[14]) < 1e-7,
   'path mate did not settle on the exact cubic point at t=0.5');
 
-// Two cubic spans meet smoothly at [10, 5, 0], with an X tangent. The
-// follower keeps that tangent translation and all three rotations. Rotate
-// the same exact geometry through the coordinate axes to exercise pivot
-// selection without relying on the order of finite-difference rows.
 const knotPath = [];
 for (const axes of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
   const permute = (point: number[]) => axes.map((axis) => point[axis]!);
@@ -527,9 +523,6 @@ const adapterProject = JSON.parse(readFileSync(
   'utf8',
 ));
 const adapterAssembly = adapterProject.assemblyDefinitions[0];
-// Three orthogonal datum pairs have the independent rigid solution [16,-1,0].
-// Small CG search directions must not be discarded by an absolute curvature
-// epsilon: that left a measurable ~1.4e-8 mm gap between the exact solids.
 const cornerClosure = [];
 for (const residualTolerance of [undefined, 1e-10]) {
   const corner = solveStudioV5Assembly(adapterProject, adapterAssembly.id,

@@ -1,7 +1,3 @@
-// The file:// document and its Blob worker have distinct opaque origins in
-// Chromium. Nested workers therefore need a Blob URL created by their parent.
-// Keep one kernel copy in the HTML; stringify this already-running function
-// only when a definition pool actually needs a parent-owned source URL.
 function formcadOfflineKernel() {
   let sourceUrl = null;
   let references = 0;
@@ -32,13 +28,11 @@ function formcadOfflineKernel() {
     }, { once: true });
     return child;
   };
-  /* FORMCAD_EMBEDDED_KERNEL */
 }
 
 export function wrapOfflineKernelSource(kernelSource) {
   if (typeof kernelSource !== 'string' || !kernelSource.trim()) throw new Error('Embedded kernel source is required.');
-  const marker = '/* FORMCAD_EMBEDDED_KERNEL */';
   const bootstrap = formcadOfflineKernel.toString();
-  if (!bootstrap.includes(marker)) throw new Error('Offline kernel bootstrap marker is missing.');
-  return '(' + bootstrap.replace(marker, () => kernelSource) + ')();\n';
+  if (!bootstrap.endsWith('}')) throw new Error('Invalid offline kernel bootstrap.');
+  return '(' + bootstrap.slice(0, -1) + '  ' + kernelSource + '\n})();\n';
 }

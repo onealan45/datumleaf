@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutStudioDrawingPdf, createStudioDrawingPrintDocument, STUDIO_DRAWING_OUTPUT_LIMITS as limits } from '../src/static/studio-drawing-pdf.js';
 
-// Bounded validator fixtures, not native geometry or Windows evidence.
 const response = paths => ({ errors: [], views: [{ view: 'front', viewBox: [0, 0, 10, 10], visible: paths, hidden: [] }] });
 const reject = fn => assert.throws(fn, error => error.code === 'DRAWING_PDF_LIMIT_EXCEEDED');
 
@@ -15,7 +14,7 @@ test('the path count cannot exceed its finite reviewed bound', () => {
 });
 
 test('large path data remains bounded independently of path count', () => {
-  const path = 'M 0 0 '.repeat(160000); // 960,000 ASCII bytes, under the per-path bound.
+  const path = 'M 0 0 '.repeat(160000);
   assert.equal(layoutStudioDrawingPdf(response(Array(20).fill(path))).placements.length, 1);
   reject(() => layoutStudioDrawingPdf(response(Array(Math.floor(limits.pathBytes / path.length) + 1).fill(path))));
 });

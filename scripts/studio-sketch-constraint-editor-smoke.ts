@@ -378,14 +378,10 @@ for (const required of [
   'data-v6-control-id="sketch.point.merge"',
   'constraintEditorModule.deleteSketchConstraint',
   'data-cdel',
-  // Every constraint row carries its stable constraint id in document order.
   '<div class="sk-constraint-row" data-constraint-id="',
-  // The add form owns a visible error region and never refuses silently:
-  // every refusal path routes the solver reason through it.
   '<p id="bw-sk-constraint-error" class="sk-constraint-error" role="alert" hidden></p>',
   'const setConstraintFormError = (message) =>',
   "setConstraintFormError('Constraint not added: '",
-  // Add-form and row controls carry accessible names.
   'aria-label="Constraint type"',
   'aria-label="Add constraint"',
   '" aria-label="\' + escAttr(operand.label) + \'">',

@@ -50,10 +50,6 @@ export function assertStudioSheetMetalId(id) {
   return id;
 }
 
-// Exact closed-form bend allowance along the neutral fiber:
-//   BA = (innerRadius + kFactor * thickness) * angleInRadians
-// This is the only sanctioned derivation. Stored bendAllowance values must
-// equal this function's output exactly; any mismatch is a tampered document.
 export function studioSheetMetalBendAllowance(bendRadius, kFactor, thickness, angleDegrees) {
   const radius = Number(bendRadius);
   const factor = Number(kFactor);
@@ -65,10 +61,6 @@ export function studioSheetMetalBendAllowance(bendRadius, kFactor, thickness, an
   return (radius + factor * sheet) * (angle * Math.PI / 180);
 }
 
-// Exact corner-relief sizing. The relief square side (or quarter-circle
-// radius) is exactly the base flange's stored default bend radius plus the
-// sheet thickness. This is the only sanctioned derivation; stored reliefSize
-// values must equal this function's output exactly.
 export function studioSheetMetalReliefSize(bendRadius, thickness) {
   const radius = Number(bendRadius);
   const sheet = Number(thickness);
@@ -78,8 +70,6 @@ export function studioSheetMetalReliefSize(bendRadius, thickness) {
   return radius + sheet;
 }
 
-// Exact base-sheet area removed by one corner relief cutout: a full square for
-// the rectangular style, a quarter disc for the circular style.
 export function studioSheetMetalReliefArea(style, reliefSize) {
   if (!STUDIO_SHEET_METAL_RELIEF_STYLES.includes(style)) {
     throw new Error('Corner relief style must be rectangular or circular.');
@@ -89,11 +79,6 @@ export function studioSheetMetalReliefArea(style, reliefSize) {
   return style === 'circular' ? (Math.PI / 4) * size * size : size * size;
 }
 
-// --- bend table -------------------------------------------------------------
-// A part may store one bend table of exact K-factor rows keyed by the
-// (thickness, bendRadius) pair. When the table is present it is the only
-// K-factor source: flange creation and edits resolve against it with exact
-// equality lookup and fail closed when the row is missing.
 
 export function assertStudioSheetMetalBendTable(table, path = 'part.extensions.sheetMetalBendTable') {
   exactKeys(table, ['schema', 'version', 'kind', 'rows'], path);
@@ -138,9 +123,6 @@ export function studioSheetMetalBendTableLookup(table, thickness, bendRadius, la
   return row.kFactor;
 }
 
-// Deterministic persistent creation names for the base-flange prism, shared by
-// authoring (which stores them) and the production worker (which resolves the
-// current exact topology through them, name-first, with no signature fallback).
 export function studioSheetMetalSegmentEntityId(segmentIndex) {
   if (!Number.isInteger(segmentIndex) || segmentIndex < 0 || segmentIndex >= STUDIO_SHEET_METAL_LIMITS.profilePoints.maximum) {
     throw new Error('Sheet-metal profile segment index must be an integer inside the profile bound.');
@@ -485,9 +467,6 @@ function evaluatedProfilePoints(sketch, path, evaluate) {
 }
 
 function sheetMetalFeaturePosition(part, feature) {
-  // featureOrder is the schema-5 history authority; the features array may be
-  // stored in any permutation, so array position is only a fallback for
-  // documents without an order list.
   const order = Array.isArray(part.featureOrder) ? part.featureOrder.indexOf(feature?.id) : -1;
   return order >= 0 ? order : (part.features || []).indexOf(feature);
 }
@@ -508,8 +487,6 @@ function segmentDirection(points, segmentIndex, label) {
   return { direction: [(to[0] - from[0]) / length, (to[1] - from[1]) / length], length };
 }
 
-// The exact relief sizes consuming each end of one base profile segment: the
-// relief at the segment's start corner and the relief at its end corner.
 function reliefSizesForSegment(reliefs, segmentIndex, pointCount) {
   const startCorner = segmentIndex;
   const endCorner = (segmentIndex + 1) % pointCount;
@@ -526,9 +503,6 @@ function assertSheetMetalTableFactor(table, recipe, thickness, path, label) {
   }
 }
 
-// Document-level validation shared by the persisted-project boundary and the
-// production worker. `evaluate` resolves stored expressions in the caller's
-// parameter scope; recipe numerics themselves are always literal.
 export function assertStudioSheetMetalPart(part, feature, path = 'part', evaluate = (value) => Number(value)) {
   const recipe = assertStudioSheetMetalFeature(feature, path + '.feature');
   const bendTable = studioSheetMetalBendTable(part);
@@ -591,10 +565,6 @@ export function assertStudioSheetMetalPart(part, feature, path = 'part', evaluat
         throw new Error(path + ' edge flange must follow every corner relief of its base flange in the feature history.');
       }
     }
-    // Two edge flanges meeting at a shared base corner would fuse coincident
-    // cap and side faces into one unresolvable merged face. The shared corner
-    // must carry a corner relief, which shortens both swept edges away from
-    // the corner.
     for (const other of flanges) {
       if (other.feature === feature) continue;
       const difference = (other.recipe.segmentIndex - recipe.segmentIndex + pointCount) % pointCount;
@@ -704,18 +674,6 @@ export function assertStudioSheetMetalPart(part, feature, path = 'part', evaluat
   };
 }
 
-// --- flat pattern -----------------------------------------------------------
-// The exact developed outline of one base flange plus its edge flanges and
-// corner reliefs, walked as a single closed chain of lines and relief arcs in
-// base-profile plane coordinates. Every flanged segment develops outward by
-// its stored bend allowance plus flange length over the relief-shortened
-// segment extent; every relieved corner opens the exact square or quarter-arc
-// cutout toward the developed corner gap. The production worker extrudes this
-// chain by the sheet thickness and the DXF export writes the same chain, so
-// the closed-form area below is the single authority for the flat volume:
-//   flatArea = profileArea
-//            + sum(effectiveSegmentLength * developedLength)   per flange
-//            - sum(reliefSize^2 or (pi/4) * reliefSize^2)      per relief
 export function studioSheetMetalFlatPlan(input, label = 'Flat pattern') {
   const polygon = validateSimplePolygon(input?.points, label + ' base profile');
   const points = input.points.map((point) => [Number(point[0]), Number(point[1])]);
@@ -743,8 +701,6 @@ export function studioSheetMetalFlatPlan(input, label = 'Flat pattern') {
       area: studioSheetMetalReliefArea(relief.style, relief.reliefSize),
     });
   }
-  // For either polygon orientation the outward normal of a directed segment
-  // and the inward corner diagonal are fixed by the enclosed-area sign.
   const outwardOf = (direction) => (polygon.sign > 0
     ? [direction[1], -direction[0]]
     : [-direction[1], direction[0]]);
@@ -824,18 +780,12 @@ export function studioSheetMetalFlatPlan(input, label = 'Flat pattern') {
       reliefArea += relief.area;
     }
   }
-  // The prism constructor requires the chain to end with a straight segment
-  // returning to its start; rotate the closed chain so a line is last.
   let lastLine = -1;
   for (let index = entities.length - 1; index >= 0; index--) {
     if (entities[index].kind === 'line') { lastLine = index; break; }
   }
   if (lastLine < 0) throw new Error(label + ' outline contains no straight segment.');
   const chain = [...entities.slice(lastLine + 1), ...entities.slice(0, lastLine + 1)];
-  // Fail closed when the developed outline self-intersects (for example a
-  // flange developed into a neighboring concave region). Arcs are guarded by
-  // their chords; the production worker's exact volume check is the final
-  // authority.
   const guard = chain.map((entity) => entity.a2);
   for (let left = 0; left < guard.length; left++) {
     for (let right = left + 1; right < guard.length; right++) {
@@ -859,9 +809,6 @@ export function studioSheetMetalFlatPlan(input, label = 'Flat pattern') {
   };
 }
 
-// The same flat outline as one constraint-native sketch for the
-// partmode.dxf/v1 sketch writer: fixed points at every chain junction plus
-// line and arc curve entities in base-profile plane millimetres.
 export function studioSheetMetalFlatSketch(plan) {
   if (!plan || !Array.isArray(plan.entities) || !plan.entities.length) {
     throw new Error('Flat-pattern sketch requires one computed flat-pattern plan.');
@@ -895,7 +842,6 @@ export function studioSheetMetalFlatSketch(plan) {
   return { entities, constraints: [] };
 }
 
-// Annular sector plus the straight leg; theta is the material's bend angle.
 export function studioSheetMetalEdgeSectionArea(bendRadius, thickness, flangeLength, bendAngleDegrees = 90) {
   const radius = Number(bendRadius);
   const sheet = Number(thickness);
@@ -939,8 +885,6 @@ export function studioSheetMetalBasePatch(previous, patch = {}) {
   };
 }
 
-// Corner reliefs and flat patterns are fully derived from their base flange;
-// nothing but the display name is editable.
 export function studioSheetMetalDerivedPatch(kind, patch = {}) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Sheet-metal patch must be an object.');
   const extra = Object.keys(patch).filter((key) => key !== 'name');

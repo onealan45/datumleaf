@@ -1291,9 +1291,6 @@ async function verifyVisibleTemplateJourneys(
       },
       { polling: 100, timeout: 90_000 },
     );
-    // First-visit overlays are sequenced: the cookie banner renders first and
-    // the template chooser stays hidden until the banner is dismissed. The
-    // two overlays must never be visible simultaneously.
     const onboarding = await page.evaluate(() => {
       const isVisible = (element: HTMLElement | null) => {
         const rect = element?.getBoundingClientRect();

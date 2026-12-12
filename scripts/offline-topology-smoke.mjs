@@ -168,8 +168,6 @@ try {
   report.checks.freshContextReopen = { canonicalHash: reopened.canonicalHash, projectSha256: sha256(await readFile(savedPath)),
     newBrowserContext: true, exactVolumeMm3: reopened.bodies[0].geometry.volume };
 
-  // An actual pair of distinct BREP edges falls within the legacy signature
-  // tolerance. No generated error, fake result or mutating test hook is used.
   await freshPage();
   const ambiguousPath = resolve(output, 'topology-ambiguous.mcad');
   await writeFile(ambiguousPath, JSON.stringify(createAmbiguousFilletPlate(AMBIGUOUS_EDGE_SIGNATURE)) + '\n');
@@ -206,10 +204,6 @@ try {
   assert.deepEqual((await state()).document, rolledBack.document);
   report.checks.ambiguousPicker.applyWithoutReselect = { rejected: true, message: repairMessage, documentUnchanged: true };
 
-  // Locate, then genuinely click the canvas. Repeated clicks intentionally
-  // select both candidates, then leave one chosen edge. Multi-edge selection
-  // is legitimate when the user makes it; only ambiguous automatic expansion
-  // from a single stored reference is forbidden.
   const target = await page.evaluate(signature => {
     const studio = window.__bwStudio;
     const matches = candidate => Math.abs(candidate.sig.l - signature.l) < 0.05

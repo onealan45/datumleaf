@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { automationEvidenceErrors, equipmentEvidenceErrors } from './g7-workflow-report.mjs';
 
-// Synthetic receipts exercise rejection rules. They are not CAD acceptance evidence.
 const hash = '1'.repeat(64);
 function linked(radius) {
   const volume = 84000 - Math.PI * 6.25 ** 2 * 6 - 4 * Math.PI * radius ** 2 * 6;

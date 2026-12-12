@@ -6,8 +6,6 @@ import { prepareStudioV5Project, parseStudioV5Project } from '../src/static/stud
 import { createStudioV5RuntimePartProject, canonicalStudioV5Project } from '../src/static/studio-v5-runtime-document.js';
 import { createStudioProjectBundleManifest } from '../src/static/studio-project-bundle.js';
 
-// The browser exporter uses FileReader. Node supplies the same Blob conversion
-// here; production imports and exports remain the vendored Three.js code.
 globalThis.FileReader ||= class {
   readAsArrayBuffer(blob) { blob.arrayBuffer().then(result => { this.result = result; this.onloadend?.(); }); }
   readAsDataURL(blob) { blob.arrayBuffer().then(result => { this.result = 'data:' + (blob.type || 'application/octet-stream') + ';base64,' + Buffer.from(result).toString('base64'); this.onloadend?.(); }); }

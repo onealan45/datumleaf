@@ -48,8 +48,6 @@ for (const button of essentialButtons) {
     writePreference();
     updateStatus();
     if (banner) banner.hidden = true;
-    // First-visit overlays are sequenced: surfaces that wait for the cookie
-    // banner (the Studio template chooser) listen for this dismissal signal.
     document.dispatchEvent(new CustomEvent('pm-cookie-consent-dismissed'));
   });
 }

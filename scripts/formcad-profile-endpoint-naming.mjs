@@ -132,9 +132,6 @@ try {
     exactBrepUnchanged: true, everyPersistentNameUnchanged: true };
   await kernel.dispose(); kernel = null;
 
-  // Native negative controls use the accepted BREP with deliberately absent or
-  // false construction provenance. The generic incidence oracle must still
-  // refuse the two distinct edges sharing one face pair.
   const vendor = resolve(root, 'src/static/vendor');
   globalThis.require = createRequire(import.meta.url); globalThis.__dirname = vendor;
   const rc = await import('../src/static/vendor/replicad.module.js');

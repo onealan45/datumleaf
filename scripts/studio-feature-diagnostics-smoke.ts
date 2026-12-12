@@ -134,6 +134,4 @@ console.log(JSON.stringify({
   repairActions: exactDiagnosis.actions.map((action: JsonRecord) => action.kind),
 }, null, 2));
 
-// The headless worker owns a module-hooks thread that can retain the event
-// loop after disposal. Exact evidence is printed, so end deterministically.
 process.exit(0);

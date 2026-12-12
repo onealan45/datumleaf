@@ -117,7 +117,6 @@ import { studioSha256BytesHex, studioSha256TextHex } from './studio-sha256.js';
 export { studioSha256BytesHex, studioSha256TextHex };
 export const studioV5Sha256Hex = studioSha256TextHex;
 
-// Canonical schema-5 document helpers used by the production Studio runtime.
 
 const clone = (value) => structuredClone(value);
 const owns = (record, key) => Object.prototype.hasOwnProperty.call(record, key);
@@ -355,17 +354,12 @@ function configurationCommandResult(candidate, input) {
   };
 }
 
-/** Return a detached canonical configuration set for one exact part ID. */
 export function studioV5PartConfigurationSet(project, partId = studioV5RootPart(project).id) {
   const candidate = canonicalStudioV5Project(project);
   const index = configurationSetIndex(candidate, partId);
   return index < 0 ? null : clone(candidate.partConfigurationSets[index]);
 }
 
-/**
- * Apply a selected row to an isolated runtime project. The stored source and
- * its canonical configuration set remain unchanged.
- */
 export function applyStudioV5PartConfiguration(project, partId = studioV5RootPart(project).id, configurationId = undefined) {
   const candidate = canonicalStudioV5Project(project);
   const index = requireConfigurationSetIndex(candidate, partId);
@@ -459,7 +453,6 @@ export function switchStudioV5PartConfiguration(project, partId, configurationId
   });
 }
 
-/** Replace or create a part configuration set from one deterministic CSV table. */
 export function importStudioV5PartDesignTable(project, options) {
   const candidate = canonicalStudioV5Project(project);
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
@@ -515,11 +508,6 @@ export function studioV5ActiveBody(project) {
   return part.bodies.find((body) => body.id === part.metadata?.activeBodyId && !body.suppressed) || null;
 }
 
-// Inline/basic profiles need authored semantic identity before the kernel can
-// assign persistent topology.
-// Allocate opaque ids when the profile is created or edited and persist them in
-// the document. The evaluator never invents ids from shape/edge traversal
-// order, geometry, hashes, or proximity.
 function ensureInlineProfileSemanticIds(feature) {
   if (!['extrude', 'cut', 'revolve'].includes(feature?.type) || !Array.isArray(feature.sketch?.shapes)) return;
   const usedShapeIds = new Set(feature.sketch.shapes
@@ -1941,9 +1929,6 @@ function studioSheetMetalBaseTarget(part, baseFeatureId, label) {
   return { baseFeature, body };
 }
 
-// With a stored bend table the table is the only K-factor source: explicit
-// literals are refused and every resolution is an exact fail-closed row
-// lookup on the (thickness, bendRadius) pair.
 function studioSheetMetalResolvedFactor(table, input, thickness, bendRadius, fallback, label) {
   if (table) {
     if (input && owns(input, 'kFactor')) {
@@ -2041,9 +2026,6 @@ export function createStudioSheetMetalFeature(project, input) {
       resultPolicy: { kind: 'subtract', targetBodyIds: [recipe.baseBodyId] },
       extensions: { sheetMetal: recipe },
     };
-    // The relief cut must replay before every edge flange of its base so the
-    // flange sweeps resolve the shortened current edges: insert it directly
-    // after the base flange and any reliefs the base already carries.
     insertIndex = part.features.indexOf(baseFeature) + 1;
     for (let index = insertIndex; index < part.features.length; index++) {
       const entry = part.features[index];
@@ -2095,9 +2077,6 @@ export function updateStudioSheetMetalFeature(project, featureId, patch = {}) {
     );
     const nextRecipe = studioSheetMetalBaseRecipe(feature.id, previous.profileSketchId, patched);
     feature.extensions = { ...(feature.extensions || {}), sheetMetal: nextRecipe };
-    // Bend allowances and relief sizes derive from the current base
-    // thickness, K-factor source, and default bend radius, so every dependent
-    // stored exact value recomputes associatively.
     for (const dependent of part.features) {
       if (!isStudioSheetMetalFeature(dependent)) continue;
       const dependentRecipe = dependent.extensions.sheetMetal;
@@ -2183,11 +2162,6 @@ export function deleteStudioSheetMetalFeature(project, featureId) {
   return decorateStudioV5Project(prepareStudioV5Project(candidate));
 }
 
-// The per-part bend table is set and removed only through this typed
-// lifecycle. Setting the table canonically sorts the rows and associatively
-// re-resolves every flange K-factor through exact lookup, failing closed when
-// any flange's (thickness, bendRadius) pair has no row. Removing the table
-// freezes the currently resolved values as ordinary stored literals.
 export function setStudioSheetMetalBendTable(project, input) {
   const candidate = canonicalStudioV5Project(project);
   const part = studioV5RootPart(candidate);
@@ -2270,8 +2244,6 @@ export function assertStudioSheetMetalDocument(project, featureId) {
   };
 }
 
-// The current flat-pattern outline as a constraint-native sketch for the
-// partmode.dxf/v1 sketch writer.
 export function studioSheetMetalFlatPatternSketch(project, featureId) {
   const candidate = canonicalStudioV5Project(project);
   const part = studioV5RootPart(candidate);
@@ -2363,7 +2335,6 @@ function studioWeldmentTreatmentInputs(project, input) {
       resultPolicy: { kind: 'new-body', bodyName: String(input.bodyName || input.name || 'End cap').trim() || 'End cap' },
     };
   }
-  // The canonical recipe builder owns the public unsupported-kind error.
   studioWeldmentTreatmentRecipe(String(input?.id || ''), input);
   throw new Error('Weldment-treatment kind is unsupported.');
 }
@@ -3520,11 +3491,6 @@ function boundedIndependentChildId(partId, sourceId, usedIds) {
   throw new Error('Could not allocate a bounded stable ID for the independent part copy.');
 }
 
-// Project identities and references share string storage with parameter
-// expressions, user labels, and extension payloads. Keep ownership discovery
-// out of opaque records and rewrite only schema fields that explicitly carry
-// an owned identity or reference. Known extension references (for example
-// resourceId/registryId) remain covered by the reference-field allowlist.
 const IMPORTED_OPAQUE_ID_SCOPES = new Set(['extensions', 'metadata', 'semanticPath', 'signature']);
 
 const IMPORTED_OWNED_ID_FIELDS = new Set(['id', 'operationId']);
@@ -3679,16 +3645,10 @@ function allocateImportedId(usedIds, partId, serial) {
   }
 }
 
-// Importing a saved component is a definition merge, not a project-open. Keep
-// the active project/root assembly intact, localize source-project parameters
-// into the imported part, and remap every owned identity before the caller adds
-// an occurrence. The normal schema boundary remains the final authority.
 export function importStudioV5PartDefinition(project, sourceProject, input) {
   const candidate = canonicalStudioV5Project(project);
   const source = canonicalStudioV5Project(sourceProject);
   if (source.rootDocument?.kind !== 'part') throw new Error('Choose a saved project whose active document is a part.');
-  // Both projects store canonical millimetres. Their preferred inspection
-  // units may differ without changing imported dimensions or placements.
 
   const partId = String(input?.partId || '');
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(partId)) {
@@ -4500,8 +4460,6 @@ export function createStudioV5TransformFeature(project, options) {
       : { kind: 'add', targetBodyIds: [source.id] },
   };
   if (createsCopy) feature.createdBodyId = options.createdBodyId || 'body-' + feature.id;
-  // Resolve before the feature enters history so invalid frames and cyclic
-  // datums cannot create an undo entry or mutate the active document.
   resolveStudioV5Transform(candidate, part, feature);
   part.features.push(feature);
   reconcileStudioV5Bodies(part);

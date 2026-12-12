@@ -607,23 +607,15 @@ try {
   invariant(health.ok, `local PartMode health returned HTTP ${health.status}`);
   browser = await puppeteer.launch({
     headless: true,
-    // One Runtime.callFunctionOn can contain three independently bounded
-    // 120-second exact rebuilds. Keep the outer DevTools ceiling above that
-    // aggregate while preserving every per-operation kernel timeout below.
     protocolTimeout: 600_000,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   const page = await browser.newPage();
-  // Pre-consent to essential cookies so the consent banner never overlays the
-  // inspector controls this suite drives with real mouse clicks.
   await page.evaluateOnNewDocument(() => {
     document.cookie = 'partmode_cookie_consent=essential-v1; Path=/';
   });
   const response = await page.goto(local.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   invariant(response?.status() === 200, `local PartMode page returned HTTP ${response?.status() ?? 0}`);
-  // Let the versioned Studio module graph and blank-project boot settle before
-  // direct exact workers compete for CPU. Launching all workers at
-  // DOMContentLoaded can starve the main app before its handlers are attached.
   await new Promise((resolveWait) => setTimeout(resolveWait, 500));
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { timeout: 120_000 });
   await page.waitForFunction(() => {

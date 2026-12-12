@@ -15,14 +15,10 @@ function requireText(source: string, text: string, message: string): void {
   assert.ok(source.includes(text), message + ': missing ' + JSON.stringify(text));
 }
 
-// Beginner template selection must update both the card and detail pane.
 requireText(studio, "template.id === 'starter-plate'", 'template library does not start with the beginner part');
 requireText(studio, 'setTemplateSelection(\n      selectedTemplate && filtered.includes(selectedTemplate)',
   'template render does not synchronize its selected details');
 
-// Feature history keeps the common Edit action primary and defers structural
-// and destructive actions until the row is explicitly selected. Merely
-// focusing Edit must not move that pointer target before click completes.
 requireText(css, '.hist-item:not(.sel) .hi-a button:not([data-edit])',
   'feature history does not progressively disclose advanced actions');
 assert.doesNotMatch(css, /\.hist-item:focus-within\s+\.hi-a/,
@@ -34,14 +30,11 @@ requireText(studio, 'const restoreEditedFeatureFocus = () =>',
 requireText(studio, 'mutation.kernelPromise.catch(() => {}).then(restoreEditedFeatureFocus)',
   'feature edit focus is not restored after exact settlement');
 
-// Short landscape face selection must remain a complete, cancellable command.
 requireText(css, ".cadstudio-app[data-mode='choose-face'] #bw-face", 'short-viewport face picker is missing');
 requireText(css, 'overflow-x: auto;', 'short-viewport face picker has no bounded action rail');
 requireText(css, "[data-mode='choose-face'], [data-mode='sketching'], [data-mode='press-pull']",
   'face selection is not included in short-viewport focus mode');
 
-// Assembly commands must work from ordinary parts, stay reachable on phones,
-// and keep component/reference state coherent.
 requireText(studio, 'v5RuntimeTools.canonicalStudioV5Project(doc)',
   'Create assembly does not start from the current canonical project');
 assert.doesNotMatch(studio, /migrateStudioDocumentToV5|parseOrMigrateStudioV5/u,
@@ -91,7 +84,6 @@ requireText(studio, "summary.textContent = assembly.occurrences.length + ' compo
   'assembly model tree still reports a part feature count');
 requireText(studio, "$('bw-help-assembly-steps').hidden = !isAssembly", 'Help does not switch to assembly guidance');
 
-// The local project journal must be enumerable for human component insertion.
 requireText(storage, 'async function listProjects()', 'local project storage cannot feed an Insert component picker');
 requireText(storage, 'listProjects,', 'local project listing is not exposed by the journal');
 requireText(studio, 'importStudioV5PartDefinition', 'Insert component does not import a saved exact part definition');

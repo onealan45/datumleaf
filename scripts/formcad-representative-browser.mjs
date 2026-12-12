@@ -97,8 +97,6 @@ async function processMemory(attempt = 0) {
       catch (error) { processes.push({ id: Number(entry.id), type: entry.type, error: String(error) }); }
     }
   }
-  // A process can exit between CDP enumeration and the OS query. Require a
-  // measurement for every process that is still live; never silently omit it.
   const current = await measurementDeadline(browserCdp.send('SystemInfo.getProcessInfo'), 5000, 'Live browser process list');
   const liveIds = current.processInfo.map(entry => Number(entry.id));
   const missingPids = liveIds.filter(id => !processes.some(entry => entry.id === id && !entry.error));
@@ -111,8 +109,6 @@ async function processMemory(attempt = 0) {
 
 async function processSample(label) {
   const browserProcesses = await processMemory();
-  // Keep process measurements even when the page cannot answer. Checking the
-  // browser budget must not depend on a responsive renderer or CDP attachment.
   const sample = { elapsedMs: performance.now() - activeCase.started, label, node: process.memoryUsage(),
     pageHeap: null, browserProcesses, application: null, freeHostMemoryBytes: freemem() };
   activeCase.memory.samples.push(sample);
@@ -136,12 +132,9 @@ function memoryMonitor() {
   const timer = setInterval(() => {
     if (stopped || pending) return;
     const stepName = activeCase.step;
-    // A timer can land in the middle of a synchronous import or forced GC.
-    // The OS budget must remain observable independently of the page thread.
     pending = processSample(stepName).then(() => {
       if (activeCase.memory.samples.length % 6 === 0) return save();
     }).catch(error => {
-      // One missing measurement already invalidates the entire run.
       clearInterval(timer);
       activeCase.memory.samplingErrors.push(String(error));
       fatal(new Error(stepName + ': ' + error.message, { cause: error }));
@@ -263,7 +256,6 @@ async function soak(page, durationMs) {
   await page.evaluate(() => { window.__representativeInputs = { pointerEvents: 0, lastTime: performance.now(), maximumGap: 0 }; });
   let activeOrbitMs = 0;
   while (performance.now() - begin < durationMs) {
-    // Spend the soak dragging the model rather than repeatedly resetting the view.
     const orbit = await orbitMeasure(page, Math.min(15000, Math.max(3000, durationMs - (performance.now() - begin))));
     activeOrbitMs += orbit.durationMs;
     samples.push({ elapsedMs: performance.now() - begin, ...orbit });
@@ -335,8 +327,6 @@ try {
     activeCase.nativeReceipts = [];
     const receiptCase = activeCase;
     await context.exposeBinding('__representativeNativeReceipt', async (_source, receipt) => {
-      // Persist small observations before expensive main-thread projection.
-      // This listener does not alter requests, responses or CAD readiness.
       receiptCase.nativeReceipts.push({ ...receipt, observedAt: new Date().toISOString() });
       if (receiptCase.nativeReceipts.length > 128) receiptCase.nativeReceipts.shift();
       await save();

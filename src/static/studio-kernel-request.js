@@ -1,5 +1,3 @@
-// A progress receipt proves a completed kernel checkpoint, never exact success.
-// The idle deadline may move; the total deadline is fixed for this request.
 export const KERNEL_IDLE_TIMEOUT_MS = 90_000;
 export const KERNEL_TOTAL_TIMEOUT_MS = 900_000;
 

@@ -16,8 +16,6 @@ function rigidMatrix(matrix) {
     && Math.abs(dot(axes[1], axes[2])) <= tolerance && Math.abs(dot(cross(axes[0], axes[1]), axes[2]) - 1) <= tolerance;
 }
 
-// A drawing selects its own saved pose. The active 3D display pose and solved
-// assembly remain independent, including while inspecting another part.
 export function resolveStudioDrawingPose(project) {
   const authored = project.extensions?.drawingPose;
   if (!authored || project.rootDocument?.kind !== 'assembly') return assembled();

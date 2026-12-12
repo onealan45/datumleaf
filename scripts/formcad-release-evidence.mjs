@@ -17,8 +17,6 @@ export async function fingerprintInputs(root, includeFiles = false) {
   async function walk(directory) {
     for (const entry of await readdir(path.join(root, directory), { withFileTypes: true })) {
       const file = path.posix.join(directory, entry.name);
-      // Importing an independent Python reader may create platform-specific
-      // bytecode. It is generated output, not an input to the offline build.
       if (entry.isDirectory() && entry.name === '__pycache__') continue;
       if (entry.isDirectory()) await walk(file);
       else if (entry.isFile()) files.push(file);
@@ -260,8 +258,6 @@ export async function equipmentOutputArtifactErrors(root, report, directory) {
   return errors;
 }
 
-// The DXF reader records pdfSha256. SVG uses a different comparison schema.
-// Check the actual two downloads, even when the report hashes agree with each other.
 async function cleanDrawingPair(root, directory, stem, check) {
   const dxf = check?.dxf;
   if (!dxf || dxf.pdfComparison?.pdfSha256 !== check.sha256

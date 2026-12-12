@@ -40,7 +40,6 @@ try {
   kernel = await createHeadlessKernel(); await kernel.waitForKernel();
   const project = fixture();
   const body = await rebuild(project, 'initial');
-  // Exact integral of the four uniform cubic Hermite segments: area = width*height*41/30.
   assert(Math.abs(body.geometry.volume - 20 * 10 * 41 / 30 * 8) < 1e-6);
   const widened = structuredClone(constrained);
   widened.entities.filter(entity => ['p1', 'p2'].includes(entity.id)).forEach(entity => { entity.at[0] = 30; });

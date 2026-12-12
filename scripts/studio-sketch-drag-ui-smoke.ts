@@ -44,9 +44,6 @@ const MAX_DRAG_HEAP_GROWTH = 64 * 1024 * 1024;
 const MAX_TOTAL_HEAP_GROWTH = 128 * 1024 * 1024;
 const TARGET_TOLERANCE = 1e-7;
 
-// Keep random coverage by default, but record enough to reproduce failures.
-// The seed changes the movable chain's geometry and final drag target;
-// entity IDs and the 500/1,000 total entity counts remain fixed.
 console.log(JSON.stringify({
   schema: 'formcad.sketch-drag-run/v1',
   seed: runtimeSeed,
@@ -95,9 +92,6 @@ function buildScaleFixture(totalEntities: 500 | 1000, seed: number): ScaleFixtur
   const componentPointIds: string[] = [];
   const componentLineIds: string[] = [];
 
-  // 64 points plus 63 lines is an exact 127-entity connected component.
-  // Signed horizontal/vertical differences retain its authored shape while
-  // leaving the two rigid-translation coordinates free for direct dragging.
   let x = -40;
   let y = -10;
   const componentPoints: AnyRecord[] = [];
@@ -142,9 +136,6 @@ function buildScaleFixture(totalEntities: 500 | 1000, seed: number): ScaleFixtur
   const componentEntityIds = [...componentPointIds, ...componentLineIds];
   check(`${totalEntities}-entity component is not exactly 127 entities`, componentEntityIds.length === 127);
 
-  // The odd-sized remainder is a serpentine fixed construction raster:
-  // N fixed points joined by N-1 fixed-reference lines. Every scale entity
-  // therefore remains real sketch geometry rather than inert padding.
   const remainder = totalEntities - componentEntityIds.length;
   const fixedPointCount = (remainder + 1) / 2;
   check(`${totalEntities}-entity fixed remainder cannot form a polyline`, Number.isInteger(fixedPointCount));
@@ -373,11 +364,6 @@ function sampleTargets(start: Point2, target: Point2, count = 20): Point2[] {
   const awayX = target[0] >= start[0] ? -1 : 1;
   const awayY = target[1] >= start[1] ? -1 : 1;
   const points: Point2[] = [];
-  // Exercise twenty separate integer cursor positions. The first nineteen
-  // move away from the final request, keeping both coordinates distinct even
-  // when an authored constraint projects one coordinate away; the twentieth
-  // is the exact requested target. This makes p95 a real percentile while the
-  // independent max bound still owns one cold or timeout-fallback frame.
   for (let index = 1; index < count; index++) {
     points.push([
       Math.round(start[0] + awayX * index),
@@ -477,9 +463,6 @@ async function runMouseDrag(
       && telemetry.settled === true
       && JSON.stringify(telemetry.lastTarget) === JSON.stringify(expected);
   }, { polling: 20, timeout: 60_000 }, target);
-  // Puppeteer's release occurs at its current mouse position. Keep an explicit
-  // inversion check so a future canvas-layout drift cannot masquerade as the
-  // requested sketch target.
   check('final client coordinate no longer maps inside the sketch canvas', Number.isFinite(finalClient[0] + finalClient[1]));
   const result = await page.evaluate(() => ({
     telemetry: (window as any).__bwStudio.sketchDragState(),
@@ -838,10 +821,6 @@ try {
     port: 0,
     stateDir: resolve(temporaryDirectory, 'state'),
   });
-  // Chrome 148's new-headless path can indefinitely withhold the
-  // acknowledgement for Input.dispatchTouchEvent even on an empty page. The
-  // bundled Headless Shell uses the same Chromium build and CDP protocol but
-  // delivers the trusted touch stream reliably, so use it for this input gate.
   browser = await puppeteer.launch({
     headless: 'shell',
     protocolTimeout: 60_000,
@@ -859,8 +838,6 @@ try {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width: 1600, height: 1200, deviceScaleFactor: 1 });
-  // Keep first-run Blank sketch visible. Suppress only the timed tour overlay,
-  // which would otherwise cover the real controls exercised below.
   await page.evaluateOnNewDocument(() => localStorage.setItem('bw-studio-tour-v1', '1'));
 
   const failures: string[] = [];
@@ -877,9 +854,6 @@ try {
   const client = await page.createCDPSession();
   const initialHeap = await heapUsed(client);
 
-  // Keep the touch stream isolated on a fresh, pre-emulated page and retain
-  // trusted touchStart/move/cancel events. The main page below still begins
-  // through visible Blank sketch and Line controls before fixture injection.
   const pointerCancelTelemetry = await (async () => {
     const pointerCancelContext = await browser.createBrowserContext();
     const pointerCancelPage = await pointerCancelContext.newPage();
@@ -894,10 +868,6 @@ try {
       const pointerResponse = await pointerCancelPage.goto(server.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
       assert.equal(pointerResponse?.status(), 200, 'pointercancel browser route did not return HTTP 200');
       await pointerCancelPage.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 50, timeout: 120_000 });
-      // Headless Chrome can leave a second page backgrounded even when it was
-      // created most recently. Touch dispatch requires the target page to be
-      // foreground-active; make that precondition explicit before the trusted
-      // CDP touch stream begins.
       await pointerCancelPage.bringToFront();
       return await assertPointerCancelRollback(
         pointerCancelPage, pointerCancelClient, rectangleSketch, 'rect-p0', [-12, -6], [-8, -2],
@@ -912,9 +882,6 @@ try {
     timeout: 30_000,
   });
 
-  // Start the main page through the normal visible product path before any
-  // fixture is injected into that page:
-  // Blank sketch -> Line ribbon -> five canvas clicks closing a four-line loop.
   const normalUserAuthored = await authorNormalUserLineProfile(page);
   const normalUserSource = normalUserAuthored.sketch;
   const normalUserSourceSolve = solver.solveSketch(normalUserSource);
@@ -971,8 +938,6 @@ try {
   const normalUserPerformance = latencySummary(normalUserDrag.telemetry, 'normal-user-closed-profile');
 
   await openSketch(page, rectangleSketch);
-  // Suppress the first drag-owned animation frame so the bounded timer must
-  // complete that same real-pointer work item. Later frames stay ordinary.
   const rectangleDrag = await runMouseDrag(
     page, 'rect-p0', [-12, -6], rectangleTarget, (requested) => requested, true,
   );

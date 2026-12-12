@@ -177,10 +177,6 @@ function constrainedSource(sketch, path) {
   return source;
 }
 
-// Member editors own only the authored entity and constraint arrays. Replacing
-// those arrays must not flatten first-class reuse state (instances, placement
-// relations, or a derived link), and neither the source nor the replacement may
-// retain shared mutable references after a transactional edit.
 export function replaceStudioSketchMembers(source, replacement) {
   const current = record(source, 'constrained source');
   rejectUnknownFields(current, CONSTRAINED_SOURCE_FIELDS, 'constrained source');
@@ -537,9 +533,6 @@ function qualifiedOwnerPrefix(prefix, ownerId) {
 }
 
 function qualify(prefix, first, second) {
-  // IDs may themselves contain colons. The owner-length field makes the pair
-  // unambiguous: (owner="a", member="b:c") cannot collide with
-  // (owner="a:b", member="c").
   const value = qualifiedOwnerPrefix(prefix, first) + second;
   if (!ID_PATTERN.test(value)) {
     fail('SKETCH_INSTANCE_ID_OVERFLOW', 'Qualified sketch member ID exceeds the stable-ID contract.', {
@@ -657,16 +650,6 @@ function coincidentPointRepresentatives(points, constraints) {
     .sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
-// A block is a rigid solver participant, not a cache of fixed member points.
-// Minimal distance relations leave its translation and rotation free while
-// preserving the definition's exact shape. One distance defines a stable
-// reference axis; each remaining point is located by one distance and one
-// signed angle to that axis. This is the minimal 2n-3 equation count for a
-// planar rigid participant, while the signed angles prevent the reflected
-// branches that distance-only trilateration permits. Coincident topology is
-// collapsed first because the solver also treats each coincidence cluster as
-// one point variable. Construction rays are solver-only and never become
-// public or exact topology.
 function rigidRelations(entities, ownerId, prefix, connectivityConstraints) {
   const points = coincidentPointRepresentatives(
     entities.filter((entity) => entity.kind === 'point'),

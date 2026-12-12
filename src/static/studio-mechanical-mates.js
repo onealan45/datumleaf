@@ -14,12 +14,6 @@ const clone = (value) => structuredClone(value);
 const owns = (record, key) => Object.prototype.hasOwnProperty.call(record, key);
 const isRecord = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
-// Both delivered mechanical families constrain rotation about persistent axis
-// datums. Gear couples the two ordered shaft rotations through a stored
-// positive ratio and offset; hinge collapses a concentric axis pair to one
-// rotational DOF with optional inclusive signed angle limits. The hinge limit
-// pair is nullable as a unit: both null means a free hinge, and a single
-// authored bound fails closed instead of guessing the other side.
 const FAMILY_CONTRACTS = Object.freeze({
   gear: Object.freeze({
     occurrenceCount: 2,
@@ -173,9 +167,6 @@ function requireReference(reference, role, occurrenceId, path) {
       path + ' must be owned through occurrence "' + occurrenceId + '".',
     );
   }
-  // Every delivered mechanical role is an axis; component origins, sketches,
-  // and body topology are outside the proved reference surface. The axis
-  // datum kind itself is verified at project reference resolution.
   if (reference.ownerKind !== 'datum') {
     fail(
       'MECHANICAL_MATE_REFERENCE_KIND_INVALID',

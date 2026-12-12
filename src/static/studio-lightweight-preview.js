@@ -1,6 +1,3 @@
-// A fitted camera must include the fitted bounds in its depth range as well
-// as its horizontal/vertical field of view. The initial 8 m far plane cannot
-// display an equipment layout whose fitted camera is already 20 m away.
 export function fitStudioCameraClipping(camera, center, radius) {
   const extent = Math.max(0.01, radius);
   const distance = camera.position.distanceTo(center);
@@ -9,8 +6,6 @@ export function fitStudioCameraClipping(camera, center, radius) {
   camera.updateProjectionMatrix();
 }
 
-// Display-only instancing. None of these objects enter the exact body's
-// topology, edge-picking, measurement or export registries.
 export function createStudioLightweightPreview(THREE, parent) {
   const group = new THREE.Group();
   group.userData.lightweightPreview = true;

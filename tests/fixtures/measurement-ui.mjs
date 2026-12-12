@@ -22,7 +22,6 @@ export function createMeasurementAssembly(source) {
 }
 
 export function createMeasurementRing() {
-  // Keep the factory's native part parameters. The UI must edit that scope.
   return canonicalStudioV5Project(prepareStudioV5RuntimeProject(createEquipmentProject('bearing', MEASUREMENT_RING,
     { id: 'measurement-ui-ring', name: 'Exact circular measurements' })));
 }

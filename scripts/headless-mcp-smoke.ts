@@ -1,10 +1,3 @@
-// Proves durable server-side CAD sessions end to end: an agent key created
-// WITH the explicit headless grant opens a session through the hosted MCP,
-// authors and commits geometry with the typed cad_* tools against the
-// server's own kernel (no browser process anywhere), exports hashed STEP,
-// and the committed document survives a full server restart. A key created
-// WITHOUT the grant is refused, and the visible-studio tools stay refused
-// in headless sessions.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -145,7 +138,6 @@ async function startColdServer(): Promise<{ child: ChildProcess; url: string }> 
       const response = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(500) });
       if (response.ok) return { child, url };
     } catch {
-      // The fresh process is still loading or binding.
     }
     await new Promise<void>((resolveWait) => setTimeout(resolveWait, 25));
   }
@@ -232,8 +224,6 @@ try {
   check('summary declares server-headless execution', opened.execution === 'server-headless');
   check('summary reports the full commit budget', opened.maxCommits === 2 && opened.remainingCommits === 2);
 
-  // A session belongs to the key that opened it. A sibling key on the same
-  // account, with no headless grant, must not be able to drive it.
   const siblingStatus = toolError(
     await mcpToolCall(origin, plainRaw, 'partmode_session_status', { sessionId }),
     'sibling key session status',
@@ -289,8 +279,6 @@ try {
     'commit carries the document hash',
   );
 
-  // A stale expectedRevision must surface as a typed tool failure, not as a
-  // successful reply whose envelope happens to say conflict.
   const stalePreview = toolValue(
     await mcpToolCall(origin, grantedRaw, 'cad_preview', plate('plate-stale', 1, 30)),
     'preview for stale-commit probe',
@@ -320,8 +308,6 @@ try {
   check('exported hash matches', exported.sha256 === createHash('sha256').update(stepBytes).digest('hex'));
   check('exported payload is ISO 10303-21', stepBytes.toString('utf8', 0, 32).startsWith('ISO-10303-21'));
 
-  // The commit budget is enforced by the session, not by the per-request
-  // permission clone. Opened with 2: one is spent, one remains.
   const afterFirstCommit = toolValue(
     await mcpToolCall(origin, grantedRaw, 'partmode_session_status', { sessionId }),
     'status after first commit',
@@ -356,7 +342,6 @@ try {
 
   toolValue(await mcpToolCall(origin, grantedRaw, 'partmode_disconnect', { sessionId }), 'disconnect');
 
-  // Revoking a key must close its live sessions, as the relay does.
   const revocationSession = string(
     toolValue(
       await mcpToolCall(origin, grantedRaw, 'partmode_headless_open', { projectId: 'hp-revocation' }),
@@ -377,8 +362,6 @@ try {
   );
   check('revoked key is rejected at authentication', afterRevoke.response.status === 401);
 
-  // Re-mint a granted key to prove the durable document outlives both the
-  // revoked key and the process.
   const restartKey = await postJson(
     `${origin}/api/v1/agent-keys`,
     { label: 'Restart probe', access: 'edit', headless: true },
@@ -387,9 +370,6 @@ try {
   check('replacement key creation succeeds', restartKey.response.status === 201);
   const restartRaw = string(restartKey.body.rawKey, 'replacement raw key');
 
-  // Web sign-out follows the relay contract and closes every active CAD
-  // session for the account, including headless sessions, without revoking
-  // the durable agent key itself.
   const logoutSession = string(
     toolValue(
       await mcpToolCall(origin, restartRaw, 'partmode_headless_open', { projectId: 'hp-logout-cleanup' }),
@@ -409,10 +389,6 @@ try {
   );
   check('web logout closes headless account sessions', afterLogout.code === 'SESSION_NOT_FOUND');
 
-  // Durability: stop the original server only after it has awaited worker
-  // disposal, then launch the compiled entrypoint in a fresh OS process.
-  // Reusing only the SQLite state directory makes this a cold-start proof,
-  // not a same-process cache or module-singleton restart.
   await stopServer(running);
   running = null;
   coldRunning = await startColdServer();

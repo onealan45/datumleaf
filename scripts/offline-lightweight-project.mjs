@@ -200,9 +200,6 @@ try {
     delayedDeliveryMs: 5000, staleWindowMs: 5500, sameCanonicalHash: true, newerRevisionPreserved: true,
     nativeWorkerTerminated: true, noLateScopePromotion: true, noPendingOperation: true, currentStatusPreserved: true };
 
-  // Keep the geometry unchanged while giving the selected body's persisted
-  // name its full supported length. Decode a real project file; do not fake the
-  // banner text or bypass ordinary pointer hit testing.
   const longBodyName = ('PrecisionEquipmentBody_超長設備零件名稱_').repeat(8).slice(0, 200);
   assert.equal(longBodyName.length, 200);
   const longDocument = structuredClone(decoded.document);
@@ -269,8 +266,6 @@ try {
     nativeMemory: scopedMemory, onlySelectedDefinitionEvaluated: true, fullDocumentStillPreview: true,
     globalTopologyEmpty: true, appliedRevisionUnchanged: true, canonicalHashUnchanged: true };
 
-  // Reopening the same identity/hash is still a new live request lifetime.
-  // The previous scoped native owner and its authority must both disappear.
   await page.locator('#bw-open-file').setInputFiles(saved);
   await page.waitForFunction(revision => window.__bwStudio.documentRevision() > revision && window.__bwStudio.geometryReadiness().mode === 'lightweight', selected.revision);
   const replacedScope = await snapshot();
@@ -372,8 +367,6 @@ try {
       && window.__bwStudio.bodyResults().length === 0, emptyProject.projectId);
     return gpuState();
   }
-  // Warm the blank document's grid/environment once before counting real
-  // WebGL renderer resources through twenty same-page open/clear cycles.
   await openPreviewCycle(); const baseline = await clearPreviewCycle(), samples = [];
   for (let cycle = 1; cycle <= 20; cycle++) {
     const opened = await openPreviewCycle(), cleared = await clearPreviewCycle();

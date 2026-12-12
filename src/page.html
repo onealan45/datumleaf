@@ -559,9 +559,6 @@
                 firstRun = !localStorage.getItem('bw-studio-welcome-v1') &&
                   !localStorage.getItem('bw-studio-v2-seeded');
               } catch {}
-              // First-visit overlays are sequenced: while the cookie choice is
-              // still pending the cookie banner owns the first paint, and the
-              // template chooser is revealed only after its dismissal.
               let consentPending = false;
               try {
                 consentPending = !document.cookie.split(';')

@@ -7,7 +7,6 @@ import { initializeStudioDrawingBook, inspectStudioDrawingBook, STUDIO_DRAWING_S
 import { createEmptyStudioV5PartProject } from '../src/static/studio-project-v5.js';
 import { cadCapabilityManifest } from '../src/static/studio-agent-service.js';
 
-// Analytical page-layout fixtures. These are not native CAD acceptance reports.
 function equipmentViews(multiplier = 1) {
   const sizes = { front: [108191.5, 352], top: [108191.5, 343], right: [343, 352], iso: [77000, 44500] };
   return { kind: 'drawing-result', errors: [], manifest: { exactProjectionEvidence: { kind: 'occt-hlr-exact' } },

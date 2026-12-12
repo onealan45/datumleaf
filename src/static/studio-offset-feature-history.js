@@ -1,9 +1,3 @@
-// Persistent topology provenance for offset-based PartMode features.
-//
-// Identity in this module is exclusively TopoDS_Shape::IsSame plus OCCT's
-// operation history.  HashCode, geometric coordinates, and explorer order are
-// deliberately never used to decide which persistent name belongs to a face.
-
 export const OFFSET_FEATURE_HISTORY_ERROR_CODES = Object.freeze({
   invalidInput: 'OFFSET_FEATURE_HISTORY_INVALID_INPUT',
   missingProvenance: 'OFFSET_FEATURE_HISTORY_MISSING_PROVENANCE',
@@ -110,15 +104,12 @@ export function createStudioOffsetFeatureHistory(rc) {
   const exactEdges = (shape) => exactSubshapes(shape, 'edge');
   const exactVertices = (shape) => exactSubshapes(shape, 'vertex');
 
-  // Takes ownership of the embind list returned from Generated/Modified.  The
-  // TopoDS_Shape copies in the returned array remain caller-owned.
   function drainList(list) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
     let assigned = null;
     try {
-      // Embind returns an additional owned list from Assign.
       assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
@@ -228,9 +219,6 @@ export function createStudioOffsetFeatureHistory(rc) {
       const faceNames = new Map();
       for (const face of faces) faceNames.set(face, exactTableName(face, faceTable, 'face', 'face', true));
 
-      // Build exact edge/face incidence. A supplied edge name is authoritative.
-      // Otherwise a unique pair of named adjacent faces is sufficient. If two
-      // exact edges share that pair, no geometric suffix is invented.
       const edgeRecords = edges.map((edge) => {
         const adjacentFaceNames = faces
           .filter((face) => {
@@ -480,12 +468,6 @@ export function createStudioOffsetFeatureHistory(rc) {
         oc.BRepOffset_Mode.BRepOffset_Skin,
         false,
         false,
-        // Intersection joins keep offset walls sharp and, critically, produce
-        // an exact BREP serialization fixed point. OCCT Arc joins introduce
-        // derived corner frames whose normalized direction components
-        // oscillate by one ULP on alternate serialize/reopen passes; that shape
-        // cannot be an authoritative checkpoint carrier. Tangent join is not
-        // defined for this ordinary prismatic shell case.
         oc.GeomAbs_JoinType.GeomAbs_Intersection,
         false,
         progress,
@@ -527,9 +509,6 @@ export function createStudioOffsetFeatureHistory(rc) {
             sourceName,
           );
         } else {
-          // OCCT may create a planar collar from the removed opening face. It
-          // is new topology: the source name disappears and the collar gets a
-          // feature-derived rim name instead.
           claimGenerated(
             builder,
             sourceFace,
@@ -647,8 +626,6 @@ export function createStudioOffsetFeatureHistory(rc) {
       }
     }
 
-    // A Boolean can wrap a single solid in a compound. Offsetting that
-    // container yields a shell, even when its boundaries are closed.
     const root = shape.wrapped;
     const compound = root.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_COMPOUND;
     const solids = compound ? [...rc.iterTopo(root, 'solid')] : [];

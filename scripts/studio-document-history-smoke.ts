@@ -71,8 +71,6 @@ const partFinalHash = runtime.studioV5CanonicalHash(part.current);
 exactWalk(part);
 check('part redo did not recover the exact final canonical hash', runtime.studioV5CanonicalHash(part.current) === partFinalHash);
 
-// Persist a history with a non-terminal cursor. Decode must restore both stack
-// directions and the exact active document, not merely the last saved state.
 const firstUndo = history.traverseStudioDocumentHistory(part.undo, part.redo, part.current, 'undo');
 check('persistence setup undo failed', firstUndo);
 part.current = firstUndo.document;
@@ -87,7 +85,6 @@ check('decoded active document changed', decoded.current === snapshot(part.curre
 check('decoded undo depth changed', decoded.undoStack.length === part.undo.length);
 check('decoded redo depth changed', decoded.redoStack.length === part.redo.length);
 
-// A new edit after undo must cut off the abandoned future branch.
 const branchEntry = history.createStudioDocumentHistoryEntry('Branch rename', part.current);
 part.current = runtime.updateStudioV5Body(part.current, 'body-feature-shaft', { name: 'Branched shaft' });
 history.recordStudioDocumentCommit(part.undo, part.redo, branchEntry);
@@ -103,8 +100,6 @@ const assemblyFinalHash = runtime.studioV5CanonicalHash(assembly.current);
 exactWalk(assembly);
 check('assembly redo did not recover the exact final canonical hash', runtime.studioV5CanonicalHash(assembly.current) === assemblyFinalHash);
 
-// Entry and byte ceilings are hard bounds. The most recent operations remain
-// traversable when older snapshots are evicted.
 const boundedUndo: StackEntry[] = [];
 const boundedRedo: StackEntry[] = [];
 let boundedDocument: any = { schemaVersion: 5, marker: 0 };
@@ -125,9 +120,6 @@ for (let index = 0; index < 6; index++) {
 const retainedBytes = byteUndo.reduce((total: number, item: StackEntry) => total + history.studioDocumentHistoryEntryBytes(item), 0);
 check('UTF-8 byte ceiling was not enforced', retainedBytes <= 1500 && byteUndo.length >= 1 && byteUndo.length < 6);
 
-// A serialization or persisted-entry failure cannot partially consume either
-// stack. Production creates the entry before mutation and records it only
-// after a successful normalized replacement.
 const guardedUndo = clone(assembly.undo);
 const guardedRedo = clone(assembly.redo);
 const guardedBefore = JSON.stringify({ guardedUndo, guardedRedo });

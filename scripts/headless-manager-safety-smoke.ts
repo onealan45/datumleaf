@@ -1,6 +1,3 @@
-// Focused, deterministic safety evidence for the hosted headless manager.
-// A dependency-injected runtime lets this prove concurrency and revocation
-// races without relying on scheduler timing or spending wasm kernel cycles.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -223,8 +220,6 @@ export async function runHeadlessManagerSafetySmoke(): Promise<HeadlessManagerSa
     ).key;
     const identity = identityFor(account.id, key);
 
-    // Exactly one execution may run per session, and the global set of
-    // active plus kernel-queued manager requests has a hard ceiling.
     const capacityHarness = new FakeRuntimeHarness();
     const capacityManager = manager(store, capacityHarness, now, { maxGlobalPendingExecutions: 2 });
     const first = await capacityManager.open(identity, { projectId: 'safety-capacity-a' });
@@ -256,8 +251,6 @@ export async function runHeadlessManagerSafetySmoke(): Promise<HeadlessManagerSa
     await capacityManager.close();
     check('capacity runtime disposed exactly once', capacityHarness.disposed === 1);
 
-    // Revocation during an awaited service call must invalidate the retained
-    // session object and suppress the result even if the service completes.
     const keyHarness = new FakeRuntimeHarness();
     const keyManager = manager(store, keyHarness, now);
     const keySession = await keyManager.open(identity, { projectId: 'safety-key-revoke' });
@@ -280,8 +273,6 @@ export async function runHeadlessManagerSafetySmoke(): Promise<HeadlessManagerSa
     await expectRelayError('post-await account revocation', accountPending, 'ACCOUNT_REVOKED');
     await accountManager.close();
 
-    // Both the session deadline and the durable key expiry are revalidated
-    // after the await, rather than trusting request-start authentication.
     const sessionExpiryHarness = new FakeRuntimeHarness();
     const sessionExpiryManager = manager(store, sessionExpiryHarness, now);
     const expiringSession = await sessionExpiryManager.open(identity, {
@@ -315,8 +306,6 @@ export async function runHeadlessManagerSafetySmoke(): Promise<HeadlessManagerSa
     await expectRelayError('post-await key expiry', keyExpiryPending, 'KEY_REVOKED');
     await keyExpiryManager.close();
 
-    // Closing the manager marks sessions before awaiting worker disposal, so
-    // an already-running request cannot race shutdown and return its payload.
     const closeHarness = new FakeRuntimeHarness(true);
     const closeManager = manager(store, closeHarness, now);
     const closeSession = await closeManager.open(identity, { projectId: 'safety-shutdown' });
@@ -337,7 +326,6 @@ export async function runHeadlessManagerSafetySmoke(): Promise<HeadlessManagerSa
     await expectRelayError('post-await export shutdown', exportClosePending, 'HEADLESS_UNAVAILABLE');
     check('export shutdown disposes the runtime', exportCloseHarness.disposed === 1);
 
-    // Every manager operation participates in a bounded per-account window.
     const rateHarness = new FakeRuntimeHarness();
     const rateManager = manager(store, rateHarness, now, { maxRequestsPerAccountWindow: 2 });
     const rateSession = await rateManager.open(identity, { projectId: 'safety-rate' });
@@ -349,8 +337,6 @@ export async function runHeadlessManagerSafetySmoke(): Promise<HeadlessManagerSa
     );
     await rateManager.close();
 
-    // Existing durable projects remain reopenable at quota, while a new
-    // project is rejected before any runtime or SQLite mutation occurs.
     const durableProjects = store.listHeadlessDocuments(account.id);
     check('safety setup created durable projects', durableProjects.length > 0);
     const quotaHarness = new FakeRuntimeHarness();

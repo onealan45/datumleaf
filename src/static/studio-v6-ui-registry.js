@@ -1,10 +1,3 @@
-// Source-owned inventory for literal CAD Studio UI parity.
-//
-// This registry is deliberately broader than the currently implemented V6
-// semantic adapter set. It is the release denominator: a human-operable
-// production control cannot disappear merely because an agent adapter has not
-// been written yet.
-
 import { STUDIO_V5_MEASUREMENT_TYPES } from './studio-v5-inspection.js';
 
 const clone = (value) => structuredClone(value);
@@ -261,8 +254,6 @@ const LIMIT_MATE_FIELDS = Object.freeze([
   numberField('maximum', 'Maximum limit', { required: true }),
 ]);
 
-// Mechanical mates constrain rotation about persistent axis datums only, so
-// their reference fields deliberately exclude component-origin selections.
 const GEAR_MATE_FIELDS = Object.freeze([
   textField('name', 'Mate name', { required: true }),
   advancedMateOccurrenceField('gearFirstOccurrence', 'First gear component'),

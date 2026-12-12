@@ -598,10 +598,6 @@ export function updateStudioSmartFastenerGroup(project, groupId, plan, options =
   assertTargetRecipe(project, assembly, plan.target);
   assertUniqueSmartFastenerTarget(assembly, plan.target.occurrenceId, plan.target, groupId);
 
-  // Build and validate the complete replacement on a detached candidate. The
-  // caller's document is not touched unless delete + apply + project
-  // validation all succeed, so a failed exported update cannot strand a
-  // partially deleted group or its owned occurrences and mates.
   const candidate = clone(project);
   deleteStudioSmartFastenerGroup(candidate, groupId);
   const result = applyStudioSmartFastenerPlanWithHash(candidate, plan, { id: groupId, name }, currentHash);

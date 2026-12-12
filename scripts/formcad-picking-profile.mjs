@@ -120,8 +120,6 @@ try {
     if (kind === 'tree') await page.locator('#bw-tree-search-clear').click();
   }
   await cdp.detach();
-  // These controls remain outside the timed/profiled samples. They exercise
-  // exact holes, hidden occurrences and the final multi-selection highlight.
   const clickBodyCenter = async id => {
     const ndc = await page.evaluate(id => window.__bwStudio.ndcOfBodyCenter(id), id);
     assert(ndc && ndc.every(value => Math.abs(value) < 1));

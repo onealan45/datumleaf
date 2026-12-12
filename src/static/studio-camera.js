@@ -1,5 +1,3 @@
-// Viewport projection is display state. None of these functions changes the
-// document, kernel geometry, or exact-selection authority.
 const DEFAULT_FOV = 45;
 
 function positive(value, label, min, max) {
@@ -50,8 +48,6 @@ export function studioCameraVisibleHeight(camera, target) {
 export function changeStudioCameraProjection(THREE, current, projection, target, aspect = studioCameraAspect(current)) {
   studioCameraLens({ projection });
   if (projection === studioCameraProjection(current)) return resizeStudioCamera(current, aspect);
-  // Preserve the apparent scale at the orbit target, without using a distant
-  // perspective camera as an approximation of parallel projection.
   const height = studioCameraVisibleHeight(current, target);
   positive(height, 'Visible camera height', 1e-9, 1e12);
   const next = projection === 'orthographic'

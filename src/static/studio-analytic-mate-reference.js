@@ -1,8 +1,3 @@
-// Exact and deterministic mate-frame signatures for analytic B-rep faces.
-// Planes, cylinders, and spheres use OCCT analytic parameters directly. The
-// bundled OCCT build does not bind gp_Cone, so conical axes are recovered from
-// two exact parametric circles on the Geom_ConicalSurface.
-
 const safeDelete = (value) => {
   try { value?.delete?.(); } catch {}
 };
@@ -58,8 +53,6 @@ function circleAt(face, v) {
   const bounds = face.UVBounds;
   const span = bounds.uMax - bounds.uMin;
   if (!(span > 1e-8)) throw new Error('Analytic surface has no angular parameter span.');
-  // Replicad's pointOnSurface takes normalized UV coordinates and maps them
-  // through UVBounds internally.
   const points = [0, 1 / 3, 2 / 3].map((fraction) => parametricPoint(face, fraction, v));
   const ab = subtract(points[1], points[0]);
   const ac = subtract(points[2], points[0]);

@@ -32,8 +32,6 @@ near(output.bends[1].centerLine.a[0], 100+allowance/2);
 near(output.bends[1].effectiveLengthMm, 54);
 assert.equal(output.dxf, createFlatPatternWithBendLines(reopened, 'sheet-flat').dxf, 'DXF must be deterministic');
 
-// Independently read the exported group pairs; do not use the production parser
-// as the sole oracle for layer membership or physical coordinates.
 const lines = output.dxf.trimEnd().split('\n');
 const entities = [];
 let inEntities = false;
@@ -70,8 +68,6 @@ try {
   }
   const flatGeometry=result.bodies.find((body)=>body.bodyId===flatBodyId).geometry;
   near(flatGeometry.volume,output.plan.flatArea,1e-4);
-  // The four straight 20 mm flange legs each start after one neutral-axis
-  // bend allowance. Compare the exact solid bounds with that external oracle.
   const reach=20+allowance;
   const expectedBounds=[[-reach,-reach,0],[100+reach,60+reach,1]];
   for(let end=0;end<2;end++)for(let axis=0;axis<3;axis++)near(flatGeometry.bounds[end][axis],expectedBounds[end][axis]);

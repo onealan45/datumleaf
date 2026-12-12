@@ -1,5 +1,3 @@
-// Host-side deadlines still expire when a renderer cannot service CDP tasks.
-// They mark a measurement as failed; they never substitute a successful result.
 export async function measurementDeadline(operation, milliseconds, label) {
   if (!Number.isFinite(milliseconds) || milliseconds <= 0) throw new Error('A finite measurement deadline is required.');
   let timer;

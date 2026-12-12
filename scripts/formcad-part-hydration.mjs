@@ -188,9 +188,6 @@ try {
   const suppressed = structuredClone(small.project); suppressed.assemblyDefinitions[0].occurrences[0].suppressed = true;
   await reject('suppressed occurrence', canonicalStudioV5Project(suppressed), chosen, 'PART_HYDRATION_SELECTION_INVALID');
   const missingSource = structuredClone(linked); missingSource.partDefinitions.find(part => part.id === ids.sourcePart).features.find(feature => feature.id === ids.sourceFeature).suppressed = true;
-  // The starting representation is canonical. Hash the exact edited document
-  // bytes: invoking canonicalization itself would already reject the invalid
-  // dependency on the host, before the production worker sees this fixture.
   assert.equal(digest(JSON.stringify(linked)), studioV5CanonicalHash(linked));
   const suppressedDocumentHash = digest(JSON.stringify(missingSource));
   assert.notEqual(suppressedDocumentHash, studioV5CanonicalHash(linked));

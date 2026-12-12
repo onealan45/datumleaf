@@ -122,8 +122,6 @@ try {
       existingDocumentHash: before.hash, saved: { file: format + '-cancelled.mcad', bytes: savedBytes.length, sha256: sha256(savedBytes) },
       explicitRetry: { exactBodyCount: 10, independentVolumes: volumes, generationAdvanced: retried.generation > cancelled.generation } };
 
-    // Inject the active watchdog callback after a genuine native reply arrives.
-    // Keep the real delayed delivery and retry paths on the browser clock.
     for (const [reason, deadlineMs] of [['Idle', 90_000], ['Total', 900_000]]) {
       const original = await snapshot();
       await page.evaluate(ms => {
@@ -175,8 +173,6 @@ try {
     report.checks[format + 'Replacement'] = { nativeTerminal: replacedPending, staleWindowMs: 5500,
       oldWorkerTerminated: true, newerProjectPreserved: true, newerProjectId: newer.projectId, newerDocumentHash: newer.hash };
   }
-  // The default solver can move at most 100 mm per iteration. This offset
-  // cannot close within 60 iterations, even though the constraint is valid.
   const assembly = JSON.parse(await readFile(resolve(root, dependencies[3]), 'utf8'));
   const definition = assembly.assemblyDefinitions[0];
   const moving = definition.occurrences.find(item => item.id === 'occurrence-moving');
