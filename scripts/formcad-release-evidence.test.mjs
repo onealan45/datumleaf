@@ -1162,3 +1162,33 @@ test('drawing release evidence must contain completed native print previews', as
   assert.equal(result.accepted, false);
   assert.match(result.results[0].reasons.join(), /Native print preview/);
 });
+
+test('sheet metal requires the downloaded DXF, correct bend position and actual project', async t => {
+  const f = await fixture(t), id = 'windows-chrome-offline-sheetmetal-ui';
+  const verifier = 'Synthetic sheet metal contract';
+  await f.write('scripts/offline-sheetmetal-ui-smoke.mjs', verifier);
+  const allowance = 2.4 * 2 * Math.PI / 3;
+  const report = { schema: 'formcad.offline-sheetmetal-ui/v1', ok: true, verifier: { sha256: sha(verifier) },
+    htmlSha256: f.browser.html.sha256, environment: f.browser.environment, errors: [], networkRequests: [],
+    checks: { noBase: { refused: true, documentPreserved: true }, baseFlange: { volumeMm3: 6000 },
+      angle45: { exactVolumeMm3: 8196.34954084936 }, editAngle: { volumeMm3: 8523.5987755983 },
+      undoRedo: { restored45: true, restored120: true }, invalidAngle: { rejected: 180, documentPreserved: true },
+      flatPattern: { volumeMm3: 8502.654824574369, neutralAllowanceMm: allowance },
+      dxfBendLines: { count: 1, centerYMm: -allowance / 2, sha256: sha('dxf') },
+      projectRoundTrip: { canonicalDocumentEqual: true, degrees: 120, sha256: sha('mcad') } } };
+  f.matrix.externalGates.push({ id });
+  f.inventory.reports[id] = { path: 'reports/sheet.json' };
+  await f.write('reports/evidence.json', f.inventory);
+  await f.write('reports/sheet.json', report);
+  await f.write('reports/angle120-flat.dxf', 'dxf');
+  await f.write('reports/angle120.mcad', 'mcad');
+  assert.equal((await f.external()).accepted, true);
+  for (const [file, original] of [['angle120-flat.dxf', 'dxf'], ['angle120.mcad', 'mcad']]) {
+    await f.write('reports/' + file, 'replaced');
+    assert.equal((await f.external()).accepted, false);
+    await f.write('reports/' + file, original);
+  }
+  report.checks.dxfBendLines.centerYMm = 0;
+  await f.write('reports/sheet.json', report);
+  assert.equal((await f.external()).accepted, false);
+});

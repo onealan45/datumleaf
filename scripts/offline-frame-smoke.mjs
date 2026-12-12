@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -25,8 +26,10 @@ await mkdir(dirname(output), { recursive: true });
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const browserExecutable = options.channel || options.executable || puppeteer.executablePath();
 const browserChannel = options.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
+const inspector = 'scripts/formcad-inspect-print.py';
 const report = { schema: 'datumleaf.offline-frame/v1', ok: false,
-  verifier: { path: 'scripts/offline-frame-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))) },
+  verifier: { path: 'scripts/offline-frame-smoke.mjs', sha256: sha256(await readFile(fileURLToPath(import.meta.url))),
+    dependencies: [{ path: inspector, sha256: sha256(await readFile(resolve(root, inspector))) }] },
   environment: { browserExecutable, browserChannel, platform: process.platform, protocol: 'file:', offline: true, freshContext: true, headless: true },
   htmlSha256: sha256(await readFile(html)), fixtureSha256: sha256(await readFile(fixture)), profile, checks: {}, errors: [], networkRequests: [] };
 let browser, page;
@@ -89,9 +92,27 @@ try {
   const projectPath = await download('#bw-save-file', 'frame-ui.mcad'); assert.deepEqual(JSON.parse(await readFile(projectPath, 'utf8')), edited);
   await page.locator('[data-workspace="output"]').click(); await page.locator('[data-command-target="bw-export-pdf-open"]:visible').click();
   const pdfPath = await download('#bw-drawing-pdf-download', 'frame-ui.pdf'); const pdf = await readFile(pdfPath); assert(pdf.subarray(0, 8).toString().startsWith('%PDF-1.'));
-  report.checks.actualPdfDownload = { bytes: pdf.length, sha256: sha256(pdf) };
+  const inspectionPath = resolve(dirname(output), 'cut-list.json');
+  execFileSync(process.env.FORMCAD_PDF_PYTHON || 'python', [resolve(root, inspector),
+    '--pdf', pdfPath, '--report', inspectionPath, '--pages', '1', '--expect-text', 'Frame cutting schedule'],
+    { timeout: 30000 });
+  const inspection = JSON.parse(await readFile(inspectionPath, 'utf8'));
+  assert.equal(inspection.pdf.sha256, sha256(pdf));
+  const cells = inspection.pages[0].text.trim().split(/\r?\n/).map(cell => cell.trim());
+  const rows = [];
+  for (const side of ['bottom', 'right', 'top', 'left']) {
+    const start = cells.indexOf('Frame ' + side);
+    assert(start > 0 && start === cells.lastIndexOf('Frame ' + side));
+    const [section, quantity, length, first, second] = cells.slice(start + 1, start + 6);
+    assert(section.startsWith(tube ? 'RHS 40 × 40 × 2' : 'T-slot 40 × 40'));
+    const row = [side, Number(quantity), Number(length), Number(first), Number(second)];
+    assert.deepEqual(row, [side, 1, rows.length % 2 ? 700 : 900, 45, 45]);
+    rows.push(row);
+  }
+  report.checks.actualPdfDownload = { bytes: pdf.length, sha256: sha256(pdf), rows };
   page = await newPage(); await page.locator('#bw-open-file').setInputFiles(projectPath);
   report.checks.freshContextReopen = await exactVolumes(frameVolumes(900, 700));
+  report.checks.freshContextReopen.projectSha256 = sha256(await readFile(projectPath));
   assert.deepEqual(await page.evaluate(() => JSON.parse(window.__bwStudio.docJson())), edited);
   await page.screenshot({ path: resolve(dirname(output), 'frame-ui.png') });
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
