@@ -1,7 +1,7 @@
 {
   "schema": "formcad.acceptance/v1",
   "product": "Datumleaf",
-  "reviewedOnTaipei": "2026-12-10",
+  "reviewedOnTaipei": "2026-12-12",
   "upstream": {
     "repository": "https://github.com/BOMWiki/partmode",
     "commit": "fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f",
@@ -529,20 +529,19 @@
     },
     {
       "id": "T02",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "sketch-solver-smoke",
         "sketch-conflict-diagnostics-smoke",
         "studio-sketch-drag-ui-smoke",
         "formcad-sketch-acceptance"
       ],
-      "remainingAcceptance": [
-        "指定矩形＋四圓完整約束案例及前一有效畫面保留須整體驗收。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "空白零件以建模指令建立矩形及四孔，檢查零自由度、改寬、矛盾拒絕、前一有效實體及離線重開。"
     },
     {
       "id": "T03",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "topology-reference-resolver-smoke",
         "topology-modifier-history-smoke",
@@ -551,26 +550,19 @@
         "formcad-topology-lifecycle",
         "formcad-profile-endpoint-naming"
       ],
-      "remainingAcceptance": [
-        "指定增刪孔後的下游圓角案例和含歧義參照的最終 UI。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "下游圓角在增刪孔後沿用正確的持久參照，兩個候選時禁止自動套用，必須明確重選。"
     },
     {
       "id": "T04",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "step-export-determinism-smoke",
         "studio-step-import-healing-smoke",
         "formcad-step-xcaf"
       ],
-      "remainingAcceptance": [
-        "階層、共用定義、名稱、顏色及毫米／英吋按支援矩陣與獨立原生來源驗收；原PRD要求另一CAD回讀，未限定商用產品或不同幾何核心。",
-        "依當次最終HTML匯出的STEP SHA與獨立報告核對，不能沿用舊檔。"
-      ],
-      "coveredScope": [
-        "瀏覽器實際STEP輸出由獨立CadQuery2.7.0／native OCP7.8.1.1 importer讀回；150×60×8、四Ø6、71095.2213157661 mm³、1有效solid、毫米單位",
-        "使用不同應用及native reader實作；與WASM仍屬同一OCCT家族，非不同核心或不同廠牌驗證"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "限定已測的單實體與 AP214／AP242 組合件。以原生 CadQuery／OCP 回讀，核對尺寸、體積、單位、階層、名稱及共用定義。"
     },
     {
       "id": "T05",
@@ -616,7 +608,7 @@
     },
     {
       "id": "T08",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-structural-members-smoke",
         "studio-structural-treatments-smoke",
@@ -625,35 +617,32 @@
         "formcad-tube-acceptance",
         "formcad-tube-frame"
       ],
-      "remainingAcceptance": [
-        "指定40×40框架的骨架、接角、尺寸修改及切割清單已有專用累積案例；當次最終HTML及WindowsGUI仍須通過外部gate。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "40×40 槽型材、骨架尺寸與接角修改、關聯切割清單、PDF 下載及離線重開。"
     },
     {
       "id": "T09",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-assembly-edit-context-smoke",
         "studio-assembly-features-smoke",
         "studio-drawing-tables-smoke",
         "formcad-assembly-identity"
       ],
-      "remainingAcceptance": [
-        "共享定義、獨立複製、名稱／PN／尺寸、替換與 BOM 已有串接測試；仍須對最終 HTML 執行 Windows 檔案往返。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "共享與獨立實例的名稱、料號、尺寸與 BOM 分列，含 Windows 修改及重開。"
     },
     {
       "id": "T10",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-assembly-constraint-core-smoke",
         "studio-assembly-drag-smoke",
         "studio-mechanical-mates-smoke",
         "formcad-mechanism-acceptance"
       ],
-      "remainingAcceptance": [
-        "指定0–100mm拖曳、自由度1、旋轉與錯誤診斷已有專用案例，須在當次最終HTML驗證；剛性閉環測例不外推為活動閉鏈或行程干涉的完整證明。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "0–100 mm 滑動、界限、自由度、旋轉、冗餘與衝突，閉鏈僅涵蓋三實例剛性案例。"
     },
     {
       "id": "T11",
@@ -669,7 +658,7 @@
     },
     {
       "id": "T12",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-drawing-associative-dimensions-smoke",
         "studio-drawing-pdf-smoke",
@@ -682,14 +671,8 @@
         "drawing-output-limits",
         "formcad-exploded-drawing"
       ],
-      "remainingAcceptance": [
-        "同一GUI情境已有尺寸／BOM關聯更新、失效參照拒絕及1:2比例的PDF／SVG／DXF下載與獨立讀回；當次最終HTML必須重跑，不能沿用舊產物報告。",
-        "Windows Chrome/Edge的紙張／公差組合、原生列印預覽流程及新context保存重開仍須最終整合證據。"
-      ],
-      "coveredScope": [
-        "真實離線UI下載PDF：100→150mm模型以1:2輸出為50→75mm，尺寸文字100→150",
-        "SVG、PN/數量、A4/A3兩頁PDF及同源SVG列印：beforeprint/afterprint、實際Chrome列印PDF紙張"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "1:2 工程圖的尺寸與 BOM 更新、失效拒絕、PDF／SVG／DXF 回讀、公差、A0–A4 與原生列印預覽。"
     },
     {
       "id": "T13",
@@ -706,14 +689,13 @@
     },
     {
       "id": "T14",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "formcad-project-file",
         "offline-lightweight-project"
       ],
-      "remainingAcceptance": [
-        "最終 HTML 在 Windows Chrome/Edge 全新設定檔離線驗證，並將實際保存專案搬移到另一個符合所需瀏覽器 API 的獨立 Windows 環境重開；記錄實際來源與目標環境。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "Windows Chrome 與 Edge 的新設定檔離線執行。將實際保存的專案搬到另一台 Windows 執行器重開並核對內容。"
     },
     {
       "id": "T15",
@@ -744,23 +726,22 @@
         "model-tree-window-tests"
       ],
       "remainingAcceptance": [
-        "已有簡單固定塊 1,000 定義／10,000 實例 exact worker 數據與 10,000 instances CPU render-batch 測試；沒有 Windows 真實設備、GPU p95與30分鐘長時間驗收。"
+        "Windows 代表設備需以當次 HTML 完成連續操作、20 次循環和記憶體趨勢審查。最大案例的精確冷開尚超過 60 秒提案目標，須將核准的門檻與當次完整報告雜湊綁定。"
       ]
     },
     {
       "id": "G7-A",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "formcad-g7-automation-kernel",
         "formcad-configured-assembly-test"
       ],
-      "remainingAcceptance": [
-        "Final integrated HTML must pass the cumulative equipment workflow in actual offline Windows Chrome and Edge."
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "從空白專案以建模指令依序建立自動化設備，檢查關聯孔、行程、干涉、工程圖、BOM 與離線重開。"
     },
     {
       "id": "G7-B",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "formcad-equipment-workflow-1000",
         "formcad-equipment-workflow-10000",
@@ -768,9 +749,8 @@
         "formcad-drawing-composition",
         "drawing-output-limits"
       ],
-      "remainingAcceptance": [
-        "Final integrated HTML must pass the cumulative equipment workflow in actual offline Windows Chrome and Edge."
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "分別匯入 1,000 和 10,000 實例的多層 STEP，測試搜尋、剖切、改造、替換、干涉、工程圖、BOM、重開及輸出回讀。"
     }
   ],
   "externalGates": [

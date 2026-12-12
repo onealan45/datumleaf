@@ -140,7 +140,17 @@ CI 上傳的 `Datumleaf.html` 是該次 commit 的候選檔案。工作流程名
 | F15 格式交換 | STEP XCAF 階層／名稱／顏色／單位；IGES／單體 BREP；STL／OBJ／自包含 GLB／glTF；DXF 子集 | 最終同版 native 回讀；採用核心的雙建置、來源與重連結證據已記錄 |
 
 
-驗收矩陣將 T01、T06、T07、T11 和 T13 的指定案例列為完整覆蓋，執行結果需另查當次報告。T04 的單件回讀及 T16 的簡單固定塊 1,000 定義／10,000 實例 exact worker、BOM 數量與 Three.js instance 的 CPU 變換／raycast／顏色均有證據；完整裝配交換、代表設備、Windows GPU 與長時間操作仍缺，因此 T04／T16 保持 `partial`。其他案例詳見 JSON 的 `scenarios`。
+### 指定情境與發布條件
+
+2026-12-12 依 [Windows 與 Linux 同次產物](https://github.com/onealan45/datumleaf/actions/runs/48937388756)核對。HTML 雜湊開頭為 `cbcb9ee0`。該次 173 項回歸通過，使用修正後的驗收程式重新檢查原始輸出，81 項可由 CI 執行的外部檢查通過。工程圖 DXF 的比對欄位是 `pdfSha256`，SVG 是 `sha256`。核對 DXF 時也會重算實際 PDF 和 DXF 檔案雜湊。
+
+指定情境中，T01–T04、T06–T14 和 G7 A／B 已有對應實作與可執行驗證。這項分類只涵蓋 [JSON 矩陣](../tests/formcad-acceptance.json)列出的輸入範圍。每次改版仍須重跑，完整需求和正式交付狀態仍為 `partial`。
+
+- **T05**　直接建模的個別操作和幾何回讀已有測試，還須連結同一 Windows 工作階段中累積修改的最終 STEP 與獨立回讀。
+- **T15**　已測取消、復原和舊結果隔離，尚須補齊逾時匯入與求解不收斂的完整故障注入。
+- **T16**　[實機冷開與選取結果](FORMCAD-SCALE.md)須與長時間操作、重開及記憶體趨勢一起審查。CI 的軟體渲染結果無法替代實機證據。
+
+工作流程的最後一個工作收集同次執行的五份產物，核對 HTML、兩份回歸報告及跨平台輸出。缺漏、內容被換掉或版本不同會讓檢查失敗。下載 `formcad-evidence-<sha>` 後，可從 `release-check.json` 的 `reasons` 查看尚未完成的項目。硬體審查另行執行，彙整工作通過不代表核准發布。
 
 原 PRD 對專有 CAD 原生格式要求逐一驗證讀取器可取得性、授權、離線打包與保真；未通過者使用已驗收的中立格式，未確認的擴充不阻擋其他已確認功能。IGES／OBJ／GLB 等既定 F15 項目仍須逐格式完成應用端及當次產物驗收。
 

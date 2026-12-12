@@ -454,3 +454,45 @@ jobs:
           path: reports/cross-machine-transfer/
           if-no-files-found: error
           retention-days: 14
+
+  evidence:
+    name: Verify linked regression and offline evidence
+    needs: [exact-kernel, browser-regression, windows-cross-machine-transfer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.13.1
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Collect reports from this run and compare the delivered HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          download() {
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "formcad-$1-$GITHUB_SHA" --dir "reports/ci/$2"
+          }
+          download kernel kernel
+          download browser-regression browser
+          download windows-chrome chrome
+          download windows-msedge edge
+          download cross-machine-transfer transfer
+          cp -r reports/ci/kernel/dist dist
+          cmp dist/Datumleaf.html reports/ci/chrome/dist/Datumleaf.html
+          cmp dist/Datumleaf.html reports/ci/edge/dist/Datumleaf.html
+      - name: Check all CI evidence and report separate PRD and hardware requirements
+        run: node scripts/formcad-ci-evidence.mjs
+      - name: Save the evidence inventory and release blockers
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-evidence-${{ github.sha }}
+          path: reports/ci-review/
+          if-no-files-found: error
+          retention-days: 14

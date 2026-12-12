@@ -1070,6 +1070,18 @@ test('a passing regression for another artifact is rejected', async t => {
   assert(result.reasons.some(reason => reason.includes('current HTML artifact')));
 });
 
+test('CI can prove its inputs and regression set without granting a complete release', async t => {
+  const f = await fixture(t);
+  f.matrix.deliveryStatus = 'partial';
+  await f.refresh();
+  const result = await f.release();
+  assert.equal(result.buildAndRegressionsPassed, true);
+  assert.equal(result.ok, false);
+  assert.equal((await checkRelease(f.root, [], 'reports/evidence.json')).buildAndRegressionsPassed, false);
+  await f.write('dist/Datumleaf.html', 'replaced candidate');
+  assert.equal((await f.release()).buildAndRegressionsPassed, false);
+});
+
 test('fingerprints include template, CSS, icon, WASM, builder, license and lockfile with normalized paths', async t => {
   const f = await fixture(t);
   const original = await fingerprintInputs(f.root, true);

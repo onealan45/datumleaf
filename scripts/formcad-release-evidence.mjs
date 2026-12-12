@@ -1054,9 +1054,6 @@ export async function checkRelease(root, regressionFiles, inventoryFile) {
   const manifest = JSON.parse(await readFile(path.join(root, 'dist/offline-build.json')));
   if (manifest.sha256 !== artifact.sha256 || manifest.bytes !== artifact.bytes) reasons.push('Build manifest does not match the current HTML');
   if (manifest.inputFingerprint?.digest !== currentInputs.digest) reasons.push('Build inputs changed; rebuild the standalone HTML');
-  if (matrix.deliveryStatus !== 'complete') reasons.push('PRD deliveryStatus is not complete');
-  for (const item of matrix.requirements ?? []) if (item.implementationStatus !== 'complete') reasons.push(item.id + ' implementation is incomplete');
-  for (const item of matrix.scenarios ?? []) if (item.coverageStatus !== 'complete') reasons.push(item.id + ' coverage is incomplete');
   const registry = new Set(matrix.testRegistry.map(test => test.id));
   const passed = new Set();
   if (regressionFiles.length === 0) reasons.push('Current regression reports are required');
@@ -1075,10 +1072,14 @@ export async function checkRelease(root, regressionFiles, inventoryFile) {
     } catch (error) { reasons.push(file + ': ' + error.message); }
   }
   for (const id of registry) if (!passed.has(id)) reasons.push('Missing passing regression: ' + id);
+  const buildAndRegressionsPassed = reasons.length === 0;
+  if (matrix.deliveryStatus !== 'complete') reasons.push('PRD deliveryStatus is not complete');
+  for (const item of matrix.requirements ?? []) if (item.implementationStatus !== 'complete') reasons.push(item.id + ' implementation is incomplete');
+  for (const item of matrix.scenarios ?? []) if (item.coverageStatus !== 'complete') reasons.push(item.id + ' coverage is incomplete');
   const external = await validateExternalEvidence(root, matrix, inventoryFile, artifact.sha256);
   for (const gate of external.results) if (gate.status !== 'verified') reasons.push(gate.gateId + ': ' + gate.reasons.join('; '));
   return { schema: 'formcad.release-check/v1', ok: reasons.length === 0 && external.accepted,
-    artifact, inputs: currentInputs, regressions: { passed: passed.size, required: registry.size },
+    artifact, inputs: currentInputs, buildAndRegressionsPassed, regressions: { passed: passed.size, required: registry.size },
     externalEvidence: external, reasons };
 }
 
