@@ -60,7 +60,7 @@ const report = {
   coldTimingDefinition: 'Fresh browser launch + HTML navigation/initial app boot + file input/open/exact rebuild/first full-resolution rendered frame. Fixture generation and measurement-only hardware/memory probes are excluded.',
   settings: { cycles, durationMinutes, memoryBudgetBytes, loadTimeoutMs: loadTimeout, stressCase },
   acceptance: { performanceTargetsConfirmed: false, certified: false, proposal: { coldMs: 60000, selectionP95Ms: 150, observedRenderIntervalP95Ms: 33.3 }, meaning: 'Functional correctness and complete measurements; proposed thresholds require hardware baseline review.' },
-  memoryScope: { node: 'automation process RSS/heap, separate from the CAD browser', browser: 'current Chromium browser process tree, summed private bytes and working sets; working sets may count shared pages more than once', page: 'main-thread V8 heap only', wasm: 'included in containing process private memory; not separately attributed', excluded: ['GPU VRAM', 'other user browser instances'], peak: 'sampled high-water values, not an allocation-traced absolute peak' },
+  memoryScope: { node: 'automation process RSS/heap, separate from the CAD browser', browser: 'current Chromium browser process tree, summed private bytes and working sets; working sets may count shared pages more than once', page: 'main-thread V8 heap at settled checkpoints, including every open and clear; independent browser process sampling every 5 seconds throughout', wasm: 'included in containing process private memory; not separately attributed', excluded: ['GPU VRAM', 'other user browser instances'], peak: 'sampled high-water values, not an allocation-traced absolute peak' },
   limitations: ['Locally authored nominal equipment, not vendor-certified manufacturing models.', 'All occurrences are fixed; this does not measure a 10,000-body coupled mate solve.', 'Rendered frame intervals observe completed renderSerial submissions, not GPU completion timestamps.', 'Open/clear cycles preserve the product undo semantics. Retained memory requires baseline review.'],
   cases: [], pageErrors: [], consoleErrors: [], httpRequests: [], crashes: [],
 };
@@ -109,7 +109,7 @@ async function processMemory(attempt = 0) {
   return { processes, missingPids, privateBytes: processes.reduce((sum, entry) => sum + entry.privateBytes, 0), workingSetBytes: processes.reduce((sum, entry) => sum + entry.workingSetBytes, 0) };
 }
 
-async function memorySnapshot(page, label) {
+async function processSample(label) {
   const browserProcesses = await processMemory();
   // Keep process measurements even when the page cannot answer. Checking the
   // browser budget must not depend on a responsive renderer or CDP attachment.
@@ -117,22 +117,30 @@ async function memorySnapshot(page, label) {
     pageHeap: null, browserProcesses, application: null, freeHostMemoryBytes: freemem() };
   activeCase.memory.samples.push(sample);
   if (browserProcesses.privateBytes > memoryBudgetBytes) { activeCase.memory.budgetExceeded = true; fatal(new Error('Browser private memory exceeded the configured ' + memoryBudgetBytes + '-byte budget.')); }
+  return sample;
+}
+async function memorySnapshot(page, label) {
+  const sample = await processSample(label);
   try {
     const cdp = await measurementDeadline(page.context().newCDPSession(page), 5000, 'Memory CDP session');
     try { const result = await measurementDeadline(cdp.send('Runtime.getHeapUsage'), 5000, 'Renderer heap'); sample.pageHeap = { usedBytes: result.usedSize, totalBytes: result.totalSize, backingStorageBytes: result.backingStorageSize ?? null }; }
     finally { await measurementDeadline(cdp.detach(), 5000, 'Memory CDP detach').catch(() => {}); }
     sample.application = await measurementDeadline(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), kernelActive: studio.kernelWorkerActive(), operation: document.getElementById('bw-kernel-operation-status')?.textContent, message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000, 'Application state');
   } catch (error) { sample.pageMeasurementError = String(error); throw error; }
-  finally { if (sample.pageMeasurementError || activeCase.memory.samples.length % 6 === 0) await save(); }
+  finally { if (sample.pageMeasurementError) await save(); }
   return sample;
 }
-function memoryMonitor(page) {
+function memoryMonitor() {
   let stopped = false;
   let pending = null;
   const timer = setInterval(() => {
     if (stopped || pending) return;
     const stepName = activeCase.step;
-    pending = memorySnapshot(page, stepName).catch(error => {
+    // A timer can land in the middle of a synchronous import or forced GC.
+    // The OS budget must remain observable independently of the page thread.
+    pending = processSample(stepName).then(() => {
+      if (activeCase.memory.samples.length % 6 === 0) return save();
+    }).catch(error => {
       // One missing measurement already invalidates the entire run.
       clearInterval(timer);
       activeCase.memory.samplingErrors.push(String(error));
@@ -234,11 +242,11 @@ async function orbitMeasure(page, duration = 4000) {
   const deadline = performance.now() + duration;
   let moves = 0;
   while (performance.now() < deadline) { moves++; await guard(page.mouse.move(point.x + Math.sin(moves * 0.13) * 100, point.y + Math.cos(moves * 0.13) * 55)); await pause(12); }
-  const end = await page.evaluate(() => { const probe = window.__representativeOrbit; probe.active = false; return { time: performance.now(), serial: window.__bwStudio.sceneInstancingState().renderSerial, ...probe, resolution: window.__bwStudio.renderResolutionState(), instancing: window.__bwStudio.sceneInstancingState(), interactiveTriangles: window.__bwStudio.sceneInteractiveTriangleCount() }; });
+  const end = await page.evaluate(() => { const probe = window.__representativeOrbit; probe.active = false; return { time: performance.now(), visibility: document.visibilityState, focused: document.hasFocus(), serial: window.__bwStudio.sceneInstancingState().renderSerial, ...probe, resolution: window.__bwStudio.renderResolutionState(), instancing: window.__bwStudio.sceneInstancingState(), interactiveTriangles: window.__bwStudio.sceneInteractiveTriangleCount() }; });
   await page.mouse.up();
   assert(end.serial > start.serial && end.maxDirectionDisplacement > 1e-4 && end.intervals.length > 0, 'The pointer gesture did not produce rendered camera motion.');
   const durationMs = end.time - start.time;
-  return { input: 'real pointer drag', durationMs, pointerMoves: moves, completedSceneRenders: end.serial - start.serial, averageSubmittedRenderFps: (end.serial - start.serial) * 1000 / durationMs, completionIntervalsMs: end.intervals, p95ObservedRenderIntervalMs: percentile(end.intervals, 0.95), coalescedObservations: end.coalesced, maxDirectionDisplacement: end.maxDirectionDisplacement, proposedTargetMs: 33.3, proposedTargetMet: end.coalesced === 0 && percentile(end.intervals, 0.95) <= 33.3, resolution: end.resolution, instancing: end.instancing, interactiveTriangles: end.interactiveTriangles, gpuCompletionTiming: false };
+  return { input: 'real pointer drag', visibility: end.visibility, focused: end.focused, durationMs, pointerMoves: moves, completedSceneRenders: end.serial - start.serial, averageSubmittedRenderFps: (end.serial - start.serial) * 1000 / durationMs, completionIntervalsMs: end.intervals, p95ObservedRenderIntervalMs: percentile(end.intervals, 0.95), coalescedObservations: end.coalesced, maxDirectionDisplacement: end.maxDirectionDisplacement, proposedTargetMs: 33.3, proposedTargetMet: end.coalesced === 0 && percentile(end.intervals, 0.95) <= 33.3, resolution: end.resolution, instancing: end.instancing, interactiveTriangles: end.interactiveTriangles, gpuCompletionTiming: false };
 }
 
 async function capture(page, name) { const path = resolve(artifacts, name + '.png'); await page.screenshot({ path, timeout: 60000 }); return path; }
@@ -255,14 +263,25 @@ async function soak(page, durationMs) {
   await page.evaluate(() => { window.__representativeInputs = { pointerEvents: 0, lastTime: performance.now(), maximumGap: 0 }; });
   let activeOrbitMs = 0;
   while (performance.now() - begin < durationMs) {
-    const orbit = await orbitMeasure(page, Math.min(4000, Math.max(2000, durationMs - (performance.now() - begin))));
+    // Spend the soak dragging the model rather than repeatedly resetting the view.
+    const orbit = await orbitMeasure(page, Math.min(15000, Math.max(3000, durationMs - (performance.now() - begin))));
     activeOrbitMs += orbit.durationMs;
     samples.push({ elapsedMs: performance.now() - begin, ...orbit });
     result.durationMs = performance.now() - begin; result.activeOrbitMs = activeOrbitMs;
-    if (samples.length % 10 === 0) { console.log(JSON.stringify({ case: activeCase.id, soakElapsedMs: performance.now() - begin, samples: samples.length })); await save(); }
+    if (samples.length % 4 === 0) {
+      await memorySnapshot(page, 'soak-orbit-complete');
+      console.log(JSON.stringify({ case: activeCase.id, soakElapsedMs: performance.now() - begin,
+        samples: samples.length, activeOrbitMs, visibility: orbit.visibility, focused: orbit.focused,
+        p95ObservedRenderIntervalMs: orbit.p95ObservedRenderIntervalMs }));
+      await save();
+    }
   }
   const input = await page.evaluate(() => window.__representativeInputs);
   Object.assign(result, { durationMs: performance.now() - begin, activeOrbitMs, trustedPointerEvents: input.pointerEvents, maximumTrustedInputGapMs: input.maximumGap });
+  if (mode === 'full') {
+    assert(result.activeOrbitMs >= result.durationMs * 0.6 && result.trustedPointerEvents >= 600
+      && result.maximumTrustedInputGapMs <= 30000, 'Continuous interaction did not meet the full soak requirements.');
+  }
   return result;
 }
 async function openCloseCycles(page, fixturePath, project, expectedHash, count) {
@@ -271,6 +290,7 @@ async function openCloseCycles(page, fixturePath, project, expectedHash, count) 
     await step('open-close-cycle-' + (index + 1));
     const begin = performance.now(); await openProject(page, fixturePath, project);
     const hash = await canonicalHash(page); assert.equal(hash, expectedHash);
+    await memorySnapshot(page, 'cycle-' + (index + 1) + '-open');
     const openBodies = await page.evaluate(() => window.__bwStudio.renderBodyCount());
     const openKernelGeneration = await page.evaluate(() => window.__bwStudio.kernelGeneration());
     const revision = await page.evaluate(() => window.__bwStudio.documentRevision());
@@ -360,7 +380,7 @@ try {
     page.on('crash', () => { report.crashes.push({ case: entry.id, kind: 'page-crash' }); fatal(new Error('CAD page crashed.')); });
     page.on('close', () => { if (!closing) { report.crashes.push({ case: entry.id, kind: 'page-closed-before-completion' }); fatal(new Error('CAD page closed before verification completed.')); } });
     page.on('dialog', async (dialog) => { report.pageErrors.push({ case: entry.id, message: 'Unexpected dialog: ' + dialog.message() }); await dialog.dismiss(); });
-    const stopMonitor = memoryMonitor(page);
+    const stopMonitor = memoryMonitor();
     try {
       await step('cold-start'); const start = performance.now();
       await guard(page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded', timeout: loadTimeout }));
@@ -381,6 +401,7 @@ try {
       assert.deepEqual(activeCase.initial.errors, []); assert.deepEqual(activeCase.initial.geometryErrors, []);
       assert.equal(activeCase.initial.bodyCount, entry.occurrences); assert.equal(activeCase.initial.sourceGeometryCount, entry.definitions);
       activeCase.documentIntegrity = { initialCanonicalSha256: await canonicalHash(page) }; assert.equal(activeCase.documentIntegrity.initialCanonicalSha256, expectedHash);
+      await memorySnapshot(page, 'initial-exact-model');
       await step('tree-and-viewport-selection'); activeCase.selectionLatency = await selectionMeasure(page, project, manifest, 20);
       await step('visibility-round-trip');
       const first = project.assemblyDefinitions.find((item) => item.id === project.rootDocument.assemblyId).occurrences[0].id;
