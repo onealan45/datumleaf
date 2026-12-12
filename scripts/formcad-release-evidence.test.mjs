@@ -467,7 +467,7 @@ test('native import cancellation evidence binds actual source, preserved downloa
   const verifier = 'synthetic import report contract; not an executed browser test';
   await f.write('scripts/offline-import-lifecycle.mjs', verifier);
   const dependencies = [];
-  for (const file of ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs']) {
+  for (const file of ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs', 'tests/assembly-runtime/two-part-constrained.partmode.json']) {
     await mkdir(path.dirname(path.join(f.root, file)), { recursive: true });
     await f.write(file, 'fixture: ' + file); dependencies.push({ path: file, sha256: sha('fixture: ' + file) });
   }
@@ -485,10 +485,25 @@ test('native import cancellation evidence binds actual source, preserved downloa
       geometryPreserved: true, noAutomaticRestart: true, existingDocumentHash: projectHash,
       saved: { file: format + '-cancelled.mcad', bytes: Buffer.byteLength(saved), sha256: sha(saved) },
       explicitRetry: { exactBodyCount: 10, independentVolumes: Array(10).fill(10), generationAdvanced: true } };
+    for (const [reason, deadlineMs] of [['Idle', 90_000], ['Total', 900_000]]) {
+      report.checks[format + reason + 'Timeout'] = {
+        nativeTerminal: pending, deadlineMs, injection: 'active-watchdog-callback', staleWindowMs: 5500,
+        existingDocumentHash: projectHash, historyAndGeometryPreserved: true, noAutomaticRestart: true,
+        explicitRetryVolumes: Array(10).fill(10),
+      };
+    }
     report.checks[format + 'Replacement'] = { nativeTerminal: pending, oldWorkerTerminated: true,
       newerProjectPreserved: true, staleWindowMs: 5500, newerProjectId: 'newer-project', newerDocumentHash: sha('newer') };
     await f.write('reports/' + format + '-cancelled.mcad', saved);
   }
+  const recovery = JSON.stringify({ assemblyDefinitions: [{
+    occurrences: [{ id: 'occurrence-moving', baseTransform: [1,0,0,0,0,1,0,0,0,0,1,0,7,-4,100000,1] }],
+    mates: [{ id: 'mate-corner-z', kind: 'distance', value: 0 }],
+  }] });
+  await f.write('reports/solver-recovery.mcad', recovery);
+  report.checks.solverFailure = { inputTransformPreserved: true, savedSha256: sha(recovery),
+    diagnostic: { code: 'ASSEMBLY_CONVERGENCE_FAILED', reason: 'iteration-limit', solutionAccepted: false,
+      iterations: 60, iterationLimit: 60, residual: 93000 } };
   f.matrix.externalGates = [{ id: 'windows-chrome-offline-import-lifecycle' }];
   f.inventory.reports = { 'windows-chrome-offline-import-lifecycle': { path: 'reports/import.json' } };
   await f.write('reports/evidence.json', f.inventory); await f.write('reports/import.json', report);
@@ -499,6 +514,12 @@ test('native import cancellation evidence binds actual source, preserved downloa
     r => { r.checks.igesCancel.nativeTerminal.requestKind = 'rebuild'; },
     r => { r.checks.stepCancel.ownsCancelCenter = false; },
     r => { r.checks.stepCancel.staleWindowMs = 1000; },
+    r => { delete r.checks.stepIdleTimeout; },
+    r => { r.checks.solverFailure.diagnostic.solutionAccepted = true; },
+    r => { r.checks.solverFailure.savedSha256 = sha('other'); },
+    r => { r.checks.igesTotalTimeout.deadlineMs = 90000; },
+    r => { r.checks.igesIdleTimeout.noAutomaticRestart = false; },
+    r => { r.checks.stepTotalTimeout.explicitRetryVolumes[0] = 1; },
     r => { r.checks.igesCancel.undoDepth = 0; },
     r => { r.checks.stepCancel.explicitRetry.exactBodyCount = 9; },
     r => { r.checks.igesReplacement.newerProjectId = project.projectId; },

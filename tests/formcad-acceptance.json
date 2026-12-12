@@ -566,7 +566,7 @@
     },
     {
       "id": "T05",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-direct-editing-smoke",
         "studio-direct-editing-ui-smoke",
@@ -575,8 +575,9 @@
         "formcad-cylinder-radius",
         "formcad-planar-face"
       ],
-      "remainingAcceptance": [
-        "平面移動／偏移、繞中性平面旋轉、圓柱孔徑修改、追加切除與有條件刪面修補均有精確幾何測試；最終 HTML 的 Windows 操作與獨立 STEP 回讀仍須放行。"
+      "remainingAcceptance": [],
+      "coveredScope": [
+        "同一外部 STEP 依序移動側面、修改圓柱孔半徑、追加切除、刪除凸台並修補。單檔重建累積歷史，原生 CadQuery 回讀最終 STEP 的實體、尺寸、體積與孔軸。"
       ]
     },
     {
@@ -699,7 +700,7 @@
     },
     {
       "id": "T15",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "studio-project-bundle-smoke",
         "studio-serialization-failclosed-smoke",
@@ -710,10 +711,13 @@
         "formcad-kernel-restart-target",
         "offline-import-lifecycle",
         "formcad-definition-pool",
-        "headless-kernel-startup"
+        "headless-kernel-startup",
+        "studio-assembly-constraint-core-smoke"
       ],
-      "remainingAcceptance": [
-        "最終單檔的取消／逾限匯入、求解失敗與晚到 worker 結果的完整故障注入。"
+      "remainingAcceptance": [],
+      "coveredScope": [
+        "損壞檔案、格式版本、容量限制及無效幾何拒絕。STEP 與 IGES 匯入取消、覆蓋及兩種計時器回呼注入，驗證晚到結果、復原紀錄和重試後體積。",
+        "以超出預設迭代上限的組合件驗證求解失敗，另存檔保留原始位置和約束。"
       ]
     },
     {

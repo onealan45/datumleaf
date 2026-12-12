@@ -16,7 +16,7 @@ assert(!(options.channel && options.executable));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const html = resolve(root, options.html || 'dist/Datumleaf.html');
 const output = resolve(root, options.report || 'reports/offline-import-lifecycle/report.json');
-const dependencies = ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs'];
+const dependencies = ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs', 'tests/assembly-runtime/two-part-constrained.partmode.json'];
 await mkdir(dirname(output), { recursive: true });
 const fixture = createRepresentativeScaleProject(5, 10);
 const executable = options.executable || options.channel || puppeteer.executablePath();
@@ -122,6 +122,47 @@ try {
       existingDocumentHash: before.hash, saved: { file: format + '-cancelled.mcad', bytes: savedBytes.length, sha256: sha256(savedBytes) },
       explicitRetry: { exactBodyCount: 10, independentVolumes: volumes, generationAdvanced: retried.generation > cancelled.generation } };
 
+    // Inject the active watchdog callback after a genuine native reply arrives.
+    // Keep the real delayed delivery and retry paths on the browser clock.
+    for (const [reason, deadlineMs] of [['Idle', 90_000], ['Total', 900_000]]) {
+      const original = await snapshot();
+      await page.evaluate(ms => {
+        const schedule = window.setTimeout, cancel = window.clearTimeout;
+        const timers = new Map();
+        window.setTimeout = function (fn, delay, ...args) {
+          const id = schedule(fn, delay, ...args);
+          if (delay === ms) timers.set(id, () => fn(...args));
+          return id;
+        };
+        window.clearTimeout = function (id) { timers.delete(id); cancel(id); };
+        window.expireImportWatchdog = () => {
+          window.setTimeout = schedule;
+          window.clearTimeout = cancel;
+          delete window.expireImportWatchdog;
+          if (timers.size !== 1) throw new Error('Expected exactly one active import deadline, found ' + timers.size);
+          timers.values().next().value();
+        };
+      }, deadlineMs);
+      const nativeTerminal = await holdNativeImport(resolve(root, relative), format);
+      await page.evaluate(() => window.expireImportWatchdog());
+      await page.waitForFunction(() => !window.__bwStudio.kernelWorkerActive() && !window.__bwStudio.importKernelPendingForTest().length);
+      const expired = await snapshot();
+      preserved(expired, original);
+      await page.waitForTimeout(5500);
+      assert.deepEqual(await snapshot(), expired, 'A timed-out native import must not apply a late reply or restart.');
+      await page.locator('#bw-kernel-operation-retry').click();
+      await page.waitForFunction(old => window.__bwStudio.kernelGeneration() > old, expired.generation);
+      await settled(project.projectId);
+      const recovered = await snapshot();
+      preserved(recovered, original, false);
+      assert(recovered.revision > original.revision && recovered.applied === recovered.revision);
+      report.checks[format + reason + 'Timeout'] = {
+        nativeTerminal, deadlineMs, injection: 'active-watchdog-callback', staleWindowMs: 5500,
+        existingDocumentHash: original.hash, historyAndGeometryPreserved: true, noAutomaticRestart: true,
+        explicitRetryVolumes: exactVolumes(recovered),
+      };
+    }
+
     const replacedPending = await holdNativeImport(resolve(root, relative), format);
     const replacement = structuredClone(project); replacement.projectId += '-newer'; replacement.name = 'Newer selected file';
     const replacementPath = resolve(dirname(output), format + '-replacement.mcad');
@@ -134,6 +175,37 @@ try {
     report.checks[format + 'Replacement'] = { nativeTerminal: replacedPending, staleWindowMs: 5500,
       oldWorkerTerminated: true, newerProjectPreserved: true, newerProjectId: newer.projectId, newerDocumentHash: newer.hash };
   }
+  // The default solver can move at most 100 mm per iteration. This offset
+  // cannot close within 60 iterations, even though the constraint is valid.
+  const assembly = JSON.parse(await readFile(resolve(root, dependencies[3]), 'utf8'));
+  const definition = assembly.assemblyDefinitions[0];
+  const moving = definition.occurrences.find(item => item.id === 'occurrence-moving');
+  moving.baseTransform[14] = 100_000;
+  definition.mates = definition.mates.filter(mate => mate.id === 'mate-corner-z');
+  Object.assign(definition.mates[0], { kind: 'distance', value: 0 });
+  const failedPath = resolve(dirname(output), 'nonconvergent.mcad');
+  await writeFile(failedPath, JSON.stringify(assembly));
+  await page.locator('#bw-open-file').setInputFiles(failedPath);
+  await page.waitForFunction(id => {
+    const s = window.__bwStudio;
+    return s.projectId() === id && s.appliedRevision() === s.documentRevision()
+      && s.kernelDiagnosticsForTest().errors.some(error => error.code === 'ASSEMBLY_CONVERGENCE_FAILED');
+  }, assembly.projectId);
+  const diagnostic = await page.evaluate(() => window.__bwStudio.kernelDiagnosticsForTest().errors
+    .find(error => error.code === 'ASSEMBLY_CONVERGENCE_FAILED'));
+  assert.equal(diagnostic.solutionAccepted, false);
+  assert.equal(diagnostic.reason, 'iteration-limit');
+  assert.equal(diagnostic.iterations, diagnostic.iterationLimit);
+  assert(diagnostic.residual > 90000);
+  const [recovery] = await Promise.all([page.waitForEvent('download'), page.locator('#bw-save-file').click()]);
+  const saved = resolve(dirname(output), 'solver-recovery.mcad');
+  await recovery.saveAs(saved);
+  const bytes = await readFile(saved);
+  const recovered = JSON.parse(bytes);
+  assert.deepEqual(recovered, JSON.parse((await snapshot()).document));
+  assert.deepEqual(recovered.assemblyDefinitions[0].occurrences.find(o => o.id === moving.id).baseTransform, moving.baseTransform);
+  assert.deepEqual(recovered.assemblyDefinitions[0].mates, definition.mates);
+  report.checks.solverFailure = { diagnostic, savedSha256: sha256(bytes), inputTransformPreserved: true };
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {
   report.failure = String(error.stack || error); process.exitCode = 1;

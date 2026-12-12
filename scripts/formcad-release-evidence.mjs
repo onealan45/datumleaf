@@ -98,8 +98,9 @@ const kinds = {
     dependencies: ['tests/fixtures/topology-lifecycle.mjs'],
     checks: ['holeLifecycle', 'radiusOnlyEdit', 'freshContextReopen', 'ambiguityDiagnostic', 'ambiguousPicker', 'explicitReselect'] },
   importLifecycle: { schema: 'datumleaf.offline-import-lifecycle/v1', verifier: 'scripts/offline-import-lifecycle.mjs',
-    dependencies: ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs'],
-    checks: ['stepCancel', 'stepReplacement', 'igesCancel', 'igesReplacement'] },
+    dependencies: ['tests/fixtures/representative-scale.mjs', 'tests/fixtures/step-xcaf/ap214-mm.step', 'tests/fixtures/iges/solid-mm.igs', 'tests/assembly-runtime/two-part-constrained.partmode.json'],
+    checks: ['stepCancel', 'stepReplacement', 'stepIdleTimeout', 'stepTotalTimeout',
+      'igesCancel', 'igesReplacement', 'igesIdleTimeout', 'igesTotalTimeout', 'solverFailure'] },
   lightweight: { schema: 'datumleaf.offline-lightweight-project/v1', verifier: 'scripts/offline-lightweight-project.mjs',
     dependencies: ['tests/fixtures/representative-scale.mjs', 'src/static/studio-project-file.js', 'src/static/studio-lightweight-preview.js'],
     checks: ['actualSavedPreview', 'sameTabExactToPreview', 'staleRestartRefused', 'freshOfflineLightweightOpen',
@@ -134,7 +135,8 @@ const kinds = {
   brep: { schema: 'formcad.offline-brep/v1', verifier: 'scripts/offline-brep-smoke.mjs',
     checks: ['partRoundTrip', 'assemblyPlacement', 'failClosed', 'uiRoundTrip'] },
   cylinderRadius: { schema: 'datumleaf.offline-cylinder-radius/v1', verifier: 'scripts/offline-cylinder-radius-smoke.mjs',
-    checks: ['importedGeometry', 'cancelPreservesProject', 'refusalPreservesProject', 'radiusThreeToFour', 'undo', 'redo', 'radiusUpdateAddsMaterial', 'freshContextProjectReopen', 'browserStepReadback', 'savedArtifacts'] },
+    dependencies: ['tests/fixtures/external-boss-plate.step', 'scripts/formcad-external-direct-edit.mjs'],
+    checks: ['importedGeometry', 'cancelPreservesProject', 'refusalPreservesProject', 'radiusThreeToFour', 'undo', 'redo', 'radiusUpdateAddsMaterial', 'freshContextProjectReopen', 'browserStepReadback', 'savedArtifacts', 'cumulative'] },
   planarFace: { schema: 'datumleaf.offline-planar-face/v1', verifier: 'scripts/offline-planar-face-smoke.mjs',
     dependencies: ['tests/fixtures/external-boss-plate.step'],
     checks: ['importedGeometry', 'cancelPreservesProject', 'invalidAngle', 'positiveFive', 'editedTen', 'negativeFive', 'undoRedo', 'freshContextReopen', 'browserStepReadback', 'savedArtifacts'] },
@@ -717,10 +719,36 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
     }
   }
   if (kind === 'importLifecycle') {
+    try {
+      const failure = report.checks?.solverFailure;
+      const diagnostic = failure?.diagnostic;
+      const bytes = await readFile(evidencePath(root, path.join(directory, 'solver-recovery.mcad')));
+      const assembly = JSON.parse(bytes).assemblyDefinitions[0];
+      if (diagnostic?.code !== 'ASSEMBLY_CONVERGENCE_FAILED' || diagnostic.solutionAccepted !== false
+        || diagnostic.reason !== 'iteration-limit' || diagnostic.iterations !== 60 || diagnostic.iterationLimit !== 60
+        || !(diagnostic.residual > 90000) || failure.inputTransformPreserved !== true || failure.savedSha256 !== digest(bytes)
+        || assembly.occurrences.find(item => item.id === 'occurrence-moving')?.baseTransform?.[14] !== 100000
+        || assembly.mates.length !== 1 || assembly.mates[0].id !== 'mate-corner-z'
+        || assembly.mates[0].kind !== 'distance' || assembly.mates[0].value !== 0) {
+        errors.push('The nonconvergent assembly must retain its input placement and reject the candidate solution');
+      }
+    } catch (error) { errors.push('Solver recovery: ' + error.message); }
     for (const [format, file] of [['step', 'tests/fixtures/step-xcaf/ap214-mm.step'], ['iges', 'tests/fixtures/iges/solid-mm.igs']]) {
       const cancel = report.checks?.[format + 'Cancel'], replaced = report.checks?.[format + 'Replacement'];
       const sourceSha256 = digest(await readFile(path.join(root, file)));
-      for (const pending of [cancel?.nativeTerminal, replaced?.nativeTerminal]) {
+      const terminals = [cancel?.nativeTerminal, replaced?.nativeTerminal];
+      for (const [reason, deadlineMs] of [['Idle', 90_000], ['Total', 900_000]]) {
+        const timeout = report.checks?.[format + reason + 'Timeout'];
+        terminals.push(timeout?.nativeTerminal);
+        if (timeout?.deadlineMs !== deadlineMs || timeout.injection !== 'active-watchdog-callback'
+          || !(timeout.staleWindowMs >= 5500) || timeout.historyAndGeometryPreserved !== true || timeout.noAutomaticRestart !== true
+          || timeout.existingDocumentHash !== timeout.nativeTerminal?.liveTarget?.documentHash
+          || timeout.existingDocumentHash !== cancel?.existingDocumentHash
+          || JSON.stringify(timeout.explicitRetryVolumes) !== JSON.stringify(cancel?.explicitRetry?.independentVolumes)) {
+          errors.push('Missing or inconsistent import timeout and recovery: ' + format + reason);
+        }
+      }
+      for (const pending of terminals) {
         if (pending?.terminalReceived !== true || pending.requestKind !== 'import-' + format + '-v5'
           || pending.receipt?.kind !== 'import-result' || pending.receipt.sourceFormat !== format
           || pending.receipt.sourceSha256 !== sourceSha256 || !(pending.receipt.partCount > 0) || !(pending.receipt.bodyCount > 0)
@@ -854,6 +882,25 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   if (kind === 'tubeFrame' && report.profile?.area !== 304) errors.push('Hollow 40x40x2 section evidence is absent');
   if (kind === 'frame' && report.profile?.area === 304) errors.push('Tube evidence cannot replace the slotted frame gate');
   if (kind === 'mechanical' && (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1)) errors.push('Slider travel and reopen freedom evidence is absent');
+  if (kind === 'cylinderRadius') {
+    try {
+      const cumulative = report.checks?.cumulative;
+      const load = file => readFile(evidencePath(root, path.join(directory, file)));
+      const history = await load('external-edited.mcad');
+      const step = await load('cumulative.step');
+      const native = JSON.parse(await load('cumulative-native.json'));
+      const operations = JSON.parse(history).partDefinitions[0].features.map(feature => feature.operation ?? feature.type);
+      const expected = 105 * 60 * 8 - Math.PI * (3 * 3 ** 2 + 4 ** 2) * 8 - 20 * 6 * 8;
+      if (operations.join(',') !== 'imported-step,push-pull,change-radius,cut,delete-face'
+        || digest(history) !== cumulative?.historySha256 || digest(step) !== cumulative.stepSha256
+        || native.stepSha256 !== cumulative.stepSha256 || native.verifierSha256 !== digest(await readFile(path.join(root, 'scripts/formcad-direct-edit-native.py')))
+        || native.ok !== true || native.validSingleSolid !== true || cumulative.geometry?.solidCount !== 1
+        || cumulative.geometry.brepValid !== true || ![native.volumeMm3, cumulative.geometry.volume].every(
+          value => Number.isFinite(value) && Math.abs(value - expected) < 2e-5)) {
+        errors.push('Cumulative direct edit history, browser STEP and independent solid readback disagree');
+      }
+    } catch (error) { errors.push('Direct edit readback: ' + error.message); }
+  }
   if (kind === 'planarFace') {
     const required = [['positive-five.step', 5], ['edited-ten.step', 10], ['negative-five.step', -5]];
     if (report.exports?.length !== 3 || !required.every(([filename, angle]) => report.exports.filter(item => item.filename === filename && item.angle === angle && /^[a-f0-9]{64}$/.test(item.sha256 || '')).length === 1)) errors.push('All three separately hashed planar rotation STEP exports are required');

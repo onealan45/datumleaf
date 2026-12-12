@@ -486,6 +486,18 @@ jobs:
           cp -r reports/ci/kernel/dist dist
           cmp dist/Datumleaf.html reports/ci/chrome/dist/Datumleaf.html
           cmp dist/Datumleaf.html reports/ci/edge/dist/Datumleaf.html
+      - name: Independently read the cumulative STEP from each Windows browser
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/direct-edit"
+          reader="$RUNNER_TEMP/direct-edit/bin/python"
+          "$reader" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1
+          mkdir -p reports/ci-review
+          for pair in chrome:chrome edge:msedge; do
+            folder="reports/ci/${pair%:*}/reports/cylinder-radius-${pair#*:}"
+            "$reader" scripts/formcad-direct-edit-native.py "$folder/cumulative.step" > "$folder/cumulative-native.json"
+            cp "$folder/cumulative-native.json" "reports/ci-review/${pair%:*}-direct-edit.json"
+          done
       - name: Check all CI evidence and report separate PRD and hardware requirements
         run: node scripts/formcad-ci-evidence.mjs
       - name: Save the evidence inventory and release blockers
