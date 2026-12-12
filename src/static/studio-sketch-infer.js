@@ -55,6 +55,17 @@ export function nearestOnEntity(at, entities, snapRadiusMm = DEFAULTS.snapRadius
       consider({ entityId: entity.id, kind: 'line', at: [px, py], distance: Math.hypot(at[0] - px, at[1] - py) });
       continue;
     }
+    if (entity.kind === 'ellipse') {
+      const center = byId.get(entity.center)?.at, a = byId.get(entity.a)?.at, b = byId.get(entity.b)?.at;
+      if (!center || !a || !b) continue;
+      const ux = a[0] - center[0], uy = a[1] - center[1], vx = b[0] - center[0], vy = b[1] - center[1];
+      const dx = at[0] - center[0], dy = at[1] - center[1];
+      const radius = Math.hypot((dx * ux + dy * uy) / (ux * ux + uy * uy), (dx * vx + dy * vy) / (vx * vx + vy * vy));
+      if (!(radius > 1e-9)) continue;
+      const hit = [center[0] + dx / radius, center[1] + dy / radius];
+      consider({ entityId: entity.id, kind: entity.kind, at: hit, distance: Math.hypot(hit[0] - at[0], hit[1] - at[1]) });
+      continue;
+    }
     if (entity.kind !== 'circle' && entity.kind !== 'arc') continue;
     const center = byId.get(entity.center);
     if (!center) continue;
@@ -315,6 +326,24 @@ export function constrainedRectangle(options) {
   };
 }
 
+export function constrainedEllipse({ center, rx, ry, idPrefix = 'sk' }) {
+  if (![rx, ry].every(value => Number.isFinite(value) && value > 1e-7)) return null;
+  const c = idPrefix + '-c', a = idPrefix + '-a', b = idPrefix + '-b';
+  return {
+    entities: [
+      { id: c, kind: 'point', at: [...center], fixed: true },
+      { id: a, kind: 'point', at: [center[0] + rx, center[1]] },
+      { id: b, kind: 'point', at: [center[0], center[1] + ry] },
+      { id: idPrefix + '-ellipse', kind: 'ellipse', center: c, a, b },
+    ],
+    constraints: [
+      { id: idPrefix + '-horizontal', kind: 'horizontal', a: c, b: a },
+      { id: idPrefix + '-rx', kind: 'distance', a: c, b: a, value: rx },
+      { id: idPrefix + '-ry', kind: 'distance', a: c, b, value: ry },
+    ],
+  };
+}
+
 export function constrainedCircle(options) {
   const { center, radiusPoint, idPrefix = 'sk', gridMm = 1 } = options;
   const round = (value) => {
@@ -509,12 +538,12 @@ export function mirrorEntities(options) {
       newEntities.push({ id, kind: 'circle', center, r: typeof entity.r === 'number' ? entity.r : 1, ...(entity.construction ? { construction: true } : {}) });
       newConstraints.push({ kind: 'equal', a: entityId, b: id });
       mirrored++;
-    } else if (entity.kind === 'arc') {
+    } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
       const center = mirrorPoint(entity.center);
       const a = mirrorPoint(entity.a);
       const b = mirrorPoint(entity.b);
       if (!center || !a || !b) continue;
-      newEntities.push({ id: idPrefix + '-ma' + (seq++), kind: 'arc', center, a, b, ccw: entity.ccw === false, ...(entity.construction ? { construction: true } : {}) });
+      newEntities.push({ id: idPrefix + '-ma' + (seq++), kind: entity.kind, center, a, b, ...(entity.kind === 'arc' ? { ccw: entity.ccw === false } : {}), ...(entity.construction ? { construction: true } : {}) });
       mirrored++;
     } else if (entity.kind === 'spline') {
       const through = entity.through.map((pointId) => mirrorPoint(pointId));
@@ -922,7 +951,7 @@ export function trimEntityAt(options) {
     for (const entity of nextEntities) {
       if (entity.kind === 'line') { referenced.add(entity.a); referenced.add(entity.b); }
       else if (entity.kind === 'circle') referenced.add(entity.center);
-      else if (entity.kind === 'arc') { referenced.add(entity.center); referenced.add(entity.a); referenced.add(entity.b); }
+      else if (entity.kind === 'arc' || entity.kind === 'ellipse') { referenced.add(entity.center); referenced.add(entity.a); referenced.add(entity.b); }
     }
     for (const id of candidateIds) {
       if (referenced.has(id)) continue;

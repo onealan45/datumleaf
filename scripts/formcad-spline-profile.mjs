@@ -63,9 +63,31 @@ try {
   multi.entities.push({ id: 'hole-center', kind: 'point', at: [10, 5], fixed: true }, { id: 'hole', kind: 'circle', center: 'hole-center', r: 1 });
   multi.constraints.push({ id: 'hole-radius', kind: 'radius', circle: 'hole', value: 1 });
   const unchanged = JSON.stringify(project);
-  assert.throws(() => apply(project, [{ kind: 'sketch.constrained.update', input: { sketchId: 'spline-profile', patch: { constrained: multi } } }]), error => error.code === 'SKETCH_SPLINE_PROFILE_SCOPE');
+  const withContours = contours => apply(project, [{ kind: 'sketch.constrained.update', input: { sketchId: 'spline-profile', patch: { constrained: contours } } }]);
+  const pierced = await rebuild(withContours(multi), 'splineWithCircularHole');
+  assert(Math.abs(pierced.geometry.volume - body.geometry.volume + 8 * Math.PI) < 1e-6);
+  assert(report.checks.initial.names.every(name => report.checks.splineWithCircularHole.names.includes(name)));
+  const inner = structuredClone(constrained);
+  inner.entities.push(...[[7, 3], [13, 3], [13, 7], [7, 7]].map((at, i) => ({ id: 'i' + i, kind: 'point', at, fixed: true })),
+    { id: 'inset', kind: 'spline', through: ['i0', 'i1', 'i2', 'i3', 'i0'] });
+  const hollow = await rebuild(withContours(inner), 'splineWithSplineHole');
+  assert(Math.abs(hollow.geometry.volume - (20 * 10 - 6 * 4) * 41 / 30 * 8) < 1e-6);
+  inner.entities.reverse();
+  await rebuild(withContours(inner), 'innerLoopFirst');
+  assert.deepEqual(report.checks.innerLoopFirst.names, report.checks.splineWithSplineHole.names);
+  for (const [label, x] of [['intersecting', 22.5], ['tangent', 21.5], ['disconnected', 28]]) {
+    const invalid = structuredClone(multi);
+    invalid.entities.find(entity => entity.id === 'hole-center').at = [x, 5];
+    const result = await kernel.request({ kind: 'rebuild', requestId: label, revision: ++sequence, projectId: project.projectId, document: withContours(invalid), includeExactBrep: true });
+    assert(result.errors.length > 0 && !result.bodies.some(entry => entry.geometry?.valid && !entry.lastValid), label);
+    assert.equal(result.errors[0].code, label === 'disconnected' ? 'EXTRUDE_REBUILD_FAILED' : 'SKETCH_PROFILE_INTERSECTION');
+    assert.equal(result.errors[0].featureId, 'spline-solid');
+    report.checks[label] = { errors: result.errors };
+  }
+  const open = structuredClone(constrained);
+  open.entities.at(-1).through.pop();
+  assert.throws(() => withContours(open), error => error.code === 'SKETCH_INSTANCES_PROFILE_OPEN');
   assert.equal(JSON.stringify(project), unchanged);
-  report.checks.unsupportedContour = { multipleLoopsRejected: true, activeDocumentUnchanged: true };
   const mixed = { entities: [
     ...[[0,0],[10,0],[10,8],[5,12],[0,8]].map((at, index) => ({ id: 'm' + index, kind: 'point', at, fixed: true })),
     { id: 'bottom', kind: 'line', a: 'm0', b: 'm1' }, { id: 'right', kind: 'line', a: 'm1', b: 'm2' },
@@ -84,6 +106,11 @@ try {
   const cutBody = await rebuild(cut, 'throughCut');
   await writeFile(resolve(dirname(reportPath), 'spline-cut.brep'), cutBody.exactBrep);
   assert(Math.abs(cutBody.geometry.volume - (60 * 40 * 8 - body.geometry.volume)) < 1e-6);
+  for (const pattern of [{ kind: 'linear', n: 2, dx: -26, dy: 0 }, { kind: 'circular', n: 2, cx: -3, cy: 0 }]) {
+    const repeated = apply(cut, [{ kind: 'feature.update', input: { featureId: 'spline-cut', patch: { pattern } } }]);
+    const machined = await rebuild(repeated, pattern.kind + 'SplineCut');
+    assert(Math.abs(machined.geometry.volume - (60 * 40 * 8 - 2 * body.geometry.volume)) < 1e-6);
+  }
   await writeFile(resolve(dirname(reportPath), 'spline.mcad'), JSON.stringify(prepareStudioV5Project(project)) + '\n');
   await kernel.dispose(); kernel = await createHeadlessKernel(); await kernel.waitForKernel();
   const reopened = await rebuild(prepareStudioV5Project(JSON.parse(JSON.stringify(project))), 'freshWorkerReopen');

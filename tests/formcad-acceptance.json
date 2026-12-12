@@ -1,7 +1,7 @@
 {
   "schema": "formcad.acceptance/v1",
   "product": "Datumleaf",
-  "reviewedOnTaipei": "2026-12-12",
+  "reviewedOnTaipei": "2026-12-13",
   "upstream": {
     "repository": "https://github.com/BOMWiki/partmode",
     "commit": "fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f",
@@ -117,7 +117,7 @@
     {
       "id": "F03",
       "name": "草圖",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "參數尺寸、幾何約束求解、衝突診斷與拖曳",
@@ -126,11 +126,11 @@
         "可用公式編輯之精確橢圓輪廓、旋轉、基準面、伸長與除料",
         "T02 固定矩形與四圓完整約束、改寬與矛盾拒絕情境",
         "約束草圖工具列 Extend／延伸：實際點選直線或圓弧自由端點及有限直線／圓弧／圓邊界，保留 ID 與約束；歧義、多重連接及尺寸衝突拒絕",
-        "約束草圖工具列 Construction／建構線：任意兩點提交；Line／直線放置至少兩點後以 Finish open／完成開放線結束開放線鏈，點回起點仍可閉合；沿用約束與型別化草圖交易，建構幾何不進實體輪廓"
+        "約束草圖工具列 Construction／建構線：任意兩點提交；Line／直線放置至少兩點後以 Finish open／完成開放線結束開放線鏈，點回起點仍可閉合；沿用約束與型別化草圖交易，建構幾何不進實體輪廓",
+        "多閉環樣條、線性與環形陣列除料、連結草圖橢圓軸長及同心、點在橢圓、直線相切約束。拒絕輪廓相交、相切、無效軸與不連通的新實體。"
       ],
       "remainingAcceptance": [
-        "以最終 HTML 整合重跑草圖與 Windows Chrome/Edge 操作；樣條多閉環與輪廓層陣列明確拒絕，通用橢圓幾何約束不宣稱支援",
-        "延伸之矩形與半圓精確實體、實際操作及 Chrome/Edge 同版 HTML 存檔重開需通過正式 gate"
+        "逐版重跑草圖、精確多閉環與兩瀏覽器 UI。最多 100 個閉環，未涵蓋任意兩橢圓相切。"
       ],
       "supportingTests": [
         "sketch-solver-smoke",
@@ -152,21 +152,25 @@
         "src/static/studio-sketch-infer.js",
         "src/static/studio-sketch-constraint-edit.js",
         "src/page.html",
-        "docs/evidence/2026-12-11-sketch-extend/README.md"
+        "docs/evidence/2026-12-11-sketch-extend/README.md",
+        "src/static/studio-sketch-solver.js",
+        "scripts/formcad-spline-profile.mjs",
+        "scripts/formcad-ellipse-profile.mjs",
+        "scripts/offline-sketch-extend-smoke.mjs"
       ]
     },
     {
       "id": "F04",
       "name": "參數化實體",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "真實 OpenCascade B-rep 特徵重建、布林、圓角、孔、螺紋、參數與歷程",
-        "下游診斷與最後有效幾何的明確狀態"
+        "下游診斷與最後有效幾何的明確狀態",
+        "橢圓外框與同心孔改三項參數後重建倒角，核對語意邊、解析體積與重新開啟的 B-Rep。配合既有特徵抑制、拓樸歧義及最後有效結果測試。"
       ],
       "remainingAcceptance": [
-        "每項完整 PRD 操作範圍不可由工具名稱或 schema 宣稱完成",
-        "不同輪廓、拓樸變動及實際設備模型仍需代表案例"
+        "每版重跑建模、拓樸、參數修改與失敗復原案例。"
       ],
       "supportingTests": [
         "formcad-prd-geometry",
@@ -182,21 +186,25 @@
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
-        "docs/help/limits-and-safety.md"
+        "docs/help/limits-and-safety.md",
+        "scripts/formcad-ellipse-profile.mjs",
+        "scripts/formcad-topology-lifecycle.mjs",
+        "scripts/studio-feature-diagnostics-smoke.ts"
       ]
     },
     {
       "id": "F05",
       "name": "直接建模 Level 2",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "可支援條件下的精確 push-pull、replace-face、delete-face",
         "無法解決的參照及非法操作拒絕",
-        "外來無歷史 STEP 的平面推拉、追加圓柱／矩形貫穿切除、合法凸台刪面修補及重新開啟的精確幾何串接"
+        "外來無歷史 STEP 的平面推拉、追加圓柱／矩形貫穿切除、合法凸台刪面修補及重新開啟的精確幾何串接",
+        "匯入件累積改造、平面旋轉、圓柱孔徑、刪面修補與拒絕案例包含 Windows 操作及獨立 STEP 讀回。"
       ],
       "remainingAcceptance": [
-        "平面移動／偏移、繞中性平面旋轉、圓柱孔徑修改、追加切除與有條件刪面修補均有精確幾何測試；最終 HTML 的 Windows 操作與獨立 STEP 回讀仍須放行。"
+        "每版逐項重驗目前支援的面型和鄰接條件。修補不保證適用任意曲面。"
       ],
       "supportingTests": [
         "studio-direct-editing-smoke",
@@ -210,7 +218,10 @@
         "src/static/studio-direct-edit.js",
         "scripts/studio-direct-editing-smoke.ts",
         "scripts/formcad-external-direct-edit.mjs",
-        "tests/fixtures/external-boss-plate.provenance.json"
+        "tests/fixtures/external-boss-plate.provenance.json",
+        "scripts/offline-planar-face-smoke.mjs",
+        "scripts/offline-cylinder-radius-smoke.mjs",
+        "scripts/formcad-direct-edit-native.py"
       ]
     },
     {
@@ -333,14 +344,14 @@
     {
       "id": "F10",
       "name": "機構運動與行程",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
-        "真實約束求解、秩／自由度、機械配合、受限拖曳"
+        "真實約束求解、秩／自由度、機械配合、受限拖曳",
+        "在組合件選擇滑動或旋轉配合，沿相對行程取樣 2 到 101 個姿態。追蹤拖曳越界復位、四連桿活動閉鏈與不可達姿態。"
       ],
       "remainingAcceptance": [
-        "T10的0–100mm滑動／自由度1、旋轉、冗餘與矛盾已有專用oracle；最終HTML的Windows拖曳與錯誤診斷仍須當次證據。",
-        "目前專用閉鏈案例是三實例剛性閉環；活動閉鏈、指定行程干涉抽樣及大型機構須依實際代表場景逐項驗收，不由剛性閉環或單一滑動件推論；非動力學。"
+        "每版重跑兩瀏覽器行程、固定件、自由度、閉鏈及拒絕驗證。只支援一端固定的驅動配合。"
       ],
       "supportingTests": [
         "studio-assembly-constraint-core-smoke",
@@ -352,21 +363,24 @@
       ],
       "sourceEvidence": [
         "src/static/studio-assembly-drag.js",
-        "scripts/studio-assembly-constraint-core-smoke.ts"
+        "scripts/studio-assembly-constraint-core-smoke.ts",
+        "src/static/studio-travel-inspection.js",
+        "scripts/offline-travel-inspection-smoke.mjs",
+        "tests/fixtures/travel.mjs"
       ]
     },
     {
       "id": "F11",
       "name": "工程檢查",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "精確體積、重心、慣量、材料密度、最小間隙與布林交集體積",
-        "T11 的重疊／接觸／分離數值已編寫獨立 oracle"
+        "T11 的重疊／接觸／分離數值已編寫獨立 oracle",
+        "量測與材料性質使用精確實體。指定姿態與抽樣行程共用距離及布林交集，區別接觸、重疊與間隙，計算失敗會拒絕。"
       ],
       "remainingAcceptance": [
-        "所有量測類型的最終 Windows UI 操作未完整覆蓋",
-        "大規模連續／抽樣姿態干涉速度不由兩立方體測試代表"
+        "重驗各類量測和實體對。取樣不能排除兩取樣點之間碰撞，未承諾大型全配對即時完成。"
       ],
       "supportingTests": [
         "formcad-prd-geometry",
@@ -382,23 +396,26 @@
       ],
       "sourceEvidence": [
         "src/static/studio-kernel.worker.js",
-        "src/static/studio-v5-inspection.js"
+        "src/static/studio-v5-inspection.js",
+        "scripts/offline-measurement-smoke.mjs",
+        "scripts/offline-travel-inspection-smoke.mjs",
+        "scripts/formcad-inspection-equivalence.mjs"
       ]
     },
     {
       "id": "F12",
       "name": "完整工程圖與尺寸公差",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "精確 HLR 視圖、衍生視圖、PDF／SVG、標註、尺寸與 BOM 表格",
         "關聯尺寸更新與失效狀態測試",
         "離線 PDF 1:2 的模型100→150 mm對應紙上50→75 mm，SVG實際比例，A4/A3多頁與PN/BOM輸出案例",
-        "同一份已驗證PDF向量內容產生srcdoc印刷頁，實際beforeprint/afterprint與Chrome列印PDF紙張檢查；不依賴瀏覽器PDF插件"
+        "同一份已驗證PDF向量內容產生srcdoc印刷頁，實際beforeprint/afterprint與Chrome列印PDF紙張檢查；不依賴瀏覽器PDF插件",
+        "第一角與第三角配置實際視圖及尺寸位置。A0–A4、四種公差、三種剖視、模型變動及標註失效均有離線操作及下載讀回。"
       ],
       "remainingAcceptance": [
-        "T12已有100→150mm模型更新、1:2紙面50→75mm、持久參照尺寸／BOM更新及可見失效拒絕案例；A0–A4、三種剖視與對稱／上下限／單向公差仍須對最終整合HTML執行當次Windows驗收。",
-        "完整圖紙PDF／SVG／R2013 DXF已有共用圖紙向量與獨立讀回；須驗證當次下載的標註、BOM、比例、剖面與孔洞。草圖R12子集另驗收，進階GD&T不列需求。"
+        "重驗最終 HTML 在兩瀏覽器的 PDF、SVG、DXF 下載、向量比例、標註位置及孔洞。"
       ],
       "supportingTests": [
         "studio-drawing-pdf-smoke",
@@ -420,7 +437,10 @@
         "docs/dxf-export.md",
         "docs/help/limits-and-safety.md",
         "src/static/studio-drawing-pdf.js",
-        "scripts/formcad-offline-output.mjs"
+        "scripts/formcad-offline-output.mjs",
+        "scripts/formcad-drawing-t12.mjs",
+        "scripts/formcad-inspect-print.py",
+        "scripts/drawing-scale.test.mjs"
       ]
     },
     {
@@ -457,18 +477,18 @@
     {
       "id": "F14",
       "name": "設備標準零件庫",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "上游 ISO 4017 螺絲、ISO 4032 螺帽、ISO 7089 墊圈的有限尺寸集合",
         "可作設備零件的可參數化建模基礎",
         "本fork新增8類通用參數化設備元件：T槽鋁擠型、線性滑軌、氣缸、馬達、軸承、滾珠螺桿、感測器、調整腳",
         "每類有PN、名目材料、安裝參照、來源與not-certified標示；16次改參數前後exact rebuild、解析體積與canonical存讀案例",
-        "57實例自動化設備及129實例製程設備範例；不是實際完成製造設計或1萬件效能認證"
+        "57實例自動化設備及129實例製程設備範例；不是實際完成製造設計或1萬件效能認證",
+        "直接從組合件插入八類通用元件，指定尺寸、零件料號與位置。逐類驗證解析體積、安裝基準及存檔重開。"
       ],
       "remainingAcceptance": [
-        "通用模型與原廠精確型號須明確區分；只有實際宣稱的原廠型號才需要對應型錄尺寸及加工／安裝細節證據，不能把未承諾的原廠目錄擴張為全域放行條件。",
-        "最終Windows單HTML中插入、修改參數、安裝參照重建及大型設備使用仍需當次GUI證據。"
+        "雙瀏覽器重驗八類元件。通用元件不得當成原廠精確型號。"
       ],
       "supportingTests": [
         "studio-standard-parts-smoke",
@@ -480,26 +500,26 @@
         "src/static/studio-standard-parts.js",
         "scripts/studio-standard-parts-smoke.ts",
         "src/static/formcad-equipment.js",
-        "scripts/formcad-equipment-test.mjs"
+        "scripts/formcad-equipment-test.mjs",
+        "scripts/offline-equipment-library.mjs",
+        "scripts/formcad-equipment-datums.mjs"
       ]
     },
     {
       "id": "F15",
       "name": "CAD 資料交換",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "STEP 精確 B-rep 路徑與 STL 等已有輸出",
         "限定 DXF 草圖／幾何交換",
         "新增原生OpenCascade BREP單一實體匯入/匯出；明確要求毫米單位，拒絕曲面、多實體與偽裝格式",
         "獨立CadQuery2.7/native OCP7.8應用流程回讀瀏覽器實際匯出的單件STEP：有效實體、體積、尺寸、毫米宣告與四孔解析幾何",
-        "STL/OBJ及自包含靜態GLB/glTF參考網格匯入與網格匯出；明確單位/向上軸、40MiB及頂點/三角形上限、專案內嵌雜湊驗證，拒絕外部資源、動畫與壓縮擴充，不冒充BRep。"
+        "STL/OBJ及自包含靜態GLB/glTF參考網格匯入與網格匯出；明確單位/向上軸、40MiB及頂點/三角形上限、專案內嵌雜湊驗證，拒絕外部資源、動畫與壓縮擴充，不冒充BRep。",
+        "逐格式驗證 STEP AP214/AP242、IGES、單一實體 BREP、參考網格及草圖與工程圖 DXF。獨立讀回 STEP 與 IGES，核對支援的幾何、階層、位置及單位。"
       ],
       "remainingAcceptance": [
-        "IGES應用端已串接毫米／英吋實體、開放面與混合模型的匯入、匯出及新context重開；最終HTML與當前核心仍須通過Windows Chrome/Edge及獨立native回讀。專有格式維持原PRD的可行性條件，不列未驗證支援。",
-        "原生BREP為明確毫米的有界單體交換，須對當次產物驗證；不保留名稱、單位或階層。",
-        "STEP已有原生AP214/AP242毫米／英吋來源及XCAF階層、共用定義、位置、名稱／PN與顏色案例；當次最終HTML的實際匯出仍須由另一CAD讀回並逐項比較。來源特徵、配合與PMI復原不是原PRD必要條件。",
-        "單次STEP匯入的1,000 exact-body resource上限與共用定義實例數分開計算；10,000實例設備能力仍須G7-B及T16的真實場景證據。"
+        "重驗兩個瀏覽器當次下載與獨立原生讀回。原生 BREP 為毫米單一實體。專有格式未列支援。單次 STEP 最多 1,000 個獨立實體資源，實例效能由 T16 另驗。"
       ],
       "supportingTests": [
         "step-export-determinism-smoke",
@@ -520,7 +540,10 @@
         "scripts/formcad-independent-cad.py",
         "src/static/studio-reference-mesh.js",
         "src/static/studio-mesh-exchange.js",
-        "scripts/offline-mesh-ui-smoke.mjs"
+        "scripts/offline-mesh-ui-smoke.mjs",
+        "scripts/formcad-step-xcaf-native.py",
+        "scripts/formcad-iges-native.py",
+        "scripts/formcad-mesh-exchange-test.mjs"
       ]
     }
   ],
@@ -1521,6 +1544,46 @@
         "F02",
         "F09",
         "T09"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-travel",
+      "command": "node scripts/offline-travel-inspection-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F10",
+        "F11",
+        "T10",
+        "T11"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-chrome-offline-library",
+      "command": "node scripts/offline-equipment-library.mjs chrome <report.json>",
+      "requiredFor": [
+        "F09",
+        "F14"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-travel",
+      "command": "node scripts/offline-travel-inspection-smoke.mjs --executable <browser> --report <report.json>",
+      "requiredFor": [
+        "F10",
+        "F11",
+        "T10",
+        "T11"
+      ],
+      "status": "requires-run"
+    },
+    {
+      "id": "windows-edge-offline-library",
+      "command": "node scripts/offline-equipment-library.mjs msedge <report.json>",
+      "requiredFor": [
+        "F09",
+        "F14"
       ],
       "status": "requires-run"
     }

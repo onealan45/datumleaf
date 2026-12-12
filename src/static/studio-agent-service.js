@@ -311,6 +311,9 @@ const constrainedEntitySchema = (memberIdSchema) => Object.freeze({
     { type: 'object', required: ['id', 'kind', 'at'], properties: { id: memberIdSchema, kind: { const: 'point' }, at: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }, fixed: { type: 'boolean' } }, additionalProperties: false },
     { type: 'object', required: ['id', 'kind', 'a', 'b'], properties: { id: memberIdSchema, kind: { const: 'line' }, a: memberIdSchema, b: memberIdSchema, construction: { type: 'boolean' } }, additionalProperties: false },
     { type: 'object', required: ['id', 'kind', 'center', 'r'], properties: { id: memberIdSchema, kind: { const: 'circle' }, center: memberIdSchema, r: DIMENSION_SCHEMA, construction: { type: 'boolean' } }, additionalProperties: false },
+    ...(memberIdSchema === SKETCH_MEMBER_ID_SCHEMA ? [
+      { type: 'object', required: ['id', 'kind', 'center', 'a', 'b'], properties: { id: memberIdSchema, kind: { const: 'ellipse' }, center: memberIdSchema, a: memberIdSchema, b: memberIdSchema, construction: { type: 'boolean' } }, additionalProperties: false },
+    ] : []),
     { type: 'object', required: ['id', 'kind', 'center', 'a', 'b'], properties: { id: memberIdSchema, kind: { const: 'arc' }, center: memberIdSchema, a: memberIdSchema, b: memberIdSchema, ccw: { type: 'boolean' }, construction: { type: 'boolean' } }, additionalProperties: false },
     { type: 'object', required: ['id', 'kind', 'through'], properties: { id: memberIdSchema, kind: { const: 'spline' }, through: { type: 'array', minItems: 2, items: memberIdSchema }, construction: { type: 'boolean' } }, additionalProperties: false },
   ],
@@ -1261,7 +1264,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'drawing.derivedView.update': objectSchema(['viewId', 'patch'], { viewId: DRAWING_DERIVED_VIEW_ID_SCHEMA, patch: DRAWING_DERIVED_UPDATE_PATCH_SCHEMA }),
   'drawing.derivedView.delete': objectSchema(['viewId'], { viewId: DRAWING_DERIVED_VIEW_ID_SCHEMA }),
   'drawing.pose.set': objectSchema([], { explodedViewId: { oneOf: [ID_SCHEMA, { type: 'null' }] } }),
-  'drawing.book.initialize': objectSchema([], { title: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, name: { type: 'string', minLength: 1, maxLength: 120 }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA } }),
+  'drawing.book.initialize': objectSchema([], { title: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, widthMm: { type: 'number' }, heightMm: { type: 'number' }, formatName: { type: 'string' }, standard: { type: 'string' }, size: { type: 'string' }, projection: { enum: ['first-angle', 'third-angle'] }, titleBlock: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 120 }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA } }),
   'drawing.sheet.create': objectSchema(['name'], { name: { type: 'string', minLength: 1, maxLength: 120 }, templateId: ID_SCHEMA, widthMm: { type: 'number' }, heightMm: { type: 'number' }, formatName: { type: 'string' }, standard: { type: 'string' }, size: { type: 'string' }, projection: { enum: ['first-angle', 'third-angle'] }, titleBlock: { type: 'string' }, scale: { oneOf: [{ const: 'fit' }, { enum: [...STUDIO_DRAWING_STANDARD_SCALES] }] }, views: { type: 'array', minItems: 1, maxItems: 16, items: DRAWING_VIEW_KEY_SCHEMA }, tangentEdges: { enum: ['visible', 'removed', 'phantom'] }, alignments: { type: 'array', maxItems: 15, items: DRAWING_ALIGNMENT_SCHEMA }, description: { type: 'string', maxLength: 500 }, activate: { type: 'boolean' } }),
   'drawing.sheet.update': objectSchema(['sheetId', 'patch'], { sheetId: ID_SCHEMA, patch: { type: 'object' } }),
   'drawing.sheet.delete': objectSchema(['sheetId'], { sheetId: ID_SCHEMA }),
@@ -2096,6 +2099,9 @@ function refreshConstrainedSketches(project) {
       }
       const resolveDimension = (value) => evaluateStudioV5Expression(value, parameters);
       const resolvePierce = createStudioV5PierceResolver(project, part.id);
+      if (constrained.entities?.some(entity => entity?.kind === 'ellipse')) {
+        fail('SKETCH_ELLIPSE_LINK_REQUIRED', 'An ellipse with geometric constraints requires a linked sketch.', { featureId: feature.id });
+      }
       const structural = validateConstraintSketch(constrained);
       if (structural.length) {
         fail('SKETCH_CONSTRAINTS_INVALID', 'Feature "' + feature.id + '" has an invalid constrained sketch: ' + structural[0].message, { featureId: feature.id, diagnostics: structural });

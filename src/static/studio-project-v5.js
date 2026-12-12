@@ -761,8 +761,8 @@ function validateClassicFeatureProfile(feature, path, parameterValues) {
           fail(STUDIO_V5_FEATURE_INPUT_ERROR_CODES.profileDimension, shapePath + '.r must evaluate above zero.');
         }
       } else if (shape.kind === 'ellipse') {
-        if (!['extrude', 'cut'].includes(feature.type) || shapes.length !== 1 || feature.pattern || feature.onFace) {
-          fail('ELLIPSE_PROFILE_SCOPE', 'An ellipse profile supports one base-plane extrusion or cut. Use a body pattern for repeated solids.');
+        if (!['extrude', 'cut'].includes(feature.type) || shapes.length !== 1 || feature.onFace) {
+          fail('ELLIPSE_PROFILE_SCOPE', 'An ellipse profile requires a base-plane extrusion or cut.');
         }
         for (const key of ['x', 'y', 'rotation']) evaluatedFeatureExpression(shape[key] ?? 0, shapePath + '.' + key, parameterValues);
         for (const key of ['rx', 'ry']) if (!(evaluatedFeatureExpression(shape[key], shapePath + '.' + key, parameterValues) > 0)) {

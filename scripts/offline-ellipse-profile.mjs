@@ -92,6 +92,14 @@ try {
   await field('ellipseOperation').selectOption('cut'); await field('rotation').fill('30'); await field('through').check(); await apply();
   report.checks.visibleThroughCut = await geometry(48000 - expected);
   await page.screenshot({ path: resolve(dirname(reportPath), 'ellipse-cut.png') }); await save('ellipse-cut-ui.mcad');
+  await edit();
+  await field('profilePattern').selectOption('circular');
+  await field('x').fill('23'); await field('rx').fill('10'); await field('ry').fill('5'); await field('rotation').fill('0');
+  await apply();
+  report.checks.circularCut = await geometry(48000 - 2 * Math.PI * 10 * 5 * 8);
+  await edit(); assert.equal(await field('profilePattern').inputValue(), 'circular');
+  await field('profilePattern').selectOption('none'); await apply();
+  report.checks.singleCutRestored = await geometry(48000 - Math.PI * 10 * 5 * 8);
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {
   report.failure = { message: String(error), stack: error?.stack };

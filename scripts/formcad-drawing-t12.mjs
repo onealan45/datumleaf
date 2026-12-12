@@ -103,11 +103,12 @@ async function download(selector, name) {
   report.downloads.push({ name, bytes: bytes.length, sha256: hash(bytes) });
   return path;
 }
-async function inspectPdf(name, expectedText, segmentMm, paper = [420, 297]) {
+async function inspectPdf(name, expectedText, segmentMm, paper = [420, 297], projection) {
   await openPdf();
   const path = await download('#bw-drawing-pdf-download', name + '.pdf');
   const inspectionPath = resolve(output, name + '-inspection.json');
   const command = [resolve(root, 'scripts/formcad-inspect-print.py'), '--pdf', path, '--report', inspectionPath, '--pages', '1'];
+  if (projection) command.push('--plate-projection', projection);
   for (const text of expectedText) command.push('--expect-text', text);
   if (segmentMm !== null) command.push('--expected-mm-segment', String(segmentMm));
   const child = spawnSync(process.env.FORMCAD_PDF_PYTHON ?? 'python', command, { encoding: 'utf8', timeout: 30000, maxBuffer: 1000000 });
@@ -115,7 +116,7 @@ async function inspectPdf(name, expectedText, segmentMm, paper = [420, 297]) {
   const inspection = JSON.parse(await readFile(inspectionPath, 'utf8'));
   assert.equal(inspection.ok, true);
   near(inspection.pages[0].sizeMm[0], paper[0], 0.002); near(inspection.pages[0].sizeMm[1], paper[1], 0.002);
-  return { sha256: inspection.pdf.sha256, inspection: basename(inspectionPath),
+  return { sha256: inspection.pdf.sha256, inspection: basename(inspectionPath), plateProjection: inspection.plateProjection,
     sizeMm: inspection.pages[0].sizeMm, matchingVectorLengthsMm: inspection.pages[0].matchingVectorLengthsMm };
 }
 async function inspectSvg(name, expectedText, segmentMm, paper = [420, 297], { render = false, pdfPage = 1 } = {}) {
@@ -228,12 +229,21 @@ try {
   await page.screenshot({ path: resolve(output, 'updated-bom.png') });
   await page.locator('#bw-bom-close').click();
   await openPdf();
-  const changed = await inspectPdf('changed-150', ['150 mm', 'Scale 1:2', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75);
+  const changed = await inspectPdf('changed-150', ['150 mm', 'Scale 1:2', 'third angle', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75, [420, 297], 'third-angle');
   assert.notEqual(initial.sha256, changed.sha256);
   assert.deepEqual(dimension(state.document).references, authored.references);
   report.checks.edit = { ...changed, modelMm: 150, paperMm: 75, quantities: [2, 1], partNumber: 'T12-REVISED', name: 'T12 revised plate', unchangedPersistentReferences: true,
     svg: await inspectSvg('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75),
     dxf: await inspectDxf('changed-150', ['150 mm', '1\nT12-REVISED\nT12 revised plate\n1\nA'], 75) };
+
+  await openPdf();
+  await page.locator('#bw-drawing-sheet-projection').selectOption('first-angle');
+  await page.locator('#bw-drawing-sheet-apply').click();
+  state = await settled(state.revision);
+  const firstAngleText = ['150 mm', 'Scale 1:2', 'first angle', 'T12-REVISED'];
+  report.checks.firstAngle = { ...await inspectPdf('first-angle', firstAngleText, 75, [420, 297], 'first-angle'),
+    svg: await inspectSvg('first-angle', firstAngleText, 75),
+    dxf: await inspectDxf('first-angle', firstAngleText, 75) };
 
   report.checks.tolerances = { cases: [] };
   const toleranceCases = [
@@ -289,6 +299,7 @@ try {
   await context.close();
   state = await openContext(saved);
   assert.deepEqual(state.document.extensions.drawingAnnotations, expectedAnnotations);
+  assert.equal(state.document.extensions.drawingBook.sheets[0].format.projection, 'first-angle');
   assert.equal(state.document.partDefinitions[0].name, 'T12 revised plate');
   assert.equal(state.document.assemblyDefinitions[0].occurrences[1].suppressed, true);
   await openPdf();
@@ -330,12 +341,49 @@ try {
   report.checks.repairedReference = { ...await inspectPdf('repaired-reference', ['150 0/-0.4 mm', symbols], 75),
     svg: await inspectSvg('repaired-reference', ['150 0/-0.4 mm', symbols], 75),
     dxf: await inspectDxf('repaired-reference', ['150 0/-0.4 mm', symbols], 75) };
-  const sectionProject = createSvgSectionProject(JSON.parse(await readFile(resolve(root, 'tests/cad-corpus/fillet-shell.partmode.json'), 'utf8')));
+  const sectionProject = JSON.parse(await readFile(resolve(root, 'tests/cad-corpus/fillet-shell.partmode.json'), 'utf8'));
   const sectionFixturePath = resolve(output, 'section-fixture.mcad');
   await writeFile(sectionFixturePath, JSON.stringify(sectionProject));
   await context.close();
   state = await openContext(sectionFixturePath, sectionProject.projectId);
-  report.checks.sectionSvgClipping = { ...await inspectPdf('exact-sections', ['Exact sections'], null),
+  await openPdf();
+  const expectedViews = createSvgSectionProject(sectionProject).extensions.drawingViews.derivedViews;
+  const field = key => page.locator('#bw-drawing-derived-view-' + key);
+  for (const view of expectedViews) {
+    const { planes, half, boundary, depthMm } = view.definition;
+    await field('kind').selectOption(view.kind);
+    await field('source').selectOption(view.sourceViewId);
+    await field('name').fill(view.name);
+    if (planes) await field('planes').fill(planes.map(p => [p.origin, p.normal, p.xAxis, p.keepSide].join(' | ')).join('\n'));
+    if (half) {
+      await field('half-axis').selectOption(half.axis);
+      await field('half-side').selectOption(half.side);
+      await field('half-at').fill(String(half.at));
+    }
+    if (boundary) {
+      await field('boundary-kind').selectOption(boundary.kind);
+      for (const key of ['x', 'y', 'radius']) await field('boundary-' + key).fill(String(boundary[key]));
+      await field('depth').fill(String(depthMm));
+    }
+    await field('add').click();
+    state = await settled(state.revision);
+    assert.deepEqual(state.document.extensions.drawingViews.derivedViews.at(-1), view);
+  }
+  await page.locator('#bw-drawing-sheet-template').selectOption('iso-a3-landscape');
+  await page.locator('#bw-drawing-sheet-name').fill('Exact sections');
+  await page.locator('#bw-drawing-sheet-views').selectOption(expectedViews.map(view => view.id));
+  await page.locator('#bw-drawing-pdf-scale').selectOption('1');
+  await page.locator('#bw-drawing-book-initialize').click();
+  state = await settled(state.revision);
+  const sheet = state.document.extensions.drawingBook.sheets[0];
+  assert.equal(sheet.format.size, 'A3');
+  assert.equal(sheet.name, 'Exact sections');
+  assert.deepEqual(sheet.views, expectedViews.map(view => view.id));
+  await page.locator('#bw-drawing-preview-refresh').click();
+  await page.waitForFunction(() => document.querySelector('#bw-drawing-preview-image')?.naturalWidth > 0);
+  await page.screenshot({ path: resolve(output, 'exact-sections-preview.png') });
+  report.checks.sectionSvgClipping = { authoredInUi: expectedViews.map(view => view.kind),
+    ...await inspectPdf('exact-sections', ['Exact sections'], null),
     svg: await inspectSvg('exact-sections', ['Exact sections'], null, [420,297], { render: true }),
     dxf: await inspectDxf('exact-sections', ['Exact sections'], null, [420,297], { sections: true }) };
   assert(report.checks.sectionSvgClipping.svg.clipCount >= 3);

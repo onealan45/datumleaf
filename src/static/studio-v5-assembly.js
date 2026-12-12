@@ -88,7 +88,7 @@ export function studioV5RotationMatrix(axisInput, degrees) {
   ];
 }
 
-function rotateAround(matrix, pivot) {
+export function rotateAround(matrix, pivot) {
   return studioV5MultiplyMatrices(
     studioV5TranslationMatrix(pivot),
     studioV5MultiplyMatrices(matrix, studioV5TranslationMatrix(multiply(pivot, -1))),
@@ -644,9 +644,15 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
     const aggregateDegreesOfFreedom = new Map(degreesOfFreedom);
     for (const child of nestedSolutions) for (const [occurrenceId, value] of child.degreesOfFreedom) aggregateDegreesOfFreedom.set(occurrenceId, value);
     const aggregateUsedLastValid = usedLastValid || nestedSolutions.some((child) => child.usedLastValid);
+    const motionAxes = new Map();
+    for (const mate of adaptedMates) {
+      if (mate.kind !== 'revolute' && mate.kind !== 'slider') continue;
+      motionAxes.set(mate.id, mate.frames.map((frame, index) =>
+        transformedFrame(frame, transforms.get(mate.occurrenceIds[index]))));
+    }
     solving.delete(owningAssemblyId);
     const solution = {
-      assembly, directById, transforms, degreesOfFreedom: aggregateDegreesOfFreedom, errors: aggregateErrors,
+      assembly, directById, transforms, motionAxes, degreesOfFreedom: aggregateDegreesOfFreedom, errors: aggregateErrors,
       conflicts: aggregateConflicts, redundantMateIds: aggregateRedundantMateIds,
       residuals: aggregateResiduals,
       subassemblies, leafOccurrences, usedLastValid: aggregateUsedLastValid, matePasses,

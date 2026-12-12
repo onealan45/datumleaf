@@ -25,6 +25,7 @@
   const helpDialog = $('bw-help');
   const { createStudioCommandSearch } = await import('/static/studio-command-search.js');
   const { studioDisplayUnits, formatStudioQuantity } = await import('/static/studio-units.js');
+  const { FORMCAD_EQUIPMENT_FAMILIES, createEquipmentProject } = await import('/static/formcad-equipment.js');
   let commandSearchUi = null;
   let sharedDefinitionReturn = null;
   const SEEDED = 'bw-studio-v2-seeded';
@@ -770,6 +771,12 @@
     orbit.enabled = false;
   });
   transformControls.addEventListener('mouseUp', () => {
+    const preview = transformPreview;
+    if (preview?.command === 'assembly-transform' && !preview.dragResult) {
+      preview.anchorMatrix.decompose(preview.object.position, preview.object.quaternion, preview.object.scale);
+      preview.object.updateMatrixWorld(true);
+      requestSceneRender();
+    }
     orbit.enabled = true;
     setTimeout(() => { gizmoPointerActive = false; }, 0);
   });
@@ -962,8 +969,9 @@
   bindOrbitEvents(orbit);
   transformControls.addEventListener('mouseDown', beginInteractiveResolution);
   transformControls.addEventListener('mouseUp', endInteractiveResolution);
-  appEl?.addEventListener('pointerdown', beginInteractiveResolution, { capture: true });
-  appEl?.addEventListener('pointerup', endInteractiveResolution, { capture: true });
+  stage.addEventListener('pointerdown', beginInteractiveResolution, { capture: true });
+  window.addEventListener('pointerup', endInteractiveResolution, { capture: true });
+  window.addEventListener('pointercancel', endInteractiveResolution, { capture: true });
   new ResizeObserver(resize).observe(stage);
   let stageVisible = true;
   new IntersectionObserver((entries) => {
@@ -974,7 +982,7 @@
     appEl?.addEventListener(eventName, requestSceneRender, { capture: true });
   }
   renderer.setAnimationLoop(() => {
-    if (!stageVisible) return;
+    if (!stageVisible || $('bw-bom-workspace')?.hidden === false) return;
     const controlsChanged = orbit.update();
     if (!sceneRenderDirty && !controlsChanged) return;
     sceneRenderDirty = false;
@@ -1444,6 +1452,7 @@
     if (options.filename) request.filename = String(options.filename);
     if (options.units) request.units = String(options.units);
     if (options.mode) request.mode = options.mode;
+    if (options.travel) request.travel = deepCopy(options.travel);
     if (options.selection) request.selection = deepCopy(options.selection);
     if (options.documentHash) request.documentHash = String(options.documentHash);
     if (options.targetOccurrenceId) request.targetOccurrenceId = String(options.targetOccurrenceId);
@@ -13032,15 +13041,42 @@
       v5Fields.innerHTML = field('Assembly name', 'name', part.name + ' assembly', { wide: true }) + field('First occurrence name', 'occurrenceName', part.name + ':1', { wide: true }) +
         '<label class="is-wide"><input type="checkbox" name="fixed" checked /> Fix first component at its current origin</label>';
     } else if (command === 'insert') {
-      v5Fields.innerHTML = selectField('Definition', 'definition', definitions, definitions[0]?.id) + field('Occurrence name', 'name', 'Component:' + (occurrences.length + 1), { wide: true }) +
-        '<p class="is-wide">Choose a definition already in this assembly or another part saved in this browser.</p>' +
+      v5Fields.innerHTML = selectField('Definition', 'definition', definitions, definitions[0]?.id, true) + field('Occurrence name', 'name', 'Component:' + (occurrences.length + 1), { wide: true }) +
+        '<div class="is-wide" id="bw-equipment-spec" hidden></div>' +
         field('X', 'x', 0) + field('Y', 'y', 0) + field('Z', 'z', 0) + '<label class="is-wide"><input type="checkbox" name="fixed" /> Fix at base transform</label>';
       const definitionControl = v5Fields.querySelector('[name="definition"]');
+      const library = document.createElement('optgroup');
+      library.label = '設備零件庫 · Equipment';
+      for (const family of FORMCAD_EQUIPMENT_FAMILIES) {
+        const option = new Option(family.name, 'equipment:' + family.id);
+        option.dataset.partName = family.name;
+        library.appendChild(option);
+      }
+      definitionControl.appendChild(library);
       void loadSavedPartDefinitionOptions(definitionControl);
+      let suggested = v5Fields.querySelector('[name="name"]').value;
       definitionControl.addEventListener('change', () => {
         const partName = definitionControl.selectedOptions[0]?.dataset.partName;
         const occurrenceName = v5Fields.querySelector('[name="name"]');
-        if (partName && /^Component:\d+$/.test(occurrenceName.value)) occurrenceName.value = partName + ':' + (occurrences.length + 1);
+        if (occurrenceName.value === suggested) {
+          suggested = (partName || 'Component') + ':' + (occurrences.length + 1);
+          occurrenceName.value = suggested;
+        }
+        const family = FORMCAD_EQUIPMENT_FAMILIES.find(item => definitionControl.value === 'equipment:' + item.id);
+        const spec = $('bw-equipment-spec');
+        spec.hidden = !family;
+        spec.replaceChildren();
+        v5Error.textContent = '';
+        if (!family) return;
+        const prefix = 'FC-' + family.id.toUpperCase();
+        const used = new Set(candidate.partDefinitions.map(part => part.metadata?.partNumber));
+        let number = prefix;
+        for (let i = 2; used.has(number); i++) number = prefix + '-' + i;
+        spec.innerHTML = '<p class="is-wide">' + attr(family.description) + ' · mm</p>' +
+          field('料號 PN', 'equipmentNumber', number, { wide: true }) +
+          Object.entries(family.parameters).filter(([,value]) => typeof value === 'number')
+            .map(([key, value]) => field(key, 'equipment-' + key, value)).join('') +
+          '<p class="is-wide">' + attr(family.limitations.join(' ')) + '</p>';
       });
     } else if (command === 'smart-fastener') {
       const plan = smartPrepared.plan;
@@ -13352,7 +13388,23 @@
     if (command === 'insert') {
       const selection = form.elements.namedItem('definition').value;
       let definition;
-      if (selection.startsWith('saved-project:')) {
+      if (selection.startsWith('equipment:')) {
+        const familyId = selection.slice('equipment:'.length);
+        const partNumber = form.elements.namedItem('equipmentNumber').value.trim();
+        if (!partNumber || candidate.partDefinitions.some(part => part.metadata?.partNumber === partNumber)) {
+          throw new Error('請輸入未使用的料號。要共用零件，請選取組合件中的既有定義。');
+        }
+        const overrides = {};
+        for (const input of form.querySelectorAll('#bw-equipment-spec input[name^="equipment-"]')) {
+          const key = input.name.slice('equipment-'.length);
+          if (!input.value.trim() || !Number.isFinite(Number(input.value))) throw new Error(key + ' 必須為數字。');
+          overrides[key] = Number(input.value);
+        }
+        const source = createEquipmentProject(familyId, overrides, { partNumber });
+        const partId = 'part-equipment-' + newId();
+        candidate = v5RuntimeTools.importStudioV5PartDefinition(candidate, source, { partId });
+        definition = { kind: 'part', partId };
+      } else if (selection.startsWith('saved-project:')) {
         const sourceProjectId = selection.slice('saved-project:'.length);
         const sourceProject = v5Dialog.__savedPartProjects?.get(sourceProjectId);
         if (!sourceProject) throw new Error('That saved part is no longer available. Reopen Insert component.');
@@ -13682,6 +13734,36 @@
     else v5Dialog?.removeAttribute('open');
   }
 
+  function appendProfilePatternFields(pattern) {
+    v5Fields.insertAdjacentHTML('beforeend', '<label>Profile pattern<select name="profilePattern"><option value="none">None</option><option value="linear">Linear</option><option value="circular">Circular</option></select></label>'
+      + '<label>Count<input name="profileCount" maxlength="500" /></label>'
+      + '<label><span></span><input name="profileX" maxlength="500" /></label>'
+      + '<label><span></span><input name="profileY" maxlength="500" /></label>');
+    const input = key => v5Fields.querySelector('[name="' + key + '"]');
+    const selector = input('profilePattern'), count = input('profileCount'), x = input('profileX'), y = input('profileY');
+    selector.value = pattern?.kind || 'none';
+    count.value = pattern?.n ?? 2;
+    const sync = () => {
+      const circular = selector.value === 'circular';
+      for (const el of [count, x, y]) el.parentElement.style.display = selector.value === 'none' ? 'none' : '';
+      x.parentElement.firstElementChild.textContent = circular ? 'Center X (mm)' : 'ΔX (mm)';
+      y.parentElement.firstElementChild.textContent = circular ? 'Center Y (mm)' : 'ΔY (mm)';
+      x.value = circular ? pattern?.cx ?? 0 : pattern?.dx ?? 10;
+      y.value = circular ? pattern?.cy ?? 0 : pattern?.dy ?? 0;
+    };
+    selector.addEventListener('change', sync);
+    sync();
+  }
+
+  function profilePatternFromForm(form) {
+    const value = key => form.elements.namedItem(key).value.trim();
+    const kind = value('profilePattern');
+    if (kind === 'none') return null;
+    const n = value('profileCount'), x = value('profileX'), y = value('profileY');
+    if (kind === 'linear' && N(x) === 0 && N(y) === 0) throw new Error('A linear profile pattern requires nonzero spacing.');
+    return kind === 'linear' ? { kind, n, dx: x, dy: y } : { kind, n, cx: x, cy: y };
+  }
+
   function renderConstrainedSolidFields(candidate, command, sketch) {
     const part = v5RuntimeTools.studioV5RootPart(candidate);
     const cut = command === 'constrained-cut';
@@ -13693,6 +13775,7 @@
       + '<label>Depth (mm or formula)<input name="height" inputmode="decimal" value="8" maxlength="500" /></label>'
       + (cut ? '<label class="is-wide">Target body<select name="targetBodyId">' + bodies.map((body) => '<option value="' + attribute(body.id) + '"' + (body.id === selectedBodyId ? ' selected' : '') + '>' + escapeHtml(body.name) + '</option>').join('') + '</select></label><label><input name="through" type="checkbox" /> Through all</label>' : '')
       + '<p class="is-wide">The solid stays linked to this sketch. Apply checks the exact geometry before changing your project.</p>';
+    appendProfilePatternFields();
   }
 
   function isEllipseFeature(feature) {
@@ -13716,6 +13799,7 @@
       + '<label class="is-wide">Target body<select name="targetBodyId">' + bodies.map(body => '<option value="' + attribute(body.id) + '"' + (body.id === (feature?.resultPolicy?.targetBodyIds?.[0] || selectedBodyId) ? ' selected' : '') + '>' + escapeHtml(body.name) + '</option>').join('') + '</select></label>'
       + '<label><input name="through" type="checkbox"' + (feature?.through ? ' checked' : '') + ' /> Through all</label>'
       + '<p class="is-wide">Dimensions accept numbers or parameter formulas. The radii and rotation define a closed ellipse.</p>';
+    appendProfilePatternFields(feature?.pattern);
     const sync = () => {
       const isCut = v5Fields.querySelector('[name="ellipseOperation"]').value === 'cut';
       v5Fields.querySelector('[name="targetBodyId"]').disabled = !isCut || Boolean(feature);
@@ -13942,10 +14026,11 @@
         const shape = { ...(previous?.sketch?.shapes?.[0] || {}), kind: 'ellipse', x: value('x'), y: value('y'), rx: value('rx'), ry: value('ry'), rotation: value('rotation') };
         const sketch = { z: value('z'), shapes: [shape] }, plane = value('plane');
         const through = cut && form.elements.namedItem('through').checked;
+        const pattern = profilePatternFromForm(form);
         const operation = previous
-          ? { kind: 'feature.update', input: { featureId, patch: { name, h: height, sketch, plane: { kind: 'base', plane }, through } } }
+          ? { kind: 'feature.update', input: { featureId, patch: { name, h: height, sketch, plane: { kind: 'base', plane }, through, pattern } } }
           : { kind: cut ? 'feature.cut' : 'feature.extrude', input: {
-            id: 'ellipse-' + newId(), name, height, plane, sketch, ...(cut ? { through } : {}),
+            id: 'ellipse-' + newId(), name, height, plane, sketch, ...(pattern ? { pattern } : {}), ...(cut ? { through } : {}),
             resultPolicy: cut ? { kind: 'subtract', targetBodyIds: [value('targetBodyId')], keepTools: false } : { kind: 'new-body', bodyName: name },
           } };
         candidate = agentTools.applyCadTransaction(candidate, { transactionId: 'human-ellipse-' + newId(), expectedRevision: 0, atomic: true, label: name, operations: [operation] }).project;
@@ -13954,11 +14039,12 @@
         const name = form.elements.namedItem('name').value.trim();
         const height = form.elements.namedItem('height').value.trim();
         if (!Number.isFinite(N(height)) || N(height) <= 0) throw new Error('Depth must be a positive length or a valid formula.');
+        const pattern = profilePatternFromForm(form);
         candidate = agentTools.applyCadTransaction(candidate, {
           transactionId: 'human-linked-solid-' + newId(), expectedRevision: 0, atomic: true,
           label: name, operations: [{ kind: cut ? 'feature.cut' : 'feature.extrude', input: {
             id: 'linked-' + (cut ? 'cut-' : 'extrude-') + newId(), name,
-            sketchId: form.elements.namedItem('sketchId').value, height,
+            sketchId: form.elements.namedItem('sketchId').value, height, ...(pattern ? { pattern } : {}),
             ...(cut ? { resultPolicy: { kind: 'subtract', targetBodyIds: [form.elements.namedItem('targetBodyId').value], keepTools: false }, through: form.elements.namedItem('through').checked }
               : { resultPolicy: { kind: 'new-body', bodyName: name } }),
           } }],
@@ -14442,6 +14528,24 @@
   }));
   document.querySelectorAll('[data-assembly-mate]').forEach((button) => button.addEventListener('click', () => openAssemblyCommand('mate', button.dataset.assemblyMate)));
 
+  $('bw-travel-inspection')?.addEventListener('click', async () => {
+    const { openTravelInspection } = await import('/static/studio-travel-inspection.js');
+    const assembly = doc.rootDocument?.kind === 'assembly' ? v5RuntimeTools.studioV5RootAssembly(doc) : null;
+    const revision = documentRevision;
+    const sourceHash = v5RuntimeTools.studioV5CanonicalHash(doc);
+    const current = () => revision === documentRevision && sourceHash === v5RuntimeTools.studioV5CanonicalHash(doc);
+    openTravelInspection({
+      assembly, bodies: lastBodyResults, selectedOccurrenceId, selectedBodies: inspectionResultsForSelection(),
+      inspect: async (travel, pairBodyIds) => {
+        const stale = 'The project changed. Reopen travel inspection.';
+        if (!current()) throw new Error(stale);
+        const result = await kernelCall('inspect-v5', revision, { mode: 'travel', travel, pairBodyIds });
+        if (!current() || result.inspection?.revisionKey !== sourceHash) throw new Error(stale);
+        return result.inspection;
+      },
+    });
+  });
+
   async function executeV5Inspection(inspectionMode) {
     if (!v5RuntimeTools.isStudioV5Project(doc)) throw new Error('Engineering inspection requires a schema-5 project.');
     const selected = inspectionMode === 'measurements' ? [] : inspectionResultsForSelection().map((entry) => entry.bodyId);
@@ -14468,8 +14572,9 @@
     try {
       const result = await executeV5Inspection(inspectionMode);
       const count = result.bodyCount;
-      const interferenceCount = result.pairs.filter((pair) => pair.interferenceVolumeMm3 > 1e-8).length;
-      say(inspectionMode === 'interference' ? interferenceCount + ' interfering pair' + (interferenceCount === 1 ? '' : 's') + ' found.' : inspectionMode === 'clearance' ? 'Exact minimum clearance calculated.' : inspectionMode === 'measurements' ? result.measurementResults.length + ' saved measurement' + (result.measurementResults.length === 1 ? '' : 's') + ' evaluated.' : 'Mass and health updated for ' + count + ' bod' + (count === 1 ? 'y.' : 'ies.'));
+      const interferenceCount = result.pairs.filter((pair) => pair.state === 'interference').length;
+      const contactCount = result.pairs.filter((pair) => pair.state === 'contact').length;
+      say(inspectionMode === 'interference' ? interferenceCount + ' interfering, ' + contactCount + ' touching.' : inspectionMode === 'clearance' ? 'Exact minimum clearance calculated.' : inspectionMode === 'measurements' ? result.measurementResults.length + ' saved measurement' + (result.measurementResults.length === 1 ? '' : 's') + ' evaluated.' : 'Mass and health updated for ' + count + ' bod' + (count === 1 ? 'y.' : 'ies.'));
     } catch (error) {
       say('Inspection failed: ' + String(error?.message || error));
     }
@@ -19118,7 +19223,7 @@
       const preview = $('bw-drawing-preview-image');
       preview.src = drawingPreviewUrl; preview.hidden = false;
       preview.dataset.sourceRevision = String(generated.sourceRevision);
-      $('bw-drawing-preview-status').textContent = (generated.manifest.sheet?.name || 'A4 sheet') + ' · exact active sheet · preview fits the screen; exports retain the specified scale';
+      $('bw-drawing-preview-status').textContent = (generated.manifest.sheet?.name || generated.manifest.sheet?.size) + ' · exact active sheet · preview fits the screen; exports retain the specified scale';
     } catch (error) {
       $('bw-drawing-preview-status').textContent = String(error?.message || error);
     } finally {
@@ -19433,14 +19538,25 @@
   }
   function drawingSheetFormatInput(forPatch = false) {
     const templateId = $('bw-drawing-sheet-template')?.value || 'iso-a4-landscape';
-    if (templateId !== 'custom') return { templateId };
+    const projection = $('bw-drawing-sheet-projection').value;
+    if (templateId !== 'custom') return { templateId, projection };
     const custom = {
       widthMm: Number($('bw-drawing-sheet-width')?.value),
       heightMm: Number($('bw-drawing-sheet-height')?.value),
       formatName: 'Custom ' + $('bw-drawing-sheet-width')?.value + ' x ' + $('bw-drawing-sheet-height')?.value + ' mm',
-      standard: 'Custom', size: 'Custom', projection: 'third-angle', titleBlock: 'custom-default',
+      standard: 'Custom', size: 'Custom', projection, titleBlock: 'custom-default',
     };
     return forPatch ? { customFormat: custom } : custom;
+  }
+  function drawingBookInput() {
+    return {
+      title: (doc.name || 'Part') + ' drawings',
+      name: $('bw-drawing-sheet-name').value,
+      ...drawingSheetFormatInput(),
+      scale: selectedDrawingPdfScale(),
+      views: selectedDrawingSheetViews(),
+      tangentEdges: $('bw-drawing-tangent-edges').value,
+    };
   }
   function drawingNumberList(value) {
     return String(value || '').split(',').map((entry) => entry.trim()).filter(Boolean).map(Number);
@@ -20113,7 +20229,7 @@
     for (const id of ['bw-drawing-sheet-add', 'bw-drawing-sheet-apply', 'bw-drawing-sheet-up', 'bw-drawing-sheet-down', 'bw-drawing-sheet-delete']) $(id).disabled = !book;
     for (const id of ['bw-drawing-alignment-add', 'bw-drawing-alignment-delete']) $(id).disabled = !book;
     if (!book) {
-      if (status) status.textContent = 'No drawing set is initialized. PDF output uses one temporary A4 sheet.';
+      if (status) status.textContent = 'PDF and preview use these settings. Initialize the drawing set to save them and enable SVG and DXF.';
       renderDrawingStandardControls(null, null);
       renderDrawingAnnotationControls(null, null);
       renderDrawingAssociativeDimensionControls(null, null);
@@ -20135,6 +20251,7 @@
     if (!sheet) return;
     if (status) status.textContent = book.sheets.length + ' ordered sheet' + (book.sheets.length === 1 ? '' : 's') + ' · active ' + sheet.name;
     $('bw-drawing-sheet-name').value = sheet.name;
+    $('bw-drawing-sheet-projection').value = sheet.format.projection;
     $('bw-drawing-sheet-template').value = sheet.format.kind === 'template' ? sheet.format.templateId : 'custom';
     $('bw-drawing-sheet-width').value = String(sheet.format.widthMm);
     $('bw-drawing-sheet-height').value = String(sheet.format.heightMm);
@@ -20294,7 +20411,7 @@
     } catch (error) { say('Derived drawing view failed: ' + String(error?.message || error), true); }
   });
   $('bw-drawing-book-initialize')?.addEventListener('click', () => drawingBookCommit('Initialize drawing set', {
-    kind: 'drawing.book.initialize', input: { title: (doc.name || 'Part') + ' drawings', templateId: 'iso-a4-landscape', name: 'Sheet 1', scale: selectedDrawingPdfScale(), views: selectedDrawingSheetViews(), tangentEdges: $('bw-drawing-tangent-edges').value, alignments: [] },
+    kind: 'drawing.book.initialize', input: drawingBookInput(),
   }));
   $('bw-drawing-sheet')?.addEventListener('change', () => drawingBookCommit('Activate drawing sheet', {
     kind: 'drawing.sheet.activate', input: { sheetId: $('bw-drawing-sheet').value },
@@ -20508,20 +20625,24 @@
   async function generateDrawingPdf({ print = false, format = 'pdf' } = {}) {
     const revision = documentRevision;
     const snapshot = structuredClone(doc);
-    const book = currentDrawingBook();
-    const scale = selectedDrawingPdfScale();
-    const viewIds = book ? drawingBookTools.requiredStudioDrawingBookViews(snapshot) : null;
-    const viewRequests = viewIds ? drawingViewTools.resolveStudioDrawingViewRequests(snapshot, viewIds) : null;
-    const generated = await generateDrawingResult(viewRequests, { pdfOutput: true });
-    if (!generated) return null;
     try {
+      const book = currentDrawingBook();
+      const draft = book ? null : drawingBookTools.draftStudioDrawingBook(snapshot, drawingBookInput()).sheets[0];
+      const viewIds = book ? drawingBookTools.requiredStudioDrawingBookViews(snapshot) : draft.views;
+      const viewRequests = drawingViewTools.resolveStudioDrawingViewRequests(snapshot, viewIds);
+      const generated = await generateDrawingResult(viewRequests, { pdfOutput: true });
+      if (!generated) return null;
       if (documentRevision !== revision) throw new Error('The model changed during drawing generation. Generate the drawing again.');
       const bookOutput = format === 'dxf' ? drawingSheetDxfTools.createStudioDrawingBookDxf
         : format === 'svg' ? drawingPdfTools.createStudioDrawingBookSvg : drawingPdfTools.createStudioDrawingBookPdf;
       return {
         ...(book
           ? bookOutput(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print })
-          : drawingPdfTools.createStudioDrawingPdf(generated.response, generated.partName, { scale, includePrintDocument: print })),
+          : drawingPdfTools.createStudioDrawingPdf(generated.response, generated.partName, {
+            project: snapshot, scale: draft.scale, tangentEdges: draft.tangentEdges, projection: draft.format.projection,
+            sheetWidthMm: draft.format.widthMm, sheetHeightMm: draft.format.heightMm, sheetStandard: draft.format.standard,
+            sheetSize: draft.format.size, includePrintDocument: print,
+          })),
         partName: generated.partName,
         sourceRevision: revision,
         response: generated.response,
@@ -20544,7 +20665,7 @@
       $('bw-drawing-pdf')?.close();
       say(generated.manifest.pageCount
         ? generated.manifest.pageCount + '-sheet drawing PDF exported.'
-        : 'Print-ready A4 PDF exported at ' + generated.manifest.scaleLabel + '.');
+        : 'Print-ready PDF exported at ' + generated.manifest.scaleLabel + '.');
     } catch (error) {
       reportDrawingFailure('PDF download failed: ' + String(error?.message || error), { pdfOutput: true });
     } finally {
@@ -20887,6 +21008,8 @@
         const prefix = 'sk' + (existing ? existing.entities.length : 0);
         const recipe = shape.kind === 'rect'
           ? infer.constrainedRectangle({ corner: [shape.ax, shape.ay], opposite: [2 * shape.x - shape.ax, 2 * shape.y - shape.ay], idPrefix: prefix })
+          : shape.kind === 'ellipse'
+          ? infer.constrainedEllipse({ center: [shape.x, shape.y], rx: shape.rx, ry: shape.ry, idPrefix: prefix })
           : infer.constrainedCircle({ center: [shape.x, shape.y], radiusPoint: [shape.x + shape.r, shape.y], idPrefix: prefix });
         if (!recipe) {
           say('Click the opposite corner a little further away (1 mm minimum).');
@@ -20944,6 +21067,10 @@
     function constrainedLoopsToShapes(loops) {
       const shapes = [];
       for (const loop of loops) {
+        if (loop.kind === 'ellipse') {
+          shapes.push({ kind: 'ellipse', x: loop.center[0], y: loop.center[1], rx: loop.rx, ry: loop.ry, rotation: loop.rotation });
+          continue;
+        }
         if (loop.kind === 'circle') { shapes.push({ kind: 'circle', x: loop.center[0], y: loop.center[1], r: loop.r }); continue; }
         const pts = [];
         for (const segment of loop.segments) {
@@ -21140,6 +21267,7 @@
       if (activeSketchDrag) cancelActiveSketchDrag('Sketch drag cancelled because another sketch opened.', false);
       openerEl = (opts && opts.opener) || document.activeElement;
       reusableMemberTarget = opts?.reusableMemberTarget ? deepCopy(opts.reusableMemberTarget) : null;
+      document.querySelector('[data-sktool="ellipse"]').hidden = !reusableMemberTarget;
       deferredCommit = null;
       currentOpType = reusableMemberTarget ? 'sketch-members' : f.type;
       isNew = reusableMemberTarget
@@ -21214,6 +21342,7 @@
       for (const poly of refOutline) for (const p of poly) { xs.push(p[0]); ys.push(p[1]); }
       for (const s of f.sketch.shapes) {
         if (s.kind === 'rect') { const w = NS(s.w, 1), h = NS(s.h, 1), x = NS(s.x, 0), y = NS(s.y, 0); xs.push(x - w / 2, x + w / 2); ys.push(y - h / 2, y + h / 2); }
+        else if (s.kind === 'ellipse') { const r = Math.max(s.rx, s.ry); xs.push(s.x - r, s.x + r); ys.push(s.y - r, s.y + r); }
         else if (s.kind === 'circle') { const r = NS(s.r, 1), x = NS(s.x, 0), y = NS(s.y, 0); xs.push(x - r, x + r); ys.push(y - r, y + r); }
         else if (s.kind === 'poly') for (const p of s.pts) { xs.push(p[0]); ys.push(p[1]); }
       }
@@ -21620,6 +21749,7 @@
           : t === 'trim' ? 'Trim · click the span to remove'
           : t === 'extend' ? 'Extend · click the free endpoint of a line or arc'
           : t === 'construction' ? 'Construction line · specify first point'
+          : t === 'ellipse' ? 'Ellipse · specify center'
           : t === 'spline' ? 'Spline · specify first point'
           : null;
         setSketchingMode(t, prompt);
@@ -21954,6 +22084,12 @@
       }
     }
 
+    function drawConstrainedEllipse(path, entity, at) {
+      const [cx, cy] = toPx(...at(entity.center)), [ax, ay] = toPx(...at(entity.a)), [bx, by] = toPx(...at(entity.b));
+      path.moveTo(ax, ay);
+      path.ellipse(cx, cy, Math.hypot(ax - cx, ay - cy), Math.hypot(bx - cx, by - cy), Math.atan2(ay - cy, ax - cx), 0, Math.PI * 2);
+    }
+
     function drawReusableMemberContext() {
       const entities = liveReusableContextResolved
         ? liveReusableContextEntities
@@ -21979,6 +22115,8 @@
           const [ax, ay] = toPx(...at(entity.a));
           const [bx, by] = toPx(...at(entity.b));
           ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        } else if (entity.kind === 'ellipse') {
+          ctx.beginPath(); drawConstrainedEllipse(ctx, entity, at); ctx.stroke();
         } else if (entity.kind === 'circle') {
           const [cx, cy] = toPx(...at(entity.center));
           const radius = Math.max(0.05, Number(entity.solvedR ?? entity.r));
@@ -22179,6 +22317,8 @@
           const [ax, ay] = toPx(...at(entity.a));
           const [bx, by] = toPx(...at(entity.b));
           path.moveTo(ax, ay); path.lineTo(bx, by);
+        } else if (entity.kind === 'ellipse') {
+          drawConstrainedEllipse(path, entity, at);
         } else if (entity.kind === 'circle') {
           const solved = byId.get(entity.id);
           const radius = Math.max(0.05, solved?.solvedR ?? NS(entity.r, 1)) * view.pxPerMm;
@@ -22352,6 +22492,9 @@
         const w = NS(s.w, 1), h = NS(s.h, 1), x = NS(s.x, 0), y = NS(s.y, 0);
         const [px, py] = toPx(x - w / 2, y + h / 2);
         ctx.rect(px, py, w * view.pxPerMm, h * view.pxPerMm);
+      } else if (s.kind === 'ellipse') {
+        const [px, py] = toPx(s.x, s.y);
+        ctx.ellipse(px, py, s.rx * view.pxPerMm, s.ry * view.pxPerMm, 0, 0, Math.PI * 2);
       } else if (s.kind === 'circle') {
         const [px, py] = toPx(NS(s.x, 0), NS(s.y, 0));
         ctx.arc(px, py, Math.max(0.1, NS(s.r, 1)) * view.pxPerMm, 0, Math.PI * 2);
@@ -23039,6 +23182,18 @@
       } else if (tool === 'rect') {
         if (!pending) pending = { kind: 'rect', ax: mx, ay: my, x: mx, y: my, w: 0, h: 0 };
         else commitPending();
+      } else if (tool === 'ellipse' && reusableMemberTarget) {
+        if (!pending) {
+          pending = { kind: 'ellipse', x: mx, y: my, rx: 0, ry: 0 };
+          setSketchingMode('ellipse', 'Ellipse · specify a corner of the bounding box');
+        } else {
+          pending.rx = Math.abs(mx - pending.x); pending.ry = Math.abs(my - pending.y);
+          if (!pending.rx || !pending.ry) return say('Both ellipse radii must be positive.');
+          const ellipse = pending;
+          pending = null;
+          materializeConstrainedRecipe(ellipse);
+          setTool('ellipse');
+        }
       } else if (tool === 'circle') {
         if (!pending) pending = { kind: 'circle', x: mx, y: my, r: 0 };
         else commitPending();
@@ -23096,6 +23251,8 @@
         pending.h = Math.abs(my - pending.ay);
         pending.x = (mx + pending.ax) / 2;
         pending.y = (my + pending.ay) / 2;
+      } else if (pending.kind === 'ellipse') {
+        pending.rx = Math.abs(mx - pending.x); pending.ry = Math.abs(my - pending.y);
       } else if (pending.kind === 'circle') {
         pending.r = Math.hypot(mx - pending.x, my - pending.y);
       } else if (pending.kind === 'offset') {
@@ -23465,7 +23622,7 @@
         drag: sketchDragTelemetrySnapshot(),
       }),
       setSemanticTool: (toolId) => {
-        if (!feature || !['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].includes(toolId)) return false;
+        if (!feature || (toolId === 'ellipse' && !reusableMemberTarget) || !['line', 'construction', 'arc', 'ellipse', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].includes(toolId)) return false;
         setTool(toolId);
         return true;
       },
@@ -23493,6 +23650,7 @@
           : tool === 'trim' ? 'Trim · click the span to remove'
           : tool === 'extend' ? 'Extend · click the free endpoint of a line or arc'
           : tool === 'construction' ? 'Construction line · specify first point'
+          : tool === 'ellipse' ? 'Ellipse · specify center'
           : tool === 'spline' ? 'Spline · specify first point'
           : null });
         draw2d();
@@ -26339,7 +26497,9 @@
         '<p class="ctx-stat">B-rep health: ' + (aggregate.valid ? 'valid' : 'review required') + '</p>' +
         (lastInspection.errors?.length ? '<p class="err-msg">' + escapeHtml(lastInspection.errors[0].message) + (lastInspection.errors.length > 1 ? ' · ' + (lastInspection.errors.length - 1) + ' more' : '') + '</p>' : '') +
         (pairs.length ? '<div class="inspection-results">' + pairs.map((pair) => '<p class="ctx-stat">' + escapeHtml(pair.leftBodyId) + ' ↔ ' + escapeHtml(pair.rightBodyId) + ': ' +
-          (pair.interferenceVolumeMm3 > 1e-8 ? formatStudioQuantity(pair.interferenceVolumeMm3, 'mm³', doc) + ' interference' : formatStudioQuantity(pair.minimumClearanceMm ?? 0, 'mm', doc) + ' clearance') + '</p>').join('') + '</div>' : '') +
+          (pair.state === 'interference' ? formatStudioQuantity(pair.interferenceVolumeMm3, 'mm³', doc) + ' interference'
+            : pair.state === 'contact' ? (document.documentElement.lang === 'en' ? 'Contact · no volume overlap' : '接觸 · 無體積重疊')
+            : formatStudioQuantity(pair.minimumClearanceMm, 'mm', doc) + ' clearance') + '</p>').join('') + '</div>' : '') +
         (lastInspection.measurementResults?.length ? '<div class="inspection-results">' + lastInspection.measurementResults.map((measurement) => '<p class="ctx-stat">' + escapeHtml(measurement.name) + ': ' +
           (measurement.valid ? escapeHtml(formatStudioQuantity(measurement.value, measurement.unit, doc)) : escapeHtml(measurement.error)) + '</p>').join('') + '</div>' : '') +
         '<div class="ctx-body-actions"><button type="button" data-inspection-context="clear">Close results</button></div>';

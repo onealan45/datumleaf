@@ -132,6 +132,7 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
   let baseline = '';
   let dirty = false;
   let projectId = null;
+  let occurrenceChoices = [];
   const definitionKey = (kind, id) => JSON.stringify([kind, id]);
   const definition = () => (selection?.kind === 'part' ? getProject().partDefinitions : getProject().assemblyDefinitions).find((entry) => entry.id === selection?.id);
   const fingerprint = (entry) => JSON.stringify([entry?.id, entry?.name, entry?.metadata]);
@@ -215,10 +216,20 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
       const project = getProject();
       if (projectId !== project.projectId) { projectId = project.projectId; selection = null; selectedRow = null; dirty = false; }
       bom = createStudioBom(project);
-      const previous = $('occurrence').value; $('occurrence').replaceChildren();
-      for (const assembly of project.assemblyDefinitions) for (const occurrence of assembly.occurrences) { const option = document.createElement('option'); option.value = JSON.stringify([assembly.id, occurrence.id]); option.textContent = assembly.name + ' / ' + occurrence.name + ' [' + occurrence.id + ']'; $('occurrence').append(option); }
-      if ([...$('occurrence').options].some((option) => option.value === previous)) $('occurrence').value = previous;
-      if (!$('occurrence').options.length) { const option = document.createElement('option'); option.value = ''; option.textContent = t('noOccurrence'); $('occurrence').append(option); }
+      const choices = project.assemblyDefinitions.flatMap(assembly => assembly.occurrences.map(occurrence => ({
+        id: JSON.stringify([assembly.id, occurrence.id]),
+        label: assembly.name + ' / ' + occurrence.name + ' [' + occurrence.id + ']',
+      })));
+      if (!choices.length) choices.push({ id: '', label: t('noOccurrence') });
+      if (choices.length !== occurrenceChoices.length || choices.some(({ id, label }, index) =>
+        occurrenceChoices[index].id !== id || occurrenceChoices[index].label !== label)) {
+        const select = $('occurrence');
+        const previous = select.value;
+        const fragment = document.createDocumentFragment();
+        for (const { id, label } of choices) fragment.append(new Option(label, id, false, id === previous));
+        select.replaceChildren(fragment);
+        occurrenceChoices = choices;
+      }
       renderOccurrenceState();
       $('definition').replaceChildren();
       for (const kind of ['part', 'assembly']) for (const entry of kind === 'part' ? project.partDefinitions : project.assemblyDefinitions) { const option = document.createElement('option'); option.value = definitionKey(kind, entry.id); option.textContent = entry.name + ' [' + (entry.metadata?.partNumber || entry.id) + ']'; $('definition').append(option); }
@@ -255,7 +266,7 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
       const patch = Object.fromEntries(fields.map((key) => [key, $(key).value])); patch.properties = properties;
       dirty = false;
       commitProject('Edit BOM engineering properties', (project) => updateStudioBomDefinition(project, selection, patch));
-      refresh(); notify(t('saved'));
+      notify(t('saved'));
     } catch (error) { dirty = true; $('error').textContent = String(error?.message || error); }
   });
   $('occurrence').addEventListener('change', renderOccurrenceState);

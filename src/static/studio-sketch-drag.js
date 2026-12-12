@@ -37,7 +37,7 @@ function deepFreeze(value, seen = new Set()) {
 function entityPointReferences(entity) {
   if (entity.kind === 'line') return [entity.a, entity.b];
   if (entity.kind === 'circle') return [entity.center];
-  if (entity.kind === 'arc') return [entity.center, entity.a, entity.b];
+  if (entity.kind === 'arc' || entity.kind === 'ellipse') return [entity.center, entity.a, entity.b];
   if (entity.kind === 'spline') return entity.through || [];
   return [];
 }

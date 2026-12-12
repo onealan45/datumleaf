@@ -1,4 +1,4 @@
-import { solveStudioV5Assembly } from './studio-v5-assembly.js';
+import { rotateAround, solveStudioV5Assembly, studioV5MultiplyMatrices, studioV5RotationMatrix, studioV5TranslationMatrix } from './studio-v5-assembly.js';
 
 export const STUDIO_ASSEMBLY_DRAG_SCHEMA = 'partmode.assembly-drag/v1';
 
@@ -49,7 +49,45 @@ function sameTransform(left, right, tolerance = 1e-7) {
   return !transformChanged(left, right, tolerance);
 }
 
-export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform) {
+export function studioTravelDrivers(assembly) {
+  const fixed = new Set(assembly.occurrences.filter(entry => entry.fixed).map(entry => entry.id));
+  const suppressed = new Set(assembly.occurrences.filter(entry => entry.suppressed).map(entry => entry.id));
+  for (const mate of assembly.mates) {
+    if (!mate.suppressed && mate.kind === 'fixed') for (const id of mate.occurrenceIds) fixed.add(id);
+  }
+  const drivers = [];
+  for (const mate of assembly.mates) {
+    if (mate.suppressed || !['slider', 'revolute'].includes(mate.kind) || mate.occurrenceIds.some(id => suppressed.has(id))) continue;
+    const [a, b] = mate.occurrenceIds;
+    if (fixed.has(a) === fixed.has(b)) continue;
+    drivers.push({ mateId: mate.id, name: mate.name, occurrenceId: fixed.has(a) ? b : a,
+      anchorIndex: fixed.has(a) ? 0 : 1, unit: mate.kind === 'slider' ? 'mm' : '°' });
+  }
+  return drivers;
+}
+
+export function studioTravelPlan(solution, travel) {
+  const { mateId, start, end, count } = travel || {};
+  const driver = studioTravelDrivers(solution.assembly).find(entry => entry.mateId === mateId);
+  if (!driver || solution.errors.length || solution.usedLastValid) {
+    throw dragError('ASSEMBLY_TRAVEL_INVALID', 'Select a solved slider or revolute mate with one fixed component.');
+  }
+  if (![start, end, end - start].every(Number.isFinite) || start === end || !Number.isInteger(count) || count < 2 || count > 101) {
+    throw dragError('ASSEMBLY_TRAVEL_RANGE', 'Enter two different finite offsets and 2 to 101 samples.');
+  }
+  const { origin, direction } = solution.motionAxes.get(mateId)[driver.anchorIndex];
+  const initial = solution.transforms.get(driver.occurrenceId);
+  const targets = Array.from({ length: count }, (_, index) => {
+    const offset = index === count - 1 ? end : start + (end - start) * (index / (count - 1));
+    const delta = driver.unit === 'mm'
+      ? studioV5TranslationMatrix(direction.map(value => value * offset))
+      : rotateAround(studioV5RotationMatrix(direction, offset), origin);
+    return { offset, transform: studioV5MultiplyMatrices(delta, initial) };
+  });
+  return { driver, targets };
+}
+
+export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform, resolveBodyReference) {
   if (project?.schemaVersion !== 5 || project.rootDocument?.kind !== 'assembly') {
     throw dragError('ASSEMBLY_DRAG_DOCUMENT_REQUIRED', 'Drag with mates requires an active schema-5 assembly document.');
   }
@@ -73,9 +111,11 @@ export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform
   const drivenOccurrence = drivenAssembly.occurrences.find((entry) => entry.id === occurrenceId);
   drivenOccurrence.baseTransform = target;
   drivenOccurrence.fixed = true;
-  const drivenSolution = solveStudioV5Assembly(driven, assemblyId);
+  const drivenSolution = solveStudioV5Assembly(driven, assemblyId, { resolveBodyReference });
   if (drivenSolution.errors.length || drivenSolution.usedLastValid) {
-    throw dragError('ASSEMBLY_DRAG_UNSATISFIED', 'The mate graph cannot satisfy the requested component drag.', {
+    const ids = [...new Set(drivenSolution.conflicts.flat())];
+    const reason = ids.length ? ids.join(', ') : drivenSolution.errors[0]?.message;
+    throw dragError('ASSEMBLY_DRAG_UNSATISFIED', 'The mate graph cannot satisfy the requested component drag.' + (reason ? ' · ' + reason : ''), {
       errors: clone(drivenSolution.errors),
       conflicts: clone(drivenSolution.conflicts),
     });
@@ -94,7 +134,7 @@ export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform
     occurrence.baseTransform = [...solved];
     occurrenceTransforms[occurrence.id] = [...solved];
   }
-  const settled = solveStudioV5Assembly(candidate, assemblyId);
+  const settled = solveStudioV5Assembly(candidate, assemblyId, { resolveBodyReference });
   if (settled.errors.length || settled.usedLastValid) {
     throw dragError('ASSEMBLY_DRAG_SETTLEMENT_FAILED', 'The mate-driven placement did not remain valid after removing the temporary drag driver.', {
       errors: clone(settled.errors),

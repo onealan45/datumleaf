@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { layoutStudioDrawingPdf, STUDIO_DRAWING_SCALES } from '../src/static/studio-drawing-pdf.js';
 import { createStudioDrawingSvg, STUDIO_DRAWING_SVG_SCALES } from '../src/static/studio-drawing-svg.js';
-import { initializeStudioDrawingBook, inspectStudioDrawingBook, STUDIO_DRAWING_STANDARD_SCALES } from '../src/static/studio-drawing-book.js';
+import { initializeStudioDrawingBook, inspectStudioDrawingBook, updateStudioDrawingSheet, STUDIO_DRAWING_STANDARD_SCALES } from '../src/static/studio-drawing-book.js';
 import { createEmptyStudioV5PartProject } from '../src/static/studio-project-v5.js';
 import { cadCapabilityManifest } from '../src/static/studio-agent-service.js';
 
@@ -54,6 +54,43 @@ test('aligned layout uses the same bounded scale sequence', () => {
   assertInside(layout);
   assert.throws(() => layoutStudioDrawingPdf(equipmentViews(), { ...options, scale: 0.01 }),
     error => error.code === 'DRAWING_SCALE_DOES_NOT_FIT');
+});
+
+test('first and third angle place the same geometry on opposite sides of the front view', () => {
+  for (const projection of ['first-angle', 'third-angle']) {
+    for (const alignments of [[], [
+      { parentView: 'front', childView: 'top', axis: 'vertical', gapMm: 10 },
+      { parentView: 'front', childView: 'right', axis: 'horizontal', gapMm: 8 },
+    ]]) {
+      const layout = layoutStudioDrawingPdf(equipmentViews(), { ...a3, projection, alignments, scale: 0.0005 });
+      const [front, top, right] = layout.placements;
+      assertInside(layout);
+      assert.equal(front.width, 108191.5 * 0.0005);
+      assert.equal(top.x, front.x);
+      assert.equal(right.y, front.y);
+      if (projection === 'first-angle') {
+        assert(top.y > front.y + front.height);
+        assert(right.x + right.width < front.x);
+      } else {
+        assert(top.y + top.height < front.y);
+        assert(right.x > front.x + front.width);
+      }
+      for (const relation of layout.alignmentEvidence) assert(Math.abs(relation.measuredGapMm - relation.gapMm) < 1e-8);
+    }
+  }
+});
+
+test('template and custom sheets preserve their projection across edits and reopening', () => {
+  for (const format of [{ templateId: 'iso-a2-landscape' }, { widthMm: 594, heightMm: 420 }]) {
+    const project = initializeStudioDrawingBook(createEmptyStudioV5PartProject(), { ...format, projection: 'first-angle' });
+    const sheet = inspectStudioDrawingBook(JSON.parse(JSON.stringify(project))).sheets[0];
+    assert.equal(sheet.format.projection, 'first-angle');
+    assert.equal(sheet.format.widthMm, 594);
+    const update = patch => inspectStudioDrawingBook(updateStudioDrawingSheet(project, { sheetId: sheet.id, patch })).sheets[0];
+    assert.equal(update({ templateId: 'iso-a3-landscape' }).format.projection, 'first-angle');
+    assert.equal(update({ projection: 'third-angle' }).format.projection, 'third-angle');
+    assert.throws(() => update({ projection: 'second-angle' }), error => error.code === 'DRAWING_BOOK_INPUT_INVALID');
+  }
 });
 
 test('legacy SVG accounts for the isometric view when fitting its A4 sheet', () => {

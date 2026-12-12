@@ -113,6 +113,15 @@ try {
   report.checks.visibleThroughCut = await geometry(19200 - 6560 / 3);
   await page.screenshot({ path: resolve(dirname(reportPath), 'spline-cut.png') });
   await download('#bw-save-file', 'spline-cut-ui.mcad');
+  await page.locator('#bw-undo').click(); await geometry(19200);
+  await linkedCommand('cut'); await page.locator('#bw-v5-command-form [name="through"]').check();
+  await page.locator('[name="profilePattern"]').selectOption('linear');
+  await page.locator('[name="profileX"]').fill('-26');
+  await apply();
+  report.checks.patternedThroughCut = await geometry(19200 - 2 * 6560 / 3);
+  const repeated = await download('#bw-save-file', 'spline-array.mcad');
+  await open(repeated);
+  assert.deepEqual(await geometry(19200 - 2 * 6560 / 3), report.checks.patternedThroughCut);
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {
   report.failure = { message: String(error), stack: error?.stack };

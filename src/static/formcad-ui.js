@@ -72,7 +72,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Width':'寬度', 'Height':'高度', 'Depth':'深度', 'Length':'長度', 'Thickness':'厚度',
     'Insert component':'插入零組件', 'Component':'零組件', 'Mate':'配合', 'Mates':'配合',
     'Add mate':'新增配合', 'Edit in context':'組合件內編輯', 'Exploded view':'爆炸圖',
-    'Section view':'剖面視圖', 'Interference':'干涉檢查', 'Clearance':'間隙', 'Measure':'量測',
+    'Section view':'剖面視圖', 'Interference':'干涉檢查', 'Travel check':'行程檢查', 'Clearance':'間隙', 'Measure':'量測',
     'Inspect':'檢查', 'Inspection':'工程檢查', 'Fit':'縮放至適當大小', 'Fit view':'縮放至適當大小',
     'Front':'前視', 'Top':'上視', 'Right':'右視', 'Left':'左視', 'Back':'後視', 'Bottom':'下視',
     'Isometric':'等角', 'Perspective':'透視', 'Orthographic':'正交', 'Grid':'格線',

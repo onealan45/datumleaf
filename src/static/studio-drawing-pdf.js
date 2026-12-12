@@ -1016,10 +1016,20 @@ function alignedLayout(views, options, sheet) {
   const availableHeight = sheet.heightMm - margin * 2 - titleSpace;
   if (availableWidth <= 0 || availableHeight <= 0) fail('DRAWING_SHEET_INVALID', 'Drawing sheet has no usable aligned-view area.');
   const authored = validatedAlignments(options.alignments, views);
-  const alignments = authored.length ? authored : views.slice(1).map((entry, index) => ({
-    parentView: views[index].view, childView: entry.view, axis: 'horizontal', gapMm: 12,
-  }));
   const byId = new Map(views.map((entry) => [entry.view, entry]));
+  const alignments = [...authored];
+  if (!authored.length && byId.has('front')) {
+    for (const childView of ['right', 'left', 'top', 'bottom', 'back']) {
+      if (!byId.has(childView)) continue;
+      const parentView = childView === 'back' && byId.has('right') ? 'right' : 'front';
+      const axis = childView === 'top' || childView === 'bottom' ? 'vertical' : 'horizontal';
+      alignments.push({ parentView, childView, axis, gapMm: 12 });
+    }
+  } else if (!authored.length) {
+    for (let index = 1; index < views.length; index++) {
+      alignments.push({ parentView: views[index - 1].view, childView: views[index].view, axis: 'horizontal', gapMm: 12 });
+    }
+  }
   const childIds = new Set(alignments.map((entry) => entry.childView));
   const children = new Map();
   for (const entry of alignments) {
@@ -1043,9 +1053,14 @@ function alignedLayout(views, options, sheet) {
           const parentHeight = parent.viewBox[3] * scale;
           const childWidth = child.viewBox[2] * scale;
           const childHeight = child.viewBox[3] * scale;
-          positions.set(child.view, relation.axis === 'horizontal'
-            ? { x: parentPosition.x + parentWidth + relation.gapMm, y: parentPosition.y + (parentHeight - childHeight) / 2 }
-            : { x: parentPosition.x + (parentWidth - childWidth) / 2, y: parentPosition.y - relation.gapMm - childHeight });
+          const reverse = byId.has('front') && (sheet.projection === 'first-angle') !== (child.view === 'left' || child.view === 'bottom');
+          const horizontal = relation.axis === 'horizontal';
+          const dx = reverse ? -childWidth - relation.gapMm : parentWidth + relation.gapMm;
+          const dy = reverse ? parentHeight + relation.gapMm : -childHeight - relation.gapMm;
+          positions.set(child.view, {
+            x: parentPosition.x + (horizontal ? dx : (parentWidth - childWidth) / 2),
+            y: parentPosition.y + (horizontal ? (parentHeight - childHeight) / 2 : dy),
+          });
           queue.push(child.view);
         }
       }
@@ -1097,8 +1112,8 @@ function alignedLayout(views, options, sheet) {
       parentCenter: [parent.x + parent.width / 2, parent.y + parent.height / 2],
       childCenter: [child.x + child.width / 2, child.y + child.height / 2],
       measuredGapMm: entry.axis === 'horizontal'
-        ? child.x - (parent.x + parent.width)
-        : parent.y - (child.y + child.height),
+        ? Math.max(child.x - parent.x - parent.width, parent.x - child.x - child.width)
+        : Math.max(child.y - parent.y - parent.height, parent.y - child.y - child.height),
     };
   });
   return {
@@ -1181,11 +1196,14 @@ export function layoutStudioDrawingPdf(response, options = {}) {
     placements.push(placement);
     return placement;
   };
-  const frontX = margin + 14;
-  const frontY = sheetHeight - margin - Math.min(30, titleSpace - 4) - frontHeight * scale;
+  const firstAngle = sheet.projection === 'first-angle';
+  const leftX = margin + 14;
+  const bottomY = sheetHeight - margin - Math.min(30, titleSpace - 4);
+  const frontX = leftX + (firstAngle && right ? rightWidth * scale + gap : 0);
+  const frontY = bottomY - frontHeight * scale - (firstAngle && top ? topHeight * scale + gap : 0);
   const frontPlacement = place(front, frontX, frontY);
-  place(top, frontX, frontY - gap - topHeight * scale);
-  if (right) place(right, frontPlacement.x + frontPlacement.width + gap, frontY + frontHeight * scale - right.viewBox[3] * scale);
+  place(top, frontX, firstAngle ? bottomY - topHeight * scale : frontY - gap - topHeight * scale);
+  if (right) place(right, firstAngle ? leftX : frontX + frontPlacement.width + gap, frontY + (frontHeight - right.viewBox[3]) * scale);
   if (iso) place(iso, sheetWidth - margin - isoAreaWidth + 4, margin + 6);
   return {
     schema: STUDIO_DRAWING_PDF_SCHEMA,
@@ -1583,9 +1601,11 @@ function drawingContent(response, partName, layout) {
     commands.push(line(front.x, front.y + front.height + 5, front.x, front.y + front.height + 9));
     commands.push(line(front.x + front.width, front.y + front.height + 5, front.x + front.width, front.y + front.height + 9));
     commands.push(text(fmt(front.source.viewBox[2]), front.x + front.width / 2, front.y + front.height + 5.2, 8, 'center', 'dimensions'));
-    const dimensionX = front.x + front.width + (right?.width || 0) + (right ? layout.gap : 0) + 7;
+    const firstAngle = layout.sheet.projection === 'first-angle';
+    const side = right || front;
+    const dimensionX = firstAngle ? Math.min(front.x, side.x) - 7 : Math.max(front.x + front.width, side.x + side.width) + 7;
     commands.push(line(dimensionX, front.y, dimensionX, front.y + front.height));
-    commands.push(text(fmt(front.source.viewBox[3]), dimensionX + 1.4, front.y + front.height / 2, 8, 'left', 'dimensions'));
+    commands.push(text(fmt(front.source.viewBox[3]), dimensionX + (firstAngle ? -1.4 : 1.4), front.y + front.height / 2, 8, firstAngle ? 'right' : 'left', 'dimensions'));
     if (top) {
       commands.push(line(front.x - 7, top.y, front.x - 7, top.y + top.height));
       commands.push(text(fmt(top.source.viewBox[3]), front.x - 5.6, top.y + top.height / 2, 8, 'left', 'dimensions'));

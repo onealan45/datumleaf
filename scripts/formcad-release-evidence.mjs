@@ -149,6 +149,13 @@ const kinds = {
     dependencies: ['tests/fixtures/g7-automation.mjs', 'scripts/formcad-inspect-print.py'],
     checks: ['initialExternalHoles', 'changedExternalHoles', 'pointerOrbit', 'strokeAndInterference',
       'interferencePositiveControl', 'bom', 'freshOfflineReopen'] },
+  library: { schema: 'datumleaf.offline-equipment-library/v1', verifier: 'scripts/offline-equipment-library.mjs',
+    dependencies: ['src/static/formcad-equipment.js', 'src/static/studio-v5-modeling.js', 'tests/assembly-runtime/two-part-constrained.partmode.json'],
+    checks: ['invalidInput', 'freshReopen'] },
+  travel: { schema: 'datumleaf.offline-travel-inspection/v1', verifier: 'scripts/offline-travel-inspection-smoke.mjs',
+    dependencies: ['tests/fixtures/travel.mjs', 'tests/assembly-runtime/two-part-constrained.partmode.json',
+      'src/static/studio-assembly-drag.js', 'src/static/studio-v5-assembly.js', 'src/static/studio-assembly-constraint-core.js'],
+    checks: ['slider', 'pointerDrag', 'fourBar', 'unreachableLoop'] },
   sketch: { schema: 'datumleaf.offline-sketch/v1', verifier: 'scripts/offline-sketch-acceptance.mjs',
     checks: ['initial', 'widthEdit', 'fullyConstrained', 'contradiction', 'lastValid', 'freshReopen'] },
   spline: { schema: 'datumleaf.offline-spline/v1', verifier: 'scripts/offline-spline-profile.mjs',
@@ -220,6 +227,7 @@ const contracts = {
 };
 for (const [suffix, kind] of [['measurement', 'measurement'], ['topology', 'topology'], ['cylinder-radius', 'cylinderRadius'], ['planar-face', 'planarFace'], ['external-holes', 'externalHoles'], ['step-xcaf', 'stepXcaf'],
   ['g7-automation', 'g7Automation'], ['equipment-1000', 'equipment1000'], ['equipment-10000', 'equipment10000'],
+  ['travel', 'travel'], ['library', 'library'],
   ['sketch', 'sketch'], ['sketch-extend', 'sketchExtend'], ['spline', 'spline'], ['ellipse', 'ellipse'],
   ['frame', 'frame'], ['tube-frame', 'tubeFrame'], ['mechanical', 'mechanical'], ['drawing-t12', 'drawingT12'], ['iges', 'iges']]) {
   contracts['windows-chrome-offline-' + suffix] = [kind, 'win32', 'chrome'];
@@ -337,6 +345,32 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
   const errorFields = ['browser', 'output', 'drawingT12'].includes(kind) ? ['pageErrors', 'consoleErrors', 'networkRequests'] : ['errors', 'networkRequests'];
   for (const field of errorFields) if (!Array.isArray(report[field]) || report[field].length !== 0) errors.push(field + ' must be an empty array');
   for (const check of contract.checks) if (!isObject(report.checks?.[check])) errors.push('Missing check: ' + check);
+  if (kind === 'library') {
+    const reopened = report.checks?.freshReopen;
+    const families = ['aluminum-extrusion', 'linear-rail', 'pneumatic-cylinder', 'motor', 'bearing', 'ballscrew', 'sensor', 'leveling-foot'];
+    if (report.checks?.invalidInput?.preserved !== true || reopened?.count !== families.length
+        || !Array.isArray(report.inserted) || report.inserted.length !== families.length
+        || families.some(family => !report.inserted.some(item => item.family === family && item.frames?.length >= 6
+          && Number.isFinite(item.volume) && item.volume > 0 && Number.isFinite(item.expected)
+          && Math.abs(item.volume - item.expected) < Math.max(1e-5, item.expected * 1e-8)))) {
+      errors.push('Equipment insertion, dimensional rebuild or mounting datum evidence is incomplete');
+    }
+    if (digest(await readFile(path.join(directory, 'library.mcad'))) !== reopened?.sha256) errors.push('Equipment project download changed');
+  }
+  if (kind === 'travel') {
+    const { slider, pointerDrag, fourBar, unreachableLoop } = report.checks ?? {};
+    const cases = [[0, 'interference', 768, 0], [4, 'interference', 384, 0], [8, 'contact', 0, 0], [12, 'clearance', 0, 4]];
+    if (slider?.preserved !== true || slider.slider?.length !== cases.length || cases.some(([offset, state, volume, gap], i) => {
+      const point = slider.slider[i];
+      return point?.offset !== offset || point.state !== state || point.volume !== volume || point.clearance !== gap || point.dof !== 1;
+    })) errors.push('Missing exact interference, contact or clearance along travel');
+    if (pointerDrag?.fixedPreserved !== true || pointerDrag.applied !== 4 || pointerDrag.refused !== -3
+        || fourBar?.preserved !== true || fourBar.independentlyCheckedPoses !== true || fourBar.samples?.length !== 5
+        || !fourBar.samples.every(p => p.dof === 1 && p.rank === 17 && Number.isFinite(p.clearance))
+        || unreachableLoop?.preserved !== true || !unreachableLoop.unreachable?.includes('Sample 3')) {
+      errors.push('Constrained drag or closed-chain inspection is incomplete');
+    }
+  }
   if (kind === 'browser') {
     const backup = report.checks?.projectBackup;
     try {

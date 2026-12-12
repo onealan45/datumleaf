@@ -1256,6 +1256,7 @@ const dialogControls = [
   ['dialog.drawing-sheet.add', 'Add drawing sheet', 'bw-drawing-sheet-add', 'command.commit', 'available'],
   ['dialog.drawing-sheet.select', 'Select drawing sheet', 'bw-drawing-sheet', 'command.commit', 'available'],
   ['dialog.drawing-sheet.name', 'Set drawing sheet name', 'bw-drawing-sheet-name', 'control.set', 'available'],
+  ['dialog.drawing-sheet.projection', 'Set drawing projection method', 'bw-drawing-sheet-projection', 'control.set', 'available'],
   ['dialog.drawing-sheet.template', 'Set drawing sheet template', 'bw-drawing-sheet-template', 'control.set', 'available'],
   ['dialog.drawing-sheet.width', 'Set custom sheet width', 'bw-drawing-sheet-width', 'control.set', 'available'],
   ['dialog.drawing-sheet.height', 'Set custom sheet height', 'bw-drawing-sheet-height', 'control.set', 'available'],

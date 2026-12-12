@@ -13,8 +13,8 @@ const CONSTRAINT_DIAGNOSTIC_LIMITS = Object.freeze({
 });
 
 const POINT_KINDS = new Set(['point']);
-const CURVE_KINDS = new Set(['line', 'circle', 'arc']);
-const ENTITY_KINDS = new Set(['point', 'line', 'circle', 'arc', 'spline']);
+const CENTERED_KINDS = new Set(['circle', 'arc', 'ellipse']);
+const ENTITY_KINDS = new Set(['point', 'line', ...CENTERED_KINDS, 'spline']);
 
 const CONSTRAINT_ARITY = Object.freeze({
   coincident: ['a', 'b'],
@@ -178,11 +178,13 @@ export function validateConstraintSketch(sketch) {
       if (!(typeof entity.r === 'number' && Number.isFinite(entity.r) && entity.r > 0) && typeof entity.r !== 'string') {
         fail('CIRCLE_RADIUS_INVALID', label + ' needs r as a positive number or expression string.', { entityId: entity.id });
       }
-    } else if (entity.kind === 'arc') {
+    } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
       requireRef(entity, 'center', POINT_KINDS, label);
       requireRef(entity, 'a', POINT_KINDS, label);
       requireRef(entity, 'b', POINT_KINDS, label);
-      if (entity.a === entity.b) fail('ARC_DEGENERATE', label + ' endpoints must be distinct points.', { entityId: entity.id });
+      if (entity.kind === 'ellipse' && new Set([entity.center, entity.a, entity.b]).size !== 3) {
+        fail('ELLIPSE_DEGENERATE', label + ' requires a center and two distinct axis points.', { entityId: entity.id });
+      } else if (entity.a === entity.b) fail('ARC_DEGENERATE', label + ' endpoints must be distinct points.', { entityId: entity.id });
     } else if (entity.kind === 'spline') {
       const through = entity.through;
       if (!Array.isArray(through) || through.length < 2) {
@@ -231,7 +233,8 @@ export function validateConstraintSketch(sketch) {
     } else if (kind === 'parallel' || kind === 'perpendicular' || kind === 'angle') {
       need('a', LINE_ONLY); need('b', LINE_ONLY);
     } else if (kind === 'tangent') {
-      need('a', TANGENT_A); need('b', ROUND_KINDS);
+      const a = need('a', TANGENT_A);
+      need('b', a?.kind === 'line' ? CENTERED_KINDS : ROUND_KINDS);
     } else if (kind === 'equal') {
       const a = need('a', EQUAL_KINDS); const b = need('b', EQUAL_KINDS);
       if (a && b) {
@@ -239,11 +242,11 @@ export function validateConstraintSketch(sketch) {
         if (aRound !== bRound) fail('EQUAL_MIXED', label + ' cannot equate a length with a radius.', { constraintIndex: index });
       }
     } else if (kind === 'concentric') {
-      need('a', ROUND_KINDS); need('b', ROUND_KINDS);
+      need('a', CENTERED_KINDS); need('b', CENTERED_KINDS);
     } else if (kind === 'midpoint' || kind === 'pointOnLine') {
       need('point', POINT_KINDS); need('line', LINE_ONLY);
     } else if (kind === 'pointOnCircle') {
-      need('point', POINT_KINDS); need('circle', ROUND_KINDS);
+      need('point', POINT_KINDS); need('circle', CENTERED_KINDS);
     } else if (kind === 'pierce') {
       need('point', POINT_KINDS);
       if (typeof constraint.curveSketchId !== 'string' || !constraint.curveSketchId) {
@@ -386,9 +389,18 @@ function buildSystem(sketch, options) {
   const residuals = [];
   const pushResidual = (constraint, count, evaluate) => residuals.push({ constraint, count, evaluate });
 
+  const axis = (x, entity, key) => [px(x, entity[key]) - px(x, entity.center), py(x, entity[key]) - py(x, entity.center)];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
   for (const entity of entities) {
-    if (entity.kind !== 'arc') continue;
     if (options.skipArcInternalIds?.has(entity.id)) continue;
+    if (entity.kind === 'ellipse') {
+      pushResidual({ kind: 'ellipse-perpendicular', id: entity.id }, 1, (x, out) => {
+        const a = axis(x, entity, 'a'), b = axis(x, entity, 'b');
+        out.push(dot(a, b) / Math.max(1e-12, Math.hypot(...a), Math.hypot(...b)));
+      });
+      continue;
+    }
+    if (entity.kind !== 'arc') continue;
     pushResidual({ kind: 'arc-internal', id: entity.id }, 1, (x, out) => {
       const cx = px(x, entity.center), cy = py(x, entity.center);
       out.push(Math.hypot(px(x, entity.a) - cx, py(x, entity.a) - cy)
@@ -429,7 +441,11 @@ function buildSystem(sketch, options) {
           const d = dir(x, a);
           const cxv = px(x, b.center) - px(x, a.a);
           const cyv = py(x, b.center) - py(x, a.a);
-          out.push((d[0] * cyv - d[1] * cxv) / norm(d) - sign * roundRadius(x, b));
+          const normal = [-d[1] / norm(d), d[0] / norm(d)];
+          const radius = b.kind === 'ellipse'
+            ? Math.hypot(dot(normal, axis(x, b, 'a')), dot(normal, axis(x, b, 'b')))
+            : roundRadius(x, b);
+          out.push(normal[0] * cxv + normal[1] * cyv - sign * radius);
         });
       } else {
         const gap0 = Math.hypot(px(x0, b.center) - px(x0, a.center), py(x0, b.center) - py(x0, a.center));
@@ -472,8 +488,12 @@ function buildSystem(sketch, options) {
     } else if (kind === 'pointOnCircle') {
       const circle = byId.get(constraint.circle);
       pushResidual(constraint, 1, (x, out) => {
-        out.push(Math.hypot(px(x, constraint.point) - px(x, circle.center),
-                            py(x, constraint.point) - py(x, circle.center)) - roundRadius(x, circle));
+        const offset = [px(x, constraint.point) - px(x, circle.center), py(x, constraint.point) - py(x, circle.center)];
+        if (circle.kind === 'ellipse') {
+          const a = axis(x, circle, 'a'), b = axis(x, circle, 'b');
+          const aa = Math.max(1e-24, dot(a, a)), bb = Math.max(1e-24, dot(b, b));
+          out.push((Math.hypot(dot(offset, a) / aa, dot(offset, b) / bb) - 1) * Math.sqrt(Math.min(aa, bb)));
+        } else out.push(Math.hypot(...offset) - roundRadius(x, circle));
       });
     } else if (kind === 'pierce') {
       if (typeof options.resolvePierce !== 'function') {
@@ -679,7 +699,7 @@ function entityParameterIndexes(entity, system) {
     addPoint(entity.center);
     const radius = system.radii.get(entity.id);
     if (radius) indexes.add(radius.index);
-  } else if (entity.kind === 'arc') {
+  } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
     addPoint(entity.center);
     addPoint(entity.a);
     addPoint(entity.b);
@@ -703,7 +723,7 @@ function collectEntityInfluenceKeys(entityId, byId, keys, visiting = new Set()) 
   } else if (entity.kind === 'circle') {
     collectEntityInfluenceKeys(entity.center, byId, keys, visiting);
     keys.add('radius:' + entityId);
-  } else if (entity.kind === 'arc') {
+  } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
     collectEntityInfluenceKeys(entity.center, byId, keys, visiting);
     collectEntityInfluenceKeys(entity.a, byId, keys, visiting);
     collectEntityInfluenceKeys(entity.b, byId, keys, visiting);
@@ -1163,6 +1183,14 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
     return { ...entity };
   });
 
+  for (const entity of solvedEntities) {
+    if (entity.kind !== 'ellipse') continue;
+    const length = key => Math.hypot(system.px(x, entity[key]) - system.px(x, entity.center), system.py(x, entity[key]) - system.py(x, entity.center));
+    if (!(length('a') > 1e-7 && length('b') > 1e-7)) {
+      diagnostics.push({ code: 'ELLIPSE_DEGENERATE', severity: 'error', entityId: entity.id, message: 'Both ellipse axes must have positive length.' });
+      return { status: 'invalid', entities: solvedEntities, diagnostics };
+    }
+  }
   return {
     status: converged ? 'ok' : 'inconsistent',
     entities: solvedEntities,
@@ -1277,6 +1305,12 @@ export function constraintSketchToLoops(sketch, options = {}) {
   const loops = [];
   const diagnostics = [];
   for (const entity of entities) {
+    if (entity.kind === 'ellipse' && !entity.construction) {
+      const center = at(entity.center), a = at(entity.a), b = at(entity.b);
+      loops.push({ kind: 'ellipse', entityId: entity.id, center,
+        rx: Math.hypot(a[0] - center[0], a[1] - center[1]), ry: Math.hypot(b[0] - center[0], b[1] - center[1]),
+        rotation: Math.atan2(a[1] - center[1], a[0] - center[0]) * 180 / Math.PI });
+    }
     if (entity.kind === 'circle' && !entity.construction) {
       loops.push({
         kind: 'circle',

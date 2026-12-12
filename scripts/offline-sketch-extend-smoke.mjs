@@ -125,6 +125,33 @@ async function newMembers(name) {
   await page.waitForFunction(() => window.__bwStudio.sketchVisualState()?.visible && window.__bwStudio.sketchVisualState().memberTarget?.kind === 'sketch-create');
   return page.evaluate(() => window.__bwStudio.sketchVisualState().memberTarget.id);
 }
+async function authorEllipse() {
+  const fixture = resolve(output, 'blank-ellipse.mcad');
+  await writeFile(fixture, JSON.stringify(blankSketchExtensionProject()) + '\n');
+  await open(fixture);
+  const id = await newMembers('Constrained ellipse');
+  await page.locator('[data-sktool="ellipse"]').click();
+  await clickPoint([0, 0]); await clickPoint([16, 8]);
+  await page.waitForFunction(() => window.__bwStudio.sketchDraftForTest().sketch.constrained.entities.some(e => e.kind === 'ellipse'));
+  const draftState = await page.evaluate(() => window.__bwStudio.sketchVisualState());
+  assert.equal(draftState.dof, 0); assert.equal(draftState.solverStatus, 'ok');
+  const radius = page.locator('[data-cdim="1"]');
+  await radius.fill('18'); await radius.press('Tab');
+  await page.waitForFunction(() => Number(window.__bwStudio.sketchDraftForTest().sketch.constrained.constraints[1].value) === 18);
+  await page.screenshot({ path: resolve(output, 'edited-ellipse.png') });
+  await applyMembers();
+  const result = await extrude(id, 'Constrained ellipse');
+  assert.equal(result.bodies.length, 1);
+  const body = result.bodies[0];
+  assert(body.geometry.valid && body.geometry.brepValid && !body.lastValid);
+  near(body.geometry.volume, 18 * 8 * Math.PI * 4, 'Edited ellipse volume');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#bw-save-file').click()]);
+  const saved = resolve(output, 'ellipse.mcad'); await download.saveAs(saved);
+  const reopened = await open(saved);
+  assert.equal(studioV5CanonicalHash(reopened.document), studioV5CanonicalHash(result.document));
+  assert.deepEqual(reopened.bodies, result.bodies);
+  report.checks.constrainedEllipse = { dof: draftState.dof, rx: 18, ry: 8, volume: body.geometry.volume, savedReopen: true };
+}
 async function authorConstructionAndExtend() {
   const blankPath = resolve(output, 'blank-authoring.mcad'); await writeFile(blankPath, JSON.stringify(blankSketchExtensionProject()) + '\n');
   const blank = await open(blankPath), part = studioV5RootPart(blank.document);
@@ -181,7 +208,7 @@ async function authorConstructionAndExtend() {
 try {
   browser = await chromium.launch({ headless: true, ...(options.channel ? { channel: options.channel } : { executablePath: executable }),
     args: ['--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] });
-  report.environment.browser = browser.version(); await authorConstructionAndExtend(); const original = await open(fixturePath);
+  report.environment.browser = browser.version(); await authorEllipse(); await authorConstructionAndExtend(); const original = await open(fixturePath);
   report.environment.userAgent = await page.evaluate(() => navigator.userAgent); assert.equal(original.bodies.length, 0);
   if (await page.locator('html').getAttribute('lang') !== 'en') await page.locator('#formcad-language').click();
   await openMembers('line-profile');

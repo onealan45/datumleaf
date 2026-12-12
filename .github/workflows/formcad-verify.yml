@@ -350,6 +350,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-mechanical-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/mechanical-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-travel-inspection-smoke.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/travel-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-equipment-library.mjs $env:FORMCAD_CHANNEL "reports/library-$env:FORMCAD_CHANNEL/report.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify IGES and associative engineering drawing output
         shell: pwsh
         env:

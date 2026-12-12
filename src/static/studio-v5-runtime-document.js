@@ -1130,7 +1130,7 @@ function selectedBlockDefinitionSource(sketch, memberEntityIds) {
     const entity = byId.get(selectedId);
     if (entity.kind === 'line') { addPoint(entity.a); addPoint(entity.b); }
     else if (entity.kind === 'circle') addPoint(entity.center);
-    else if (entity.kind === 'arc') { addPoint(entity.center); addPoint(entity.a); addPoint(entity.b); }
+    else if (entity.kind === 'arc' || entity.kind === 'ellipse') { addPoint(entity.center); addPoint(entity.a); addPoint(entity.b); }
     else if (entity.kind === 'spline') entity.through.forEach(addPoint);
   }
   const entities = source.entities.filter((entity) => include.has(entity.id));

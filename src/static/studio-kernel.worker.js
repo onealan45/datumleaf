@@ -34,6 +34,7 @@ import {
   studioV5TransformPoint,
   studioV5TransformVector,
 } from '/static/studio-v5-assembly.js';
+import { previewStudioAssemblyDrag, studioTravelPlan } from '/static/studio-assembly-drag.js';
 import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js';
 import { applyStudioPartConfiguration, studioEffectivePartDefinition } from '/static/studio-part-configurations.js';
 import { prepareStudioV5Project, STUDIO_V5_PROJECT_LIMITS } from '/static/studio-project-v5.js';
@@ -624,6 +625,7 @@ function resolvedConstrainedExecutionFeature(part, feature, N) {
       id: sketch.id,
       z: sketch.z ?? 0,
       entities: resolved.exactEntities,
+      loops: resolved.loops,
       creationProvenance: {
         sketchId: sketch.id,
         entities: resolved.solved.entities,
@@ -1621,13 +1623,11 @@ function createFeatureCheckpoint(
   try {
     let vertexTable = serializedNames.vertexTable;
     if (!Object.prototype.hasOwnProperty.call(names || [], 'explicitVertexTable')) {
+      const byHandle = new Map(exactVertices.map(vertex => [vertex.wrapped, vertex]));
       const vertexNaming = derivePersistentVertexNames({
         edges: exactEdges,
         getEdgeName: (edge) => serializedNames.getEdgeName(edge),
-        getEdgeEndpoints: (edge) => exactEdgeEndpointVertices(
-          edge,
-          exactVertices.map((vertex) => vertex.wrapped),
-        ),
+        getEdgeEndpoints: exactEdgeEndpointLookup(byHandle.keys()),
         isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
         isSameVertex: (left, right) => left.IsSame(right),
       });
@@ -1636,9 +1636,9 @@ function createFeatureCheckpoint(
         ...diagnostic,
       }));
       derivedVertices = vertexNaming.vertexTable.map((entry) => {
-        const matches = exactVertices.filter((vertex) => vertex.wrapped.IsSame(entry.vertex));
-        if (matches.length !== 1) throw new Error('feature checkpoint vertex provenance is not one-to-one');
-        return { name: entry.name, vertex: matches[0] };
+        const vertex = byHandle.get(entry.vertex);
+        if (!vertex) throw new Error('feature checkpoint vertex provenance is not one-to-one');
+        return { name: entry.name, vertex };
       });
       vertexTable = derivedVertices;
     }
@@ -2481,57 +2481,18 @@ function interferenceEquivalenceKey(left, right) {
   return leftKey + '|' + rightKey + '|' + (forwardSource < inverseSource ? forwardSource : inverseSource);
 }
 
-function exactIntersectionVolume(left, right) {
-  let intersection = null;
-  let intersector = null;
-  let progress = null;
+function inspectSolidPair(left, right, tolerance = 0, checkContainment = false) {
+  const distance = new rc.DistanceTool();
   try {
-    const oc = rc.getOC();
-    progress = new oc.Message_ProgressRange_1();
-    intersector = new oc.BRepAlgoAPI_Common_3(left.shape.wrapped, right.shape.wrapped, progress);
-    intersector.SetUseOBB?.(true);
-    intersector.SetFuzzyValue?.(1e-4);
-    intersector.Build(progress);
-    intersection = rc.cast(intersector.Shape());
-    return shapeVolume(intersection);
-  } catch {
-    return 0;
-  } finally {
-    safeDelete(intersection);
-    try { intersector?.delete(); } catch {}
-    try { progress?.delete(); } catch {}
-  }
-}
-
-function batchInterferenceVolumes(left, candidates, tolerance = 0) {
-  const volumes = new Map(candidates.map((entry) => [entry.index, 0]));
-  if (!candidates.length) return volumes;
-  let exactCandidates = candidates;
-  let distanceQuery = null;
-  try {
-    distanceQuery = new rc.DistanceQuery(left.shape);
-    const contactTolerance = Math.max(1e-7, Number(tolerance) || 0);
-    exactCandidates = candidates.filter(({ entry }) => {
-      const leftEnvelope = left.collisionEnvelope;
-      const rightEnvelope = entry.collisionEnvelope;
-      const containmentPossible = leftEnvelope && rightEnvelope && (
-        (boundsContain(leftEnvelope.bounds, rightEnvelope.bounds) && meshContainsPoint(leftEnvelope, rightEnvelope.point))
-        || (boundsContain(rightEnvelope.bounds, leftEnvelope.bounds) && meshContainsPoint(rightEnvelope, leftEnvelope.point))
-      );
-      if (containmentPossible) return true;
-      try { return distanceQuery.distanceTo(entry.shape) <= contactTolerance; }
-      catch { return true; }
-    });
-  } catch {
-    exactCandidates = candidates;
-  } finally {
-    distanceQuery?.delete();
-  }
-  if (!exactCandidates.length) return volumes;
-  for (const candidate of exactCandidates) {
-    volumes.set(candidate.index, exactIntersectionVolume(left, candidate.entry));
-  }
-  return volumes;
+    const gap = distance.distanceBetween(left, right);
+    if (!distance.wrapped.IsDone() || !Number.isFinite(gap) || gap < 0) throw new Error('Exact clearance could not be computed.');
+    const touching = gap <= Math.max(1e-7, tolerance);
+    const volume = touching || checkContainment ? strictIntersectionVolume(left, right) : 0;
+    return {
+      state: volume > 1e-8 ? 'interference' : touching ? 'contact' : 'clearance',
+      interferenceVolumeMm3: volume, minimumClearanceMm: volume > 1e-8 ? 0 : gap,
+    };
+  } finally { distance.delete(); }
 }
 
 function safeDelete(shape) {
@@ -4206,6 +4167,12 @@ function disposeProfileSketch3dData(data) {
   safeDelete(data?.profile);
 }
 
+function exactEllipseEdge({ center, rx, ry, rotation }, world, normal) {
+  const angle = rotation * Math.PI / 180 + (ry > rx ? Math.PI / 2 : 0);
+  const origin = world([0, 0]), direction = world([Math.cos(angle), Math.sin(angle)]).map((value, index) => value - origin[index]);
+  return rc.makeEllipse(Math.max(rx, ry), Math.min(rx, ry), world(center), normal, direction);
+}
+
 function buildEllipsePrism(feature, accumulated, N) {
   const shapes = feature.sketch?.shapes || [], ellipse = shapes[0];
   if (!['extrude', 'cut'].includes(feature.type) || shapes.length !== 1 || ellipse?.kind !== 'ellipse' || feature.onFace || feature.pattern) {
@@ -4214,7 +4181,6 @@ function buildEllipsePrism(feature, accumulated, N) {
   if (!ellipse.id) throw new Error('An ellipse profile requires a stable source ID.');
   const rx = positiveFeatureValue(ellipse.rx, N, 'ELLIPSE_RADIUS_INVALID', 'Ellipse X radius');
   const ry = positiveFeatureValue(ellipse.ry, N, 'ELLIPSE_RADIUS_INVALID', 'Ellipse Y radius');
-  const angle = N(ellipse.rotation ?? 0) * Math.PI / 180 + (ry > rx ? Math.PI / 2 : 0);
   const planeName = feature.plane?.kind === 'base' ? feature.plane.plane : 'XY';
   const normal = basePlaneNormal(planeName), depth = exactExtrusionDepth(feature, N);
   let extent = feature.symmetric ? depth : feature.reversed ? -depth : depth;
@@ -4225,8 +4191,7 @@ function buildEllipsePrism(feature, accumulated, N) {
     if (feature.type === 'cut' && feature.through) {
       const sweep = throughAllCutSweep(accumulated, plane, normal); safeDelete(plane); plane = sweep.plane; extent = sweep.extent;
     }
-    const origin = world([0, 0]), direction = world([Math.cos(angle), Math.sin(angle)]).map((value, index) => value - origin[index]);
-    edge = rc.makeEllipse(Math.max(rx, ry), Math.min(rx, ry), world([N(ellipse.x ?? 0), N(ellipse.y ?? 0)]), normal, direction);
+    edge = exactEllipseEdge({ center: [N(ellipse.x ?? 0), N(ellipse.y ?? 0)], rx, ry, rotation: N(ellipse.rotation ?? 0) }, world, normal);
     assembled = assembleProfileWireWithSources([{ sketchId: 'inline-profile:' + ellipse.id, entityId: 'ellipse:' + ellipse.id, edge }]);
     face = rc.makeFace(assembled.wire);
     return attachProfileHistoryDiagnostics(profileFeatureHistory.extrudeWithHistory({ featureId: feature.id, profileId: ellipse.id,
@@ -4237,18 +4202,75 @@ function buildEllipsePrism(feature, accumulated, N) {
   }
 }
 
-function buildConstrainedSplinePrism(part, feature, accumulated, N) {
-  const sketch = part.sketches.find((entry) => entry.id === feature.sketchId);
-  const resolved = resolveStudioConstrainedSketch(part, sketch.id, { evaluate: N, requireClosedProfile: true });
-  assertStudioConstrainedSolidProfile(resolved, feature);
-  const traced = traceSketchEntityLoop(resolved.exactEntities, N);
-  const solvedById = new Map(resolved.solved.entities.map((entity) => [entity.id, entity]));
-  const planeName = sketch.plane || 'XY', depth = exactExtrusionDepth(feature, N);
+function curvedProfileWire(loop, sketchId, solvedById, world, normal, N) {
+  const sources = [];
+  const add = (entityId, edge) => sources.push({ sketchId, entityId, edge });
+  try {
+    if (loop.kind === 'ellipse') add(loop.entityId, exactEllipseEdge(loop, world, normal));
+    if (loop.kind === 'circle') add(loop.entityId, rc.makeCircle(loop.r, world(loop.center), normal));
+    for (const segment of loop.segments || []) {
+      const id = segment.entityId;
+      if (segment.kind === 'spline') {
+        const source = solvedById.get(id);
+        if (source?.kind !== 'spline') throw new Error('Spline construction source is unavailable.');
+        const points = source.through.map((key) => solvedById.get(key)?.at);
+        const forward = segment.through.length === points.length && segment.through.every((point, index) => sameSketchPoint(point, points[index]));
+        const backward = segment.through.length === points.length && segment.through.every((point, index) => sameSketchPoint(point, points[points.length - 1 - index]));
+        if (!forward && !backward) throw new Error('Spline contour does not preserve its authored knot sequence.');
+        const spans = sketchSplineBeziers(segment.through);
+        spans.forEach((span, index) => {
+          const knot = forward ? index : spans.length - 1 - index;
+          const knots = source.through.slice(knot, knot + 2).sort().map(encodeURIComponent).join(':');
+          add(id + ':span:' + knots, rc.makeBezierCurve([span.a, span.c1, span.c2, span.b].map(world)));
+        });
+      } else if (segment.kind === 'line') {
+        add(id, rc.makeLine(world(segment.a), world(segment.b)));
+      } else if (segment.kind === 'arc') {
+        const points = sketchArcPoints({ start: segment.a, end: segment.b, center: segment.center, clockwise: !segment.ccw }, false, N, 2);
+        add(id, rc.makeThreePointArc(...points.map(world)));
+      } else throw new Error('Unsupported curved contour entity: ' + segment.kind);
+    }
+    return assembleProfileWireWithSources(sources);
+  } finally {
+    for (const source of sources) safeDelete(source.edge);
+  }
+}
+
+function classifyCurvedProfileLoops(records) {
+  const oc = rc.getOC();
+  const distance = new oc.BRepExtrema_DistShapeShape_1();
+  const progress = new oc.Message_ProgressRange_1();
+  const touches = (left, right) => {
+    distance.LoadS1(left.wrapped);
+    distance.LoadS2(right.wrapped);
+    if (!distance.Perform(progress) || !Number.isFinite(distance.Value())) throw new Error('Profile nesting could not be verified.');
+    return distance.Value() <= 1e-7;
+  };
+  try {
+    for (const [index, current] of records.entries()) {
+      current.face = rc.makeFace(current.wire);
+      const analyzer = new oc.BRepCheck_Analyzer(current.face.wrapped, true, false);
+      try {
+        if (!analyzer.IsValid_2()) throw codedFeatureError('SKETCH_PROFILE_INVALID', 'A profile contour is self-intersecting or invalid.');
+      } finally { safeDelete(analyzer); }
+      for (const other of records.slice(0, index)) {
+        if (touches(current.wire, other.wire)) throw codedFeatureError('SKETCH_PROFILE_INTERSECTION', 'Closed profile contours must not cross or touch.');
+        if (touches(current.wire, other.face)) current.parents.add(other);
+        else if (touches(other.wire, current.face)) other.parents.add(current);
+      }
+    }
+  } finally { safeDelete(progress); safeDelete(distance); }
+}
+
+function buildConstrainedCurvePrism(feature, accumulated, N) {
+  const { sketch } = feature;
+  const solvedById = new Map(sketch.creationProvenance.entities.map((entity) => [entity.id, entity]));
+  const planeName = feature.plane.plane, depth = exactExtrusionDepth(feature, N);
   let normal = basePlaneNormal(planeName), extent = feature.symmetric ? depth : feature.reversed ? -depth : depth;
   const offset = N(sketch.z ?? 0) + (feature.symmetric ? -depth / 2 : 0);
   let plane = rc.makePlane(planeName, normal.map((value) => value * offset));
-  const sourceEdges = [];
-  let assembled = null, face = null;
+  const records = [];
+  let result = null;
   try {
     if (feature.type === 'cut' && feature.through) {
       const sweep = throughAllCutSweep(accumulated, plane, normal);
@@ -4256,44 +4278,49 @@ function buildConstrainedSplinePrism(part, feature, accumulated, N) {
     }
     const world = (point) => {
       const value = plane.toWorldCoords(point);
-      try { return [value.x, value.y, value.z]; } finally { safeDelete(value); }
+      try { return value.toTuple(); } finally { safeDelete(value); }
     };
-    for (const { entity, reversed } of traced) {
-      if (entity.kind === 'spline') {
-        const source = solvedById.get(entity.id);
-        if (source?.kind !== 'spline') throw new Error('Spline construction source is unavailable.');
-        const points = source.through.map((id) => solvedById.get(id)?.at);
-        if (points.some((point) => !Array.isArray(point))) throw new Error('Spline construction knot is unavailable.');
-        const ordered = reversed ? [...entity.through].reverse() : entity.through;
-        const forward = ordered.length === points.length && ordered.every((point, index) => sameSketchPoint(point, points[index]));
-        const backward = ordered.length === points.length && ordered.every((point, index) => sameSketchPoint(point, points[points.length - 1 - index]));
-        if (!forward && !backward) throw new Error('Spline contour does not preserve its authored knot sequence.');
-        const spans = sketchSplineBeziers(points).map((span, index) => ({ span, index }));
-        if (!forward) spans.reverse();
-        for (const { span, index } of spans) {
-          const knots = [source.through[index], source.through[index + 1]].sort();
-          sourceEdges.push({ sketchId: sketch.id, entityId: entity.id + ':span:' + knots.map(encodeURIComponent).join(':'),
-            edge: rc.makeBezierCurve([span.a, span.c1, span.c2, span.b].map(world)) });
+    for (const loop of sketch.loops) {
+      const wire = curvedProfileWire(loop, sketch.id, solvedById, world, normal, N);
+      const key = wire.sources.map(source => encodeURIComponent(source.entityId)).sort().join('/');
+      records.push({ ...wire, key, parents: new Set() });
+    }
+    records.sort((left, right) => left.key < right.key ? -1 : left.key > right.key ? 1 : 0);
+    classifyCurvedProfileLoops(records);
+    const regions = records.filter(loop => loop.parents.size % 2 === 0);
+    for (const outer of regions) {
+      const holes = records.filter(loop => loop.parents.size === outer.parents.size + 1 && loop.parents.has(outer));
+      const face = holes.length ? rc.addHolesInFace(outer.face, holes.map(hole => hole.wire)) : outer.face;
+      let outcome;
+      try {
+        outcome = attachProfileHistoryDiagnostics(profileFeatureHistory.extrudeWithHistory({
+          featureId: feature.id, profileId: regions.length === 1 ? sketch.id : sketch.id + '/loop/' + outer.key,
+          profileFace: face, profileEdges: [outer, ...holes].flatMap(loop => loop.sources),
+          vector: normal.map((value) => value * extent),
+        }));
+        if (!result) {
+          result = outcome;
+          outcome = null;
+        } else {
+          const fused = topo.booleanWithNames('fuse', result.shape, outcome.shape, result.names, outcome.names);
+          profileFeatureHistory.disposeOutcome(result);
+          result = fused;
         }
-      } else if (entity.kind === 'line') {
-        sourceEdges.push({ sketchId: sketch.id, entityId: entity.id, edge: rc.makeLine(world(entity.a), world(entity.b)) });
-      } else if (entity.kind === 'arc') {
-        const points = sketchArcPoints(entity, false, N, 2);
-        sourceEdges.push({ sketchId: sketch.id, entityId: entity.id, edge: rc.makeThreePointArc(...points.map(world)) });
-      } else {
-        throw new Error('Unsupported spline contour entity: ' + entity.kind);
+      } finally {
+        if (face !== outer.face) safeDelete(face);
+        profileFeatureHistory.disposeOutcome(outcome);
       }
     }
-    assembled = assembleProfileWireWithSources(sourceEdges);
-    face = rc.makeFace(assembled.wire);
-    return attachProfileHistoryDiagnostics(profileFeatureHistory.extrudeWithHistory({
-      featureId: feature.id, profileId: sketch.id, profileFace: face, profileEdges: assembled.sources,
-      vector: normal.map((value) => value * extent),
-    }));
+    const output = result;
+    result = null;
+    return output;
   } finally {
-    safeDelete(face); safeDelete(assembled?.wire); safeDelete(plane);
-    for (const source of assembled?.sources || []) safeDelete(source.edge);
-    for (const source of sourceEdges) safeDelete(source.edge);
+    profileFeatureHistory.disposeOutcome(result);
+    safeDelete(plane);
+    for (const record of records) {
+      safeDelete(record.face); safeDelete(record.wire);
+      for (const source of record.sources) safeDelete(source.edge);
+    }
   }
 }
 
@@ -5922,9 +5949,17 @@ function exactProfilePatternTransforms(feature, N, accumulated, accumulatedNames
   }
 }
 
+function curvedProfilePrism(feature, accumulated, N) {
+  if (feature.sketch?.shapes?.some(shape => shape.kind === 'ellipse')) return buildEllipsePrism(feature, accumulated, N);
+  if (feature.sketchId && feature.sketch?.loops && feature.sketch.entities.some(entity => entity.kind === 'spline' || entity.kind === 'ellipse')) {
+    return buildConstrainedCurvePrism(feature, accumulated, N);
+  }
+  return null;
+}
+
 function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accumulatedNames, part) {
   if (!topo || !patternFeatureHistory) throw new Error('persistent topology history is unavailable for Sketch pattern');
-  if (!feature?.extensions?.exactSketchEntities || !feature.pattern) return null;
+  if (!feature.pattern || (!feature.extensions?.exactSketchEntities && feature.sketch?.shapes?.[0]?.kind !== 'ellipse')) return null;
   if (feature.type !== 'cut' && feature.type !== 'extrude') {
     throw new Error('Exact sketch-level patterns currently require an Extrude or Cut feature.');
   }
@@ -5934,10 +5969,11 @@ function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accu
   let sourceTables = null;
   let fused = null;
   try {
-    sourceShape = featureSolid(sourceFeature, zTop, accumulated, N, NS, accumulatedNames);
-    sourceNames = creationNameTable(sourceFeature, sourceShape, N, part, accumulated, accumulatedNames);
+    const source = curvedProfilePrism(sourceFeature, accumulated, N);
+    sourceShape = source?.shape ?? featureSolid(sourceFeature, zTop, accumulated, N, NS, accumulatedNames);
+    sourceNames = source?.names ?? creationNameTable(sourceFeature, sourceShape, N, part, accumulated, accumulatedNames);
     sourceTables = completePatternTopologyTables(sourceShape, sourceNames);
-    const transforms = exactProfilePatternTransforms(sourceFeature.pattern ? sourceFeature : feature, N, accumulated, accumulatedNames);
+    const transforms = exactProfilePatternTransforms(feature, N, accumulated, accumulatedNames);
     if (!transforms.length) {
       const outcome = { shape: sourceShape, names: sourceNames, diagnostics: [] };
       sourceShape = null;
@@ -6023,36 +6059,14 @@ function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, N
   if (feature.type === 'loft') return buildStudioV5Loft(document, part, feature, N);
   if (feature.type === 'sweep') return buildStudioV5Sweep(document, part, feature, N);
   if (feature.type === 'revolve' && feature.profileSketchId) return buildStudioV5Revolve(document, part, feature, N);
-  const constrainedExecutionFeature = resolvedConstrainedExecutionFeature(part, feature, N);
-  if (constrainedExecutionFeature) {
-    if (constrainedExecutionFeature.sketch.entities.some((entity) => entity.kind === 'spline')) {
-      return buildConstrainedSplinePrism(part, constrainedExecutionFeature, accumulated, N);
-    }
-    if (constrainedExecutionFeature.pattern) {
-      const patterned = buildExactProfilePatternOutcome(
-        constrainedExecutionFeature, zTop, accumulated, N, NS, accumulatedNames, part,
-      );
-      if (patterned) return patterned;
-    }
-    return {
-      shape: featureSolid(
-        constrainedExecutionFeature,
-        zTop,
-        accumulated,
-        N,
-        NS,
-        accumulatedNames,
-      ),
-      names: null,
-      diagnostics: [],
-    };
-  }
-  if (feature.sketch?.shapes?.some(shape => shape.kind === 'ellipse')) return buildEllipsePrism(feature, accumulated, N);
+  feature = resolvedConstrainedExecutionFeature(part, feature, N) ?? feature;
   if (feature.type === 'revolve') return buildInlineRevolve(feature, N);
   if (feature.pattern) {
     const patterned = buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accumulatedNames, part);
     if (patterned) return patterned;
   }
+  const curved = curvedProfilePrism(feature, accumulated, N);
+  if (curved) return curved;
   return {
     shape: featureSolid(feature, zTop, accumulated, N, NS, accumulatedNames),
     names: null,
@@ -6555,7 +6569,7 @@ function completePatternTopologyTables(shape, faceTable) {
       const vertexNaming = derivePersistentVertexNames({
         edges: lookups.edgeCandidates,
         getEdgeName: (edge) => lookups.getEdgeName(edge),
-        getEdgeEndpoints: (edge) => exactEdgeEndpointVertices(edge, vertices.map((vertex) => vertex.wrapped)),
+        getEdgeEndpoints: exactEdgeEndpointLookup(vertices.map(vertex => vertex.wrapped)),
         isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
         isSameVertex: (left, right) => left.IsSame(right),
       });
@@ -8599,6 +8613,11 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
   }
 }
 
+function definitionGeometryDigest(partId, id, entry) {
+  const checkpoint = entry.featureCheckpoints.at(-1);
+  return studioV5Sha256Hex(stableSource([partId, id, checkpoint.signature, entry.geometry]) + '\n' + checkpoint.topologyCarrier.sourceBrep);
+}
+
 async function snapshotIndependentDefinition(request) {
   await loadKernel();
   const document = prepareStudioV5Project(request.document);
@@ -8630,6 +8649,7 @@ async function snapshotIndependentDefinition(request) {
         reused: entry.reused, lastValid: entry.lastValid, featureCheckpoints: entry.featureCheckpoints,
         kernelRobustnessEvidence: entry.kernelRobustnessEvidence, threadEvidence: entry.threadEvidence,
         serialized, serializationError,
+        geometryDigest: entry.error || !entry.geometry ? null : definitionGeometryDigest(part.id, id, entry),
       }];
     });
     self.postMessage({
@@ -8655,7 +8675,7 @@ function restoreDefinitionSnapshot(task, snapshot) {
     const bodyIds = new Set(task.part.bodies.map((body) => body.id));
     for (const [id, entry] of snapshot.results) {
       if (!bodyIds.delete(id) || entry.body?.id !== id) throw new Error('An independent definition snapshot repeats or replaces a body.');
-      const { serialized, serializationError, ...metadata } = entry;
+      const { serialized, serializationError, geometryDigest, ...metadata } = entry;
       if (entry.error || !entry.geometry) {
         results.set(id, { ...metadata, shape: null, names: [] });
         continue;
@@ -8663,8 +8683,9 @@ function restoreDefinitionSnapshot(task, snapshot) {
       const canonical = restoreFeatureCheckpoint(entry.featureCheckpoints?.at(-1));
       let retained = false;
       try {
-        const geometry = bodyGeometry(canonical.shape, entry.body.kind);
-        if (!geometry.valid || stableSource(geometry) !== stableSource(entry.geometry)) {
+        const geometry = entry.geometry;
+        if (!geometry.valid || !geometry.brepValid || geometry.solidCount !== 1
+            || geometryDigest !== definitionGeometryDigest(task.partId, id, entry)) {
           throw new Error('An independent definition changed exact physical properties across its checkpoint.');
         }
         const result = { ...metadata, shape: canonical.shape, names: canonical.names, geometry,
@@ -9391,7 +9412,7 @@ function smartFastenerExactBodyEvidence(role, runtime) {
   };
 }
 
-function smartFastenerStrictIntersectionVolume(leftShape, rightShape) {
+function strictIntersectionVolume(leftShape, rightShape) {
   let intersection = null;
   let intersector = null;
   let progress = null;
@@ -9403,11 +9424,11 @@ function smartFastenerStrictIntersectionVolume(leftShape, rightShape) {
     intersector.SetFuzzyValue?.(1e-7);
     intersector.Build(progress);
     if (typeof intersector.IsDone === 'function' && !intersector.IsDone()) {
-      throw new Error('Smart Fastener exact interference Boolean did not complete.');
+      throw new Error('Exact interference Boolean did not complete.');
     }
     intersection = rc.cast(intersector.Shape());
     const volume = shapeVolume(intersection);
-    if (!Number.isFinite(volume) || volume < -1e-12) throw new Error('Smart Fastener exact interference volume is invalid.');
+    if (!Number.isFinite(volume) || volume < -1e-12) throw new Error('Exact interference volume is invalid.');
     return Math.max(0, volume);
   } finally {
     safeDelete(intersection);
@@ -9429,7 +9450,7 @@ function smartFastenerInterferenceEvidence(runtimes) {
     for (let leftIndex = 0; leftIndex < roles.length; leftIndex++) {
       for (let rightIndex = leftIndex + 1; rightIndex < roles.length; rightIndex++) {
         const pairRoles = [roles[leftIndex], roles[rightIndex]];
-        const volume = smartFastenerStrictIntersectionVolume(placed.get(pairRoles[0]), placed.get(pairRoles[1]));
+        const volume = strictIntersectionVolume(placed.get(pairRoles[0]), placed.get(pairRoles[1]));
         const pairHasInterference = volume > 0;
         maxPositiveVolumeMm3 = Math.max(maxPositiveVolumeMm3, volume);
         hasInterference ||= pairHasInterference;
@@ -9656,18 +9677,27 @@ function exactVertexHandles(topologyShape) {
   }
 }
 
-function exactEdgeEndpointVertices(edge, shapeVertices) {
-  const discovered = exactVertexHandles(edge);
-  try {
-    const endpoints = discovered.map((vertex) => {
-      const matches = shapeVertices.filter((candidate) => candidate.IsSame(vertex));
-      return matches.length === 1 ? matches[0] : null;
-    });
-    if (endpoints.some((vertex) => !vertex) || endpoints.length < 1 || endpoints.length > 2) return [];
-    return endpoints.length === 1 ? [endpoints[0], endpoints[0]] : endpoints;
-  } finally {
-    for (const vertex of discovered) safeDelete(vertex);
+function exactEdgeEndpointLookup(vertices) {
+  const buckets = new Map();
+  for (const vertex of vertices) {
+    const key = vertex.HashCode(2147483647);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(vertex);
   }
+  const resolveVertex = vertex => {
+    const matches = buckets.get(vertex.HashCode(2147483647))?.filter(candidate => candidate.IsSame(vertex));
+    return matches?.length === 1 ? matches[0] : null;
+  };
+  return edge => {
+    const discovered = exactVertexHandles(edge);
+    try {
+      const endpoints = discovered.map(resolveVertex);
+      if (endpoints.some(vertex => !vertex) || endpoints.length < 1 || endpoints.length > 2) return [];
+      return endpoints.length === 1 ? [endpoints[0], endpoints[0]] : endpoints;
+    } finally {
+      for (const vertex of discovered) safeDelete(vertex);
+    }
+  };
 }
 
 const TEST_ONLY_COLLIDING_DISPLAY_HASH = -2147483648;
@@ -9827,7 +9857,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
       vertexNaming = derivePersistentVertexNames({
         edges: shapeEdges,
         getEdgeName: (edge) => wireNames.getEdgeName(edge),
-        getEdgeEndpoints: (edge) => exactEdgeEndpointVertices(edge, shapeVertices),
+        getEdgeEndpoints: exactEdgeEndpointLookup(shapeVertices),
         isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
         isSameVertex: (left, right) => left.IsSame(right),
       });
@@ -10495,7 +10525,7 @@ function evaluateSavedMeasurement(measurement, placedByBodyId) {
         if (!runtime.exactNames.explicitVertexTable) {
           edges = topo.exactEdges(runtime.exactShape);
           derived = derivePersistentVertexNames({ edges, getEdgeName: edge => names.getEdgeName(edge),
-            getEdgeEndpoints: edge => exactEdgeEndpointVertices(edge, vertices),
+            getEdgeEndpoints: exactEdgeEndpointLookup(vertices),
             isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
             isSameVertex: (left, right) => left.IsSame(right) });
         }
@@ -10625,8 +10655,62 @@ function disposeAssemblyFeatureOverlays(built) {
   if (built) built.ownedRuntimeResults = [];
 }
 
+function inspectTravelPair(built, pairBodyIds) {
+  if (built.errors.length || built.solution.usedLastValid) throw new Error(built.errors[0]?.message || 'Current placement unavailable.');
+  const shapes = [];
+  try {
+    for (const id of pairBodyIds) {
+      const body = built.runtimeBodies.find(entry => entry.bodyId === id);
+      if (!body?.exactShape || body.error || body.suppressed || body.consumed || body.lastValid ||
+          !body.geometry?.valid || !body.geometry.brepValid || !(body.geometry.solidCount > 0)) {
+        throw new Error('Travel inspection requires two current, valid B-rep solids.');
+      }
+      const located = applyRigidMatrix(body.exactShape, body.exactPlacement);
+      try { shapes.push(flattenRootLocation(located)); } finally { safeDelete(located); }
+    }
+    return inspectSolidPair(shapes[0], shapes[1], 0, true);
+  } finally {
+    for (const shape of shapes) safeDelete(shape);
+  }
+}
+
+async function inspectTravel(request) {
+  const { document, pairBodyIds, travel } = request;
+  if (!Array.isArray(pairBodyIds) || pairBodyIds.length !== 2 || pairBodyIds[0] === pairBodyIds[1]) {
+    throw new Error('Select two different solid bodies for travel inspection.');
+  }
+  const initial = await buildV5Assembly(document, { cache: currentBodyCache, onProgress: request.onProgress });
+  try {
+    if (initial.errors.length) throw new Error(initial.errors[0].message);
+    const { driver, targets } = studioTravelPlan(initial.solution, travel);
+    const resolveBodyReference = currentExactAssemblyBodyReferenceResolver(initial.partBuilds);
+    const samples = [];
+    let pose = document;
+    request.onProgress?.('interference', 0, targets.length);
+    for (const { offset, transform } of targets) {
+      let built;
+      try {
+        pose = previewStudioAssemblyDrag(pose, driver.occurrenceId, transform, resolveBodyReference).project;
+        built = await buildV5Assembly(pose, { cache: currentBodyCache });
+        const pair = inspectTravelPair(built, pairBodyIds);
+        const component = built.solution.solverComponents.find(entry => entry.mateIds.includes(driver.mateId));
+        samples.push({ offset, ...pair, degreesOfFreedom: component.degreesOfFreedom, rank: component.rank,
+          activeLimits: component.activeLimits.map(entry => ({ mateId: entry.mateId, bound: entry.bound })) });
+        request.onProgress?.('interference', samples.length, targets.length);
+      } catch (error) {
+        throw new Error('Sample ' + (samples.length + 1) + ' (' + offset + ' ' + driver.unit + ') · ' + String(error.message || error));
+      } finally { if (built) disposeV5Build(built); }
+    }
+    self.postMessage({
+      kind: 'inspection-result', requestId: request.requestId, projectId: request.projectId, revision: request.revision,
+      errors: [], inspection: { mode: 'travel', revisionKey: initial.trace.effectiveDocumentHash, driver, pairBodyIds, samples },
+    });
+  } finally { disposeV5Build(initial); }
+}
+
 async function inspectV5(request) {
   await loadKernel();
+  if (request.mode === 'travel') return inspectTravel(request);
   if (request.document?.schemaVersion !== 5) throw new Error('Engineering inspection requires a schema-5 project.');
   let built;
   let runtimes;
@@ -10793,16 +10877,17 @@ async function inspectV5(request) {
       request.onProgress?.('interference', 0, Math.max(1, placed.length));
       for (let leftIndex = 0; leftIndex < placed.length; leftIndex++) {
         const left = placed[leftIndex];
-        const candidates = [];
         for (let rightIndex = leftIndex + 1; rightIndex < placed.length; rightIndex++) {
           const right = placed[rightIndex];
           if (pairFilter && (!pairFilter.has(left.runtime.bodyId) || !pairFilter.has(right.runtime.bodyId))) continue;
-          const overlaps = boundsArraysOverlap(left.properties.bounds, right.properties.bounds, Number(request.tolerance) || 0)
+          const tolerance = Number(request.tolerance) || 0;
+          const overlaps = boundsArraysOverlap(left.properties.bounds, right.properties.bounds, tolerance)
             && orientedBoundsOverlap(left.orientedBounds, right.orientedBounds);
           const equivalenceKey = overlaps ? interferenceEquivalenceKey(left, right) : null;
+          let result;
           if (request.mode === 'interference') {
             if (!overlaps || (equivalenceKey && separatedPairKeys.has(equivalenceKey))) continue;
-            let result = equivalenceKey ? exactPairCache.get(equivalenceKey) : null;
+            result = equivalenceKey ? exactPairCache.get(equivalenceKey) : null;
             if (!result) {
               const leftEnvelope = envelopeFor(left);
               const rightEnvelope = envelopeFor(right);
@@ -10814,52 +10899,23 @@ async function inspectV5(request) {
               try {
                 leftShape = flattenRootLocation(left.shape);
                 rightShape = flattenRootLocation(right.shape);
-                const volumes = batchInterferenceVolumes(
-                  { ...left, shape: leftShape, collisionEnvelope: leftEnvelope },
-                  [{ index: rightIndex, entry: { ...right, shape: rightShape, collisionEnvelope: rightEnvelope } }],
-                  Number(request.tolerance) || 0,
-                );
-                result = { interferenceVolumeMm3: volumes.get(rightIndex) || 0 };
+                const nested = boundsContain(leftEnvelope.bounds, rightEnvelope.bounds) || boundsContain(rightEnvelope.bounds, leftEnvelope.bounds);
+                result = inspectSolidPair(leftShape, rightShape, tolerance, nested);
                 if (equivalenceKey) exactPairCache.set(equivalenceKey, result);
               } finally { safeDelete(leftShape); safeDelete(rightShape); }
             }
-            broadPhasePairs++;
-            if (equivalenceKey) broadPhaseClassKeys.add(equivalenceKey);
-            pairs.push({
-              leftBodyId: left.runtime.bodyId, rightBodyId: right.runtime.bodyId,
-              leftOccurrencePath: left.runtime.occurrenceInstance?.occurrencePath || [], rightOccurrencePath: right.runtime.occurrenceInstance?.occurrencePath || [],
-              interferenceVolumeMm3: result.interferenceVolumeMm3, minimumClearanceMm: 0,
-            });
-            continue;
+          } else {
+            result = inspectSolidPair(left.shape, right.shape, tolerance, overlaps);
           }
           if (overlaps) {
             broadPhasePairs++;
             if (equivalenceKey) broadPhaseClassKeys.add(equivalenceKey);
-            candidates.push({ index: rightIndex, entry: right, equivalenceKey });
           }
-          if (request.mode === 'clearance' && !overlaps) candidates.push({ index: rightIndex, entry: right, equivalenceKey: null });
-        }
-        if (request.mode === 'interference') {
-          request.onProgress?.('interference', leftIndex + 1, Math.max(1, placed.length));
-          continue;
-        }
-        const distanceQuery = new rc.DistanceQuery(left.shape);
-        try {
-          for (const candidate of candidates) {
-            let minimumClearanceMm = null;
-            try { minimumClearanceMm = distanceQuery.distanceTo(candidate.entry.shape); } catch {}
-            let interferenceVolumeMm3 = 0;
-            if (candidate.equivalenceKey && minimumClearanceMm != null && minimumClearanceMm <= Math.max(1e-7, Number(request.tolerance) || 0)) {
-              interferenceVolumeMm3 = exactIntersectionVolume(left, candidate.entry);
-            }
-            pairs.push({
-              leftBodyId: left.runtime.bodyId, rightBodyId: candidate.entry.runtime.bodyId,
-              leftOccurrencePath: left.runtime.occurrenceInstance?.occurrencePath || [], rightOccurrencePath: candidate.entry.runtime.occurrenceInstance?.occurrencePath || [],
-              interferenceVolumeMm3, minimumClearanceMm,
-            });
-          }
-        } finally {
-          distanceQuery.delete();
+          pairs.push({
+            leftBodyId: left.runtime.bodyId, rightBodyId: right.runtime.bodyId,
+            leftOccurrencePath: left.runtime.occurrenceInstance?.occurrencePath || [], rightOccurrencePath: right.runtime.occurrenceInstance?.occurrencePath || [],
+            ...result,
+          });
         }
         request.onProgress?.('interference', leftIndex + 1, Math.max(1, placed.length));
       }
@@ -12572,7 +12628,7 @@ function drawingTopologyEvidence(shape, nameTable) {
       vertexNaming = derivePersistentVertexNames({
         edges,
         getEdgeName: (edge) => wireNames.getEdgeName(edge),
-        getEdgeEndpoints: (edge) => exactEdgeEndpointVertices(edge, vertices),
+        getEdgeEndpoints: exactEdgeEndpointLookup(vertices),
         isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
         isSameVertex: (left, right) => left.IsSame(right),
       });
@@ -12650,7 +12706,7 @@ function drawingStructuralTopologyEvidence(shape, nameTable, label) {
       vertexNaming = derivePersistentVertexNames({
         edges,
         getEdgeName: (edge) => names.getEdgeName(edge),
-        getEdgeEndpoints: (edge) => exactEdgeEndpointVertices(edge, vertices),
+        getEdgeEndpoints: exactEdgeEndpointLookup(vertices),
         isSameEdge: (left, right) => left.wrapped.IsSame(right.wrapped),
         isSameVertex: (left, right) => left.IsSame(right),
       });

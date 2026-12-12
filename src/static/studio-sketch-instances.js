@@ -14,6 +14,7 @@ const CONSTRAINED_ENTITY_FIELDS = Object.freeze({
   point: ['id', 'kind', 'at', 'fixed'],
   line: ['id', 'kind', 'a', 'b', 'construction'],
   circle: ['id', 'kind', 'center', 'r', 'construction'],
+  ellipse: ['id', 'kind', 'center', 'a', 'b', 'construction'],
   arc: ['id', 'kind', 'center', 'a', 'b', 'ccw', 'construction'],
   spline: ['id', 'kind', 'through', 'construction'],
 });
@@ -55,6 +56,7 @@ const RELATION_OPERAND_VARIANTS = Object.freeze({
 const POINT_RELATION_MEMBER_KINDS = new Set(['point']);
 const LINE_RELATION_MEMBER_KINDS = new Set(['line']);
 const ROUND_RELATION_MEMBER_KINDS = new Set(['circle', 'arc']);
+const CENTERED_RELATION_MEMBER_KINDS = new Set(['circle', 'arc', 'ellipse']);
 const TANGENT_RELATION_MEMBER_KINDS = new Set(['line', 'circle', 'arc']);
 const EQUAL_RELATION_MEMBER_KINDS = new Set(['line', 'circle', 'arc']);
 const RELATION_REFERENCE_KINDS = Object.freeze({
@@ -63,12 +65,12 @@ const RELATION_REFERENCE_KINDS = Object.freeze({
   vertical: { line: LINE_RELATION_MEMBER_KINDS, a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },
   parallel: { a: LINE_RELATION_MEMBER_KINDS, b: LINE_RELATION_MEMBER_KINDS },
   perpendicular: { a: LINE_RELATION_MEMBER_KINDS, b: LINE_RELATION_MEMBER_KINDS },
-  tangent: { a: TANGENT_RELATION_MEMBER_KINDS, b: ROUND_RELATION_MEMBER_KINDS },
+  tangent: { a: TANGENT_RELATION_MEMBER_KINDS, b: CENTERED_RELATION_MEMBER_KINDS },
   equal: { a: EQUAL_RELATION_MEMBER_KINDS, b: EQUAL_RELATION_MEMBER_KINDS },
-  concentric: { a: ROUND_RELATION_MEMBER_KINDS, b: ROUND_RELATION_MEMBER_KINDS },
+  concentric: { a: CENTERED_RELATION_MEMBER_KINDS, b: CENTERED_RELATION_MEMBER_KINDS },
   midpoint: { point: POINT_RELATION_MEMBER_KINDS, line: LINE_RELATION_MEMBER_KINDS },
   pointOnLine: { point: POINT_RELATION_MEMBER_KINDS, line: LINE_RELATION_MEMBER_KINDS },
-  pointOnCircle: { point: POINT_RELATION_MEMBER_KINDS, circle: ROUND_RELATION_MEMBER_KINDS },
+  pointOnCircle: { point: POINT_RELATION_MEMBER_KINDS, circle: CENTERED_RELATION_MEMBER_KINDS },
   symmetric: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS, axis: LINE_RELATION_MEMBER_KINDS },
   distance: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },
   horizontalDistance: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },
@@ -588,9 +590,9 @@ function transformEntities(entities, { prefix, ownerId, origin, transform, fixed
     if (entity.kind === 'circle') {
       return { id: idMap.get(entity.id), kind: 'circle', center: idMap.get(entity.center), r: Number(entity.r) * transform.scale, ...(entity.construction ? { construction: true } : {}) };
     }
-    if (entity.kind === 'arc') {
+    if (entity.kind === 'arc' || entity.kind === 'ellipse') {
       return {
-        id: idMap.get(entity.id), kind: 'arc', center: idMap.get(entity.center), a: idMap.get(entity.a), b: idMap.get(entity.b),
+        id: idMap.get(entity.id), kind: entity.kind, center: idMap.get(entity.center), a: idMap.get(entity.a), b: idMap.get(entity.b),
         ...(entity.ccw === false ? { ccw: false } : {}), ...(entity.construction ? { construction: true } : {}),
       };
     }
@@ -780,6 +782,10 @@ function exactEntitiesFromLoops(loops) {
   const entities = [];
   let fallback = 0;
   for (const loop of loops) {
+    if (loop.kind === 'ellipse') {
+      entities.push({ id: loop.entityId, kind: 'ellipse', center: [...loop.center], rx: loop.rx, ry: loop.ry, rotation: loop.rotation });
+      continue;
+    }
     if (loop.kind === 'circle') {
       entities.push({
         id: loop.entityId || 'resolved-circle-' + (++fallback),
@@ -847,10 +853,11 @@ export function resolveStudioSketchBlockDefinitions(part, options = {}) {
 }
 
 export function assertStudioConstrainedSolidProfile(resolved, feature) {
-  if (!resolved.exactEntities.some((entity) => entity.kind === 'spline')) return;
-  if (resolved.loops.length !== 1 || feature?.pattern) {
-    fail('SKETCH_SPLINE_PROFILE_SCOPE', 'Spline solid profiles require one connected closed contour without a profile pattern. Use a separate Cut for holes and a body pattern for repeated solids.');
+  if (!resolved.exactEntities.some(entity => entity.kind === 'spline' || entity.kind === 'ellipse')) return;
+  if (!resolved.loops.length || resolved.profileStatus !== 'ok' || !['extrude', 'cut'].includes(feature?.type) || feature.onFace) {
+    fail('SKETCH_CURVED_PROFILE_SCOPE', 'Curved profiles require closed contours on the sketch plane for Extrude or Cut.');
   }
+  if (resolved.loops.length > 100) fail('SKETCH_PROFILE_LOOP_LIMIT', 'A curved solid profile can contain at most 100 closed contours.');
 }
 
 export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
@@ -908,7 +915,7 @@ export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
       chiralityWitnesses.push(...rigidity.chiralityWitnesses);
       rigidity.helpers.forEach((entity) => helperIds.add(entity.id));
       transformed.entities.forEach((entity) => {
-        if (entity.kind === 'arc') rigidArcIds.add(entity.id);
+        if (entity.kind === 'arc' || entity.kind === 'ellipse') rigidArcIds.add(entity.id);
       });
       appendEntities([...transformed.entities, ...rigidity.helpers]);
       appendConstraints([
@@ -1038,7 +1045,7 @@ export function materializeStudioSketchMembers(
     };
     if (entity.kind === 'line') return { id: map.get(entity.id), kind: 'line', a: map.get(entity.a), b: map.get(entity.b), ...(entity.construction ? { construction: true } : {}) };
     if (entity.kind === 'circle') return { id: map.get(entity.id), kind: 'circle', center: map.get(entity.center), r: entity.solvedR ?? entity.r, ...(entity.construction ? { construction: true } : {}) };
-    if (entity.kind === 'arc') return { id: map.get(entity.id), kind: 'arc', center: map.get(entity.center), a: map.get(entity.a), b: map.get(entity.b), ...(entity.ccw === false ? { ccw: false } : {}), ...(entity.construction ? { construction: true } : {}) };
+    if (entity.kind === 'arc' || entity.kind === 'ellipse') return { id: map.get(entity.id), kind: entity.kind, center: map.get(entity.center), a: map.get(entity.a), b: map.get(entity.b), ...(entity.ccw === false ? { ccw: false } : {}), ...(entity.construction ? { construction: true } : {}) };
     if (entity.kind === 'spline') return { id: map.get(entity.id), kind: 'spline', through: entity.through.map((entry) => map.get(entry)), ...(entity.construction ? { construction: true } : {}) };
     fail('SKETCH_INSTANCE_ENTITY_UNSUPPORTED', 'Cannot materialize unsupported member kind "' + entity.kind + '".');
   });

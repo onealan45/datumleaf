@@ -125,6 +125,7 @@ const STATIC_FILES = Object.freeze([
   'studio-topology-vertices.js',
   'studio-thread.js',
   'studio-units.js',
+  'studio-travel-inspection.js',
   'studio-v5-assembly.js',
   'studio-v5-feature-types.js',
   'studio-v5-inspection.js',
