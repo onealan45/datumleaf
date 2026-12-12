@@ -76,7 +76,6 @@ const save = () => { const bytes = JSON.stringify(report, null, 2) + '\n'; savin
 const step = async (name) => { activeCase.step = name; console.log(JSON.stringify({ case: activeCase.id, step: name, at: new Date().toISOString() })); await save(); };
 const guard = (promise) => Promise.race([promise, fatalPromise]);
 function fatal(error) { if (!report.failure) { report.failure = { case: activeCase?.id, message: String(error) }; save().catch(() => {}); fatalReject(error); } }
-async function timeout(promise, ms) { let timer; try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Measurement response timeout')), ms); })]); } finally { clearTimeout(timer); } }
 
 async function windowsHardware() {
   const command = '$cpu=@(Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors);$gpu=@(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,AdapterRAM);$os=Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,TotalVisibleMemorySize;@{cpu=$cpu;gpuAdapters=$gpu;os=$os}|ConvertTo-Json -Depth 5 -Compress';
@@ -84,7 +83,7 @@ async function windowsHardware() {
   return JSON.parse(stdout.trim());
 }
 async function processMemory(attempt = 0) {
-  const { processInfo } = await timeout(browserCdp.send('SystemInfo.getProcessInfo'), 5000);
+  const { processInfo } = await measurementDeadline(browserCdp.send('SystemInfo.getProcessInfo'), 5000, 'Browser process list');
   const ids = processInfo.map((entry) => Number(entry.id)).filter((id) => Number.isInteger(id) && id > 0);
   let processes = [];
   if (platform() === 'win32') {
@@ -100,7 +99,7 @@ async function processMemory(attempt = 0) {
   }
   // A process can exit between CDP enumeration and the OS query. Require a
   // measurement for every process that is still live; never silently omit it.
-  const current = await timeout(browserCdp.send('SystemInfo.getProcessInfo'), 5000);
+  const current = await measurementDeadline(browserCdp.send('SystemInfo.getProcessInfo'), 5000, 'Live browser process list');
   const liveIds = current.processInfo.map(entry => Number(entry.id));
   const missingPids = liveIds.filter(id => !processes.some(entry => entry.id === id && !entry.error));
   if (missingPids.length && attempt === 0) return processMemory(1);
@@ -120,9 +119,9 @@ async function memorySnapshot(page, label) {
   if (browserProcesses.privateBytes > memoryBudgetBytes) { activeCase.memory.budgetExceeded = true; fatal(new Error('Browser private memory exceeded the configured ' + memoryBudgetBytes + '-byte budget.')); }
   try {
     const cdp = await measurementDeadline(page.context().newCDPSession(page), 5000, 'Memory CDP session');
-    try { const result = await timeout(cdp.send('Runtime.getHeapUsage'), 5000); sample.pageHeap = { usedBytes: result.usedSize, totalBytes: result.totalSize, backingStorageBytes: result.backingStorageSize ?? null }; }
+    try { const result = await measurementDeadline(cdp.send('Runtime.getHeapUsage'), 5000, 'Renderer heap'); sample.pageHeap = { usedBytes: result.usedSize, totalBytes: result.totalSize, backingStorageBytes: result.backingStorageSize ?? null }; }
     finally { await measurementDeadline(cdp.detach(), 5000, 'Memory CDP detach').catch(() => {}); }
-    sample.application = await timeout(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), kernelActive: studio.kernelWorkerActive(), operation: document.getElementById('bw-kernel-operation-status')?.textContent, message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000);
+    sample.application = await measurementDeadline(page.evaluate(() => { const studio = window.__bwStudio; return studio ? { projectId: studio.projectId(), documentRevision: studio.documentRevision(), appliedRevision: studio.appliedRevision(), renderedBodies: studio.renderBodyCount(), kernelGeneration: studio.kernelGeneration(), kernelRestartCount: studio.kernelRestartCount(), kernelActive: studio.kernelWorkerActive(), operation: document.getElementById('bw-kernel-operation-status')?.textContent, message: document.getElementById('bw-studio-msg')?.textContent } : null; }), 5000, 'Application state');
   } catch (error) { sample.pageMeasurementError = String(error); throw error; }
   finally { if (sample.pageMeasurementError || activeCase.memory.samples.length % 6 === 0) await save(); }
   return sample;
@@ -130,13 +129,14 @@ async function memorySnapshot(page, label) {
 function memoryMonitor(page) {
   let stopped = false;
   let pending = null;
-  let consecutiveErrors = 0;
   const timer = setInterval(() => {
     if (stopped || pending) return;
-    pending = memorySnapshot(page, activeCase.step).then(() => { consecutiveErrors = 0; }).catch(async (error) => {
+    const stepName = activeCase.step;
+    pending = memorySnapshot(page, stepName).catch(error => {
+      // One missing measurement already invalidates the entire run.
+      clearInterval(timer);
       activeCase.memory.samplingErrors.push(String(error));
-      await save();
-      if (++consecutiveErrors >= 3) fatal(new Error('Three consecutive browser memory measurements failed; the run cannot establish the memory budget.'));
+      fatal(new Error(stepName + ': ' + error.message, { cause: error }));
     }).finally(() => { pending = null; });
   }, 5000);
   return async () => { stopped = true; clearInterval(timer); if (pending) await measurementDeadline(pending, 30_000, 'Memory monitor shutdown').catch(error => { activeCase.memory.samplingErrors.push(String(error)); }); };
@@ -410,7 +410,7 @@ try {
       activeCase.status = 'completed'; activeCase.elapsedMs = performance.now() - activeCase.started;
       await save();
     } catch (error) {
-      activeCase.failure = { message: String(error), live: await timeout(page.evaluate(() => ({ mode: window.__bwStudio?.mode(), message: document.getElementById('bw-studio-msg')?.textContent, projectId: window.__bwStudio?.projectId(), renderedBodies: window.__bwStudio?.renderBodyCount(), kernelRestartCount: window.__bwStudio?.kernelRestartCount(), messages: window.__representativeMessages })), 5000).catch(() => null) };
+      activeCase.failure = { message: String(error), live: await measurementDeadline(page.evaluate(() => ({ mode: window.__bwStudio?.mode(), message: document.getElementById('bw-studio-msg')?.textContent, projectId: window.__bwStudio?.projectId(), renderedBodies: window.__bwStudio?.renderBodyCount(), kernelRestartCount: window.__bwStudio?.kernelRestartCount(), messages: window.__representativeMessages })), 5000, 'Failure diagnostics').catch(() => null) };
       activeCase.failure.screenshot = await capture(page, 'failure-' + entry.id).catch(() => null);
       throw error;
     } finally {
@@ -421,6 +421,7 @@ try {
       activePage = null;
       await measurementDeadline(browser.close(), 10_000, 'Browser cleanup').catch(error => { report.cleanupErrors ||= []; report.cleanupErrors.push(String(error)); });
     }
+    if (report.failure) throw new Error(report.failure.message);
   }
   assert.deepEqual(report.httpRequests, []); assert.deepEqual(report.pageErrors, []); assert.deepEqual(report.consoleErrors, []); assert.deepEqual(report.crashes, []);
   report.status = 'completed'; report.ok = true;
