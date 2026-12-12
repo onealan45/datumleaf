@@ -252,7 +252,8 @@ try {
   report.checks.cancelSupersede={maximumObservedWorkers:during.activeDefinitionWorkers,afterRelease:released,afterNewDocument:retained,noObsoleteResult:true,currentRevision:4};
 
   // Count real nested workers, then cancel before doing the full heavy build.
-  const many=createRepresentativeScaleProject(260,260);
+  // The fixture packs complete modules of 100 definitions.
+  const many=createRepresentativeScaleProject(300,300);
   report.checks.poolLimits=[];
   for (const [fixture,cpus,memoryGiB,expected] of [
     [large,16,8,4], [many,16,undefined,4], [many,16,4,4], [many,12,8,6], [many,32,8,8],
@@ -261,6 +262,8 @@ try {
     const pending=rebuild(client,fixture.project,1);
     pending.catch(()=>{});
     const observed=await until(async()=>(await memory(client)).memory.activeDefinitionWorkers);
+    const progress=client.messages.find(message=>message.kind==='kernel-progress' && message.phase==='definitions');
+    assert.equal(progress?.total,2*fixture.project.partDefinitions.length,'Every source must be placed in the pool fixture.');
     assert.equal(observed,expected);
     await client.request({kind:'release',projectId:fixture.project.projectId,revision:2});
     await assert.rejects(pending,error=>error.code==='KERNEL_REQUEST_CANCELLED');
