@@ -187,32 +187,9 @@ jobs:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: ./.github/actions/windows-offline
         with:
-          node-version: 22.13.1
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: node scripts/build-offline.mjs
-      - name: Locate the installed target browser
-        shell: pwsh
-        env:
-          FORMCAD_CHANNEL: ${{ matrix.channel }}
-        run: |
-          $candidates = if ($env:FORMCAD_CHANNEL -eq 'chrome') {
-            @($env:CHROME_PATH,
-              "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe",
-              "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
-          } else {
-            @($env:EDGE_PATH,
-              "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
-              "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe")
-          }
-          $browserPath = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-          if (-not $browserPath) { throw "Installed target browser not found: $env:FORMCAD_CHANNEL" }
-          "FORMCAD_BROWSER_PATH=$browserPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Output "Browser: $browserPath"
-          (Get-Item -LiteralPath $browserPath).VersionInfo | Select-Object ProductVersion, FileVersion
+          channel: ${{ matrix.channel }}
       - name: Verify standalone HTML with a fresh offline browser profile
         shell: pwsh
         env:
@@ -317,15 +294,6 @@ jobs:
         run: |
           node scripts/formcad-coordinates-browser.mjs --executable $env:FORMCAD_BROWSER_PATH --gpu software --html dist/Datumleaf.html --report "reports/coordinates-$env:FORMCAD_CHANNEL/results.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prepare independent PDF inspection
-        shell: pwsh
-        run: |
-          python -m venv "$env:RUNNER_TEMP\formcad-pdf"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $pdfPython = "$env:RUNNER_TEMP\formcad-pdf\Scripts\python.exe"
-          & $pdfPython -m pip install --disable-pip-version-check PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "FORMCAD_PDF_PYTHON=$pdfPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Verify offline drawing output
         shell: pwsh
         env:
@@ -393,6 +361,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/formcad-drawing-t12.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/drawing-t12-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save offline browser evidence and candidate HTML
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: formcad-windows-${{ matrix.channel }}-${{ github.sha }}
+          path: |
+            reports/
+            dist/Datumleaf.html
+            dist/offline-build.json
+            tests/formcad-acceptance.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-equipment:
+    name: G7 equipment workflows (Windows ${{ matrix.channel }})
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [chrome, msedge]
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/windows-offline
+        with:
+          channel: ${{ matrix.channel }}
       - name: Verify both complete G7 equipment workflows offline
         shell: pwsh
         env:
@@ -404,11 +400,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-equipment-workflow.mjs --executable $env:FORMCAD_BROWSER_PATH --source tests/fixtures/equipment-workflow-10000/equipment-ap242-mm.step --report "reports/g7-equipment-10000-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Save offline browser evidence and candidate HTML
+      - name: Save G7 equipment evidence and candidate HTML
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: formcad-windows-${{ matrix.channel }}-${{ github.sha }}
+          name: formcad-equipment-${{ matrix.channel }}-${{ github.sha }}
           path: |
             reports/
             dist/Datumleaf.html
@@ -457,7 +453,7 @@ jobs:
 
   evidence:
     name: Verify linked regression and offline evidence
-    needs: [exact-kernel, browser-regression, windows-cross-machine-transfer]
+    needs: [exact-kernel, browser-regression, windows-equipment, windows-cross-machine-transfer]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -482,10 +478,17 @@ jobs:
           download browser-regression browser
           download windows-chrome chrome
           download windows-msedge edge
+          download equipment-chrome equipment-chrome
+          download equipment-msedge equipment-edge
           download cross-machine-transfer transfer
           cp -r reports/ci/kernel/dist dist
           cmp dist/Datumleaf.html reports/ci/chrome/dist/Datumleaf.html
           cmp dist/Datumleaf.html reports/ci/edge/dist/Datumleaf.html
+          for browser in chrome edge; do
+            folder="reports/ci/equipment-$browser"
+            cmp dist/Datumleaf.html "$folder/dist/Datumleaf.html"
+            mv "$folder"/reports/g7-* "reports/ci/$browser/reports/"
+          done
       - name: Independently read the cumulative STEP from each Windows browser
         run: |
           set -euo pipefail

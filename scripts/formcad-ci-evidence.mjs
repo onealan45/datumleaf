@@ -1,4 +1,4 @@
-// Run after downloading the five jobs from a single workflow run to reports/ci.
+// Run after downloading the seven jobs from a single workflow run to reports/ci.
 // Preserve the independent hardware review as a separate release requirement.
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
