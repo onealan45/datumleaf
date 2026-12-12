@@ -29,13 +29,42 @@ await writeFile(instrumentation, `import {isMainThread,threadId,workerData,paren
 import {writeFileSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
 if (!isMainThread && workerData?.staticDir) Object.defineProperty(globalThis.navigator,'hardwareConcurrency',{value:8,configurable:true});
-if (!isMainThread && workerData?.definitionTerminationDelayMs) {
-  let create;
+if (!isMainThread && (workerData?.definitionTerminationDelayMs || workerData?.failSecondRestore)) {
+  let create, requests=0, replies=0;
+  const handles=[];
+  if (workerData.failSecondRestore) parentPort.on('message',message=>{
+    if (message.kind==='memory-stats') parentPort.postMessage({kind:'restore-ownership',requests,
+      handles:handles.length,deleted:handles.filter(handle=>handle.isDeleted()).length});
+  });
   Object.defineProperty(globalThis,'__FORMCAD_CREATE_DEFINITION_WORKER__',{configurable:true,
     get(){return create;},
-    set(factory){create=()=>{const child=factory();const terminate=child.terminate.bind(child);
-      child.terminate=async()=>{await terminate();parentPort.postMessage({kind:'definition-cleanup-observed',actualChildTerminated:true});
-        await new Promise(resolve=>setTimeout(resolve,workerData.definitionTerminationDelayMs));};return child;};},
+    set(factory){create=()=>{
+      const child=factory();
+      if (workerData.failSecondRestore) {
+        const post=child.postMessage.bind(child);
+        child.postMessage=message=>{requests++;post(message);};
+        child.addEventListener('message',({data})=>{
+          if(data.kind!=='definition-snapshot-result')return;
+          const entry=data.snapshot.results[0][1];
+          if(++replies===2)entry.geometry.volume+=1;
+          if(replies!==1)return;
+          // Track the first parent's exact handles by the transferred mesh identity.
+          const set=WeakMap.prototype.set;
+          WeakMap.prototype.set=function(shape,value) {
+            if(value?.serialized===entry.serialized) {
+              WeakMap.prototype.set=set;
+              handles.push(shape.wrapped,...value.names.map(item=>item.face.wrapped));
+            }
+            return set.call(this,shape,value);
+          };
+        });
+      } else {
+        const terminate=child.terminate.bind(child);
+        child.terminate=async()=>{await terminate();parentPort.postMessage({kind:'definition-cleanup-observed',actualChildTerminated:true});
+          await new Promise(resolve=>setTimeout(resolve,workerData.definitionTerminationDelayMs));};
+      }
+      return child;
+    };},
   });
 }
 if (!isMainThread && workerData?.staticDir && process.env.DATUMLEAF_DEFINITION_HEARTBEATS) {
@@ -47,10 +76,10 @@ if (!isMainThread && workerData?.staticDir && process.env.DATUMLEAF_DEFINITION_H
 let active;
 let sequence = 0;
 const requestTimeoutMs = 60000;
-async function fresh({heartbeats = false, terminationDelayMs = 0} = {}) {
+async function fresh({heartbeats = false, terminationDelayMs = 0, failSecondRestore = false} = {}) {
   await active?.close();
   const worker = new Worker(new URL('../.build/src/headless/kernel-thread.js', import.meta.url), {
-    workerData: {staticDir: resolve(root,'src/static'), definitionTerminationDelayMs: terminationDelayMs},
+    workerData: {staticDir: resolve(root,'src/static'), definitionTerminationDelayMs: terminationDelayMs, failSecondRestore},
     execArgv: ['--import',pathToFileURL(instrumentation).href],
     ...(heartbeats ? {
       env: {...process.env, DATUMLEAF_DEFINITION_HEARTBEATS:scratch}} : {}),
@@ -117,6 +146,20 @@ try {
   assert.equal(exactEvidence(warm),coldDigest); assert.equal(warm.evaluation.reusedBodyIds.length,50);
   assert.equal((await memory(client)).memory.activeDefinitionWorkers,0);
   report.checks.coldWarm={definitions:50,exactEvidenceSha256:coldDigest,progressTotal:100,monotonicScopedProgress:true,workersAfterReply:0};
+
+  // The first exact graph must be disposed if the second restore fails with
+  // more work already in flight. No child or geometry operation is simulated.
+  client=await fresh({failSecondRestore:true});
+  await assert.rejects(rebuild(client,large.project,1),/changed exact physical properties/);
+  const afterFailure=(await memory(client)).memory;
+  const ownership=client.messages.find(message=>message.kind==='restore-ownership');
+  assert.equal(ownership.requests,6,'Four initial requests plus one prefetch per reply before abort.');
+  assert(ownership.handles>1);
+  assert.equal(ownership.deleted,ownership.handles);
+  assert.equal(afterFailure.activeDefinitionWorkers,0);
+  assert.equal(afterFailure.retainedShapeEntries,0);
+  exactEvidence(await rebuild(client,small.project,2));
+  report.checks.streamingRestoreFailure={...ownership,workersAfterFailure:0,retainedShapeEntries:0};
 
   const referenceSource='v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';let referenceId=0;
   const withReference=appendProjectReferenceMeshes(large.project,{
