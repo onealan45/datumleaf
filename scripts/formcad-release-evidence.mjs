@@ -127,7 +127,7 @@ const kinds = {
       'boundary', 'trim', 'extend', 'trimExtendRebuild', 'boundaryTrimExtendRoundTrip',
       'sweep', 'sew', 'solidify', 'surfaceChainRebuild', 'surfaceChainRoundTrip'] },
   sheetmetalUi: { schema: 'formcad.offline-sheetmetal-ui/v1', verifier: 'scripts/offline-sheetmetal-ui-smoke.mjs',
-    checks: ['baseFlange', 'angle45', 'editAngle', 'undoRedo', 'invalidAngle', 'flatPattern', 'dxfBendLines', 'projectRoundTrip'] },
+    checks: ['noBase', 'baseFlange', 'angle45', 'editAngle', 'undoRedo', 'invalidAngle', 'flatPattern', 'dxfBendLines', 'projectRoundTrip'] },
   meshUi: { schema: 'datumleaf.offline-mesh-ui/v1', verifier: 'scripts/offline-mesh-ui-smoke.mjs',
     checks: ['objImport', 'undoRedo', 'visibilityAndFit', 'formatDownloadsAndImports', 'modelMeshExport', 'rejections', 'cancelledRead', 'portableProject'] },
   bomUi: { schema: 'datumleaf.offline-bom/v1', verifier: 'scripts/offline-bom-smoke.mjs',
@@ -157,12 +157,12 @@ const kinds = {
     checks: ['visibleExtrude', 'knotParameterEdit', 'depthParameterEdit', 'undoRedo', 'fullyConstrained', 'freshReopen', 'invalidDepth', 'visibleThroughCut'] },
   ellipse: { schema: 'datumleaf.offline-ellipse/v1', verifier: 'scripts/offline-ellipse-profile.mjs',
     checks: ['visibleCreate', 'parameterEdit', 'visibleEdit', 'undoRedo', 'invalidRadius', 'freshReopen', 'visibleThroughCut'] },
-  frame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs',
+  frame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs', dependencies: ['scripts/formcad-inspect-print.py'],
     checks: ['visibleCatalogCreation', 'importedFrame', 'frame_width', 'frame_height', 'actualPdfDownload', 'freshContextReopen'] },
-  tubeFrame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs',
+  tubeFrame: { schema: 'datumleaf.offline-frame/v1', verifier: 'scripts/offline-frame-smoke.mjs', dependencies: ['scripts/formcad-inspect-print.py'],
     checks: ['visibleCatalogCreation', 'importedFrame', 'frame_width', 'frame_height', 'actualPdfDownload', 'freshContextReopen'] },
   mechanical: { schema: 'datumleaf.offline-mechanical/v1', verifier: 'scripts/offline-mechanical-smoke.mjs',
-    checks: ['sharedEdit', 'independentEdit', 'independentReopen', 'replacement', 'pointerInwardFromStop', 'limitedStationControls', 'sliderReopen'] },
+    checks: ['sharedEdit', 'independentEdit', 'independentReopen', 'replacement', 'pointerInwardFromStop', 'limitedStationControls', 'sliderReopen', 'midstroke'] },
   drawingT12: { schema: 'formcad.offline-drawing-t12/v1', verifier: 'scripts/formcad-drawing-t12.mjs',
     dependencies: ['scripts/formcad-inspect-print.py', 'scripts/formcad-inspect-drawing-svg.py',
       'scripts/formcad-inspect-drawing-dxf.py', 'tests/fixtures/drawing-t12.mjs', 'tests/fixtures/drawing-svg.mjs', 'tests/cad-corpus/fillet-shell.partmode.json'],
@@ -269,6 +269,59 @@ async function cleanDrawingPair(root, directory, stem, check) {
       || !Array.isArray(dxf.audit?.fixes) || dxf.audit.fixes.length) return false;
   const hashFile = async extension => digest(await readFile(evidencePath(root, path.join(directory, stem + extension))));
   return await hashFile('.pdf') === check.sha256 && await hashFile('.dxf') === dxf.sha256;
+}
+
+async function fabricationErrors(root, directory, kind, report) {
+  const c = report.checks ?? {};
+  const read = name => readFile(evidencePath(root, path.join(directory, name)));
+  const matches = async (file, hash) => digest(await read(file)) === hash;
+  const near = (value, expected) => Number.isFinite(value) && Math.abs(value - expected) < 1e-4;
+  const errors = [];
+  if (kind === 'surfaceUi') {
+    const rebuilt = c.surfaceChainRebuild, saved = c.surfaceChainRoundTrip;
+    if (c.sew?.geometry?.solidCount !== 0 || c.sew?.geometry?.volume !== null
+        || c.sew.geometry.closed !== true || !near(c.solidify?.geometry?.volume, 3000 * Math.PI)
+        || !near(rebuilt?.sweepAreaMm2, 900 * Math.PI) || !near(rebuilt?.sewnAreaMm2, 1100 * Math.PI)
+        || !near(rebuilt?.solidVolumeMm3, 4500 * Math.PI) || !near(saved?.volumeMm3, 4500 * Math.PI)
+        || saved.surfaceBodies !== 4 || saved.solidBodies !== 1 || saved.canonicalDocumentEqual !== true
+        || !await matches('surface-shell-solid.mcad', saved.projectSha256)) {
+      errors.push('Surface shell, solid conversion or saved 45 mm rebuild is inconsistent');
+    }
+  } else if (kind === 'sheetmetalUi') {
+    const angle = 2 * Math.PI / 3, allowance = angle * (2 + 0.4);
+    if (c.noBase?.refused !== true || c.noBase?.documentPreserved !== true
+        || !near(c.baseFlange?.volumeMm3, 6000) || !near(c.angle45?.exactVolumeMm3, 8000 + 250 * Math.PI / 4)
+        || !near(c.editAngle?.volumeMm3, 8000 + 250 * angle) || c.invalidAngle?.documentPreserved !== true
+        || c.invalidAngle?.rejected !== 180 || !near(c.flatPattern?.neutralAllowanceMm, allowance)
+        || !near(c.flatPattern?.volumeMm3, 8000 + 100 * allowance)
+        || c.dxfBendLines?.count !== 1 || !near(c.dxfBendLines.centerYMm, -allowance / 2)
+        || c.projectRoundTrip?.canonicalDocumentEqual !== true || c.projectRoundTrip.degrees !== 120
+        || !await matches('angle120-flat.dxf', c.dxfBendLines.sha256)
+        || !await matches('angle120.mcad', c.projectRoundTrip.sha256)) {
+      errors.push('Sheet-metal bend, developed length, DXF or saved project is inconsistent');
+    }
+  } else {
+    const area = kind === 'tubeFrame' ? 304 : 1096;
+    const rows = [['bottom', 1, 900, 45, 45], ['right', 1, 700, 45, 45],
+      ['top', 1, 900, 45, 45], ['left', 1, 700, 45, 45]];
+    for (const [stage, width, height] of [['importedFrame', 800, 600], ['frame_width', 900, 600],
+      ['frame_height', 900, 700], ['freshContextReopen', 900, 700]]) {
+      const bodies = c[stage]?.bodies;
+      if (bodies?.length !== 4 || !bodies.every(({ geometry: g, lastValid, error }, index) =>
+        !lastValid && !error && g?.brepValid === true && g.solidCount === 1
+        && near(g.volume, area * ((index % 2 ? height : width) - 40)))) {
+        errors.push('Invalid frame members at ' + stage);
+      }
+    }
+    const inspection = JSON.parse(await read('cut-list.json'));
+    if (report.profile?.area !== area || inspection.ok !== true || inspection.pdf?.sha256 !== c.actualPdfDownload?.sha256
+        || JSON.stringify(c.actualPdfDownload?.rows) !== JSON.stringify(rows)
+        || !await matches('frame-ui.pdf', c.actualPdfDownload.sha256)
+        || !await matches('frame-ui.mcad', c.freshContextReopen?.projectSha256)) {
+      errors.push('Frame profile, cut schedule PDF or reopened project is inconsistent');
+    }
+  }
+  return errors;
 }
 
 async function offlineErrors(root, report, kind, htmlSha256, platform, channel, directory) {
@@ -892,9 +945,27 @@ async function offlineErrors(root, report, kind, htmlSha256, platform, channel, 
     } catch (error) { errors.push('The tested long-name preview file is unavailable: ' + error.message); }
   }
   if (kind === 'output' && (env.headless !== false || report.checks?.nativePrintPreview?.cancelled !== true || report.checks?.unicodeNativePrintPreview?.cancelled !== true)) errors.push('Native print preview completion is absent');
-  if (kind === 'tubeFrame' && report.profile?.area !== 304) errors.push('Hollow 40x40x2 section evidence is absent');
-  if (kind === 'frame' && report.profile?.area === 304) errors.push('Tube evidence cannot replace the slotted frame gate');
-  if (kind === 'mechanical' && (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1)) errors.push('Slider travel and reopen freedom evidence is absent');
+  if (['surfaceUi', 'sheetmetalUi', 'frame', 'tubeFrame'].includes(kind)) {
+    errors.push(...await fabricationErrors(root, directory, kind, report));
+  }
+  if (kind === 'mechanical') {
+    if (report.checks?.limitedStationControls?.remainingDof !== 1 || report.checks?.sliderReopen?.remainingDof !== 1) {
+      errors.push('Slider travel and reopen freedom evidence is absent');
+    }
+    const travel = report.checks?.midstroke;
+    const expected = [[0, 36, 0], [35, 1, 0], [36, 0, 0], [37, 0, 96], [50, 0, 768],
+      [57, 0, 96], [58, 0, 0], [59, 1, 0], [100, 42, 0], [50, 0, 768]];
+    if (travel?.reopenedAndReturned !== true || !Array.isArray(travel.samples) || travel.samples.length !== expected.length
+      || !expected.every(([station, gap, overlap], index) => {
+        const sample = travel.samples[index];
+        return sample?.station === station && Number.isFinite(sample.gapMm) && Math.abs(sample.gapMm - gap) < 1e-6
+          && Number.isFinite(sample.overlapMm3) && Math.abs(sample.overlapMm3 - overlap) < 1e-6;
+      })) errors.push('Missing or incorrect slider clearance, contact and interference samples.');
+    try {
+      const saved = await readFile(evidencePath(root, path.join(directory, 'Travel-50mm.mcad')));
+      if (digest(saved) !== travel?.savedSha256) errors.push('The saved midstroke project differs from the reopened file.');
+    } catch (error) { errors.push('The tested midstroke project is unavailable: ' + error.message); }
+  }
   if (kind === 'cylinderRadius') {
     try {
       const cumulative = report.checks?.cumulative;

@@ -123,19 +123,22 @@ async function newPage() {
 async function settled() {
   await page.waitForFunction(count => {
     const studio = window.__bwStudio;
-    return studio?.mode().kind === 'idle' && studio.appliedRevision() === studio.documentRevision()
-      && studio.bodyResults().length === count && studio.bodyResults().every(body => !body.error && !body.lastValid && body.geometry?.valid);
+    if (studio?.mode().kind !== 'idle' || studio.appliedRevision() !== studio.documentRevision()) return false;
+    // bodyResults() deep-copies the entire assembly. Check one consistent snapshot.
+    const bodies = studio.bodyResults();
+    return bodies.length === count && bodies.every(body => !body.error && !body.lastValid && body.geometry?.valid);
   }, expectedBodyCount, { timeout: 180000 });
   const errors = await page.evaluate(() => window.__bwStudio.errors()); assert.deepEqual(errors, []);
 }
 async function closeBom() {
-  // Returning to the model toggles an in-page panel. A PN transaction may
-  // still be rebuilding even though its document fields are already visible.
   await settled();
   const close = page.locator('#bw-bom-close');
+  const tab = page.locator('#bw-bom-open');
+  assert.equal(await tab.getAttribute('aria-expanded'), 'true');
   await close.click({ noWaitAfter: true });
-  await close.waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#bw-bom-open').getAttribute('aria-expanded'), 'false');
+  await page.waitForFunction(() => document.getElementById('bw-bom-workspace')?.hidden
+    && document.getElementById('bw-bom-open')?.getAttribute('aria-expanded') === 'false');
+  assert.equal(await close.isVisible(), false);
 }
 async function snapshot(label) {
   await settled();
@@ -307,9 +310,17 @@ try {
     assert(pn);
     await page.locator(`#bw-bom-table [data-definition-id="${part.id}"] .bom-row-select`).click();
     await page.locator('#bw-bom-partNumber').fill(pn);
+    const before = await page.evaluate(() => window.__bwStudio.documentRevision());
     await page.locator('#bw-bom-properties [type="submit"]').click();
-    await page.waitForFunction(({ id, pn }) => JSON.parse(window.__bwStudio.docJson()).partDefinitions.find(part => part.id === id)?.metadata?.partNumber === pn, { id: part.id, pn });
     assert.equal(await page.locator('#bw-bom-error').textContent(), '');
+    await page.waitForFunction(previous => {
+      const studio = window.__bwStudio;
+      return studio.documentRevision() > previous && studio.appliedRevision() === studio.documentRevision()
+        && studio.mode().kind === 'idle';
+    }, before, { timeout: 180000 });
+    const committed = await page.evaluate(id => JSON.parse(window.__bwStudio.docJson())
+      .partDefinitions.find(part => part.id === id)?.metadata?.partNumber, part.id);
+    assert.equal(committed, pn);
   }
   await page.locator('#bw-bom-search').fill('EQ-BLK-101');
   assert.equal(await page.locator('#bw-bom-table tbody tr').count(), 1);
@@ -454,7 +465,12 @@ try {
     report.failure.live = await bounded(page.evaluate(() => ({ status: document.querySelector('#bw-studio-msg')?.textContent,
       commandError: document.querySelector('#bw-v5-command-error')?.textContent,
       directEditError: document.querySelector('#bw-direct-edit-error')?.textContent,
-      errors: window.__bwStudio?.errors(), project: window.__bwStudio?.docJson() })), 5000, 'The failed page did not return diagnostics.').catch(() => null);
+      errors: window.__bwStudio?.errors(), projectId: window.__bwStudio?.projectId(),
+      revision: window.__bwStudio?.documentRevision(), applied: window.__bwStudio?.appliedRevision(),
+      bomHidden: document.querySelector('#bw-bom-workspace')?.hidden,
+      bomExpanded: document.querySelector('#bw-bom-open')?.getAttribute('aria-expanded'),
+      bomError: document.querySelector('#bw-bom-error')?.textContent,
+      focus: document.activeElement?.id })), 5000, 'The failed page did not return diagnostics.').catch(() => null);
     await page.screenshot({ path: resolve(dirname(reportPath), 'failure.png'), timeout: 5000 }).catch(() => {});
   }
 } finally { await browser?.close(); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n'); }

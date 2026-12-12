@@ -79,6 +79,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/build-offline.mjs
+      - name: Prepare independent CAD and PDF inspection tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/formcad-native"
+          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
+          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-native/bin/python" >> "$GITHUB_ENV"
       - name: Run bounded browser workflows
         run: node scripts/formcad-ci.mjs --suite browser --require-stable
       - name: Verify real offline file launch and STEP round trip
@@ -132,11 +137,6 @@ jobs:
             dist/offline-build.json
           if-no-files-found: error
           retention-days: 14
-      - name: Prepare independent CAD and PDF inspection tools
-        run: |
-          python3 -m venv "$RUNNER_TEMP/formcad-native"
-          "$RUNNER_TEMP/formcad-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1 PyMuPDF==1.26.6 ezdxf==1.4.5 Pillow==11.3.0 fonttools==4.61.1
-          echo "FORMCAD_PDF_PYTHON=$RUNNER_TEMP/formcad-native/bin/python" >> "$GITHUB_ENV"
       - name: Provide system CJK fonts in the Linux test image
         run: |
           sudo apt-get update

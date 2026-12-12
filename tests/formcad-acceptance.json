@@ -216,7 +216,7 @@
     {
       "id": "F06",
       "name": "完整曲面工作台",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "獨立 surface feature 與 production worker：平面、邊界、掃掠、疊層、修剪、延伸、偏移、縫合、加厚與封閉成實體十種操作；有參數與來源依存",
@@ -225,8 +225,7 @@
         "邊界曲面支援3～32點封閉直線輪廓及G0位置容差；修剪/延伸支援無孔的平面或圓柱面矩形參數區域，拒絕跨週期、自交與不支援邊界"
       ],
       "remainingAcceptance": [
-        "原PRD列出的九種曲面操作已有精確核心與可見入口；最終整合HTML仍須通過Windows Chrome/Edge的當次GUI、來源相依重建及新設定檔重開證據，包含掃掠→縫合→封閉實體的累積流程。",
-        "驗證實際輸入範圍與介面提示一致：矩形／圓形截面、折線路徑、G0直線邊界及平面／圓柱面矩形參數區域；超出範圍須明確拒絕。G1/G2連續性與任意自由曲面不是原PRD新增的放行條件。"
+        "每版須驗證開放面不產生實體體積，並重跑掃掠、縫合、封閉、改高及重新開檔。超出上述截面與邊界範圍不列為已支援。"
       ],
       "supportingTests": [
         "formcad-surfaces-test"
@@ -243,7 +242,7 @@
     {
       "id": "F07",
       "name": "鈑金",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
         "等厚基板、1°～179°完整基板直邊翻邊、K-factor／精確查表、直角避讓與導出平板；90°舊專案維持原始policy",
@@ -252,8 +251,7 @@
         "1°/45°/120°/179°折彎與展開有解析體積oracle，角度修改與板厚相依會重算補償長度；獨立離線UI案例包含45→120°、undo/redo、DXF折彎線與重開"
       ],
       "remainingAcceptance": [
-        "等厚基板、1°～179°基板直邊翻邊、半徑／K-factor、避讓、折彎與展開形狀及DXF折彎線已有專用oracle；最終單檔Windows Chrome/Edge仍須執行當次可見建立、角度修改、折彎／展開切換、保存重開與輸出驗收。",
-        "支援域之外的非可展開或不支援形狀須拒絕或診斷；鍊式／局部寬度翻邊、任意實體轉鈑金及通用折回保留為明示限制，不改列為原PRD必需能力。"
+        "每版重驗無基板時拒絕展開、角度範圍、展開補償與 DXF 折彎線，並核對實際下載的專案及 DXF。未支援任意實體轉鈑金、鍊式與部分寬度翻邊。"
       ],
       "supportingTests": [
         "formcad-prd-geometry",
@@ -265,20 +263,21 @@
         "docs/sheet-metal.md",
         "src/static/studio-sheet-metal.js",
         "src/static/formcad-sheetmetal.js",
-        "src/static/formcad-sheetmetal-ui.js"
+        "src/static/formcad-sheetmetal-ui.js",
+        "scripts/offline-sheetmetal-ui-smoke.mjs"
       ]
     },
     {
       "id": "F08",
       "name": "結構／焊件／鋁擠型",
-      "implementationStatus": "partial",
+      "implementationStatus": "complete",
       "validationStatus": "requires-current-run",
       "supportedScope": [
-        "結構構件、端部處理、焊道及關聯切割清單"
+        "結構構件、端部處理、焊道及關聯切割清單",
+        "40×40 通用 T 槽鋁擠型與 40×40×2 方管的 45° 接角。尺寸修改後依精確體積及實際 PDF 的四列長度、數量、型材與角度交叉核對。"
       ],
       "remainingAcceptance": [
-        "T08的40×40鋁擠型骨架、接角、尺寸修改及關聯切割清單已有專用累積案例；仍須對最終HTML執行當次Windows操作與檔案／圖面輸出驗收。",
-        "型材來源、截面精度及原廠規格適用範圍須明示；通用幾何不得宣稱原廠認證。"
+        "每版重跑截面、重開與切割清單驗收。通用截面未經原廠認證，焊道只表示幾何。"
       ],
       "supportingTests": [
         "studio-structural-members-smoke",
@@ -291,7 +290,10 @@
       ],
       "sourceEvidence": [
         "docs/structural-treatments.md",
-        "docs/weldment-cut-lists.md"
+        "docs/weldment-cut-lists.md",
+        "scripts/formcad-frame-acceptance.mjs",
+        "scripts/offline-frame-smoke.mjs",
+        "scripts/formcad-inspect-print.py"
       ]
     },
     {
@@ -878,6 +880,7 @@
       "id": "linux-offline-surface-ui",
       "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F06",
         "T06",
         "T14"
       ],
@@ -896,6 +899,7 @@
       "id": "windows-chrome-offline-surface-ui",
       "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F06",
         "T06",
         "T14"
       ],
@@ -914,6 +918,7 @@
       "id": "windows-edge-offline-surface-ui",
       "command": "node scripts/offline-surface-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F06",
         "T06",
         "T14"
       ],
@@ -932,6 +937,7 @@
       "id": "linux-offline-sheetmetal-ui",
       "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F07",
         "T07",
         "T14"
       ],
@@ -941,6 +947,7 @@
       "id": "windows-chrome-offline-sheetmetal-ui",
       "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F07",
         "T07",
         "T14"
       ],
@@ -950,6 +957,7 @@
       "id": "windows-edge-offline-sheetmetal-ui",
       "command": "node scripts/offline-sheetmetal-ui-smoke.mjs --executable <browser> --html dist/Datumleaf.html --report <report.json>",
       "requiredFor": [
+        "F07",
         "T07",
         "T14"
       ],

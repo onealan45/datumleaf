@@ -65,6 +65,11 @@ try {
   page = await newPage(); report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
   await page.locator('#bw-open-file').setInputFiles({ name: 'sheet-profile.mcad', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)) });
   await page.waitForFunction(() => JSON.parse(window.__bwStudio.docJson()).projectId === 'sheet-ui-input'); await settled(0);
+  const beforeBase = await page.evaluate(() => window.__bwStudio.docJson());
+  await page.locator('#formcad-flat-open').click();
+  assert.match(await page.locator('#bw-studio-msg').textContent(), /建立基板/);
+  assert.equal(await page.evaluate(() => window.__bwStudio.docJson()), beforeBase);
+  report.checks.noBase = { refused: true, documentPreserved: true };
   await page.locator('#bw-sheet-metal-open').click(); await fill('name', '基板'); await fill('thickness', 1); await fill('bendRadius', 2); await fill('kFactor', 0.4);
   await page.locator('#bw-sheet-metal-apply').click(); const base = await settled(1, 6000);
   const baseId = base.document.partDefinitions[0].features[0].id; report.checks.baseFlange = { volumeMm3: base.bodies[0].geometry.volume };
@@ -86,7 +91,7 @@ try {
   const allowance = 120 * Math.PI / 180 * 2.4; const expectedFlat = 6000 + 100 * (20 + allowance);
   const flat = await settled(2, expectedFlat); const flatFeature = flat.document.partDefinitions[0].features.find(feature => feature.extensions?.sheetMetal?.kind === 'flat-pattern');
   const flatBodyId = flat.document.partDefinitions[0].bodies.find(body => body.createdByFeatureId === flatFeature.id).id;
-  near(flat.bodies.find(body => body.bodyId === flatBodyId).geometry.volume, expectedFlat); report.checks.flatPattern = { degrees: 120, neutralAllowanceMm: allowance, volumeMm3: expectedFlat };
+  near(flat.bodies.find(body => body.bodyId === flatBodyId).geometry.volume, expectedFlat); report.checks.flatPattern = { degrees: 120, neutralAllowanceMm: allowance, volumeMm3: flat.bodies.find(body => body.bodyId === flatBodyId).geometry.volume };
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#formcad-flat-dxf').click()]); const dxfPath = resolve(dirname(reportPath), 'angle120-flat.dxf'); await download.saveAs(dxfPath);
   const lines = (await readFile(dxfPath, 'utf8')).trimEnd().split(/\r?\n/); const entities = []; let current = null;
   for (let index = 0; index < lines.length; index += 2) { const code = Number(lines[index]); const value = lines[index + 1]; if (code === 0) { if (current) entities.push(current); current = { type: value, groups: {} }; } else if (current) current.groups[code] = value; }
@@ -96,7 +101,7 @@ try {
   await page.locator('#formcad-flat-folded').click(); await settled(2);
   const savedDocument = await page.evaluate(() => window.__bwStudio.docJson()); const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('#bw-save-file').click()]); const savedPath = resolve(dirname(reportPath), 'angle120.mcad'); await saved.saveAs(savedPath);
   page = await newPage(); await page.locator('#bw-open-file').setInputFiles(savedPath); await settled(2, expectedFlat); assert.equal(await page.evaluate(() => window.__bwStudio.docJson()), savedDocument);
-  report.checks.projectRoundTrip = { canonicalDocumentEqual: true, bodyCount: 2, degrees: 120 };
+  report.checks.projectRoundTrip = { canonicalDocumentEqual: true, bodyCount: 2, degrees: 120, sha256: sha256(await readFile(savedPath)) };
   await page.screenshot({ path: resolve(dirname(reportPath), 'sheetmetal-ui.png') });
   assert.deepEqual(report.errors, []); assert.deepEqual(report.networkRequests, []); report.ok = true;
 } catch (error) {
