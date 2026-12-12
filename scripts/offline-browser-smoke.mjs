@@ -57,12 +57,16 @@ const createPage = async (viewport = { width: 1920, height: 1080 }, programPath 
   });
   const page = await context.newPage();
   await page.addInitScript(() => {
-    const svgBlobs = new Map(), createObjectURL = URL.createObjectURL;
+    const svgBlobs = new Map(), createObjectURL = URL.createObjectURL, revokeObjectURL = URL.revokeObjectURL;
     window.__datumleafTestSvgBlobs = svgBlobs;
     URL.createObjectURL = function (blob) {
       const url = Reflect.apply(createObjectURL, this, [blob]);
       if (blob?.type === 'image/svg+xml') svgBlobs.set(url, blob);
       return url;
+    };
+    URL.revokeObjectURL = function (url) {
+      Reflect.apply(revokeObjectURL, this, [url]);
+      svgBlobs.delete(url);
     };
   });
   page.on('pageerror', (error) => report.pageErrors.push(String(error)));
@@ -221,7 +225,7 @@ try {
     const blob = window.__datumleafTestSvgBlobs.get(image.src);
     if (!blob) throw new Error('The visible preview did not use an observed SVG Blob.');
     const svg = await blob.text();
-    return { svg, imageWidth: image.naturalWidth, imageHeight: image.naturalHeight,
+    return { svg, url: image.src, imageWidth: image.naturalWidth, imageHeight: image.naturalHeight,
       visibleWidth: image.getBoundingClientRect().width, visibleHeight: image.getBoundingClientRect().height };
   });
   assert.match(preview.svg, /<svg/); assert.match(preview.svg, /<path/);
@@ -230,6 +234,10 @@ try {
   await snapshot(activePage, 'offline-drawing-workspace.png');
   await activePage.locator('#bw-drawing-pdf-close').click();
   assert.equal(await activePage.locator('#bw-drawing-pdf').evaluate(element => element.open), false);
+  await activePage.waitForFunction(url => {
+    const image = document.getElementById('bw-drawing-preview-image');
+    return image.hidden && !image.hasAttribute('src') && !window.__datumleafTestSvgBlobs.has(url);
+  }, preview.url, { timeout: 5000 });
   assert.equal(await activePage.locator('#bw-drawing-preview-image').getAttribute('src'), null, 'Closing the workspace releases its preview URL.');
   report.checks.drawingWorkspace = { layout: drawingLayout, exactSvgSha256: createHash('sha256').update(preview.svg).digest('hex'),
     imageWidth: preview.imageWidth, imageHeight: preview.imageHeight, documentUnchanged: true, returnToModel: true, previewReleased: true };
