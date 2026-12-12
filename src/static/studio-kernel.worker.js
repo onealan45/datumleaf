@@ -8723,7 +8723,7 @@ function definitionWorkerCount(taskCount) {
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
   // Each child has its own OCCT heap. Keep the small pool on devices that
   // report little or no memory, and amortize each extra heap over a full batch.
-  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 8 : 4;
+  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 7 : 4;
   const usefulWorkers = Math.max(4, Math.floor(taskCount / DEFINITION_BATCH_SIZE));
   return Math.min(maxWorkers, usefulWorkers, Math.floor(capacity / 2));
 }
