@@ -14739,6 +14739,16 @@
     return true;
   }
 
+  function compactIdleKernel() {
+    if (!kernelWorker || kernelPending.size || !successfulV5Rebuilds) return;
+    kernelWorker.terminate();
+    kernelWorker = null;
+    kernelReady = null;
+    kernelWorkerProjectId = null;
+    successfulV5Rebuilds = 0;
+    kernelRestartCount++;
+  }
+
   async function rebuild(options = {}) {
     kernelRetryAvailable = false;
     renderKernelOperationStatus();
@@ -14754,6 +14764,9 @@
     latestRequestedRevision = revision;
     if (mode.kind === 'idle' || mode.kind === 'rebuilding') setMode({ kind: 'rebuilding' });
     if (!partFeatures().length && !(v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly')) {
+      // A cleared assembly keeps its project ID. Drop its grown WASM heap
+      // before another definition pool can start for the same project.
+      if (lastBodyResults.some(body => body.occurrenceInstance)) compactIdleKernel();
       setMeshData(null);
       lastBodyResults = [];
       lastEvaluationTrace = null;
@@ -14792,15 +14805,7 @@
       // authoritative; the replacement worker performs an ordinary cold
       // rebuild and preserves selections/history.
       if (v5RuntimeTools.isStudioV5Project(doc)
-        && successfulV5Rebuilds >= KERNEL_COMPACTION_REBUILD_INTERVAL
-        && kernelWorker
-        && kernelPending.size === 0) {
-        kernelWorker.terminate();
-        kernelWorker = null;
-        kernelReady = null;
-        successfulV5Rebuilds = 0;
-        kernelRestartCount++;
-      }
+        && successfulV5Rebuilds >= KERNEL_COMPACTION_REBUILD_INTERVAL) compactIdleKernel();
       response = await kernelCall('rebuild', revision, {
         knownRenderSourceKeys: [...bodyTemplateCache.keys()],
         knownRenderCacheRevision: latestProjectionTarget?.kernelRevision ?? -1,
