@@ -20,7 +20,8 @@
 <script>
 const versions = new Map([
   ['f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f', 'engineering.2 工程版'],
-  ['282d78e66dd7e1a6d3970da6bd58f3eeae0bdecd99ab6411dc8c29c9e50afdba', 'engineering.3 候選版']
+  ['282d78e66dd7e1a6d3970da6bd58f3eeae0bdecd99ab6411dc8c29c9e50afdba', 'engineering.3 前一版'],
+  ['cbcb9ee0a2f4cbeb161039dfeff9970e060f9e9c823b982f83aa2e23ed9de446', 'engineering.3 大型組合件候選版']
 ]);
 const input = document.querySelector('#file');
 const result = document.querySelector('#status');
@@ -31,7 +32,7 @@ function show(message, state) {
 input.onchange = async () => {
   const file = input.files[0];
   if (!file) return show('等待選取檔案。', 'idle');
-  if (file.size > 22000000) return show('檔案超過這兩版的大小，請確認選取的是程式檔。', 'error');
+  if (file.size > 22000000) return show('檔案超過已知版本的大小，請確認選取的是程式檔。', 'error');
   input.disabled = true;
   show('正在核對原始碼…', 'busy');
   try {
@@ -39,7 +40,7 @@ input.onchange = async () => {
     const bytes = new TextEncoder().encode(text.endsWith('\n') ? text : text + '\n');
     const hash = await crypto.subtle.digest('SHA-256', bytes);
     const version = versions.get(Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join(''));
-    if (!version) return show('內容與這兩版都不符。請確認版本，等原始碼載入完成後再全選複製。', 'error');
+    if (!version) return show('內容與已知版本都不符。請確認版本，等原始碼載入完成後再全選複製。', 'error');
     if (!/\.html?$/i.test(file.name)) return show(version + ' 內容一致。請將檔名改為 Datumleaf.html，刪除 .txt 副檔名。', 'rename');
     show(version + ' 內容一致。請用 Chrome 或 Edge 開啟這個檔案。', 'match');
   } catch {
