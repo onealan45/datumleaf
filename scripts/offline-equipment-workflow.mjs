@@ -128,6 +128,15 @@ async function settled() {
   }, expectedBodyCount, { timeout: 180000 });
   const errors = await page.evaluate(() => window.__bwStudio.errors()); assert.deepEqual(errors, []);
 }
+async function closeBom() {
+  // Returning to the model toggles an in-page panel. A PN transaction may
+  // still be rebuilding even though its document fields are already visible.
+  await settled();
+  const close = page.locator('#bw-bom-close');
+  await close.click({ noWaitAfter: true });
+  await close.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#bw-bom-open').getAttribute('aria-expanded'), 'false');
+}
 async function snapshot(label) {
   await settled();
   const result = await page.evaluate(() => {
@@ -307,7 +316,7 @@ try {
   assert.equal(await page.locator('#bw-bom-table tbody tr').getAttribute('data-definition-id'), red.id);
   assert.equal(await page.locator('#bw-bom-table tbody tr .bom-quantity').textContent(), String(redQuantity));
   await page.screenshot({ path: resolve(dirname(reportPath), 'pn-search.png') });
-  await page.locator('#bw-bom-search').fill(''); await page.locator('#bw-bom-close').click();
+  await page.locator('#bw-bom-search').fill(''); await closeBom();
   const authored = await snapshot('authorPNsAndSearch');
   assert.deepEqual(createStudioBom(authored.project).flatRows.map(row => [row.partNumber, row.quantity]).sort(), expectedInitialBom);
   report.checks.pnSearch = { query: 'EQ-BLK-101', matchingDefinition: red.id, quantity: redQuantity,
@@ -417,7 +426,7 @@ try {
   assert.deepEqual([sheet.sheet.format.widthMm, sheet.sheet.format.heightMm], [420, 297]);
   for (const [pn] of expectedFinalBom) assert(outputInspection.drawing.sheetText.includes(pn));
   assert(outputInspection.drawing.sheetText.includes('紅色塊') && outputInspection.drawing.sheetText.includes('藍支座'));
-  await page.locator('#bw-bom-close').click();
+  await closeBom();
   report.checks.drawingAndBom = { svgSha256: svg.sha256, csvSha256: csv.sha256, sheet: sheet.sheet,
     exactProjectionEvidence: sheet.exactProjectionEvidence,
     unicodeNamesPreserved: true, quantities: finalBom.flatRows,
