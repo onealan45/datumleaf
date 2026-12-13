@@ -140,7 +140,8 @@ function exactEvidence(result) {
 }
 try {
   let client=await fresh();
-  const cold=await rebuild(client,large.project,1,{includeExactBrep:true});
+  const cold=await rebuild(client,large.project,1,{includeExactBrep:true,effectiveDocumentHash:'0'.repeat(64)});
+  assert.equal(cold.effectiveDocumentHash,studioV5CanonicalHash(large.project));
   const coldDigest=exactEvidence(cold);
   assert.equal(cold.bodies.length,50);
   assert.equal(cold.evaluation.evaluatedBodyIds.length,50);
@@ -191,7 +192,9 @@ try {
 
   const edited=structuredClone(large.project);
   edited.partDefinitions[0].parameters.find(parameter=>parameter.name==='length').value+=10;
-  const incremental=await rebuild(client,edited,3,{includeExactBrep:true});
+  const incremental=await rebuild(client,edited,3,{includeExactBrep:true,effectiveDocumentHash:cold.effectiveDocumentHash});
+  assert.equal(incremental.effectiveDocumentHash,studioV5CanonicalHash(edited));
+  assert.notEqual(incremental.effectiveDocumentHash,cold.effectiveDocumentHash);
   const editedDigest=exactEvidence(incremental);
   assert.equal(incremental.evaluation.evaluatedBodyIds.length,1); assert.equal(incremental.evaluation.reusedBodyIds.length,49);
   client=await fresh();

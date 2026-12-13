@@ -41,7 +41,7 @@
 
 | 版本 | 原檔 SHA-256 |
 | --- | --- |
-| engineering.3 精確快取版，20,539,831 位元組 | `259e56494dd5efddc283f86ec01777401b41bc69168fc214013a08d49c9f12ee` |
+| engineering.3 精確快取版，20,541,549 位元組 | `96e9518ca96135758e566a929d7e9808edf6531509ba30f38bc95b0af304c82b` |
 | [engineering.3 設計樹與備份版](https://github.com/onealan45/datumleaf/tree/e2c16fb57c788a4fec0952b8083549fec4bbcd02) | `dd7459b7fcabfd910232224066864ba23e8d76720fc3c9af9518173abea2ee6c` |
 | [engineering.2 發布檔](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.2) | `f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f` |
 | [engineering.3 組合件記憶體修正版](https://github.com/onealan45/datumleaf/tree/293dd1bce65836b96ee36bb43799d65c02bcc50a) | `30b1a68364d0d1af5cda7d1a13d60fb78e7d54c317a44b0c018afe6442974c5a` |

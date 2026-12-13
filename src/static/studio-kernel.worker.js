@@ -8100,12 +8100,12 @@ function collectAssemblySolutions(solution, target = new Map()) {
   return target;
 }
 
-function assemblySolutionCacheKey(document) {
-  return String(document?.projectId || '') + '|' + studioV5CanonicalHash(document);
+function assemblySolutionCacheKey(document, documentHash = studioV5CanonicalHash(document)) {
+  return String(document?.projectId || '') + '|' + documentHash;
 }
 
-function previousAssemblySolutionsFor(document) {
-  return currentAssemblySolutionKey === assemblySolutionCacheKey(document)
+function previousAssemblySolutionsFor(document, documentHash) {
+  return currentAssemblySolutionKey === assemblySolutionCacheKey(document, documentHash)
     ? currentAssemblySolutions
     : new Map();
 }
@@ -8882,7 +8882,7 @@ async function buildV5Assembly(document, options = {}) {
   if (document.rootDocument?.kind !== 'assembly') throw new Error('This worker request requires a schema-5 assembly document.');
   assertStudioSmartFastenersProject(document);
   assertStudioAssemblyFeaturesProject(document);
-  const effectiveDocumentHash = studioV5CanonicalHash(document);
+  const effectiveDocumentHash = options.effectiveDocumentHash ?? studioV5CanonicalHash(document);
   const { provisionalSolution, variantTasks } = assemblyDefinitionTasks(document);
   const partBuilds = new Map();
   const cacheView = (cache, variantKey) => {
@@ -10311,7 +10311,7 @@ async function hydratePartV5(request) {
 async function rebuildV5(request) {
   const context = effectiveConfiguredRootDocument(request.document);
   const preparedRequest = { ...request, document: context.authoredDocument };
-  if (context.authoredDocument.rootDocument?.kind === 'assembly') return rebuildV5Assembly(preparedRequest);
+  if (context.authoredDocument.rootDocument?.kind === 'assembly') return rebuildV5Assembly(preparedRequest, context.effectiveDocumentHash);
   const contextDisplayProject = studioAssemblyEditContextDisplayProject(context.effectiveDocument);
   if (contextDisplayProject) {
     return rebuildV5Assembly({
@@ -10470,16 +10470,17 @@ async function rebuildV5(request) {
   }, transfer);
 }
 
-async function rebuildV5Assembly(request) {
+async function rebuildV5Assembly(request, effectiveDocumentHash = studioV5CanonicalHash(request.document)) {
   const previousRevision = currentRevision;
   const previousCache = currentBodyCache;
-  const solutionKey = assemblySolutionCacheKey(request.document);
+  const solutionKey = assemblySolutionCacheKey(request.document, effectiveDocumentHash);
   const built = await buildV5Assembly(request.document, {
+    effectiveDocumentHash,
     parallelDefinitions: true, requestId: request.requestId, revision: request.revision, localExactReceipt: request.localExactReceipt,
     assertCurrent: request.assertCurrent,
     onProgress: request.onProgress,
     cache: previousCache,
-    previousSolutions: previousAssemblySolutionsFor(request.document),
+    previousSolutions: previousAssemblySolutionsFor(request.document, effectiveDocumentHash),
   });
   const nextCache = new Map();
   for (const partBuild of built.partBuilds.values()) {

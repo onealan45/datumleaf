@@ -16,7 +16,7 @@
 <p>選取剛才另存的程式檔。核對只在這台電腦進行，不會執行、修改或上傳檔案。</p>
 <label>程式檔 <input id="file" type="file" accept=".html,.htm,.txt"></label>
 <output id="status" for="file" aria-live="polite">等待選取檔案。</output>
-<small>支援 engineering.2 和 2026/12/12 的 engineering.3 候選版。核對時會統一 Windows 換行、UTF-8 BOM 和檔尾的單一換行。</small>
+<small>支援 engineering.2、engineering.3 精確快取版與先前收錄的候選版。核對時會統一 Windows 換行、UTF-8 BOM 和檔尾的單一換行。</small>
 <script>
 const versions = new Map([
   ['f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f', 'engineering.2 工程版'],
@@ -25,7 +25,7 @@ const versions = new Map([
   ['d45caee055ff3aaf4f48cc31114b84baff0462d8d8b1049bf754a71dc6c93967', 'engineering.3 連續建模修正版'],
   ['30b1a68364d0d1af5cda7d1a13d60fb78e7d54c317a44b0c018afe6442974c5a', 'engineering.3 組合件記憶體修正版'],
   ['dd7459b7fcabfd910232224066864ba23e8d76720fc3c9af9518173abea2ee6c', 'engineering.3 設計樹與備份版'],
-  ['259e56494dd5efddc283f86ec01777401b41bc69168fc214013a08d49c9f12ee', 'engineering.3 精確快取版']
+  ['96e9518ca96135758e566a929d7e9808edf6531509ba30f38bc95b0af304c82b', 'engineering.3 精確快取版']
 ]);
 const input = document.querySelector('#file');
 const result = document.querySelector('#status');
