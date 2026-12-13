@@ -719,11 +719,13 @@ function studioHoleWizardPlacement(feature, accumulated, N) {
   }
 }
 
+const holeWizardTolerance = scale => Math.max(2e-5, scale * 1e-9);
+
 function studioHoleWizardRecess(feature, accumulated, N) {
   const placement = studioHoleWizardPlacement(feature, accumulated, N);
   const { definition, origin, inward, targetScale } = placement;
   if (definition.kind !== 'counterbore' && definition.kind !== 'countersink') return null;
-  const outwardMargin = Math.max(1.6e-6, targetScale * Number.EPSILON * 256);
+  const outwardMargin = 2 * holeWizardTolerance(targetScale);
   const outerOrigin = origin.map((value, index) => value - inward[index] * outwardMargin);
   const dimensions = definition.dimensions;
   if (definition.kind === 'counterbore') {
@@ -1031,7 +1033,7 @@ function studioHoleWizardCreationNameTable(feature, solid, accumulated, N) {
   names.diagnostics = [];
   const faces = importedTopologyRegistry.exactFaces(solid);
   const roles = new Map();
-  const tolerance = Math.max(2e-5, targetScale * 1e-9);
+  const tolerance = holeWizardTolerance(targetScale);
   const localEvidence = (point) => {
     const offset = point.map((value, index) => value - origin[index]);
     const axial = offset.reduce((sum, value, index) => sum + value * inward[index], 0);

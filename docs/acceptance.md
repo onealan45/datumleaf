@@ -14,7 +14,7 @@
 | `node scripts/offline-linked-folder.mjs chrome` | 使用隔離瀏覽器檔案系統測試兩份組合件共用一個零件。測試取代資料夾選擇器，不操作作業系統的權限視窗。 |
 | `node scripts/offline-linked-scale.mjs chrome` | 將 1,000 份零件放置 10,000 次，逐件驗證體積、顯示與重新封裝 |
 
-以 `msedge` 取代 `chrome` 可執行 Edge 測試。檢查的 HTML SHA-256 為 `9b43a335a4e96e20c7bad575571ee7ba7ce553acb6469cb46e1fc0c1fc920a24`。請依實際執行的報告判讀，分檔測試不涵蓋完整的硬體長測或全部外部驗收。
+以 `msedge` 取代 `chrome` 可執行 Edge 測試。檢查的 HTML SHA-256 為 `7e44b2c53fdda60f2550e9f151d64086c0e1ba4c4f4c649c705f1f555ed6b726`。請依實際執行的報告判讀，分檔測試不涵蓋完整的硬體長測或全部外部驗收。
 
 幾何核心另有[來源封存檔的時間戳差異](OCCT-BUILD-PROVENANCE.md)。
 

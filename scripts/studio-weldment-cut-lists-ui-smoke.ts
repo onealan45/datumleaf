@@ -769,8 +769,11 @@ try {
     /1 member selected/u, 'visible member selection summary is stale');
   await replaceValue(page, '#bw-drawing-table-name', 'Associative structural cut list');
   await replaceValue(page, '#bw-drawing-table-position', '14,18');
+  assert.equal(await page.$eval('#bw-drawing-table-width', (element) => (element as HTMLInputElement).value), '190',
+    'new A4 landscape cut list should leave room for the isometric view');
+  await replaceValue(page, '#bw-drawing-table-width', '240');
   assert.equal(await page.$eval('#bw-drawing-table-width', (element) => (element as HTMLInputElement).value), '240',
-    'structural cut-list manager did not use the eight-column width');
+    'structural cut-list manager did not accept a custom eight-column width');
   beforeUiMutation = await projectState(page);
   await clickVisible(page, '#bw-drawing-table-add');
   await assertCurrentSettlement(page, beforeUiMutation, 'visible structural cut-list create');

@@ -206,6 +206,26 @@ try {
   }
   check('hole kinds did not produce four distinct exact B-reps', new Set(evidence.map((entry) => entry.exactVolume.toFixed(7))).size === 4);
 
+  const paired = plateDocument('paired-wizard-holes');
+  const pairedBody = runtime.studioV5ActiveBody(paired);
+  const pairedProject = agent.applyCadTransaction(paired, {
+    transactionId: 'paired-hole-cuts', label: 'Clearance and counterbore', expectedRevision: 0, atomic: true,
+    operations: ['clearance', 'counterbore'].map((kind, index) => {
+      const hole = holeWizard.createStudioHoleWizardFeature({
+        id: 'paired-' + kind, bodyId: pairedBody.id, kind, designation: 'M6', center: [index * 12, 0], sketchZ: 20,
+      });
+      return { kind: 'feature.cut', input: holeWizard.studioHoleWizardOperationInput(hole) };
+    }),
+  }).project;
+  revision += 1;
+  const combined = await headlessKernel.request({
+    kind: 'rebuild', requestId: 'paired-wizard-rebuild', projectId: pairedProject.projectId, revision,
+    document: pairedProject, includeExactBrep: true,
+  }, 180_000) as JsonRecord;
+  const combinedVolume = expectedVolume(holeWizard.studioHoleWizardDefinition('counterbore', 'M6')) - Math.PI * 3.3 ** 2 * 20;
+  check('paired wizard cuts lost the entry cap or changed the requested depth', combined.errors?.length === 0
+    && combined.bodies[0].geometry.brepValid && closeTo(combined.bodies[0].geometry.volume, combinedVolume, 1e-5));
+
   const bottomBase = plateDocument('project-hole-wizard-bottom-counterbore');
   const bottomBody = runtime.studioV5ActiveBody(bottomBase);
   const bottomFeature = holeWizard.createStudioHoleWizardFeature({
