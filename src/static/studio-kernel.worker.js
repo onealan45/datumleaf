@@ -282,21 +282,6 @@ function exactExtrusionDepth(feature, N) {
   );
 }
 
-function patternedDrawing(drawing, pattern, N, NS) {
-  if (!pattern) return drawing;
-  const count = exactSketchPatternCount(pattern, N);
-  if (count <= 1) return drawing;
-  let result = drawing;
-  for (let i = 1; i < count; i++) {
-    result = result.fuse(
-      pattern.kind === 'circular'
-        ? drawing.rotate((360 / count) * i, [N(pattern.cx ?? 0), N(pattern.cy ?? 0)])
-        : drawing.translate(N(pattern.dx ?? 0) * i, N(pattern.dy ?? 0) * i),
-    );
-  }
-  return result;
-}
-
 function shapeToDrawing(shape, N) {
   if (shape.kind === 'rect') {
     return rc.drawRectangle(N(shape.w), N(shape.h)).translate(N(shape.x), N(shape.y));
@@ -594,16 +579,15 @@ function exactSketchDrawings(sketch, N) {
   });
 }
 
-function featureProfileDrawings(feature, N, NS) {
+function featureProfileDrawings(feature, N) {
   if (feature.extensions?.exactSketchEntities && Array.isArray(feature.sketch?.entities)) {
-    return exactSketchDrawings(feature.sketch, N).map((drawing) => patternedDrawing(drawing, feature.pattern, N, NS));
+    return exactSketchDrawings(feature.sketch, N);
   }
   return feature.sketch.shapes.map((shape) => {
     const stable = typeof shape?.id === 'string' && shape.id.trim()
       ? inlineStableShapeDrawing(rc, shape, N)
       : null;
-    const drawing = stable?.complete ? stable.drawing : shapeToDrawing(shape, N);
-    return patternedDrawing(drawing, feature.pattern, N, NS);
+    return stable?.complete ? stable.drawing : shapeToDrawing(shape, N);
   });
 }
 
@@ -929,7 +913,11 @@ function faceOutline(face) {
   return polygons;
 }
 
-function featureSolid(feature, zTop, accumulated, N, NS, accumulatedNames = []) {
+function pocketSweep(zTop, depth) {
+  return { originDistance: (zTop ?? 0) - depth, extent: depth + 1000 };
+}
+
+function featureSolid(feature, zTop, accumulated, N, accumulatedNames = []) {
   if (feature?.type !== 'extrude' && feature?.type !== 'cut' && feature?.type !== 'revolve') {
     throw new Error(
       'Feature type "' + String(feature?.type)
@@ -958,7 +946,7 @@ function featureSolid(feature, zTop, accumulated, N, NS, accumulatedNames = []) 
   }
   try {
     const solids = [];
-    for (const drawing of featureProfileDrawings(feature, N, NS)) {
+    for (const drawing of featureProfileDrawings(feature, N)) {
     if (feature.type === 'revolve') {
       const plane = feature.plane?.kind === 'base' ? feature.plane.plane : 'XZ';
       const angle = requireExactRevolveAngle(
@@ -997,8 +985,8 @@ function featureSolid(feature, zTop, accumulated, N, NS, accumulatedNames = []) 
           const origin = normal.map((value) => value * originDistance);
           solids.push(drawing.sketchOnPlane(plane, origin).extrude(feature.symmetric ? depth : signedDepth));
         } else {
-          const sketch = drawing.sketchOnPlane('XY', (zTop ?? 0) - depth);
-          solids.push(sketch.extrude(depth + 1000));
+          const pocket = pocketSweep(zTop, depth);
+          solids.push(drawing.sketchOnPlane('XY', pocket.originDistance).extrude(pocket.extent));
         }
       }
     } else {
@@ -1258,9 +1246,13 @@ function creationNameTable(feature, solid, N, part = null, accumulated = null, a
       } finally {
         safeDelete(authoredPlane);
       }
-    } else {
+    } else if (feature.extensions?.exactSketchEntities) {
       originDistance = (feature.symmetric ? -depth / 2 : 0) + planeOffset;
       extent = feature.symmetric ? depth : signedDepth;
+    } else {
+      ({ originDistance, extent } = pocketSweep(topOf(accumulated), depth));
+      plane = rc.makePlane('XY', originDistance);
+      normal = basePlaneNormal('XY');
     }
   } else {
     const depth = authoredDepth;
@@ -5977,9 +5969,8 @@ function curvedProfilePrism(feature, accumulated, N) {
   return null;
 }
 
-function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accumulatedNames, part) {
+function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, accumulatedNames, part) {
   if (!topo || !patternFeatureHistory) throw new Error('persistent topology history is unavailable for Sketch pattern');
-  if (!feature.pattern || (!feature.extensions?.exactSketchEntities && feature.sketch?.shapes?.[0]?.kind !== 'ellipse')) return null;
   if (feature.type !== 'cut' && feature.type !== 'extrude') {
     throw new Error('Exact sketch-level patterns currently require an Extrude or Cut feature.');
   }
@@ -5990,7 +5981,7 @@ function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accu
   let fused = null;
   try {
     const source = curvedProfilePrism(sourceFeature, accumulated, N);
-    sourceShape = source?.shape ?? featureSolid(sourceFeature, zTop, accumulated, N, NS, accumulatedNames);
+    sourceShape = source?.shape ?? featureSolid(sourceFeature, zTop, accumulated, N, accumulatedNames);
     sourceNames = source?.names ?? creationNameTable(sourceFeature, sourceShape, N, part, accumulated, accumulatedNames);
     sourceTables = completePatternTopologyTables(sourceShape, sourceNames);
     const transforms = exactProfilePatternTransforms(feature, N, accumulated, accumulatedNames);
@@ -6027,7 +6018,7 @@ function buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accu
   }
 }
 
-function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, NS, accumulatedNames = []) {
+function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, accumulatedNames = []) {
   assertStudioV5FeatureContract(feature);
   assertStudioV5FeatureStructure(feature);
   if (feature.type === 'imported-step') {
@@ -6082,13 +6073,12 @@ function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, N
   feature = resolvedConstrainedExecutionFeature(part, feature, N) ?? feature;
   if (feature.type === 'revolve') return buildInlineRevolve(feature, N);
   if (feature.pattern) {
-    const patterned = buildExactProfilePatternOutcome(feature, zTop, accumulated, N, NS, accumulatedNames, part);
-    if (patterned) return patterned;
+    return buildExactProfilePatternOutcome(feature, zTop, accumulated, N, accumulatedNames, part);
   }
   const curved = curvedProfilePrism(feature, accumulated, N);
   if (curved) return curved;
   return {
-    shape: featureSolid(feature, zTop, accumulated, N, NS, accumulatedNames),
+    shape: featureSolid(feature, zTop, accumulated, N, accumulatedNames),
     names: null,
     diagnostics: [],
   };
@@ -7103,7 +7093,7 @@ async function buildV5Document(document, options = {}) {
           continue;
         }
         if (feature.type === 'imported-step' && policy.kind === 'surface') {
-          const next = studioV5FeatureOutcome(document, part, feature, 0, null, N, NS);
+          const next = studioV5FeatureOutcome(document, part, feature, 0, null, N);
           safeDelete(shape); disposeNameTable(names);
           shape = next.shape; names = next.names;
           finishFeature(feature, descriptor);
@@ -7169,7 +7159,7 @@ async function buildV5Document(document, options = {}) {
                   return outcome.shape;
                 })()
             : (() => {
-                const outcome = studioV5FeatureOutcome(document, part, feature, 0, null, N, NS);
+                const outcome = studioV5FeatureOutcome(document, part, feature, 0, null, N);
                 propagatedNames = outcome.names;
                 return outcome.shape;
               })();
@@ -7281,7 +7271,7 @@ async function buildV5Document(document, options = {}) {
             finishFeature(feature, descriptor);
             continue;
           }
-          const toolOutcome = studioV5FeatureOutcome(document, part, feature, topOf(shape), shape, N, NS, names);
+          const toolOutcome = studioV5FeatureOutcome(document, part, feature, topOf(shape), shape, N, names);
           const tool = toolOutcome.shape;
           const toolNames = toolOutcome.names ?? creationNameTable(feature, tool, N, part, shape, names);
           let next;
@@ -9933,13 +9923,13 @@ function serializeShape(shape, nameTable = null, options = {}) {
     }));
     const topologyDiagnostics = [...(wireNames.diagnostics || [])];
     function indexDisplayTopology(items, displayId, topologyKind) {
-      const groups = new Map();
+      const byDisplayId = new Map();
       for (const item of items) {
         const hash = displayId(item);
-        if (!groups.has(hash)) groups.set(hash, []);
-        groups.get(hash).push(item);
+        if (!byDisplayId.has(hash)) byDisplayId.set(hash, []);
+        byDisplayId.get(hash).push(item);
       }
-      for (const [hashId, matches] of groups) {
+      for (const [hashId, matches] of byDisplayId) {
         if (matches.length < 2) continue;
         topologyDiagnostics.push({
           severity: 'error',
@@ -9950,7 +9940,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
           exactMatchCount: matches.length,
         });
       }
-      return groups;
+      return byDisplayId;
     }
     const faceByDisplayHash = indexDisplayTopology(shapeFaces, faceDisplayId, 'face');
     const planarFaces = [];

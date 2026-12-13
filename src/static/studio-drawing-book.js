@@ -230,7 +230,15 @@ export function updateStudioDrawingSheet(project, input = {}) {
   }
   if (patch.scale != null) sheet.scale = scale(patch.scale);
   const namedViewIds = studioDrawingViewIds(project);
-  if (patch.views != null) sheet.views = views(patch.views, namedViewIds);
+  if (patch.views != null) {
+    const annotations = project.extensions?.drawingAnnotations?.annotations || [];
+    const reference = Array.isArray(patch.views) && annotations.find((item) =>
+      item.sheetId === sheet.id && item.viewId && !patch.views.includes(item.viewId));
+    if (reference) {
+      fail('DRAWING_SHEET_VIEW_IN_USE', 'View "' + reference.viewId + '" is used by ' + reference.kind + ' ' + reference.id + '. Keep the view or reassign its annotations before removing it.');
+    }
+    sheet.views = views(patch.views, namedViewIds);
+  }
   if (patch.tangentEdges != null) sheet.tangentEdges = tangentEdges(patch.tangentEdges);
   if (patch.alignments != null || patch.views != null) sheet.alignments = alignments(patch.alignments ?? sheet.alignments, sheet.views);
   if (patch.description != null) sheet.description = String(patch.description).trim().slice(0, 500);

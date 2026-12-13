@@ -190,12 +190,17 @@ export const STUDIO_TEMPLATES = Object.freeze([
     ],
   ),
   item(
-    META('sensor-case', 'Sensor case', 'Enclosures', 'Small protective case with a pocket and a front cable opening.', 'sensor-case', 'Intermediate', ['sensor', 'case', 'electronics'], '48 × 34 × 18 mm', ['Outer block', 'Pocket interior', 'Cut cable opening']),
-    [param('width', 48), param('depth', 34), param('height', 18), param('wall', 2.5)],
+    META('sensor-case', 'Sensor case', 'Enclosures', 'Small protective case with a pocket and a front cable opening.', 'sensor-case', 'Intermediate', ['sensor', 'case', 'electronics'], '48 × 34 × 18 mm', ['Cable opening profile', 'Extrude case', 'Pocket interior']),
+    [param('width', 48), param('depth', 34), param('height', 18), param('wall', 2.5), param('cable', 10)],
     [
-      feature('sensor-case-outer', 'extrude', [rect(0, 0, 'width', 'depth')], { h: 'height' }),
-      feature('sensor-case-pocket', 'cut', [rect(0, 0, 'width-wall*2', 'depth-wall*2')], { z: 18, h: 15.5, through: false }),
-      feature('sensor-case-cable', 'cut', [rect(0, -14, 10, 8)], { z: 18, h: 36, through: true }),
+      feature('sensor-case-outer', 'extrude', [poly([
+        ['-width/2', '-depth/2'], ['-cable/2', '-depth/2'], ['-cable/2', '7-depth/2'], ['cable/2', '7-depth/2'],
+        ['cable/2', '-depth/2'], ['width/2', '-depth/2'], ['width/2', 'depth/2'], ['-width/2', 'depth/2'],
+      ])], { h: 'height' }),
+      feature('sensor-case-pocket', 'cut', [poly([
+        ['wall-width/2', 'wall-depth/2'], ['-cable/4', 'wall-depth/2'], ['-cable/4', '-depth/2'], ['cable/4', '-depth/2'],
+        ['cable/4', 'wall-depth/2'], ['width/2-wall', 'wall-depth/2'], ['width/2-wall', 'depth/2-wall'], ['wall-width/2', 'depth/2-wall'],
+      ])], { z: 18, h: 'height-wall', through: false }),
     ],
   ),
   item(

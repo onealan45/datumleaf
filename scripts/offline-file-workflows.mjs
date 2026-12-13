@@ -156,6 +156,12 @@ try {
   await controls.keyboard.type('8');
   await controls.keyboard.press('Tab');
   await controls.waitForFunction(() => JSON.parse(window.__bwStudio.docJson()).parameters.some(p => p.name === 'height' && p.value === 8));
+  const prepared = await controls.evaluate(() => window.__bwStudio.docJson());
+  await controls.locator('#bw-welcome-start').click();
+  await controls.waitForFunction(() => window.__bwStudio.mode().kind === 'sketching');
+  assert.equal(await controls.evaluate(() => window.__bwStudio.docJson()), prepared);
+  await controls.keyboard.press('Escape');
+  await controls.waitForFunction(() => window.__bwStudio.mode().kind === 'idle');
   await controls.locator('#bw-open-file').setInputFiles(resolve('examples/sheet-metal-enclosure.mcad'));
   const edit = controls.locator('#bw-history button[data-edit]');
   await controls.waitForFunction(() => window.__bwStudio.renderBodyCount() > 0 && window.__bwStudio.mode().kind === 'idle');

@@ -15750,18 +15750,23 @@
 
   function syncInspectionDisplay(bodyId, mesh, result, editContextRole, appearanceContext) {
     mesh.castShadow = activeSceneRenderState.shadowMap;
-    const explodedByOccurrence = activeV6ExplodedTransforms();
-    let exploded = v5AssemblyTools.studioV5IdentityMatrix();
-    let hasExplodedDelta = false;
+    let exploded = null;
     for (const occurrenceId of result?.occurrenceInstance?.occurrencePath || []) {
-      const delta = explodedByOccurrence.get(occurrenceId);
+      const delta = appearanceContext.exploded.get(occurrenceId);
       if (!delta) continue;
-      exploded = v5AssemblyTools.studioV5MultiplyMatrices(delta, exploded);
-      hasExplodedDelta = true;
+      exploded = exploded ? v5AssemblyTools.studioV5MultiplyMatrices(delta, exploded) : delta;
     }
-    const solved = new THREE.Matrix4().fromArray(mesh.userData.solvedMatrix || v5AssemblyTools.studioV5IdentityMatrix());
-    if (hasExplodedDelta) mesh.matrix.multiplyMatrices(new THREE.Matrix4().fromArray(exploded), solved);
-    else mesh.matrix.copy(solved);
+    mesh.matrix.fromArray(mesh.userData.solvedMatrix || v5AssemblyTools.studioV5IdentityMatrix());
+    mesh.userData.displayBounds = null;
+    if (exploded) {
+      const transform = new THREE.Matrix4().fromArray(exploded);
+      mesh.matrix.premultiply(transform);
+      const pair = boundsPair(mesh.userData.bounds);
+      if (pair) {
+        const box = new THREE.Box3(new THREE.Vector3(...pair[0]), new THREE.Vector3(...pair[1])).applyMatrix4(transform);
+        mesh.userData.displayBounds = [box.min.toArray(), box.max.toArray()];
+      }
+    }
     mesh.matrixAutoUpdate = false;
     const section = activeSectionPlanes(result);
     mesh.material.clippingPlanes = section.planes;
@@ -15849,6 +15854,7 @@
     const semanticBodyIds = v6SelectedBodyIds();
     const resultsByBody = new Map(lastBodyResults.map(entry => [entry.bodyId, entry]));
     const appearanceContext = {
+      exploded: activeV6ExplodedTransforms(),
       appearances: v5InspectionTools.studioV5AppearanceMap(doc),
       parts: new Map(doc.partDefinitions.map(entry => [entry.id, entry])),
       bodies: new Map(doc.partDefinitions.map(entry => [entry.id, new Map(entry.bodies.map(body => [body.id, body]))])),
@@ -15917,7 +15923,7 @@
     const aggregate = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     for (const mesh of bodyMeshes.values()) {
       if (!mesh.visible) continue;
-      const pair = boundsPair(mesh.userData.bounds);
+      const pair = mesh.userData.displayBounds || boundsPair(mesh.userData.bounds);
       if (!pair) continue;
       for (let axis = 0; axis < 3; axis++) {
         aggregate[0][axis] = Math.min(aggregate[0][axis], pair[0][axis]);
@@ -17733,7 +17739,11 @@
     if (row.dataset.inspectionKind === 'explode') {
       const active = activeV6ExplodedViewId() === id;
       v6ActiveExplodedViewOverride = undefined;
-      if (action === 'toggle') return commit((active ? 'Turn off ' : 'Activate ') + 'exploded view', () => v5InspectionTools.activateStudioV5ExplodedView(doc, active ? null : id));
+      if (action === 'toggle') {
+        const mutation = commit((active ? 'Turn off ' : 'Activate ') + 'exploded view', () => v5InspectionTools.activateStudioV5ExplodedView(doc, active ? null : id));
+        if (!active) fitExactDocumentOnce(mutation);
+        return mutation;
+      }
       if (action === 'delete') return commit('Delete exploded view', () => v5InspectionTools.deleteStudioV5ExplodedView(doc, id));
     }
     if (row.dataset.inspectionKind === 'stage') {
@@ -20372,8 +20382,21 @@
     try {
       commitHumanOperations(label, [operation]);
       renderStudioDrawingBook();
+      if (operation.kind === 'drawing.sheet.update' && operation.input.patch?.views) setDrawingPdfOutputState({ error: '' });
       say(label + '.');
     } catch (error) {
+      if (error?.code === 'DRAWING_SHEET_VIEW_IN_USE') {
+        const used = new Set(doc.extensions.drawingAnnotations.annotations.filter((entry) => entry.sheetId === operation.input.sheetId).map((entry) => entry.viewId));
+        const names = [...$('bw-drawing-sheet-views').options].filter((option) => !option.selected && used.has(option.value)).map((option) => option.text);
+        const message = document.documentElement.lang === 'en' ? error.message
+          : '未套用變更。待移除的視圖（' + names.join('、') + '）仍有標註。請保留視圖，或先將標註改到其他視圖。';
+        renderStudioDrawingBook();
+        $('bw-drawing-preview-status').textContent = message;
+        setDrawingPdfOutputState({ error: message });
+        $('bw-drawing-pdf-output-error').scrollIntoView({ block: 'center' });
+        say(message, true);
+        return;
+      }
       say('Drawing set failed: ' + String(error?.message || error), true);
       renderStudioDrawingBook();
       if (errorElementId && $(errorElementId)) $(errorElementId).textContent = String(error?.message || error);
@@ -27505,6 +27528,11 @@
     hideWelcome();
   }
   function startBlankProject({ preserveAgent = false, context = null } = {}) {
+    if (!preserveAgent && (undoStack.length || redoStack.length || documentHasContent())) {
+      finishWelcome();
+      document.querySelector('[data-feat="extrude"]')?.click();
+      return { projectId, revision: commandRevision };
+    }
     releaseRejectedActiveProjectProtection();
     projectId = makeProjectId();
     doc = v5RuntimeTools.createEmptyStudioV5RuntimePartProject({
