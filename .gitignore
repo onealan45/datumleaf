@@ -8,3 +8,8 @@ artifacts/
 reports/
 test-results/
 __pycache__/
+
+/AGENT.md
+/AGENTS.md
+/.agents/
+/.codex/
