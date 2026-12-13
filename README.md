@@ -7,6 +7,8 @@ Datumleaf 原名 FORMCAD，沿用既有的 `.mcad` 格式和內部識別碼。�
 | 下載已發布的工程版 | 在[發布頁面](https://github.com/onealan45/datumleaf/releases)選擇版本，下載同版的程式、範例、操作指南與驗證報告。 |
 | 從原始碼建置 | 本分支及[操作指南](docs/FORMCAD-USER-GUIDE.md)適用於 `0.1.0-engineering.3`。請比對單檔 SHA-256 確定驗收報告適用於手上的版本。 |
 
+`engineering.3` 在 [Windows 實機測試](docs/FORMCAD-SCALE.md)中，以全新 Chrome 離線開啟 1,000 種零件、10,000 個固定實例的設備，精確重建到可操作共 48.52 秒。測試涵蓋 30 分鐘連續操作及 20 次開啟與清空。其他電腦與不同幾何的速度會有差異。
+
 ## 第一次使用
 
 1. 從[發布頁面](https://github.com/onealan45/datumleaf/releases)取得同一版本的 `Datumleaf.html` 和操作指南。如果工作環境只允許複製程式文字，先看[如何複製並核對離線檔](docs/OFFLINE-COPY.md)。

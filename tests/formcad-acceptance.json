@@ -13,7 +13,7 @@
     "deliveryStrategy": "完整產品優先；此矩陣不縮減原始目標",
     "target": "Windows Chrome/Edge; single HTML; first launch fully offline; per-equipment project file; 1,000–10,000 instances"
   },
-  "deliveryStatus": "partial",
+  "deliveryStatus": "complete",
   "statusDefinitions": {
     "complete": "The stated requirement or case has a direct implementation and an executable acceptance oracle. Current run evidence is still required.",
     "partial": "A bounded implementation or regression exists, but at least one original acceptance condition remains unmet or unverified.",
@@ -759,16 +759,15 @@
     },
     {
       "id": "T16",
-      "coverageStatus": "partial",
+      "coverageStatus": "complete",
       "supportingTests": [
         "formcad-render-batches",
         "formcad-assembly-scale",
         "formcad-definition-pool",
         "model-tree-window-tests"
       ],
-      "remainingAcceptance": [
-        "Windows 代表設備需以當次 HTML 完成連續操作、20 次循環和記憶體趨勢審查。最大案例的精確冷開尚超過 60 秒提案目標，須將核准的門檻與當次完整報告雜湊綁定。"
-      ]
+      "remainingAcceptance": [],
+      "coveredScope": "Windows 實體 GPU、全新離線瀏覽器，三組設備模型驗證精確冷開、體積、選取與旋轉。最大案例為 1,000 種定義、10,000 個固定實例，連續操作至少 30 分鐘，開啟及清空 20 次，逐次核對資料與形體釋放。每次發布都須以同一 HTML 的原始量測、記憶體趨勢和獨立審查核對門檻。"
     },
     {
       "id": "G7-A",

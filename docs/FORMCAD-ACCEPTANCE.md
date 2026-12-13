@@ -2,7 +2,7 @@
 
 原始目標仍是機械零件、自動化設備及大型製程設備用的完整工程 CAD：Windows、單一 HTML、首次啟動完全離線、每台設備獨立專案、Hybrid 設計、1,000～10,000 個實例。本次引入的實作基礎為 [PartMode](https://github.com/BOMWiki/partmode) `fe88558a34c8d7a3e03b34c2a374ba5ce6febe9f`，採 AGPL-3.0-only；原始授權與著作權聲明須保留。
 
-目前的產品驗收狀態為 `partial`。功能實作、測試覆蓋與每次執行結果分開記錄。正式發布前，需用同一個 HTML 驗證各種檔案交換、跨零件參照、完整設備流程與代表性萬件組合件。
+`0.1.0-engineering.3` 的驗收矩陣已涵蓋 15 項功能及 18 個指定情境。2026-12-13 核對 [Windows 與 Linux 測試](https://github.com/onealan45/datumleaf/actions/runs/49107102941)和[實機測試](FORMCAD-SCALE.md)，同一份 HTML（SHA-256 開頭 `96e9518c`）通過 173 項回歸及 86 項外部驗證。每次發布仍須以當次的原始碼、矩陣、單檔及報告執行 `release:check`。
 
 機器可讀契約是 [formcad-acceptance.json](../tests/formcad-acceptance.json)。對應原始 `MCAD-PRD-v1.0.md` 的 SHA-256 為 `19604268ed2a04c5dcb25de7e250ca721870c11465845388098e449a193c17d8`。矩陣保留原始 F01–F15 與 T01–T16，沒有以實作現況改寫需求。
 
@@ -144,7 +144,7 @@ CI 上傳的 `Datumleaf.html` 是該次 commit 的候選檔案。工作流程名
 
 2026-12-12 依 [Windows 與 Linux 同次產物](https://github.com/onealan45/datumleaf/actions/runs/48937388756)核對。HTML 雜湊開頭為 `cbcb9ee0`。該次 173 項回歸通過，使用修正後的驗收程式重新檢查原始輸出，81 項可由 CI 執行的外部檢查通過。工程圖 DXF 的比對欄位是 `pdfSha256`，SVG 是 `sha256`。核對 DXF 時也會重算實際 PDF 和 DXF 檔案雜湊。
 
-指定情境中，T01–T15 和 G7 A／B 已有對應實作與可執行驗證。這項分類只涵蓋 [JSON 矩陣](../tests/formcad-acceptance.json)列出的輸入範圍。每次改版仍須重跑，完整需求和正式交付狀態仍為 `partial`。
+上述 2026-12-12 的紀錄只涵蓋 T01–T15 和 G7 A／B。2026-12-13 補齊 T16 實機測試。各情境的適用範圍見 [JSON 矩陣](../tests/formcad-acceptance.json)。
 
 - **T05**　同一 STEP 移動平面後直接將孔半徑由 3 改為 4 mm，再切除、刪面修補。瀏覽器重播完整歷史，輸出的 STEP 由原生 CadQuery 核對一個有效實體、四孔及體積。
 - **T15**　測試觸發匯入中已註冊的 90 秒、15 分鐘計時器回呼，未實際等待兩段時限。組合件求解則實際跑滿 60 次迭代，確認拒絕未收斂的解並保存原始座標。
