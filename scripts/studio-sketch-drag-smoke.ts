@@ -185,8 +185,6 @@ const rectangle = rectangleSketch(width, height);
 const rectangleBytes = JSON.stringify(rectangle);
 const rectangleConstraintBytes = JSON.stringify(rectangle.constraints);
 
-// Negative control: changing only the seed coordinate breaks two authored
-// constraints. The production operation must propagate through the solver.
 const naive = structuredClone(rectangle);
 pointAt(naive, 'rect-p3')[0] = target[0];
 pointAt(naive, 'rect-p3')[1] = target[1];
@@ -709,6 +707,4 @@ console.log(JSON.stringify({
   exactEvidence,
 }));
 
-// The OCCT module hooks can retain the event loop after their worker exits.
-// All evidence is emitted above, so terminate exactly like agent-headless-smoke.
 process.exit(0);

@@ -9,9 +9,6 @@ import { assertStudioSheetMetalFeature } from './studio-sheet-metal.js';
 import { hasStudioExactTangentFilletPolicy } from './studio-kernel-robustness.js';
 import { assertFormcadSurfaceFeature } from './formcad-surfaces.js';
 
-// Schema-5 feature records are persisted and may be evaluated long after the
-// UI that created them has changed. Keep their accepted type vocabulary in one
-// fail-closed contract shared by document validation and kernel dispatch.
 export const STUDIO_V5_FEATURE_TYPES = Object.freeze([
   'boolean',
   'boolean-split-side',
@@ -182,11 +179,6 @@ const contract = (execution, resultPolicyKinds) => Object.freeze({
   resultPolicyKinds: Object.freeze([...resultPolicyKinds]),
 });
 
-// A persisted feature type is only meaningful together with the execution
-// context selected by its result policy. Keeping this matrix beside the type
-// vocabulary prevents a recognized modifier (for example Chamfer) from being
-// routed through an unrelated profile-solid constructor merely because a
-// malformed document labelled it `new-body`.
 export const STUDIO_V5_FEATURE_CONTRACTS = Object.freeze({
   boolean: contract('body-boolean', ['add', 'subtract', 'intersect']),
   'boolean-split-side': contract('linked-body', ['new-body']),
@@ -196,7 +188,7 @@ export const STUDIO_V5_FEATURE_CONTRACTS = Object.freeze({
   draft: contract('body-modifier', ['add']),
   extrude: contract('profile-solid', ['new-body', 'add', 'subtract', 'intersect']),
   fillet: contract('body-modifier', ['add']),
-  'imported-step': contract('imported-body', ['new-body']),
+  'imported-step': contract('imported-body', ['new-body', 'surface']),
   loft: contract('profile-solid', ['new-body', 'add', 'subtract', 'intersect']),
   revolve: contract('profile-solid', ['new-body', 'add', 'subtract', 'intersect']),
   'sheet-metal-flange': contract('sheet-metal', ['new-body', 'add', 'subtract']),
@@ -251,9 +243,6 @@ export function assertStudioV5FeatureContract(feature) {
   return featureContract;
 }
 
-// Structural execution contract shared by the save boundary and the worker.
-// It deliberately does not evaluate parameter expressions; callers evaluate
-// domains in their own parameter scope after this shape/cardinality gate.
 export function assertStudioV5FeatureStructure(feature, path = 'feature') {
   assertStudioV5FeatureContract(feature);
   const type = feature.type;
@@ -286,7 +275,8 @@ export function assertStudioV5FeatureStructure(feature, path = 'feature') {
     if (type === 'cut' && feature.through && (feature.reversed === true || feature.symmetric === true)) {
       structuralFailure(path + ' Through All is bidirectional and does not accept reversed or symmetric intent.');
     }
-    if (feature.extensions?.exactSketchEntities !== true) {
+    const exactEllipse = feature.sketch?.shapes?.length === 1 && feature.sketch.shapes[0]?.kind === 'ellipse';
+    if (feature.extensions?.exactSketchEntities !== true && !exactEllipse) {
       if (!feature.onFace && feature.plane !== undefined && feature.plane.plane !== 'XY') {
         structuralFailure(path + '.plane is ignored by classic free-shape execution; use exact sketch entities for non-XY planes.');
       }
@@ -391,7 +381,13 @@ export function assertStudioV5FeatureStructure(feature, path = 'feature') {
     const imported = feature.extensions?.studioImportedStep;
     if (!isRecord(imported)) structuralFailure(path + '.extensions.studioImportedStep is required.');
     requireString(imported.resourceId, path + '.extensions.studioImportedStep.resourceId');
-    if (imported.exactBrep !== true || imported.parametricHistory !== false || !isRecord(imported.topologyRegistry)) {
+    if (feature.resultPolicy?.kind === 'surface') {
+      if (imported.exactBrep !== true || imported.parametricHistory !== false || imported.sourceFormat !== 'iges'
+          || imported.bodyKind !== 'surface' || imported.surfaceCarrier?.schema !== 'formcad.imported-surface/v1'
+          || !/^[a-f0-9]{64}$/.test(imported.surfaceCarrier.sha256 || '') || imported.topologyRegistry !== undefined) {
+        structuralFailure(path + '.extensions.studioImportedStep must declare a checksummed exact IGES surface carrier.');
+      }
+    } else if (imported.exactBrep !== true || imported.parametricHistory !== false || !isRecord(imported.topologyRegistry)) {
       structuralFailure(path + '.extensions.studioImportedStep must declare exact B-rep and its topology registry.');
     }
   } else if (type === 'loft') {

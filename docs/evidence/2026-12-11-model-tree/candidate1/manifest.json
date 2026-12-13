@@ -1,0 +1,27 @@
+{
+  "schema": "datumleaf.evidence-copy/v1",
+  "sourceDirectory": "D:\\Project\\Datumleaf-completion-20261211\\reports\\model-tree-20261211-candidate1",
+  "transferVerifiedAgainstWindowsSha256": true,
+  "files": [
+    {
+      "path": "report.json",
+      "bytes": 3838,
+      "sha256": "482cbdf72826f5b536e18508ad37c928950ad0a26e71840e49b23f878d3f9288"
+    },
+    {
+      "path": "tree-window.png",
+      "bytes": 136390,
+      "sha256": "dd55c42fc653596b8fd404cda6a5a20f95093d94fb4a9d4972184dc863b02d65"
+    },
+    {
+      "path": "tree-search-last.png",
+      "bytes": 122668,
+      "sha256": "fca59046bdc1e1bbbf15be269db7951ae8859d4f48f01a7d26a83d205e91887b"
+    },
+    {
+      "path": "tree-mobile-part.png",
+      "bytes": 41366,
+      "sha256": "dada84e58d8b716c7424139dd126b8d9eeabb7f6c81cd26e809e00483f5c8fb5"
+    }
+  ]
+}

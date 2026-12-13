@@ -4,6 +4,8 @@ import {
   cadUiControlRegistry,
   cadUiFullParityReport,
 } from './studio-v6-ui-registry.js';
+import { studioCameraLens } from './studio-camera.js';
+import { STUDIO_V5_MEASUREMENT_TYPES } from './studio-v5-inspection.js';
 
 export const CAD_UI_PROFILE = 'partmode.cad.agentic-ui/v1';
 export const CAD_UI_RUNTIME_VERSION = '7.1.0';
@@ -268,6 +270,8 @@ const CAMERA_SCHEMA = {
     target: VECTOR3_SCHEMA,
     up: VECTOR3_SCHEMA,
     projection: { enum: ['perspective', 'orthographic'] },
+    zoom: { type: 'number', minimum: 1e-6, maximum: 1e6 },
+    orthographicHeight: { type: 'number', minimum: 1e-9, maximum: 1e12 },
   },
 };
 const MATRIX4_SCHEMA = {
@@ -516,7 +520,7 @@ Object.assign(ACTION_INPUT_SCHEMAS, {
   },
   'sketch.setTool': {
     type: 'object', required: ['kind', 'toolId'], additionalProperties: false,
-    properties: { kind: { const: 'sketch.setTool' }, toolId: { enum: ['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'] } },
+    properties: { kind: { const: 'sketch.setTool' }, toolId: { enum: ['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'] } },
   },
   'sketch.shape.select': {
     type: 'object', required: ['kind', 'shapeIndex'], additionalProperties: false,
@@ -1048,11 +1052,6 @@ function topologyNameHash(value) {
   return hash.toString(16).padStart(16, '0');
 }
 
-// The public subshape schema intentionally stays closed. A persistent kernel
-// topology name therefore travels through stableId: short names are reversible
-// directly, while unusually long names use a deterministic ID backed by this
-// module's internal registry. The registry is repopulated whenever Studio
-// rebuilds its live topology inventory.
 export function cadUiTopologyStableId(topologyName, fallbackStableId) {
   if (typeof topologyName !== 'string' || !topologyName) return fallbackStableId;
   const directStableId = TOPOLOGY_NAME_STABLE_ID_PREFIX + topologyName;
@@ -1528,9 +1527,6 @@ function commandWeldBeadSupports(draft) {
 function commandGeometryReference(reference, role, occurrenceId) {
   if (reference.owner) {
     let ownerId = reference.owner.id;
-    // Assembly viewport bodies are published as <occurrence>:<definition-body>
-    // instances, while the canonical mate graph owns the definition-local body
-    // and carries the occurrence separately. Never persist the runtime body ID.
     const runtimePrefix = occurrenceId ? occurrenceId + ':' : '';
     if (reference.owner.kind === 'body' && runtimePrefix && ownerId.startsWith(runtimePrefix)) {
       ownerId = ownerId.slice(runtimePrefix.length);
@@ -2832,14 +2828,26 @@ function buildInspectionCommandOperation(draft) {
   }
   if (commandId === 'inspection.measure') {
     const measurementKind = commandText(draft, 'measurementKind');
-    if (!['bounding-box', 'minimum-clearance'].includes(measurementKind)) {
-      throw new CadUiError('COMMAND_FIELD_INVALID', 'Saved measurement type must be bounding-box or minimum-clearance.');
-    }
+    const type = STUDIO_V5_MEASUREMENT_TYPES.find(entry => entry.id === measurementKind);
+    if (!type) throw new CadUiError('COMMAND_FIELD_INVALID', 'Choose an available exact measurement type.');
     const bodies = commandSelection(draft, 'bodies', {
       kinds: ['body'],
-      minItems: measurementKind === 'minimum-clearance' ? 2 : 1,
-      maxItems: measurementKind === 'minimum-clearance' ? 2 : 1,
+      minItems: type.bodies || 1,
+      maxItems: type.bodies || 2,
     });
+    const references = type.references ? commandSelection(draft, 'references', {
+      kinds: type.kinds, minItems: type.references, maxItems: type.references,
+    }) : [];
+    for (const reference of references) {
+      if (!bodies.some(body => body.id === reference.owner.id)
+        || (type.geometries && !type.geometries.includes(reference.expectedGeometry))) {
+        throw new CadUiError('COMMAND_FIELD_INVALID', 'Choose current references of the required geometry on the selected bodies.');
+      }
+    }
+    if (references.length === 2 && references[0].owner.id === references[1].owner.id
+      && references[0].stableId === references[1].stableId) {
+      throw new CadUiError('COMMAND_FIELD_INVALID', 'Choose two distinct measurement references.');
+    }
     return {
       label: 'Create saved exact measurement',
       operation: {
@@ -2848,7 +2856,13 @@ function buildInspectionCommandOperation(draft) {
           id: commandGeneratedId(draft, 'measurementId'),
           name: commandText(draft, 'name'),
           measurementKind,
-          definition: { bodyIds: bodies.map((entry) => entry.id) },
+          definition: { bodyIds: bodies.map((entry) => entry.id), ...(references.length ? {
+            references: references.map(reference => {
+              const stored = cadUiStoredTopologyReference(reference);
+              return { bodyId: reference.owner.id, name: stored.name, topologyKind: reference.topologySignature.kind,
+                signature: stored.sig };
+            }),
+          } : {}) },
         },
       },
     };
@@ -3126,6 +3140,8 @@ function validateActionShape(action) {
       requireFiniteVector3(action.camera.target, 'Camera target');
       requireFiniteVector3(action.camera.up, 'Camera up');
       if (!['perspective', 'orthographic'].includes(action.camera.projection)) throw new CadUiError('VIEW_NOT_AVAILABLE', 'Camera projection is not advertised.');
+      try { studioCameraLens(action.camera); }
+      catch (error) { throw new CadUiError('VIEW_NOT_AVAILABLE', String(error.message)); }
       break;
     case 'viewport.setDisplayMode':
       requireBoundedId(action.displayModeId, 'viewport.setDisplayMode');
@@ -3187,7 +3203,7 @@ function validateActionShape(action) {
       }
       break;
     case 'sketch.setTool':
-      if (!['line', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'spline'].includes(action.toolId)) {
+      if (!['line', 'construction', 'arc', 'rect', 'circle', 'poly', 'select', 'pan', 'mirror', 'offset', 'trim', 'extend', 'spline'].includes(action.toolId)) {
         throw new CadUiError('UI_CAPABILITY_DISABLED', 'sketch.setTool target is not advertised.');
       }
       break;
@@ -3779,9 +3795,6 @@ export class CadStudioInteractionRuntime {
     };
     this.eventsBuffer.push(event);
     if (this.eventsBuffer.length > MAX_EVENTS) this.eventsBuffer.splice(0, this.eventsBuffer.length - MAX_EVENTS);
-    // The host may project a bounded, redacted event summary into a visible
-    // activity surface. The runtime event remains authoritative even if that
-    // optional presentation callback is unavailable or fails.
     try { this.adapter.onEvent?.(clone(event)); } catch {}
     for (const wake of this.waiters) wake();
     this.waiters.clear();
@@ -3840,11 +3853,6 @@ export class CadStudioInteractionRuntime {
       for (const scope of scopesFromHostChange(kind, payload)) this.hostTouchedScopes.add(scope);
     }
     const snapshot = this.snapshot();
-    // V6 consumers historically receive a complete mirror on every host
-    // change. The V8 semantic projector owns its own snapshot/delta stream,
-    // so duplicating the full mirror into every source event defeats bounded
-    // deltas. Keep the V6 default and let a negotiated adapter suppress only
-    // the redundant event payload.
     const includeSnapshot = this.adapter.includeEventSnapshots?.() !== false;
     const eventPayload = includeSnapshot
       ? { ...clone(payload), snapshot }

@@ -46,18 +46,28 @@ const STATIC_FILES = Object.freeze([
   'studio-assembly-drawing-plan.js',
   'studio-assembly-features.js',
   'studio-brep-evidence.js',
+  'studio-bom.js',
+  'studio-bom-ui.js',
+  'studio-reference-mesh.js',
+  'studio-reference-mesh-ui.js',
+  'studio-mesh-exchange.js',
   'studio-cloud-agent-bridge.js',
+  'studio-command-search.js',
   'studio-document-history.js',
   'studio-direct-edit.js',
   'studio-drawing-book.js',
   'studio-drawing-annotations.js',
   'studio-drawing-dxf.js',
+  'studio-drawing-sheet-dxf.js',
   'studio-drawing-pdf.js',
+  'studio-drawing-pose.js',
   'studio-drawing-standards.js',
   'studio-drawing-tables.js',
   'studio-drawing-svg.js',
   'studio-drawing-views.js',
   'studio-expression.js',
+  'studio-external-sketch-contract.js',
+  'studio-external-sketch.js',
   'studio-feature-diagnostics.js',
   'studio-feature-rebuild-plan.js',
   'studio-imported-topology-registry.js',
@@ -65,9 +75,11 @@ const STATIC_FILES = Object.freeze([
   'studio-hole-wizard.js',
   'studio-jet-engine.js',
   'studio-kernel.worker.js',
+  'studio-kernel-request.js',
   'studio-kernel-robustness.js',
   'studio-inline-profile-semantics.js',
   'studio-mechanical-mates.js',
+  'studio-model-tree.js',
   'studio-offset-feature-history.js',
   'studio-part-configurations.js',
   'studio-part-drawing.js',
@@ -76,9 +88,14 @@ const STATIC_FILES = Object.freeze([
   'studio-profile-feature-history.js',
   'studio-project-v5.js',
   'studio-project-bundle.js',
+  'studio-project-file.js',
+  'studio-local-exact-cache.js',
+  'studio-lightweight-preview.js',
+  'studio-camera.js',
   'studio-selection-tools.js',
   'studio-scene-settings.js',
   'formcad-render-batches.js',
+  'formcad-iges.js',
   'formcad-sheetmetal.js',
   'formcad-sheetmetal-ui.js',
   'formcad-equipment.js',
@@ -96,6 +113,7 @@ const STATIC_FILES = Object.freeze([
   'studio-sheet-metal.js',
   'studio-smart-fasteners.js',
   'studio-step-import-healing.js',
+  'studio-step-xcaf.js',
   'studio-step-normalization.js',
   'studio-storage.js',
   'studio-standard-parts.js',
@@ -107,6 +125,8 @@ const STATIC_FILES = Object.freeze([
   'studio-topology-reference-resolver.js',
   'studio-topology-vertices.js',
   'studio-thread.js',
+  'studio-units.js',
+  'studio-travel-inspection.js',
   'studio-v5-assembly.js',
   'studio-v5-feature-types.js',
   'studio-v5-inspection.js',
@@ -129,6 +149,13 @@ const STATIC_FILES = Object.freeze([
   'vendor/replicad_single.wasm',
   'vendor/three.core.min.js',
   'vendor/three.module.min.js',
+  'vendor/mesh/loaders-GLTFLoader.js',
+  'vendor/mesh/loaders-OBJLoader.js',
+  'vendor/mesh/loaders-STLLoader.js',
+  'vendor/mesh/utils-BufferGeometryUtils.js',
+  'vendor/mesh/exporters-GLTFExporter.js',
+  'vendor/mesh/exporters-OBJExporter.js',
+  'vendor/mesh/exporters-STLExporter.js',
 ]);
 
 function sha256(value: Buffer | string): string {
@@ -146,7 +173,6 @@ function releaseSha(): string {
     }).trim();
     if (/^[0-9a-f]{40}$/.test(head)) return head;
   } catch {
-    // A first local build may happen before the initial commit.
   }
   return 'local';
 }
@@ -546,8 +572,6 @@ const cookiesHtml = `<!doctype html>
 `;
 writeFileSync(resolve(distRoot, 'cookies.html'), cookiesHtml);
 
-// Keep the executable Node control plane as an exact allowlist. Every module
-// copied into the release is also bound by bytes and SHA-256 in release.json.
 const runtimeModulePaths = Object.freeze([
   'account-store.js',
   'google-oidc.js',

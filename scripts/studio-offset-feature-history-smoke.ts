@@ -208,9 +208,6 @@ function thickenBuild(
 
 const results: Record<string, unknown> = {};
 
-// Shell: exact source serialization/reopen, source-size edit, and thickness
-// edit must retain one semantic name set. The opening's old name must vanish;
-// every new offset/transition face receives feature-derived provenance.
 {
   const source = rc.makeBox([0, 0, 0], [10, 12, 8]);
   const serialized = source.serialize();
@@ -254,9 +251,6 @@ const results: Record<string, unknown> = {};
   }
 }
 
-// Planar Thicken: start/end are tied to the persistent source face and every
-// side is tied to a persistent source boundary edge. Reopen/edit cycles cannot
-// change those names or silently target another face.
 {
   const source = rc.makeBox([0, 0, 0], [9, 13, 6]);
   const serialized = source.serialize();
@@ -306,8 +300,6 @@ const results: Record<string, unknown> = {};
   }
 }
 
-// Offset outcomes must retain upstream topology diagnostics. A downstream
-// feature may add provenance, but it cannot erase an earlier ambiguity.
 {
   const marker = {
     severity: 'error',
@@ -370,8 +362,6 @@ const results: Record<string, unknown> = {};
   }
 }
 
-// Exact ambiguity is fail-closed. Two names for the same TopoDS edge must
-// produce a structured error and no partially named result.
 {
   const shape = rc.makeBox([0, 0, 0], [8, 10, 5]);
   const faceTable = semanticBoxFaceTable(shape, [8, 10, 5]);

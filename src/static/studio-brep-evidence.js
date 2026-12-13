@@ -1,14 +1,3 @@
-// Canonical, test-only OCCT BREP evidence.
-//
-// A normal OCCT BREP serialization may contain derived triangulations and
-// transient TopoDS bookkeeping flags. Those depend on whether a shape has
-// already been rendered or checked, so comparing the raw text would compare
-// cache history rather than the exact boundary representation. This helper
-// round-trips into a detached shape, removes only derived polygonal data,
-// clears the three transient flags, and serializes the result. Geometry,
-// topology, orientation, locations, tolerances, curves, and surfaces remain
-// untouched and therefore remain byte-for-byte acceptance evidence.
-
 export const STUDIO_BREP_EVIDENCE_VERSION = 1;
 
 const TOPOLOGY_KINDS = Object.freeze([
@@ -23,9 +12,6 @@ const TOPOLOGY_KINDS = Object.freeze([
 ]);
 
 function resetTransientFlags(topology) {
-  // Free, Modified, and Checked are mutable OCCT bookkeeping state. The other
-  // serialized flags (Orientable, Closed, Infinite, Convex) describe topology
-  // and intentionally remain part of the exact evidence.
   topology.Free_2(false);
   topology.Modified_2(false);
   topology.Checked_2(false);

@@ -1,11 +1,3 @@
-// Shared, document-owned helpers for the bounded PT007 pattern families.
-//
-// This module is deliberately independent of the project validator, runtime
-// document, DOM, and OpenCascade.  Document/runtime code uses it to reject
-// structurally impossible fill recipes, and the production worker consumes the
-// same deterministic lattice before applying its exact-kernel checks.  The
-// generated positions are never persisted in the project document.
-
 export const STUDIO_FILL_PATTERN_LAYOUTS = Object.freeze(['square', 'triangular']);
 export const STUDIO_FILL_PATTERN_MAX_CANDIDATES = 100_000;
 export const STUDIO_VARIABLE_PATTERN_MAX_GENERATED = 100;
@@ -137,11 +129,6 @@ function latticeCoordinate(point, seed, basis) {
   ];
 }
 
-/**
- * Derive one deterministic current fill lattice without persisting generated
- * positions.  Returned `key` values remain tied to lattice coordinates even
- * when a boundary edit admits or removes other candidates.
- */
 export function studioFillPatternLattice({
   boundaryPoints,
   layout,

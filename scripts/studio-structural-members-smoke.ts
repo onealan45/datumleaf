@@ -122,13 +122,13 @@ function independentPolygonArea(points: number[][]): number {
 }
 
 const families = structural.STUDIO_STRUCTURAL_PROFILE_FAMILIES as JsonRecord[];
-check('catalog must contain exactly five profile families', families.length === 5);
+check('catalog must contain exactly seven profile families', families.length === 7);
 check('catalog family IDs changed', JSON.stringify(families.map((family) => family.id))
-  === JSON.stringify(['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee']));
-check('every profile family must expose exactly three presets', families.every((family) => family.presets?.length === 3));
+  === JSON.stringify(['rectangular-bar', 'equal-angle', 'channel', 'i-section', 'tee', 't-slot-extrusion', 'rectangular-tube']));
+check('catalog profile counts changed', families.every((family) => family.presets?.length === (['t-slot-extrusion', 'rectangular-tube'].includes(family.id) ? 1 : 3)));
 const catalogEntries = families.flatMap((family) => family.presets.map((preset: JsonRecord) => ({ family, preset })));
-check('catalog must contain exactly 15 presets', catalogEntries.length === 15);
-check('catalog preset IDs must be globally unique', new Set(catalogEntries.map(({ preset }) => preset.id)).size === 15);
+check('catalog must contain exactly 17 presets', catalogEntries.length === 17);
+check('catalog preset IDs must be globally unique', new Set(catalogEntries.map(({ preset }) => preset.id)).size === catalogEntries.length);
 check('catalog version changed', structural.STUDIO_STRUCTURAL_PROFILE_CATALOG_VERSION === 1);
 check('catalog provenance changed', JSON.stringify(structural.STUDIO_STRUCTURAL_PROFILE_SOURCE) === JSON.stringify({
   id: 'partmode-generic-metric-structural-profiles',
@@ -156,7 +156,8 @@ for (const { family, preset } of catalogEntries) {
     && profile.points.every((point: unknown) => Array.isArray(point)
       && point.length === 2
       && point.every((coordinate: unknown) => typeof coordinate === 'number' && Number.isFinite(coordinate))));
-  check(`${preset.id} area is not independently reproducible`, closeTo(profile.area, independentPolygonArea(profile.points), 1e-9)
+  check(`${preset.id} area is not independently reproducible`, closeTo(profile.area,
+    independentPolygonArea(profile.points) - (profile.holes || []).reduce((sum: number, hole: number[][]) => sum + independentPolygonArea(hole), 0), 1e-9)
     && profile.area > 0);
 }
 
@@ -262,7 +263,7 @@ function assertExactStructuralBody(
   const expectedVolume = profile.area * length;
   check(`${label} exact volume ${body.geometry?.volume} differs from area × length ${expectedVolume}`,
     closeTo(Number(body.geometry?.volume), expectedVolume, Math.max(2e-4, expectedVolume * 1e-9)));
-  const profileEdges = profile.points.length;
+  const profileEdges = [profile.points, ...(profile.holes || [])].reduce((sum: number, loop: number[][]) => sum + loop.length, 0);
   const expectedCounts = { faces: profileEdges + 2, edges: profileEdges * 3, vertices: profileEdges * 2 };
   const counts = body.mesh?.topologyCounts;
   const faces = sortedNames(body.mesh?.topologyFaces);
@@ -358,7 +359,7 @@ check('same-family preset edit lost owned IDs or reference frame', presetChecked
   && JSON.stringify(presetChecked.recipe.profileFrame) === JSON.stringify(baselineRecipe.profileFrame)
   && presetChecked.recipe.profileArea === presetProfile.area);
 
-const sameFamilyPresetEdits: SameFamilyPresetEdit[] = families.map((family) => {
+const sameFamilyPresetEdits: SameFamilyPresetEdit[] = families.filter((family) => family.presets.length > 1).map((family) => {
   const baseline = cases.find((entry) => entry.familyId === family.id && entry.presetId === family.presets[0].id);
   check(`${family.id} baseline case is missing`, baseline);
   const targetPreset = family.presets[1];
@@ -604,9 +605,9 @@ try {
       entry.presetId,
     ));
   }
-  check('15 catalog presets did not produce 15 distinct exact B-reps', new Set(
+  check('catalog presets did not produce distinct exact B-reps', new Set(
     [...evidenceByPreset.values()].map((entry) => entry.brepSha256),
-  ).size === 15);
+  ).size === catalogEntries.length);
 
   const baselineEvidence = evidenceByPreset.get(representative.presetId)!;
   revision += 1;
@@ -726,7 +727,7 @@ try {
         familyId: entry.familyId,
         presetId: entry.presetId,
         designation: entry.profile.designation,
-        profileEdges: entry.profile.points.length,
+        profileEdges: [entry.profile.points, ...(entry.profile.holes || [])].reduce((sum: number, loop: number[][]) => sum + loop.length, 0),
         areaMm2: entry.profile.area,
         lengthMm: pathLength,
         volumeMm3: exact.body.geometry.volume,

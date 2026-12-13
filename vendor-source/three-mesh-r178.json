@@ -1,0 +1,49 @@
+{
+  "version": "r178",
+  "license": "MIT",
+  "changes": "Only static import paths redirected to existing vendored Three.js r178. Runtime makes no network requests.",
+  "files": [
+    {
+      "path": "src/static/vendor/mesh/exporters-GLTFExporter.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/exporters/GLTFExporter.js",
+      "upstreamSha256": "3d91af558632f8ced2ac9bb4230f108c4004ef82966338ae001b9fa84be59550",
+      "vendoredSha256": "4a07d3fdf3303ffc83cea7fd9c95e46682ab96e85130bd6a1c48eff5f5abc8c2"
+    },
+    {
+      "path": "src/static/vendor/mesh/exporters-OBJExporter.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/exporters/OBJExporter.js",
+      "upstreamSha256": "2df529483eec685ec5c9a52f6a370acc654592aeeb495a8e862d8bb6d3d5063e",
+      "vendoredSha256": "513643f9bc798009520cbd904221eabc973e41ec497a43b0a757f2972d7f12ea"
+    },
+    {
+      "path": "src/static/vendor/mesh/exporters-STLExporter.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/exporters/STLExporter.js",
+      "upstreamSha256": "6508e5f79d120c7fdb677430342179609b27f59942dd6a2e215eef3ff60a7e60",
+      "vendoredSha256": "31fc4942b92a055c01ee2035cf7005756972c56171c6f20a8d76309b2492d6a1"
+    },
+    {
+      "path": "src/static/vendor/mesh/loaders-GLTFLoader.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/loaders/GLTFLoader.js",
+      "upstreamSha256": "caba6c51cfd8c7d5313bd7705a54b76bc0a7199d9822ecc497c5311eaffe8e5e",
+      "vendoredSha256": "86c0d6620ae3332953ba0e4379da88deba48e1585002949e0d2c9fea9effcbab"
+    },
+    {
+      "path": "src/static/vendor/mesh/loaders-OBJLoader.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/loaders/OBJLoader.js",
+      "upstreamSha256": "e3ceb6a8ed48ca146049a8f0879c7acbf884d430f2e728779af26c6ea3a57c65",
+      "vendoredSha256": "e8fc8adddd2f39bacaedff33c305400546be887a4c030a80025f5a841b439e7b"
+    },
+    {
+      "path": "src/static/vendor/mesh/loaders-STLLoader.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/loaders/STLLoader.js",
+      "upstreamSha256": "023ed97f848b633d8bcd53d4db3b996d29d0c644088700691297c552257d480b",
+      "vendoredSha256": "cc5b9bcdb263395389ff2015eac2a328215edbce6066c4607d4065584d8afe7b"
+    },
+    {
+      "path": "src/static/vendor/mesh/utils-BufferGeometryUtils.js",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/r178/examples/jsm/utils/BufferGeometryUtils.js",
+      "upstreamSha256": "cbcfe1864abedcc0122cb893373918fe14469491717a34ca6efcc38551805765",
+      "vendoredSha256": "a39b38ccd6be0fbea8b9e9f2b5256cc06666de2baeeff88fe4395763a2fcb590"
+    }
+  ]
+}

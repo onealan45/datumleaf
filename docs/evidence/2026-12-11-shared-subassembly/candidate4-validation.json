@@ -1,0 +1,23 @@
+{
+  "accepted": false,
+  "results": [
+    {
+      "gateId": "windows-chrome-offline-subassembly-edit",
+      "status": "rejected",
+      "reasons": [
+        "Browser user agent is absent"
+      ],
+      "report": "docs/evidence/2026-12-11-shared-subassembly/completion-candidate4-subassembly-chrome/report.json",
+      "reportSha256": "946f1fbdd60b90e5d731d375d188328a79aa3f4a393037b9ca05f3642f3db0f9"
+    },
+    {
+      "gateId": "windows-edge-offline-subassembly-edit",
+      "status": "rejected",
+      "reasons": [
+        "Browser user agent is absent"
+      ],
+      "report": "docs/evidence/2026-12-11-shared-subassembly/completion-candidate4-subassembly-msedge/report.json",
+      "reportSha256": "857d6df5fbccd31397c0ce40f19992214f520abc0d5d8379f821cdc7d0474387"
+    }
+  ]
+}

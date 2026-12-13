@@ -1,18 +1,4 @@
-/**
- * @typedef {{ featureId: string, signature: string }} StudioActiveFeatureDescriptor
- * @typedef {{ featureId: string, signature: string, [key: string]: unknown }} StudioFeatureCheckpointDescriptor
- * @typedef {{
- *   reusablePrefixLength: number,
- *   restoreCheckpoint: StudioFeatureCheckpointDescriptor | null,
- *   reusedFeatureIds: string[],
- *   evaluatedFeatureIds: string[],
- * }} StudioFeatureRebuildPlan
- */
-
 export class StudioFeatureRebuildPlanError extends Error {
-  /**
-   * @param {string} message
-   */
   constructor(message) {
     super(message);
     this.name = 'StudioFeatureRebuildPlanError';
@@ -23,14 +9,6 @@ export class StudioFeatureRebuildPlanError extends Error {
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isNonemptyString = (value) => typeof value === 'string' && value.length > 0;
 
-/**
- * Active features are document state, not an optional cache. Reject an invalid
- * sequence instead of producing an evaluation order whose feature identity is
- * ambiguous.
- *
- * @param {unknown} value
- * @returns {StudioActiveFeatureDescriptor[]}
- */
 function validateActiveFeatures(value) {
   if (!Array.isArray(value)) throw new StudioFeatureRebuildPlanError('Active features must be an ordered array.');
   const ids = new Set();
@@ -44,17 +22,9 @@ function validateActiveFeatures(value) {
     }
     ids.add(descriptor.featureId);
   }
-  return /** @type {StudioActiveFeatureDescriptor[]} */ (value);
+  return (value);
 }
 
-/**
- * Prior checkpoints are only an optimization. Any malformed entry or repeated
- * feature ID invalidates the complete cache sequence so a valid-looking early
- * checkpoint cannot hide corruption later in the list.
- *
- * @param {unknown} value
- * @returns {StudioFeatureCheckpointDescriptor[] | null}
- */
 function validatePriorCheckpoints(value) {
   if (value == null) return [];
   if (!Array.isArray(value)) return null;
@@ -64,13 +34,9 @@ function validatePriorCheckpoints(value) {
     if (ids.has(descriptor.featureId)) return null;
     ids.add(descriptor.featureId);
   }
-  return /** @type {StudioFeatureCheckpointDescriptor[]} */ (value);
+  return (value);
 }
 
-/**
- * @param {StudioActiveFeatureDescriptor[]} activeFeatures
- * @returns {StudioFeatureRebuildPlan}
- */
 function coldPlan(activeFeatures) {
   return {
     reusablePrefixLength: 0,
@@ -80,15 +46,6 @@ function coldPlan(activeFeatures) {
   };
 }
 
-/**
- * Find the longest exact prefix shared by the current active feature sequence
- * and the previous checkpoint sequence. Reuse stops at the first ID or
- * signature mismatch. A later matching checkpoint is never considered.
- *
- * @param {unknown} activeFeatureDescriptors
- * @param {unknown} [priorCheckpointDescriptors]
- * @returns {StudioFeatureRebuildPlan}
- */
 export function planStudioFeatureRebuild(activeFeatureDescriptors, priorCheckpointDescriptors = []) {
   const activeFeatures = validateActiveFeatures(activeFeatureDescriptors);
   const priorCheckpoints = validatePriorCheckpoints(priorCheckpointDescriptors);

@@ -60,7 +60,6 @@ export interface RunningPartModeServer {
   server: Server;
   url: string;
   release: ReleaseManifest;
-  /** Stop accepting requests and await headless worker/resource disposal. */
   close(): Promise<void>;
 }
 
@@ -1237,9 +1236,6 @@ export async function startPartModeServer(
     return closeResourcesPromise;
   };
   server.on('close', () => {
-    // The event cannot await, but RunningPartModeServer.close and the main
-    // signal path await this exact promise before reporting completion or
-    // exiting the process.
     void closeResources().catch(() => undefined);
   });
 
@@ -1262,9 +1258,6 @@ export async function startPartModeServer(
     url: `http://${host}:${address.port}`,
     release,
     close: async () => {
-      // Invalidate headless authority before waiting for active HTTP requests
-      // to drain. A kernel call can otherwise outlive the service manager's
-      // stop window and return or persist data after shutdown began.
       const headlessClosing = closeHeadless();
       let drainError: unknown;
       try {

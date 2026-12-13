@@ -1,0 +1,50 @@
+{
+  "schema": "datumleaf.native-pool-ready/v1",
+  "sources": [
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "edf8cc7a07bdbe711b89c353fd7940b46c78ab5d69c683fb2fb442adb368b413"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "4ea94fe6c078a83311215e904192c65b9bab88f207efba772d2302f318e2ab6c"
+    },
+    {
+      "path": "src/static/studio-imported-topology-registry.js",
+      "sha256": "7ada36bd0d346af30095b5954c82f3d6f28b3b47dad80c1d31770d34f33f2aba"
+    },
+    {
+      "path": "src/headless/kernel-thread.ts",
+      "sha256": "a533078594bd0e0882346f6b785c1c0787cd50d406cab5e64a57f7ca5ef8257b"
+    },
+    {
+      "path": "scripts/studio-imported-topology-registry-smoke.ts",
+      "sha256": "ce2e7d2b15c6147ef9018a0ecebe681abec206d32e9bdb6af5906b4f0b295ced"
+    },
+    {
+      "path": "scripts/topology-hash-hardening-smoke.ts",
+      "sha256": "09658ea28181e52ae82b024815098edcfb13f10afe3b7193cfc55c32416968bb"
+    },
+    {
+      "path": "scripts/formcad-definition-pool.mjs",
+      "sha256": "065aee51add41c95c768771045f08f93d379d93ad28a55b086b703c8bd21cc43"
+    },
+    {
+      "path": "scripts/offline-definition-pool.mjs",
+      "sha256": "40d673902afa6ffb08aa9f71c28184db6e28243fee26ae38352693cba66c1ffb"
+    }
+  ],
+  "commands": {
+    "nativeLifecycle": "node scripts/formcad-definition-pool.mjs reports/definition-pool/report.json",
+    "chrome": "node scripts/offline-definition-pool.mjs --html dist/Datumleaf.html --report reports/offline-definition-pool/chrome.json --channel chrome",
+    "edge": "node scripts/offline-definition-pool.mjs --html dist/Datumleaf.html --report reports/offline-definition-pool/edge.json --channel msedge",
+    "largest": "node scripts/formcad-representative-kernel.mjs --case equipment-1000x10000 --report reports/representative-scale/equipment-1000x10000-kernel.json"
+  },
+  "evidence": [
+    "reports/scale-investigation/production-parallel-100x1000.json",
+    "reports/scale-investigation/production-parallel-1000x10000.json",
+    "reports/scale-investigation/production-pool-lifecycle.json",
+    "reports/scale-investigation/indexed-topology-lifecycle.json"
+  ],
+  "qualification": "The benchmark records its measured source hashes. Subsequent cancellation coordination and concurrent F12 integration require final frozen-build Windows acceptance; these reports are not T16/GPU/Windows claims."
+}

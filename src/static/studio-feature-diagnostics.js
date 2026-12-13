@@ -1,7 +1,3 @@
-// Structured, source-owned feature diagnosis. This module never guesses at
-// geometry: it explains the exact worker's error/warning records in document
-// context and preserves the worker message as the authoritative cause.
-
 export const STUDIO_FEATURE_DIAGNOSIS_SCHEMA = 'partmode.feature-diagnosis/v1';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));

@@ -1,9 +1,5 @@
 import { STUDIO_HOLE_WIZARD_ROWS } from './studio-hole-wizard.js';
 
-// Source-owned ISO-metric thread contract. A thread binds an external or
-// internal recipe to one persistent exact cylindrical face and leaves its
-// world axis and support interval to the production kernel. It is not
-// manufacturing certification or a substitute for licensed tolerance data.
 
 export const STUDIO_THREAD_SCHEMA_V2 = 'partmode.thread/v2';
 export const STUDIO_THREAD_POLICY_V2 = 'exact-cylindrical-face-thread-v1';
@@ -148,10 +144,6 @@ function canonicalThreadFace(face, path = 'targetFace') {
   }
   if (!isRecord(face.sig)) fail('THREAD_FACE_REFERENCE_INVALID', path + '.sig must be an exact cylindrical-face signature.');
   const sig = canonicalJson(face.sig, path + '.sig');
-  // UI selections carry a transport-only `kind: "face"` discriminator. The
-  // persistent topology reference stores the analytic signature itself, just
-  // like cadUiStoredTopologyReference, so UI and typed callers canonicalize to
-  // identical bytes.
   delete sig.kind;
   if (Object.keys(sig).length === 0) {
     fail('THREAD_FACE_REFERENCE_INVALID', path + '.sig must retain non-empty exact cylindrical-face evidence.');
@@ -232,10 +224,6 @@ function studioThreadTolerance(threadKind, toleranceClass, row, profile) {
   if (toleranceClass !== expectedClass) {
     fail('THREAD_TOLERANCE_CLASS_UNSUPPORTED', `${threadKind} ISO-metric threads currently require tolerance class ${expectedClass}.`);
   }
-  // ISO position g has a negative fundamental deviation. Position H has a
-  // zero lower deviation. These reference-only maximum-material boundaries are
-  // deterministic construction evidence, not a substitute for licensed limit
-  // tables, gauging, or manufacturing certification.
   const fundamentalDeviationMicrometres = threadKind === 'external'
     ? -(15 + 11 * row.coarsePitch)
     : 0;

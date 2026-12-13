@@ -153,8 +153,6 @@ function withHole(): JsonRecord {
   return project;
 }
 
-// Positive create, ordered persistence, canonical orientation, clone isolation,
-// save/reopen, update, dependency, and delete behavior.
 const lifecycle = fixture();
 const authoredCut = cutInput({ origin: [-0, 0, -0], direction: [-0, 0, 4], xDirection: [3, -0, 0] });
 const authoredCutSnapshot = clone(authoredCut);
@@ -244,7 +242,6 @@ deleteStudioAssemblyFeature(lifecycle, 'assembly-cut-main');
 assert.equal(rootAssembly(lifecycle).extensions.assemblyFeatures, undefined, 'last delete retained an empty feature store');
 assert.deepEqual(rootAssembly(lifecycle).extensions.adjacentFixture, { retained: true }, 'last delete removed adjacent extensions');
 
-// Exact family-specific create contracts and primitive type refusal.
 const createCases: Array<[string, JsonRecord, string]> = [
   ['cut missing name', without(cutInput(), 'name'), 'ASSEMBLY_FEATURE_RECORD_INVALID'],
   ['cut cross-family diameter', cutInput({ diameter: 4 }), 'ASSEMBLY_FEATURE_RECORD_INVALID'],
@@ -282,7 +279,6 @@ const tooManyTargets = Array.from(
     'ASSEMBLY_FEATURE_TARGET_INVALID');
 }
 
-// Family-specific patch contracts, semantic no-op refusal, and late failure atomicity.
 const updateCases: Array<[string, JsonRecord, string, JsonRecord]> = [
   ['empty patch', withCut(), 'assembly-cut-main', {}],
   ['immutable ID', withCut(), 'assembly-cut-main', { id: 'changed' }],
@@ -326,7 +322,6 @@ for (const [label, project, id, patch] of updateCases) {
     'ASSEMBLY_FEATURE_NOT_FOUND');
 }
 
-// Global ID ownership and bounded persistent history.
 for (const collisionId of ['project-assembly-features', 'assembly-root', 'part-plate', 'body-plate', 'occurrence-plate-a']) {
   const project = fixture();
   refusal(`global ID collision ${collisionId}`, project, () => createStudioAssemblyFeature(project, cutInput({ id: collisionId })),
@@ -357,7 +352,6 @@ for (const collisionId of ['project-assembly-features', 'assembly-root', 'part-p
     cutInput({ id: 'assembly-cut-overflow' })), 'ASSEMBLY_FEATURE_LIMIT');
 }
 
-// Stored-state schema hardening, including deterministic hole frame and root-only ownership.
 const storedMutations: Array<[string, (project: JsonRecord) => void, string]> = [
   ['stored non-boolean suppressed', (project) => { feature(project, 'assembly-hole-main').suppressed = 'false'; }, 'ASSEMBLY_FEATURE_RECORD_INVALID'],
   ['stored hole missing xDirection', (project) => { delete feature(project, 'assembly-hole-main').placement.xDirection; }, 'ASSEMBLY_FEATURE_RECORD_INVALID'],
@@ -408,7 +402,6 @@ for (const [label, mutate, code] of storedMutations) {
   validationRefusal('part root with assembly feature store', project, 'ASSEMBLY_FEATURE_DOCUMENT_INVALID');
 }
 
-// Persistent target guards prove the bounded direct-occurrence/body contract.
 const targetMutations: Array<[string, (project: JsonRecord) => void]> = [
   ['missing occurrence', (project) => { rootAssembly(project).occurrences.shift(); }],
   ['nested occurrence', (project) => { rootAssembly(project).occurrences[0].parentOccurrenceId = 'parent-occurrence'; }],

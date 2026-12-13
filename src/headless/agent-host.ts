@@ -1,21 +1,10 @@
-// Headless host for the typed CAD op registry.
-//
-// CadCommandService was written dependency-injected: the exact kernel
-// arrives as an adapter, the visible studio is optional, and its imports
-// are all relative, so the browser module loads under Node as-is. This
-// host supplies the one adapter the service needs (validate through the
-// headless kernel) and exposes the same partmode.cad.agent/v1 envelope
-// surface the browser relay speaks, plus STEP export through the kernel.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHeadlessKernel, resolveStaticDir, type KernelMessage } from './kernel-host.js';
 
 export interface HeadlessAgentHost {
-  /** partmode.cad.agent/v1 envelope entry, identical to the browser path. */
   request(envelope: KernelMessage): Promise<KernelMessage>;
-  /** Export the current committed document (or an explicit one) as STEP. */
   exportStep(options?: { document?: KernelMessage; bodyIds?: string[] }): Promise<KernelMessage>;
-  /** The underlying CadCommandService, for direct method access. */
   service: {
     request(envelope: KernelMessage): Promise<KernelMessage>;
     snapshot(): KernelMessage;
@@ -29,12 +18,9 @@ export interface HeadlessAgentHost {
 }
 
 export interface HeadlessCadRuntime {
-  /** The loaded studio-agent-service.js module (CadCommandService etc.). */
   module: Record<string, any>;
   protocol: string;
-  /** Construct one CadCommandService wired to the shared exact kernel. */
   createService(options?: { projectId?: string; name?: string; units?: string }): HeadlessAgentHost['service'];
-  /** Export a document as STEP through the shared kernel. */
   exportStep(input: {
     projectId: string;
     revision: number;
@@ -46,12 +32,6 @@ export interface HeadlessCadRuntime {
 
 let runtime: Promise<HeadlessCadRuntime> | null = null;
 
-/**
- * One wasm kernel and one loaded op-registry module per process, shared by
- * every headless service instance. Kernel access is serialized inside the
- * kernel host, so services from different sessions cannot interleave
- * rebuilds.
- */
 export function createHeadlessCadRuntime(options: { staticDir?: string } = {}): Promise<HeadlessCadRuntime> {
   if (!runtime) {
     const pending = startRuntime(options);

@@ -1,0 +1,27 @@
+{
+  "schema": "datumleaf.review-evidence/v1",
+  "date": "2026-12-11",
+  "scope": "Linux component review; not final Windows or T16 acceptance",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 4613,
+      "sha256": "cfba67876b198aac09b11ea9f31dd151e0eccf12ded5baaeb6cffd9624baee08"
+    },
+    {
+      "path": "cleanup-probe-after.json",
+      "bytes": 696,
+      "sha256": "4e6ebc4345d4787d5b16ccc3a8112ac3ada61dc8408b812cb554f6de5d11a206"
+    },
+    {
+      "path": "lifecycle-after.json",
+      "bytes": 5038,
+      "sha256": "7bb96eedcffefa6c7e5889cbb9eaf4bf95ec8d1ec3d375acc86d4cb3e3c9daa2"
+    },
+    {
+      "path": "reference-isolation-before.json",
+      "bytes": 159,
+      "sha256": "175ef4a4259d6ee5e524de517af0f0cd0279af910a8eebd62f5fe6e699a1b9ed"
+    }
+  ]
+}

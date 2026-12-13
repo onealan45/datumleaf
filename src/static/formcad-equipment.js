@@ -1,5 +1,3 @@
-// Editable nominal equipment components. All geometry is authored as ordinary
-// schema-5 exact features. These are local generic designs, not vendor files.
 import { createStudioV5PartProject, prepareStudioV5Project } from './studio-project-v5.js';
 import { parseStudioExpression } from './studio-expression.js';
 import { studioAdvancedMateExtension } from './studio-advanced-mates.js';
@@ -45,9 +43,6 @@ const cut = (name, shapes, h, z = 0, through = true, extra = {}) => ({ name, typ
 const idForDatum = (partId, role) => partId + ':datum:' + role;
 
 function tSlotProfile() {
-  // One authored concave loop gives every slot wall an unambiguous source
-  // edge. Cutting four open slots from a rectangle splits its original faces
-  // and cannot always preserve unique upstream topology names.
   const side = [
     ['-width/2', 'width/2'], ['-slot_width/2', 'width/2'],
     ['-slot_width/2', 'width/2-slot_depth+cavity_depth'],
@@ -66,7 +61,6 @@ function tSlotProfile() {
 }
 
 function railProfile() {
-  // ZX sketch u is world Z and v is world X; extrusion is world +Y.
   const xz = [
     ['-width/2', 0], ['width/2', 0],
     ['width/2', 'height*0.65-groove_height'],
@@ -209,8 +203,6 @@ const FAMILY_RECORDS = [
     limitations: ['螺紋為光滑包絡，導程不生成螺旋滾道；不含回珠系統、端部加工、公差、背隙或負載驗證。'],
     check: (p) => { if (!(p.nut_dia > p.shaft_dia && p.flange_dia > p.nut_dia && p.flange_height < p.nut_length && p.nut_position > 0 && p.nut_position + p.nut_length < p.length)) fail('螺帽位置或法蘭超出螺桿範圍。'); },
     features: () => [
-      // Separate authored shaft sections preserve a distinct source for each
-      // exposed cylindrical face. Their union is the same nominal envelope.
       extrude('螺帽包絡', [circle(0, 0, 'nut_dia/2')], 'nut_length', 'nut_position'),
       extrude('螺帽法蘭', [circle(0, 0, 'flange_dia/2')], 'flange_height', 'nut_position'),
       extrude('螺帽前段螺桿包絡', [circle(0, 0, 'shaft_dia/2')], 'nut_position'),
@@ -424,8 +416,6 @@ export function createAutomationProject() {
   const table = addPart(project, plateProject('automation-table', '工作台面', 800, 600, 12));
   occurrence(frame, table, 'table', [0, 0, 720]);
   const railProject = createEquipmentProject('linear-rail', { length: 440 }, { id: 'automation-rail', partNumber: 'FC-RAIL-20-440' });
-  // The paired rails guide the carriage at the machine centerline. Explicit
-  // construction datums keep this intended axis separate from either rail.
   const railDefinition = railProject.partDefinitions[0];
   railDefinition.referenceGeometry.push(
     datum(railDefinition.id, 'pair-axis-y', 'axis', [120, 0, 'height'], [0, 1, 0]),
@@ -492,8 +482,6 @@ function chamberProject(id, diameter) {
       extrude('頂部法蘭', [circle(0, 0, 'flange_dia/2')], 'flange_height', 'height-flange_height'),
       cut('腔體內孔', [circle(0, 0, 'diameter/2-wall')], 'height', 'height'),
       extrude('腔體底板', [circle(0, 0, 'diameter/2')], 'floor'),
-      // The bore at each end is authored separately: a through cutter would
-      // create two disconnected walls per instance with one source name.
       cut('底部法蘭固定孔', [circle('bolt_pcd/2', 0, 'bolt_dia/2')], 'flange_height', 'flange_height', false, { pattern: { kind: 'circular', n: 'bolt_count', cx: 0, cy: 0 } }),
       cut('頂部法蘭固定孔', [circle('bolt_pcd/2', 0, 'bolt_dia/2')], 'flange_height', 'height', false, { pattern: { kind: 'circular', n: 'bolt_count', cx: 0, cy: 0 } }),
     ],

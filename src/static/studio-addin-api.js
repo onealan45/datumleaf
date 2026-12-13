@@ -1,11 +1,3 @@
-// Versioned, permission-gated third-party add-in host.
-//
-// Add-ins register code that is already loaded by the browser. Registration
-// never grants document access: the visible manager must enable the add-in
-// with an explicit subset of its declared permissions first. All data crossing
-// the boundary is cloned, commands are namespaced, and disabling an add-in
-// removes every command and event listener it owns.
-
 export const STUDIO_ADDIN_SCHEMA = 'partmode.addin/v1';
 export const STUDIO_ADDIN_API_VERSION = '1.0';
 export const STUDIO_ADDIN_PERMISSIONS = Object.freeze([

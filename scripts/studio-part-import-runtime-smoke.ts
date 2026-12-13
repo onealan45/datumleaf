@@ -270,11 +270,12 @@ assert.throws(
 );
 const inchSource = structuredClone(source);
 inchSource.units = 'in';
-assert.throws(
-  () => runtime.importStudioV5PartDefinition(target, inchSource, { partId: 'part-inch' }),
-  /units must match/,
-  'unit mismatch did not fail closed',
-);
+const inchDisplayImport = runtime.importStudioV5PartDefinition(target, inchSource, { partId: 'part-imported', name: 'Imported fitting' });
+assert.deepEqual(inchDisplayImport.partDefinitions, imported.partDefinitions, 'Display preference changed imported canonical geometry');
+const invalidUnitSource = structuredClone(source);
+invalidUnitSource.units = 'furlong';
+assert.throws(() => runtime.importStudioV5PartDefinition(target, invalidUnitSource, { partId: 'part-invalid-unit' }),
+  /units must be mm or in/, 'Unknown units did not fail closed');
 assert.throws(
   () => runtime.importStudioV5PartDefinition(target, target, { partId: 'part-from-assembly' }),
   /active document is a part/,

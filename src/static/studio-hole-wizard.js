@@ -1,10 +1,3 @@
-// Standards-aware Hole Wizard for a deliberately bounded ISO metric subset.
-//
-// The rows are nominal reference content for interactive design and exact
-// geometry. They are not manufacturing certification or a substitute for a
-// licensed standard. Every persisted recipe keeps that limitation and its
-// official source metadata attached to the feature.
-
 export const STUDIO_HOLE_WIZARD_SCHEMA = 'partmode.hole-wizard/v1';
 
 const officialSource = (id, standard, edition, title, url, status) => Object.freeze({
@@ -63,9 +56,6 @@ const row = (designation, threadMajor, coarsePitch, clearanceMedium, tapDrill, c
   countersinkDiameter,
 });
 
-// Medium-series clearance diameters, coarse metric pitch, common tap drills,
-// and nominal socket-head envelopes. The bounded subset is intentionally
-// small enough to audit as exact persisted content.
 export const STUDIO_HOLE_WIZARD_ROWS = Object.freeze([
   row('M3', 3, 0.5, 3.4, 2.5, 5.5, 3, 6),
   row('M4', 4, 0.7, 4.5, 3.3, 7, 4, 8),

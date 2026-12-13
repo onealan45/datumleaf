@@ -1,0 +1,32 @@
+{
+  "schema": "datumleaf.native-diagnostic-archive/v1",
+  "diagnosticOnly": true,
+  "formalAcceptance": false,
+  "files": [
+    {
+      "path": "reports/representative-diagnostic/1000x10000-new-core.json",
+      "bytes": 416318,
+      "sha256": "67246ee8e04dd0f0b3f34c328ae392bfd7e8a85e8a154d8aa588cdd042e5b3cd"
+    },
+    {
+      "path": "reports/representative-diagnostic/parallel-prototype.json",
+      "bytes": 50456,
+      "sha256": "734e91866b08474a135f07064ab9dcb14982909a1d2c9346d224885b576cb7e3"
+    },
+    {
+      "path": "reports/representative-diagnostic/full-native.mjs",
+      "bytes": 7819,
+      "sha256": "efe54022c15cc1bb5551df44f51972bc2a8d710f53ec5794378a2a95112845cf"
+    },
+    {
+      "path": "reports/representative-diagnostic/parallel-prototype.mjs",
+      "bytes": 6150,
+      "sha256": "b62a71203360c10784cd22b99863cc8c75292e9b4245cf02bc715f4a9b99f285"
+    }
+  ],
+  "archive": {
+    "path": "native-diagnostics.tar.gz",
+    "bytes": 50136,
+    "sha256": "83b66add08d64e91d58a51ae95fee0d9a4afa6becf4e2a81278a98972729ec84"
+  }
+}

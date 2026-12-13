@@ -1,0 +1,31 @@
+{
+  "schema": "datumleaf.focused-evidence/v1",
+  "qualification": "Measured component snapshots, not final frozen HTML release evidence. Independent review subsequently found a cancellation cleanup window; final regression must include its repair.",
+  "files": [
+    {
+      "file": "production-parallel-100x1000.json",
+      "bytes": 30667,
+      "sha256": "ede2ccdbcf9b7fa097a1dfa4900f5f46fc6e3ae32cc14bee57a4a2f1d86432ec"
+    },
+    {
+      "file": "production-parallel-1000x10000.json",
+      "bytes": 281892,
+      "sha256": "725bcf96417814b659da80136554100ea1cb0a153a1715af403451fb056a6c4d"
+    },
+    {
+      "file": "production-pool-lifecycle.json",
+      "bytes": 3431,
+      "sha256": "ae5e684ef119c8cc76a4aa8f5cb1bf7a7d4d7c8eaf25c00fb405afb922a715c0"
+    },
+    {
+      "file": "indexed-topology-lifecycle.json",
+      "bytes": 11467,
+      "sha256": "57a44784633a520a4780a232cc5a1c2c58c90f5f2d0e3a4a0e579b79b4c206c8"
+    },
+    {
+      "file": "native-ready.json",
+      "bytes": 2401,
+      "sha256": "e320dcee5eccac181a62cd5208bd0a37fec80fa100294fbda47ccf14834ed05a"
+    }
+  ]
+}

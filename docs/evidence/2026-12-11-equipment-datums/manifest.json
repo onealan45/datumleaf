@@ -1,0 +1,16 @@
+{
+  "schema": "datumleaf.review-evidence/v1",
+  "date": "2026-12-11",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 2591,
+      "sha256": "451fd36d63353c47f562e3d1faaad09f3c1fd313b85b2e6798a4cc9c747254c8"
+    },
+    {
+      "path": "report.json",
+      "bytes": 5405,
+      "sha256": "a374c2d0640552d65c1f0aeb88295c9e1956c386484df66cbe7a0c72818fbb09"
+    }
+  ]
+}

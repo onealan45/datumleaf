@@ -1,0 +1,11 @@
+{
+  "schema": "formcad.external-evidence/v1",
+  "reports": {
+    "windows-chrome-offline-sketch-extend": {
+      "path": "docs/evidence/2026-12-11-sketch-extend/candidate4-chrome/report.json"
+    },
+    "windows-edge-offline-sketch-extend": {
+      "path": "docs/evidence/2026-12-11-sketch-extend/candidate4-msedge/report.json"
+    }
+  }
+}

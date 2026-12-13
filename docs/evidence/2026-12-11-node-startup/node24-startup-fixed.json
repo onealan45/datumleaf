@@ -1,0 +1,14 @@
+{
+  "schema": "datumleaf.headless-kernel-startup/v1",
+  "ok": true,
+  "node": "v24.24.0",
+  "method": "Send two independent memory queries and a real exact rebuild immediately after creating the production Node worker, before its ready signal.",
+  "sourceSha256": "6df27a8e22ba218195da18f71153d08e9d722b747de12c03d7f500fa952128fc",
+  "checks": {
+    "immediateMemoryRequests": 2,
+    "immediateExactBodies": 5,
+    "analyticVolumeChecks": 5,
+    "readyEventuallyObserved": true,
+    "noStartupMessageLoss": true
+  }
+}

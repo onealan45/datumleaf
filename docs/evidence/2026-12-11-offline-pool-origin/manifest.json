@@ -1,0 +1,51 @@
+{
+  "schema": "datumleaf.review-evidence/v1",
+  "date": "2026-12-11",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 5174,
+      "sha256": "d46a6b2744cc9c222958971ca2dee11604c89663228d5818095ef5f7bb3f5c9b"
+    },
+    {
+      "path": "before-diagnostic.json",
+      "bytes": 6217,
+      "sha256": "c529467154d97380d79adc57755699bb9dbce811603714f00056a8d38271054a"
+    },
+    {
+      "path": "blob-origin-probe.json",
+      "bytes": 952,
+      "sha256": "254932ff809fe5a2e4aafb9b7662e99830e4d6dcf08d1c9e40f73a2b93fcbaeb"
+    },
+    {
+      "path": "bootstrap-unit.tap",
+      "bytes": 1334,
+      "sha256": "fbe8fc0243066e59f572b124d3e15f45b3e0de897e61aaf118bb6bc87d78dd77"
+    },
+    {
+      "path": "candidate-build.json",
+      "bytes": 697,
+      "sha256": "e2eb73b18de3961b6029bdf54bce31504371d29dcce130a00628a662fd158b11"
+    },
+    {
+      "path": "candidate-pool.json",
+      "bytes": 50766,
+      "sha256": "4f91b415f598cf4039ca01bcf3f58b052070e59cc1b80e4f90f16ed8b0639ea2"
+    },
+    {
+      "path": "integrated-chrome.json",
+      "bytes": 49796,
+      "sha256": "1c12c04a00fc99126f390fe6654d30082608f99f6197a254fe5a5ae3be1995ea"
+    },
+    {
+      "path": "integrated-msedge.json",
+      "bytes": 55911,
+      "sha256": "20083ca96cf8d9396dd6a5d11db736dabf5f4aa23365c60679ffa9bbd0d7b42c"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 875,
+      "sha256": "80519e1f449ecd2954019bbed532c026bd48ee0165f271c8cea9f20e25d99574"
+    }
+  ]
+}

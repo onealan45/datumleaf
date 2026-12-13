@@ -1,0 +1,441 @@
+{
+  "schema": "datumleaf.topology-lifecycle/v1",
+  "ok": true,
+  "verifier": {
+    "path": "scripts/formcad-topology-lifecycle.mjs",
+    "sha256": "d85665555251d67620e0c65b50ff3389da0f5623c7b0c68b644def1d3fcef32b",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/topology-lifecycle.mjs",
+        "sha256": "5e69c2daec289aca88c27ce2e5e81c96825c4336ac621bc8415c57ba0571cf02"
+      }
+    ]
+  },
+  "scope": "T03 production exact-kernel references, hole insertion/deletion and fresh-worker saved-project reopening; browser repair controls require the companion offline test.",
+  "environment": {
+    "platform": "linux",
+    "node": "v24.24.0"
+  },
+  "sources": [
+    {
+      "path": "scripts/formcad-topology-lifecycle.mjs",
+      "sha256": "d85665555251d67620e0c65b50ff3389da0f5623c7b0c68b644def1d3fcef32b"
+    },
+    {
+      "path": "tests/fixtures/topology-lifecycle.mjs",
+      "sha256": "5e69c2daec289aca88c27ce2e5e81c96825c4336ac621bc8415c57ba0571cf02"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "53301fc7e7d835022d9b6646e9b4ca965be867a6523b406a538face96896b2cc"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "4ea94fe6c078a83311215e904192c65b9bab88f207efba772d2302f318e2ab6c"
+    },
+    {
+      "path": "src/static/studio-topology-reference-resolver.js",
+      "sha256": "4a4d12df111a59b38f2a8aa86af1df61c8afb7ed34afd60cd8fb3f90d5cba2fd"
+    }
+  ],
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "checks": {
+    "originalUniqueEdge": {
+      "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+      "signature": {
+        "p": [
+          -50,
+          -30,
+          4
+        ],
+        "l": 8,
+        "curveType": "LINE"
+      }
+    },
+    "freshWorkerReopen": {
+      "exactBytesEqual": true,
+      "canonicalHash": "21fae5728f26ba42de29510b5921600df73a4968c95dcf233865e4476a22a8dd"
+    },
+    "noSignatureFallback": {
+      "code": "TOPOLOGY_REFERENCE_MISSING",
+      "featureId": "topology-corner-fillet",
+      "noPublishedExactBody": true
+    },
+    "ambiguityRefused": {
+      "candidateNames": [
+        "E(Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:bottom|Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:left)",
+        "E(Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:bottom|Fambiguous-stock:side:inline-shape:thin-profile:rect-edge:right)"
+      ],
+      "authoredSignature": {
+        "p": [
+          0,
+          -5,
+          6
+        ],
+        "l": 12,
+        "curveType": "LINE"
+      },
+      "code": "TOPOLOGY_REFERENCE_AMBIGUOUS",
+      "featureId": "ambiguous-fillet",
+      "noPublishedExactBody": true
+    }
+  },
+  "cases": [
+    {
+      "label": "original-fillet",
+      "width": 100,
+      "holes": [],
+      "canonicalHash": "56034ec2b1dd163a08c6a590f29fc3385f65ecec2302dd30f9ed43d6a4d0c280",
+      "exactBrepSha256": "961c622b5e0b8fdcf30ef9eb50d4c1d5ac5e2960acabff1cabf1698dd948a7f0",
+      "volumeMm3": 47993.13274122872,
+      "expectedVolumeMm3": 47993.13274122872,
+      "filletAxis": {
+        "axis": [
+          -48,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    },
+    {
+      "label": "add-first-upstream-hole",
+      "width": 100,
+      "holes": [
+        "left"
+      ],
+      "canonicalHash": "467cefd900fba6cc5e5c14b4e759a76da57a5e6e392352958beeca78a1d20af9",
+      "exactBrepSha256": "d31bb00c3e090b372794425b748e736253835b6819fa0aa133d925974def4952",
+      "volumeMm3": 47766.938070170254,
+      "expectedVolumeMm3": 47766.938070170254,
+      "filletAxis": {
+        "axis": [
+          -48,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [
+        {
+          "axis": [
+            -20,
+            0,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 3
+        }
+      ],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    },
+    {
+      "label": "add-second-upstream-hole",
+      "width": 100,
+      "holes": [
+        "left",
+        "right"
+      ],
+      "canonicalHash": "1cc31d5ccffd81b3bdabcd2f1b53d0e96c7d404dea9f3574062fa8aac1a22457",
+      "exactBrepSha256": "242d402ad6b654bd78c6568910f1478c3030e6f839cae9df1cca899f61101f40",
+      "volumeMm3": 47540.74339911179,
+      "expectedVolumeMm3": 47540.743399111794,
+      "filletAxis": {
+        "axis": [
+          -48,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [
+        {
+          "axis": [
+            -20,
+            0,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 3
+        },
+        {
+          "axis": [
+            20,
+            0,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 3
+        }
+      ],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    },
+    {
+      "label": "delete-first-upstream-hole",
+      "width": 100,
+      "holes": [
+        "right"
+      ],
+      "canonicalHash": "1be6e1becefc14e4e7fc15e79ce3273428e92d44fe8eff1ea7a0994eede8a163",
+      "exactBrepSha256": "e2636a17834513ed7e9a024ac6fbcade1e0bdb076aebc6a761ea8d16f2f315a0",
+      "volumeMm3": 47766.938070170254,
+      "expectedVolumeMm3": 47766.938070170254,
+      "filletAxis": {
+        "axis": [
+          -48,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [
+        {
+          "axis": [
+            20,
+            0,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 3
+        }
+      ],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    },
+    {
+      "label": "delete-all-upstream-holes",
+      "width": 100,
+      "holes": [],
+      "canonicalHash": "56034ec2b1dd163a08c6a590f29fc3385f65ecec2302dd30f9ed43d6a4d0c280",
+      "exactBrepSha256": "961c622b5e0b8fdcf30ef9eb50d4c1d5ac5e2960acabff1cabf1698dd948a7f0",
+      "volumeMm3": 47993.13274122872,
+      "expectedVolumeMm3": 47993.13274122872,
+      "filletAxis": {
+        "axis": [
+          -48,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    },
+    {
+      "label": "width-change-with-stale-signature",
+      "width": 120,
+      "holes": [
+        "right"
+      ],
+      "canonicalHash": "21fae5728f26ba42de29510b5921600df73a4968c95dcf233865e4476a22a8dd",
+      "exactBrepSha256": "5de2f87eeefb64fdd847e931bc4b050547532853cd572f356df59aba50c813ef",
+      "volumeMm3": 57366.93807017025,
+      "expectedVolumeMm3": 57366.938070170254,
+      "filletAxis": {
+        "axis": [
+          -58,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [
+        {
+          "axis": [
+            20,
+            0,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 3
+        }
+      ],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    },
+    {
+      "label": "fresh-worker-save-reopen",
+      "width": 120,
+      "holes": [
+        "right"
+      ],
+      "canonicalHash": "21fae5728f26ba42de29510b5921600df73a4968c95dcf233865e4476a22a8dd",
+      "exactBrepSha256": "5de2f87eeefb64fdd847e931bc4b050547532853cd572f356df59aba50c813ef",
+      "volumeMm3": 57366.93807017025,
+      "expectedVolumeMm3": 57366.938070170254,
+      "filletAxis": {
+        "axis": [
+          -58,
+          -28,
+          0
+        ],
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "radius": 2
+      },
+      "holeAxes": [
+        {
+          "axis": [
+            20,
+            0,
+            -0.0000016999999999999998
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 3
+        }
+      ],
+      "authoredReference": {
+        "name": "E(Ftopology-stock:side:inline-shape:stock-profile:rect-edge:bottom|Ftopology-stock:side:inline-shape:stock-profile:rect-edge:left)",
+        "sig": {
+          "p": [
+            -50,
+            -30,
+            4
+          ],
+          "l": 8,
+          "curveType": "LINE"
+        }
+      },
+      "validSingleSolid": true
+    }
+  ],
+  "fixtures": {
+    "valid": {
+      "path": "/workspace/scratch/92c15c27971a/datumleaf/reports/scale-investigation/topology-two-holes.mcad",
+      "sha256": "f31176691a33cc8e9d7a42e3c2241f40df2f61e30a7f928f45119fd4e0d0d887"
+    },
+    "ambiguous": {
+      "path": "/workspace/scratch/92c15c27971a/datumleaf/reports/scale-investigation/topology-ambiguous.mcad",
+      "sha256": "aef57de9444d37e253359c2b657f93f2779bd14e2c5af24738e1fdf347adc7f7"
+    }
+  }
+}

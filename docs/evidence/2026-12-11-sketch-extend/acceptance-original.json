@@ -1,0 +1,19 @@
+{
+  "accepted": true,
+  "results": [
+    {
+      "gateId": "windows-chrome-offline-sketch-extend",
+      "status": "verified",
+      "reasons": [],
+      "report": "reports/candidate4-sketch-extend-chrome/report.json",
+      "reportSha256": "1b3ac48899d017597d5118139fabb602a77c5c431a48969c87c5dc48b7289132"
+    },
+    {
+      "gateId": "windows-edge-offline-sketch-extend",
+      "status": "verified",
+      "reasons": [],
+      "report": "reports/candidate4-sketch-extend-msedge/report.json",
+      "reportSha256": "1a4cc1e08b71e601e89e3c52bf88a977ca4e8ee52fd4db13dc6fed1ffc3142cf"
+    }
+  ]
+}

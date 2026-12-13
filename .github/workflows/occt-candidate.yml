@@ -1,0 +1,151 @@
+name: Reproduce and independently verify Datumleaf geometry core
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'fix/release-readiness-*'
+      - 'spike/iges-core-*'
+    paths:
+      - 'vendor-source/occt/candidate/**'
+      - 'vendor-source/occt/adopted-build.json'
+      - 'vendor-source/occt/verify-adopted-build.py'
+      - '.github/workflows/occt-candidate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: occt-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OCCT_BUILD_IMAGE: donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.13.1
+      - name: Install independent native fixture and readback tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/occt-candidate-native"
+          "$RUNNER_TEMP/occt-candidate-native/bin/python" -m pip install --disable-pip-version-check cadquery==2.7.0 cadquery-ocp==7.8.1.1.post1
+          echo "CANDIDATE_PYTHON=$RUNNER_TEMP/occt-candidate-native/bin/python" >> "$GITHUB_ENV"
+      - name: Verify the complete binding selection and create native IGES fixtures
+        run: |
+          "$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py prepare
+          "$CANDIDATE_PYTHON" -m pip freeze > reports/occt-candidate/native-packages.txt
+      - name: Pull and record the immutable build image
+        run: |
+          docker pull --platform linux/amd64 "$OCCT_BUILD_IMAGE"
+          docker image inspect "$OCCT_BUILD_IMAGE" > reports/occt-candidate/image-inspect.json
+          docker run --rm --network none --platform linux/amd64 --entrypoint /bin/sh "$OCCT_BUILD_IMAGE" -c '
+            emcc --version
+            printf "OCCT_COMMIT_HASH_FULL=%s\n" "$OCCT_COMMIT_HASH_FULL"
+            printf "threading=%s\n" "$threading"
+            git -C /rapidjson rev-parse HEAD
+            git -C /freetype rev-parse HEAD
+          ' > reports/occt-candidate/toolchain.txt
+      - name: Build twice in fresh containers with sorted, hashed linker inputs
+        run: |
+          set -o pipefail
+          test ! -e reports/occt-candidate-repeat
+          cp -a reports/occt-candidate reports/occt-candidate-repeat
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            docker run --rm --network none --platform linux/amd64 \
+              --env PYTHONHASHSEED=0 --env SOURCE_DATE_EPOCH=0 --env LC_ALL=C --env TZ=UTC \
+              --env EMCC_CORES=1 --env BINARYEN_CORES=1 --env PYTHONDONTWRITEBYTECODE=1 \
+              --mount "type=bind,source=$PWD/$output,target=/src" \
+              --entrypoint /bin/bash "$OCCT_BUILD_IMAGE" -euo pipefail -c '
+                python3 /src/deterministic-build.py apply
+                python3 /src/test-deterministic-build.py /src/builder-original
+                python3 /src/rebuild-analyzer.py
+                python3 /src/rebuild-shape-lifetime.py
+                python3 /src/test-shape-lifetime.py /src/shape-original
+                tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+                  --exclude="occt/occt.tar.gz" --exclude="*/.git" --exclude="*/__pycache__" --exclude="*.pyc" \
+                  -cf - -C / occt opencascade.js/src rapidjson freetype \
+                  -C /src custom_build_single.yml custom_build_iges.yml face-offset-bindings.cpp stepcaf-bindings.cpp \
+                  Dockerfile.upstream provenance.json candidate-inputs.json candidate.py verify-wasm.mjs \
+                  deterministic-build.py test-deterministic-build.py determinism-inputs.json \
+                  analyzer-lifetime.py rebuild-analyzer.py verify-analyzer-lifetime.mjs \
+                  analyzer-lifetime-patch.json analyzer-rebuild.json analyzer-original analyzer-patched \
+                  shape-lifetime.py shape-lifetime-inputs.json rebuild-shape-lifetime.py test-shape-lifetime.py \
+                  verify-shape-lifetime.mjs verify-builder-lifetime.mjs verify-geometric-value-lifetime.mjs \
+                  geometric-value-owner-baseline.json shape-owner-baseline.json \
+                  shape-lifetime-patch.json shape-rebuild.json shape-original shape-patched \
+                  builder-original builder-patched LICENSE-opencascadejs.txt LICENSE-replicad-opencascadejs.txt \
+                  | gzip -n > /src/occt-source-inputs.tar.gz
+                /opencascade.js/src/buildFromYaml.py custom_build_iges.yml
+              ' 2>&1 | tee "$output/build.log"
+          done
+      - name: Require identical glue, WASM, declarations, source archive and linker inputs
+        if: always()
+        run: |
+          python3 vendor-source/occt/candidate/deterministic-build.py compare \
+            reports/occt-candidate reports/occt-candidate-repeat \
+            --report reports/occt-candidate/reproducibility.json
+      - name: Verify both actual WASM builds for import, export, units and face offset
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            node vendor-source/occt/candidate/verify-wasm.mjs "$output" || result=1
+          done
+          exit "$result"
+      - name: Independently read every IGES export from both builds with native OCP
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            "$CANDIDATE_PYTHON" vendor-source/occt/candidate/candidate.py readback --out "$output" || result=1
+          done
+          exit "$result"
+      - name: Require real Analyzer destruction and unchanged validity checks in both builds
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            node vendor-source/occt/candidate/verify-analyzer-lifetime.mjs \
+              --module "$output/replicad_iges_candidate.js" --wasm "$output/replicad_iges_candidate.wasm" \
+              --report "$output/analyzer-lifetime.json" || result=1
+          done
+          exit "$result"
+      - name: Require native value, clone, retained partner and builder lifetimes in both builds
+        if: always()
+        run: |
+          result=0
+          for output in reports/occt-candidate reports/occt-candidate-repeat; do
+            for verifier in shape builder geometric-value; do
+              node "vendor-source/occt/candidate/verify-$verifier-lifetime.mjs" \
+                --module "$output/replicad_iges_candidate.js" --wasm "$output/replicad_iges_candidate.wasm" \
+                --report "$output/$verifier-lifetime.json" || result=1
+            done
+          done
+          exit "$result"
+      - name: Require rebuilt outputs to match the adopted application core
+        if: always()
+        run: |
+          python3 vendor-source/occt/verify-adopted-build.py --rebuilt reports/occt-candidate
+          python3 vendor-source/occt/verify-adopted-build.py --rebuilt reports/occt-candidate-repeat
+      - name: Preserve candidates, source, actual reports and failure logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: occt-iges-candidate-${{ github.sha }}
+          path: reports/occt-candidate/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve the independent repeat build and its reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: occt-iges-candidate-repeat-${{ github.sha }}
+          path: reports/occt-candidate-repeat/
+          if-no-files-found: error
+          retention-days: 30

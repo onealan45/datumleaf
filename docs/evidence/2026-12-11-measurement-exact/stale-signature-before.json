@@ -1,0 +1,44 @@
+{
+  "reviewedCommit": "0d45343",
+  "workerSha256": "e25d64e90fbd9cc7f2837d826695be353fce67539d0df6233fbad29cb95810c7",
+  "kind": "actual production native saved measurement probe",
+  "observations": [
+    {
+      "authoredHeightMm": 8,
+      "exactCurrentNamedEdgeLengthMm": 8,
+      "volumeMm3": 1600.0000000000002,
+      "measurement": {
+        "id": "measure-base-edge",
+        "name": "Vertical exact edge",
+        "kind": "edge-length",
+        "valid": true,
+        "value": 8,
+        "unit": "mm"
+      }
+    },
+    {
+      "authoredHeightMm": 12,
+      "exactCurrentNamedEdgeLengthMm": 12,
+      "volumeMm3": 2400,
+      "measurement": {
+        "id": "measure-base-edge",
+        "name": "Vertical exact edge",
+        "kind": "edge-length",
+        "valid": true,
+        "value": 8,
+        "unit": "mm"
+      }
+    },
+    {
+      "case": "missing persistent edge name",
+      "measurement": {
+        "id": "measure-base-edge",
+        "name": "Vertical exact edge",
+        "kind": "edge-length",
+        "valid": true,
+        "value": 8,
+        "unit": "mm"
+      }
+    }
+  ]
+}

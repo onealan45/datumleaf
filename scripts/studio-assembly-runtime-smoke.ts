@@ -607,23 +607,15 @@ try {
   invariant(health.ok, `local PartMode health returned HTTP ${health.status}`);
   browser = await puppeteer.launch({
     headless: true,
-    // One Runtime.callFunctionOn can contain three independently bounded
-    // 120-second exact rebuilds. Keep the outer DevTools ceiling above that
-    // aggregate while preserving every per-operation kernel timeout below.
     protocolTimeout: 600_000,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   const page = await browser.newPage();
-  // Pre-consent to essential cookies so the consent banner never overlays the
-  // inspector controls this suite drives with real mouse clicks.
   await page.evaluateOnNewDocument(() => {
     document.cookie = 'partmode_cookie_consent=essential-v1; Path=/';
   });
   const response = await page.goto(local.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   invariant(response?.status() === 200, `local PartMode page returned HTTP ${response?.status() ?? 0}`);
-  // Let the versioned Studio module graph and blank-project boot settle before
-  // direct exact workers compete for CPU. Launching all workers at
-  // DOMContentLoaded can starve the main app before its handlers are attached.
   await new Promise((resolveWait) => setTimeout(resolveWait, 500));
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { timeout: 120_000 });
   await page.waitForFunction(() => {
@@ -822,7 +814,8 @@ try {
     && renderedMaterials.moving.roughness === 0.38 && renderedMaterials.moving.opacity === 1,
   `generic aluminum appearance did not reach the viewport ${JSON.stringify(renderedMaterials.moving)}`);
   await page.evaluate(() => (window as any).__bwStudio.selectOccurrenceForTest('occurrence-base'));
-  await page.click('[data-inspection-command="material"]');
+  await page.click('[data-workspace="assembly"]');
+  await page.click('#ws-panel-assembly [data-inspection-command="material"]');
   await page.waitForSelector('#bw-v5-command[open] select[name="materialId"]', { visible: true, timeout: 30_000 });
   const materialDialog = await page.evaluate(() => ({
     title: document.querySelector('#bw-v5-command-title')?.textContent || '',
@@ -918,7 +911,8 @@ try {
   sameNumbers(sectionState.after.capPositions[0], [2, sectionState.before.capPositions[0][1], sectionState.before.capPositions[0][2]],
     'interactive section cap position', 1e-7);
 
-  await page.click('[data-inspection-command="measurements"]');
+  await page.click('[data-workspace="assembly"]');
+  await page.click('#ws-panel-assembly [data-inspection-command="measurements"]');
   await page.waitForFunction(() => {
     const results = (window as any).__bwStudio?.inspectionResult?.()?.measurementResults;
     return Array.isArray(results) && results.length === 2;
@@ -951,7 +945,8 @@ try {
     'visible assembly SVG does not contain exactly two balloons');
   invariant(visibleSheet.svg.includes('PM-BASE-100') && visibleSheet.svg.includes('PM-MOVING-200'),
     'visible assembly SVG omits deterministic part numbers');
-  await page.click('[data-inspection-command="properties"]');
+  await page.click('[data-workspace="assembly"]');
+  await page.click('#ws-panel-assembly [data-inspection-command="properties"]');
   await page.waitForFunction(() => {
     const inspection = (window as any).__bwStudio?.inspectionResult?.();
     return Array.isArray(inspection?.aggregate?.principalMomentsKgMm2)

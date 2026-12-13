@@ -1,7 +1,3 @@
-// Shared schema-5 datum and transform math. This module is deliberately free
-// of DOM and OpenCascade dependencies so document commands, the kernel worker,
-// headless checks, and the visible Studio use exactly the same resolved frames.
-
 import { parseStudioExpression } from './studio-expression.js';
 
 const EPSILON = 1e-9;
@@ -91,8 +87,6 @@ export function evaluateStudioV5Expression(value, parameters = new Map()) {
     if (!Number.isFinite(value)) throw new Error('Expression must be finite.');
     return value;
   }
-  // Delegate to the shared document-boundary grammar so functions, unit
-  // literals, and comparisons behave identically on every evaluation path.
   const lookup = typeof parameters?.get === 'function' && typeof parameters?.has === 'function'
     ? parameters
     : { has: (name) => Object.prototype.hasOwnProperty.call(parameters, name), get: (name) => parameters[name] };

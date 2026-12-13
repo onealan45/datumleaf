@@ -3,6 +3,7 @@ export const STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM = 1_000_000;
 const STUDIO_DIRECT_EDIT_MIN_DISTANCE_MM = 1e-9;
 export const STUDIO_DIRECT_EDIT_OPERATIONS = Object.freeze([
   'push-pull',
+  'change-radius',
   'replace-face',
   'delete-face',
 ]);
@@ -54,7 +55,7 @@ function requireName(value, path) {
 
 function requireOperation(value, path) {
   if (!operationSet.has(value)) {
-    fail('DIRECT_EDIT_OPERATION_INVALID', path + ' must be push-pull, replace-face, or delete-face.');
+    fail('DIRECT_EDIT_OPERATION_INVALID', path + ' must be push-pull, change-radius, replace-face, or delete-face.');
   }
   return value;
 }
@@ -96,6 +97,16 @@ function requireTopologyReference(value, path) {
       'DIRECT_EDIT_TOPOLOGY_REFERENCE_INVALID',
       path + '.sig must contain one persistent face signature.',
     );
+  }
+  return value;
+}
+
+function requireRadius(value, path) {
+  if (typeof value === 'string' && value.trim().length > 0 && value.length <= 500) return value;
+  if (typeof value !== 'number' || !Number.isFinite(value)
+      || value <= STUDIO_DIRECT_EDIT_MIN_DISTANCE_MM || value > STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM) {
+    fail('DIRECT_EDIT_RADIUS_INVALID', path + ' must be a positive radius no greater than '
+      + STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM + ' mm or a supported expression.');
   }
   return value;
 }
@@ -193,8 +204,13 @@ export function assertStudioDirectEditFeature(feature, path = 'feature') {
 
   if (operation === 'push-pull') {
     requireExpression(feature.distance, path + '.distance');
-    for (const field of ['replacementBodyId', 'replacementFace', 'patchFace']) {
+    for (const field of ['radius', 'replacementBodyId', 'replacementFace', 'patchFace']) {
       if (owns(feature, field)) fail('DIRECT_EDIT_RECORD_INVALID', path + '.' + field + ' is not valid for push-pull.');
+    }
+  } else if (operation === 'change-radius') {
+    requireRadius(feature.radius, path + '.radius');
+    for (const field of ['distance', 'replacementBodyId', 'replacementFace', 'patchFace']) {
+      if (owns(feature, field)) fail('DIRECT_EDIT_RECORD_INVALID', path + '.' + field + ' is not valid for change-radius.');
     }
   } else if (operation === 'replace-face') {
     const replacementBodyId = requireId(feature.replacementBodyId, path + '.replacementBodyId');
@@ -202,7 +218,7 @@ export function assertStudioDirectEditFeature(feature, path = 'feature') {
       fail('DIRECT_EDIT_REPLACEMENT_INVALID', path + '.replacementBodyId must identify a distinct existing body.');
     }
     requireTopologyReference(feature.replacementFace, path + '.replacementFace');
-    for (const field of ['distance', 'patchFace']) {
+    for (const field of ['distance', 'radius', 'patchFace']) {
       if (owns(feature, field)) fail('DIRECT_EDIT_RECORD_INVALID', path + '.' + field + ' is not valid for replace-face.');
     }
   } else {
@@ -210,7 +226,7 @@ export function assertStudioDirectEditFeature(feature, path = 'feature') {
     if (sameValue(feature.patchFace, feature.targetFace)) {
       fail('DIRECT_EDIT_PATCH_INVALID', path + '.patchFace must identify a different existing face on the target body.');
     }
-    for (const field of ['distance', 'replacementBodyId', 'replacementFace']) {
+    for (const field of ['distance', 'radius', 'replacementBodyId', 'replacementFace']) {
       if (owns(feature, field)) fail('DIRECT_EDIT_RECORD_INVALID', path + '.' + field + ' is not valid for delete-face.');
     }
   }
@@ -256,5 +272,14 @@ export function assertStudioDirectEditPart(part, feature, path = 'part', evaluat
       );
     }
   }
-  return { feature, targetBody, replacementBody, distance };
+  let radius = null;
+  if (feature.operation === 'change-radius') {
+    radius = evaluate(feature.radius, path + '.feature.radius');
+    if (!Number.isFinite(radius) || radius <= STUDIO_DIRECT_EDIT_MIN_DISTANCE_MM
+        || radius > STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM) {
+      fail('DIRECT_EDIT_RADIUS_INVALID', path + '.feature.radius must evaluate to a positive radius no greater than '
+        + STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM + ' mm.');
+    }
+  }
+  return { feature, targetBody, replacementBody, distance, radius };
 }

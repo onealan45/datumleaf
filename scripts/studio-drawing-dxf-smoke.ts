@@ -1,16 +1,3 @@
-// Focused acceptance gate for the source-owned partmode.dxf/v1 writer and
-// the bounded R12 sketch importer.
-//
-// The gate builds one exact OCCT HLR drawing result and one solved
-// constraint-native sketch, exports both through the writer, then re-parses
-// the emitted DXF with an independent minimal parser defined in this file and
-// re-derives every endpoint coordinate against the exact source geometry.
-// The import half round-trips the exported sketch DXF through the production
-// importer back to byte-identical DXF, proves benchmark B4 step 4 (import a
-// DXF profile, extrude it to a closed-form exact volume), covers the typed
-// fail-closed import vocabulary, and uploads a real .dxf through the visible
-// file input in headless Chrome. DWG and R13+ remain explicit exclusions.
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -38,7 +25,6 @@ const near = (a: number, b: number, tolerance = 1.5e-6): boolean => Math.abs(a -
 const nearPoint = (a: number[], b: number[], tolerance = 1.5e-6): boolean =>
   near(a[0]!, b[0]!, tolerance) && near(a[1]!, b[1]!, tolerance);
 
-// --- independent minimal DXF parser (this file only, not the writer) --------
 
 interface DxfEntity {
   type: string;
@@ -141,12 +127,7 @@ function arcEndpoints(entity: DxfEntity): { start: number[]; end: number[]; cent
   return { start: point(startDeg), end: point(endDeg), center, r };
 }
 
-// --- independent exact-source reference model -------------------------------
 
-// This reference implementation re-reads the exact HLR path text emitted by
-// the production worker and re-derives the expected DXF coordinates from the
-// documented contract: mirror the SVG y axis back to model y, then translate
-// by the documented per-view third-angle offsets.
 interface ReferencePrimitive {
   kind: 'line' | 'arc' | 'circle' | 'bezier';
   a: number[];
@@ -222,7 +203,6 @@ function referencePathPrimitives(path: string, toModel: (point: number[]) => num
     || Math.hypot(primitive.b[0]! - primitive.a[0]!, primitive.b[1]! - primitive.a[1]!) > 1e-9);
 }
 
-// --- fixtures ---------------------------------------------------------------
 
 const root = process.cwd();
 const dxfTools = await import(pathToFileURL(resolve(root, 'src/static/studio-drawing-dxf.js')).href);
@@ -230,9 +210,6 @@ const solverTools = await import(pathToFileURL(resolve(root, 'src/static/studio-
 const agentServiceTools = await import(pathToFileURL(resolve(root, 'src/static/studio-agent-service.js')).href);
 const runtimeDocumentTools = await import(pathToFileURL(resolve(root, 'src/static/studio-v5-runtime-document.js')).href);
 const source = JSON.parse(await readFile(resolve(root, 'tests/fixtures/three-body.json'), 'utf8')) as JsonRecord;
-// Move the radius-5 tool cylinder onto the housing corner at model (20, 20):
-// the boolean subtract then leaves an asymmetric quarter arc whose exact
-// center is known source geometry, which pins DXF arc center-side selection.
 const toolFeature = source.partDefinitions[0].features.find((entry: JsonRecord) => entry.id === 'feature-tool');
 toolFeature.sketch.shapes[0].x = 20;
 toolFeature.sketch.shapes[0].y = 20;
@@ -251,7 +228,6 @@ check(`exact drawing failed ${JSON.stringify(drawing.errors || [])}`,
   drawing.kind === 'drawing-result' && drawing.errors?.length === 0
   && drawing.manifest?.exactProjectionEvidence?.kind === 'occt-hlr-exact');
 
-// --- drawing sheet round-trip ----------------------------------------------
 
 const first = dxfTools.createStudioDrawingDxf(drawing);
 const second = dxfTools.createStudioDrawingDxf(drawing);
@@ -262,8 +238,6 @@ check('drawing DXF is not AC1009', parsed.acadVersion === 'AC1009');
 check('drawing DXF schema comment is wrong',
   parsed.comments[0] === 'partmode.dxf/v1 kind=drawing-sheet units=mm projection=third-angle splinePolicy=fail');
 
-// The DXF sheet carries the orthographic views only; the pictorial iso view
-// projects circles as ellipses and is an explicit exclusion of this slice.
 const viewNames = ['front', 'top', 'right'] as const;
 const viewByName = new Map<string, JsonRecord>(drawing.views.map((entry: JsonRecord) => [entry.view, entry]));
 const modelBox = (viewBox: number[]) => ({
@@ -357,16 +331,6 @@ const withViewPath = (path: string): JsonRecord => ({
     : { ...entry, visible: [...entry.visible, path] }),
 });
 
-// Exact source-model anchors: the tool cylinder axis sits at model (20, 20)
-// with radius 5, and its exact silhouette circle appears in the top-view path
-// text with the literal diametral endpoints (15, 20) and (25, 20), so the
-// projection-plane center is (20, 20) in path coordinates. The boolean
-// quarter notch is concentric with it. Under the documented mapping
-// (dxfX = pathX + offsetX, dxfY = -pathY + offsetY) every radius-5 arc in the
-// unscaled top view must therefore sit on one shared DXF center (this pins
-// millimetre 1:1 scale and endpoint-to-center side selection: a wrong side
-// would drop the asymmetric quarter arc onto (15, 15) instead), and the
-// quarter notch must round-trip its exact path endpoints (15, 20)-(20, 15).
 const topArcs = parsed.entities.filter((entity) => entity.type === 'ARC' && entity.layer === 'PM-TOP'
   && near(groupValue(entity, 40), 5, 1e-5));
 const topOffset = offsets.top!;
@@ -387,9 +351,6 @@ const notchEndpointsSeen = topArcs.some((entity) => {
 });
 check('top view lost the exact quarter-notch arc endpoints', notchEndpointsSeen);
 
-// CIRCLE emission: the exact worker parameterizes a closed circular edge
-// either as paired 180-degree arcs (covered above) or with a 1e-4 mm closure
-// displacement; the displaced form must round-trip as a CIRCLE entity.
 const circleDxf = dxfTools.createStudioDrawingDxf(withViewPath('M 5 0 A 5 5 0 1 1 5 0.0001'));
 const circleParsed = parseDxf(circleDxf);
 const syntheticCircle = circleParsed.entities.find((entity) => entity.type === 'CIRCLE');
@@ -406,7 +367,6 @@ check('hidden layers are not dashed and gray', viewNames.every((view) =>
   && parsed.layers.filter((entry) => entry.name.endsWith('-HIDDEN'))
     .every((entry) => entry.color === 8 && entry.linetype === 'DASHED'));
 
-// --- drawing fail-closed and policy coverage --------------------------------
 
 expectCode('missing exact evidence',
   () => dxfTools.createStudioDrawingDxf({ ...drawing, manifest: { ...drawing.manifest, exactProjectionEvidence: null } }),
@@ -450,7 +410,6 @@ check('tessellated vertices drift from the independent Bezier evaluation',
 check('default-policy artifact and tessellated artifact differ only by the declared policy',
   tessellatedParsed.comments[0] === 'partmode.dxf/v1 kind=drawing-sheet units=mm projection=third-angle splinePolicy=tessellate-v1');
 
-// --- sketch profile round-trip ----------------------------------------------
 
 const point = (id: string, at: number[]): JsonRecord => ({ id, kind: 'point', at, fixed: true });
 const sketch: JsonRecord = {
@@ -513,7 +472,6 @@ check('sketch DXF extents disagree with the solved geometry',
   !!sketchExtmin && !!sketchExtmax
   && nearPoint(sketchExtmin, [0, 0]) && nearPoint(sketchExtmax, [66, 25]));
 
-// --- sketch spline policy and fail-closed coverage --------------------------
 
 const splineSketch: JsonRecord = {
   entities: [
@@ -541,8 +499,6 @@ expectCode('unsolved sketch fails closed', () => dxfTools.createStudioSketchDxf(
   entities: [point('u1', [0, 0]), point('u2', [10, 0])],
   constraints: [{ id: 'conflict', kind: 'coincident', a: 'u1', b: 'u2' }],
 }), 'DXF_SKETCH_UNSOLVED');
-// The solver's own arc-circularity residual rejects this before the writer's
-// defensive equidistance check can run; either way it must fail closed.
 expectCode('non-circular arc fails closed', () => dxfTools.createStudioSketchDxf({
   entities: [point('b1', [0, 0]), point('b2', [5, 0]), point('b3', [0, 6]),
     { id: 'bad-arc', kind: 'arc', center: 'b1', a: 'b2', b: 'b3' }],
@@ -554,7 +510,6 @@ expectCode('point-only sketch fails closed', () => dxfTools.createStudioSketchDx
 }), 'DXF_SKETCH_EMPTY');
 expectCode('non-sketch input fails closed', () => dxfTools.createStudioSketchDxf(null), 'DXF_SKETCH_INVALID');
 
-// --- DXF R12 sketch import round-trip ---------------------------------------
 
 const importedSketch = dxfTools.importStudioSketchDxf(sketchDxf);
 check('sketch import is not deterministic',
@@ -581,9 +536,6 @@ check('imported entity vocabulary census is wrong',
   importedLines.length === 4 && importedCircles.length === 1 && importedArcs.length === 2
   && importedEntities.filter((entity) => entity.kind === 'point').length === 9
   && importedEntities.length === 16);
-// Coincident endpoints must land as shared sketch points, the only inferred
-// relationship: the rectangle closes through four shared corners and the two
-// opposite arcs share both endpoints while keeping independent center points.
 check('rectangle corners did not merge into shared coincident points',
   importedLines[0]!.b === importedLines[1]!.a && importedLines[1]!.b === importedLines[2]!.a
   && importedLines[2]!.b === importedLines[3]!.a && importedLines[3]!.b === importedLines[0]!.a);
@@ -592,7 +544,6 @@ check('arc endpoints did not merge into shared coincident points',
 check('arc centers must stay independent points (no inferred concentricity)',
   importedArcs[0]!.center !== importedArcs[1]!.center);
 
-// The re-solved geometry must match the exact source coordinates.
 const reSolved = solverTools.solveSketch({ entities: importedEntities, constraints: [] }, {});
 check('imported sketch does not re-solve', reSolved.status === 'ok');
 const reSolvedAt = new Map<string, number[]>((reSolved.entities as JsonRecord[])
@@ -613,13 +564,9 @@ exactPoint(importedArcs[0]!.a, [66, 10], 'imported ccw arc start');
 exactPoint(importedArcs[0]!.b, [60, 16], 'imported ccw arc end');
 exactPoint(importedArcs[1]!.a, [60, 16], 'imported normalized cw arc start');
 exactPoint(importedArcs[1]!.b, [66, 10], 'imported normalized cw arc end');
-// The strongest exactness proof: exporting the imported sketch reproduces the
-// source DXF byte for byte.
 check('import then re-export is not byte-identical to the source DXF',
   dxfTools.createStudioSketchDxf({ entities: importedEntities, constraints: [] }) === sketchDxf);
 
-// Coincidence tolerance boundary: endpoints inside the documented exact
-// tolerance merge, endpoints outside it stay independent.
 const dxfFile = (pairs: Array<[number, string | number]>): string =>
   pairs.map(([code, value]) => `${code}\n${value}`).join('\n') + '\n';
 const entitiesDxf = (entityPairs: Array<[number, string | number]>): string => dxfFile([
@@ -638,7 +585,6 @@ const unmergedProbe = dxfTools.importStudioSketchDxf(entitiesDxf([
 check('endpoints outside the exact tolerance merged',
   unmergedProbe.stats.mergedEndpoints === 0 && unmergedProbe.stats.sketchPoints === 4);
 
-// --- import fail-closed coverage --------------------------------------------
 
 expectCode('non-string import input fails closed',
   () => dxfTools.importStudioSketchDxf(null), 'DXF_IMPORT_INVALID');
@@ -700,10 +646,7 @@ expectCode('degenerate full-circle ARC fails closed',
     [0, 'ARC'], [10, 0], [20, 0], [40, 5], [50, 0], [51, 360],
   ])), 'DXF_IMPORT_INVALID');
 
-// --- benchmark B4 step 4: import a DXF profile and extrude it ---------------
 
-// A foreign-authored CRLF R12 profile: one closed LWPOLYLINE rectangle plus a
-// hole circle, declared in millimetres, with a skipped TABLES section.
 const b4Dxf = ([
   [999, 'B4 supplier profile'],
   [0, 'SECTION'], [2, 'HEADER'],
@@ -770,7 +713,6 @@ check('B4 extrude is not one valid exact solid',
 check(`B4 exact volume ${b4Body.geometry?.volume} differs from closed form ${b4Expected}`,
   Math.abs(Number(b4Body.geometry?.volume) - b4Expected) <= Math.max(1e-6, b4Expected * 1e-9));
 
-// --- production wiring ------------------------------------------------------
 
 const [studioSource, pageSource, buildSource, registrySource, mcpSource, relaySource] = await Promise.all([
   readFile(resolve(root, 'src/static/studio.js'), 'utf8'),
@@ -804,7 +746,6 @@ check('sketch.importDxf operation is not advertised in the capability manifest',
 check('project.open registry control does not mention the DXF import affordance',
   registrySource.includes("'Open project, STEP, or DXF profile'"));
 
-// --- visible import path in real headless Chrome ----------------------------
 
 interface VisibleImportEvidence {
   acceptedMessage: string;

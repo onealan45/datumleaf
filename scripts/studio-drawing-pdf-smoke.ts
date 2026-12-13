@@ -85,7 +85,7 @@ const pdfText = Buffer.from(first.bytes).toString('latin1');
 check('PDF omits exact HLR vector paths', (pdfText.match(/ [mlc]\n/gu) || []).length < 10 ? false : true);
 check('PDF omits assembly BOM identity', pdfText.includes('(PM-BASE-100)') && pdfText.includes('(PM-MOVING-200)'));
 check('PDF omits controlled drawing scale', pdfText.includes('(Scale 2:1 | millimetres | third angle)'));
-check('PDF producer identity is missing', pdfText.includes('/Producer (PartMode partmode.drawing-pdf/v1)'));
+check('PDF producer identity is missing', pdfText.includes('/Producer (Datumleaf partmode.drawing-pdf/v1)'));
 
 const curved = drawingPdf.createStudioDrawingPdf(curvedDrawing, 'Curved Features', { scale: 1 });
 const curvedText = Buffer.from(curved.bytes).toString('latin1');

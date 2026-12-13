@@ -1,0 +1,877 @@
+{
+  "schema": "datumleaf.geometric-value-lifetime/v1",
+  "ok": true,
+  "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "verifier": {
+    "path": "vendor-source/occt/candidate/verify-geometric-value-lifetime.mjs",
+    "sha256": "23043c5673a2958a4f1da0210c4670d94e193aaf94929bf0eec908dd407a77d2"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.13.1"
+  },
+  "policy": {
+    "classes": [
+      "gp_Pnt",
+      "gp_XYZ",
+      "gp_Trsf",
+      "gp_Vec",
+      "gp_Dir",
+      "gp_Ax1",
+      "gp_Ax2"
+    ],
+    "warmupIterations": 256,
+    "measuredIterationsPerMode": 1000000,
+    "maximumHeapGrowthBytes": 8388608,
+    "modes": [
+      "derived-constructor-control",
+      "native-getter-value"
+    ],
+    "freshProcessPerClass": true,
+    "scope": "Owned native value lifetime with unchanged mathematical values. This is not T16 performance certification."
+  },
+  "cases": [
+    {
+      "class": "gp_Pnt",
+      "operation": "gp_Pnt.Transformed(identity)",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 477.733123,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 421.2918770000001,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "c5a18ffea3fea3bf09b3ff5fec0b60489528f2b40dbd150ae5e11015900a6348"
+    },
+    {
+      "class": "gp_XYZ",
+      "operation": "gp_Pnt.XYZ()",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 425.68627799999996,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 459.01163199999996,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "65520b3cd7db01089437c43c82a3aa541fc599ea18880c9d2bc636d12e19af0a"
+    },
+    {
+      "class": "gp_Trsf",
+      "operation": "gp_Trsf.Inverted()",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 559.492023,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 525.890278,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "ba17eae7c8fa67e6df15b207083ceb97499d15bea4a4616e3cdf316d6485ac0d"
+    },
+    {
+      "class": "gp_Vec",
+      "operation": "gp_Vec.Transformed(identity)",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 482.604431,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 428.06985800000007,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "a328e0d4b726fa75c98e6ed53d066240b7f5c96a9e493471dc3ad69b4079aa0a"
+    },
+    {
+      "class": "gp_Dir",
+      "operation": "gp_Dir.Transformed(identity)",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 411.98400399999997,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 421.3042710000001,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "4fe05d9358a0c3bbdbaf7836c3e792359f7d03950eec6706d372e84c998584e1"
+    },
+    {
+      "class": "gp_Ax1",
+      "operation": "gp_Ax2.Axis()",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 459.41219200000006,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 417.8826389999999,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "c071d0d62e27deb0884707c36fbbba225f3a95179351961efe3a1afb41a73231"
+    },
+    {
+      "class": "gp_Ax2",
+      "operation": "gp_Ax2.Transformed(identity)",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 521.32173,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 492.62919899999997,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true,
+      "freshProcess": true,
+      "processExitCode": 0,
+      "reportSha256": "e36171f021aab3619e67ec2f94274d51d65f934b1d12f3f34e5b6680baab6836"
+    }
+  ]
+}

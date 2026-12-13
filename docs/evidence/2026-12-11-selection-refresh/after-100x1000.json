@@ -1,0 +1,117 @@
+{
+  "schema": "datumleaf.picking-profile/v1",
+  "ok": true,
+  "case": "equipment-100x1000",
+  "notReleaseEvidence": true,
+  "scope": "Original rich fixture, actual offline UI clicks to completed render, CPU samples and DOM mutation counts. This does not establish full T16 acceptance.",
+  "html": {
+    "path": "D:\\Project\\Datumleaf-completion-20261211\\dist\\Datumleaf.html",
+    "sha256": "169623ca70a4c3c5c8dd8a6b3eb6d83f3fe6340d274d62b499ea55789fe3865f"
+  },
+  "fixtureSha256": "910476a408679cba005f1890ddfc4165e09998f1624739cb127f377aab439cd8",
+  "errors": [],
+  "httpRequests": [],
+  "openExactMs": 50001.1541,
+  "geometry": {
+    "bodies": 1000,
+    "definitions": 100,
+    "analyticVolumeChecks": 1000
+  },
+  "documentSha256": "910476a408679cba005f1890ddfc4165e09998f1624739cb127f377aab439cd8",
+  "webgl": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "unmaskedInfoAvailable": true,
+    "softwareDetected": false
+  },
+  "tree": {
+    "rows": [
+      {
+        "id": "rep-module-occ-0",
+        "elapsedMs": 86.95730000000185,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-1",
+        "elapsedMs": 71.57430000000022,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-2",
+        "elapsedMs": 64.53029999999853,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-3",
+        "elapsedMs": 63.9146000000037,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-4",
+        "elapsedMs": 65.2606999999989,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-5",
+        "elapsedMs": 65.87320000000182,
+        "confirmed": true
+      }
+    ],
+    "p95Ms": 86.95730000000185,
+    "profile": "D:\\Project\\Datumleaf-completion-20261211\\reports\\picking\\after-100x1000-tree.cpuprofile",
+    "dom": {
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "childListRecords": 0,
+      "firstRowRetained": true
+    }
+  },
+  "viewport": {
+    "rows": [
+      {
+        "id": "rep-module-occ-0/rep-child-4:body-r0004",
+        "elapsedMs": 46.71630000000005,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-0/rep-child-9:body-r0009",
+        "elapsedMs": 30.7161000000051,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-0/rep-child-14:body-r0014",
+        "elapsedMs": 29.300300000002608,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-0/rep-child-19:body-r0019",
+        "elapsedMs": 30.469700000001467,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-0/rep-child-24:body-r0024",
+        "elapsedMs": 26.45730000000185,
+        "confirmed": true
+      },
+      {
+        "id": "rep-module-occ-0/rep-child-29:body-r0029",
+        "elapsedMs": 24.9661000000051,
+        "confirmed": true
+      }
+    ],
+    "p95Ms": 46.71630000000005,
+    "profile": "D:\\Project\\Datumleaf-completion-20261211\\reports\\picking\\after-100x1000-viewport.cpuprofile",
+    "dom": {
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "childListRecords": 0,
+      "firstRowRetained": true
+    }
+  },
+  "selectionControls": {
+    "multiSelectionHighlighted": 2,
+    "throughHoleMiss": true,
+    "hiddenOccurrenceMiss": true,
+    "restoredOccurrenceHit": true,
+    "canonicalDocumentUnchanged": true
+  }
+}

@@ -50,10 +50,9 @@ import {
   isStudioMechanicalMateKind,
 } from './studio-mechanical-mates.js';
 import { studioSha256BytesHex } from './studio-sha256.js';
+import { REFERENCE_MESH_MIME, validateProjectReferenceMeshes } from './studio-reference-mesh.js';
+import { assertStudioExternalSketchProject, StudioExternalSketchError } from './studio-external-sketch-contract.js';
 
-// Canonical schema-5 project boundary. Slice 5A-runtime now uses this boundary
-// for production multi-body part documents; later slices will consume the same
-// envelope for assembly and advanced-modeling behavior.
 
 export const STUDIO_V5_SCHEMA_VERSION = 5;
 
@@ -71,12 +70,8 @@ export const STUDIO_STEP_HEALING_LIMITS = Object.freeze({
 
 export const STUDIO_V5_PROJECT_LIMITS = Object.freeze({
   bytes: 20 * 1024 * 1024,
-  // 20 MiB document + up to 100 MiB decoded resources at base64 expansion,
-  // rounded up so parsing is bounded before JSON is allocated.
   fileBytes: 160 * 1024 * 1024,
   resourcesBytes: 100 * 1024 * 1024,
-  // Definitions own geometry; occurrences only own placement and overrides.
-  // Keep both storage and fully expanded hierarchy bounded independently.
   partDefinitions: 1000,
   assemblyDefinitions: 1000,
   occurrences: 10000,
@@ -85,7 +80,7 @@ export const STUDIO_V5_PROJECT_LIMITS = Object.freeze({
   assemblyDepth: 100,
   featuresPerPart: 2000,
   sketchEntities: 25000,
-  parameters: 5000,
+  parameters: 20000,
   materials: 1000,
   resources: 1000,
   treeDepth: 100,
@@ -122,7 +117,7 @@ const MATE_KINDS = new Set([
 const PATTERN_KINDS = new Set(['linear', 'circular', 'curve']);
 const BODY_PATTERN_KINDS = new Set(['linear', 'circular', 'curve', 'mirror', 'sketch', 'fill', 'variable']);
 const SECTION_KINDS = new Set(['plane', 'quarter', 'box']);
-const RESOURCE_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/dxf', 'application/step', 'model/step', 'image/svg+xml']);
+const RESOURCE_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/dxf', 'application/step', 'model/step', 'image/svg+xml', REFERENCE_MESH_MIME]);
 const STEP_HEALING_SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const STEP_HEALING_TOKEN_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,99}$/;
 const STEP_HEALING_BOUNDS_EPSILON_MM = 1e-9;
@@ -435,9 +430,6 @@ function expectedStepHealingDrift(pre, post) {
   const maxBoundsDeltaMm = Math.max(...pre.boundsMm.flatMap((corner, side) =>
     corner.map((coordinate, axis) => Math.abs(post.boundsMm[side][axis] - coordinate))));
   const absoluteVolumeDeltaMm3 = Math.abs(post.volumeMm3 - pre.volumeMm3);
-  // Use the larger volume magnitude as the relative denominator. This keeps a
-  // transition between a zero-volume face/shell candidate and a positive solid
-  // finite and symmetric; the floor only defines the both-zero case.
   const relativeVolumeDenominatorMm3 = Math.max(
     Math.abs(pre.volumeMm3),
     Math.abs(post.volumeMm3),
@@ -660,7 +652,7 @@ function validateParameter(parameter, path, seenIds, seenNames) {
 function validateParameterArray(parameters, path, counter, globalIds, inheritedValues = new Map()) {
   const entries = requireArray(parameters, path, STUDIO_V5_PROJECT_LIMITS.parameters, 'LIMIT_PARAMETERS');
   counter.count += entries.length;
-  if (counter.count > STUDIO_V5_PROJECT_LIMITS.parameters) fail('LIMIT_PARAMETERS', 'Project exceeds the 5,000-parameter limit.');
+  if (counter.count > STUDIO_V5_PROJECT_LIMITS.parameters) fail('LIMIT_PARAMETERS', 'Project exceeds the ' + STUDIO_V5_PROJECT_LIMITS.parameters.toLocaleString('en-US') + '-parameter limit.');
   const seenNames = new Set();
   entries.forEach((parameter, index) => validateParameter(parameter, path + '[' + index + ']', globalIds, seenNames));
   const allowedNames = new Set([...inheritedValues.keys(), ...seenNames]);
@@ -767,6 +759,14 @@ function validateClassicFeatureProfile(feature, path, parameterValues) {
         evaluatedFeatureExpression(shape.y, shapePath + '.y', parameterValues);
         if (!(evaluatedFeatureExpression(shape.r, shapePath + '.r', parameterValues) > 0)) {
           fail(STUDIO_V5_FEATURE_INPUT_ERROR_CODES.profileDimension, shapePath + '.r must evaluate above zero.');
+        }
+      } else if (shape.kind === 'ellipse') {
+        if (!['extrude', 'cut'].includes(feature.type) || shapes.length !== 1 || feature.onFace) {
+          fail('ELLIPSE_PROFILE_SCOPE', 'An ellipse profile requires a base-plane extrusion or cut.');
+        }
+        for (const key of ['x', 'y', 'rotation']) evaluatedFeatureExpression(shape[key] ?? 0, shapePath + '.' + key, parameterValues);
+        for (const key of ['rx', 'ry']) if (!(evaluatedFeatureExpression(shape[key], shapePath + '.' + key, parameterValues) > 0)) {
+          fail(STUDIO_V5_FEATURE_INPUT_ERROR_CODES.profileDimension, shapePath + '.' + key + ' must evaluate above zero.');
         }
       } else if (shape.kind === 'poly') {
         const points = requireArray(shape.pts, shapePath + '.pts', STUDIO_V5_PROJECT_LIMITS.sketchEntities);
@@ -948,6 +948,7 @@ function validateFeature(feature, path, seenIds, globalIds, parameterValues) {
     ['replacementFace', new Set(['direct-edit'])],
     ['patchFace', new Set(['direct-edit'])],
     ['distance', new Set(['direct-edit'])],
+    ['radius', new Set(['direct-edit'])],
     ['toolBodyIds', new Set(['boolean', 'boolean-split-side', 'thicken', 'transform'])],
     ['transform', new Set(['transform'])],
     ['variableRadii', new Set(['fillet'])],
@@ -1394,18 +1395,22 @@ function validateSketch(sketch, path, counters, seenIds, globalIds, parameterVal
     }
     evaluatedFeatureExpression(sketch.z ?? 0, path + '.z', parameterValues);
   } else if (role === 'profile' || role === 'path') {
-    if (entities.length !== 1) fail('INVALID_SKETCH', path + ' advanced sketch must contain exactly one curve entity.');
-    const entity = entities[0];
-    if (entity.kind !== 'spline' && entity.kind !== 'polyline') fail('INVALID_SKETCH_ENTITY', path + '.entities[0].kind must be spline or polyline.');
+    const hollowStructuralProfile = role === 'profile' && typeof sketch.extensions?.structuralMemberOwnerId === 'string'
+      && entities.length === 2 && entities.every((entity) => entity.kind === 'polyline' && entity.closed === true);
+    if (entities.length !== 1 && !hollowStructuralProfile) fail('INVALID_SKETCH', path + ' advanced sketch must contain one curve or two owned structural profile loops.');
     const pointCount = role === 'profile' ? 3 : 2;
     const dimensions = role === 'profile' ? 2 : 3;
-    const points = requireArray(entity.points, path + '.entities[0].points', STUDIO_V5_PROJECT_LIMITS.sketchEntities);
-    if (points.length < pointCount) fail('INVALID_SKETCH_ENTITY', path + '.entities[0].points does not contain enough points.');
-    points.forEach((point, pointIndex) => {
-      const values = requireArray(point, path + '.entities[0].points[' + pointIndex + ']', dimensions);
-      if (values.length !== dimensions) fail('INVALID_SKETCH_ENTITY', path + '.entities[0].points[' + pointIndex + '] must contain exactly ' + dimensions + ' coordinates.');
-      values.forEach((value, coordinateIndex) => evaluatedFeatureExpression(value, path + '.entities[0].points[' + pointIndex + '][' + coordinateIndex + ']', parameterValues));
-    });
+    for (const [index, entity] of entities.entries()) {
+      const entityPath = path + '.entities[' + index + ']';
+      if (entity.kind !== 'spline' && entity.kind !== 'polyline') fail('INVALID_SKETCH_ENTITY', entityPath + '.kind must be spline or polyline.');
+      const points = requireArray(entity.points, entityPath + '.points', STUDIO_V5_PROJECT_LIMITS.sketchEntities);
+      if (points.length < pointCount) fail('INVALID_SKETCH_ENTITY', entityPath + '.points does not contain enough points.');
+      points.forEach((point, pointIndex) => {
+        const values = requireArray(point, entityPath + '.points[' + pointIndex + ']', dimensions);
+        if (values.length !== dimensions) fail('INVALID_SKETCH_ENTITY', entityPath + '.points[' + pointIndex + '] must contain exactly ' + dimensions + ' coordinates.');
+        values.forEach((value, coordinateIndex) => evaluatedFeatureExpression(value, entityPath + '.points[' + pointIndex + '][' + coordinateIndex + ']', parameterValues));
+      });
+    }
     const referenceCurve = sketch.extensions?.referenceCurve;
     if (referenceCurve !== undefined) {
       if (role !== 'path') fail('INVALID_SKETCH', path + '.extensions.referenceCurve is only valid on path sketches.');
@@ -2064,8 +2069,6 @@ function validatePart(part, path, counters, projectIds, materialIds, projectPara
             + (checked.recipe.kind === 'flat-pattern' ? 'flat pattern' : 'base flange') + ' must create one body.');
         }
         if (checked.recipe.kind === 'flat-pattern') {
-          // The flat-pattern body is a derived read-only artifact: no other
-          // feature may target, tool, or source it.
           for (const other of part.features) {
             if (other === feature) continue;
             const consumed = [
@@ -2242,6 +2245,10 @@ function validateOccurrence(occurrence, path, seenIds, globalIds, parameterValue
     }
   }
   validateOptionalRecord(occurrence.extensions, path + '.extensions');
+  if (occurrence.extensions?.bom != null) {
+    requireRecord(occurrence.extensions.bom, path + '.extensions.bom');
+    requireBoolean(occurrence.extensions.bom.exclude, path + '.extensions.bom.exclude');
+  }
 }
 
 function validateMate(mate, path, occurrenceIds, seenIds, globalIds, parameterValues) {
@@ -2379,8 +2386,6 @@ function detectParentOccurrenceCycles(occurrences, path) {
       fail('MISSING_REFERENCE', path + ' occurrence "' + occurrence.id + '" has a missing parentOccurrenceId.');
     }
   }
-  // Each parent link is traversed once. Rewalking every ancestor made a
-  // perfectly valid long equipment grouping chain quadratic in its size.
   const complete = new Set();
   for (const occurrence of occurrences) {
     if (complete.has(occurrence.id)) continue;
@@ -2829,6 +2834,16 @@ function validateStepHealingEvidenceLinks(parts, resources) {
       const resource = resourcesById.get(featureImportedStep?.resourceId);
       if (!resource) continue;
       const resourceImportedStep = resource.extensions?.studioImportedStep;
+      if (feature.resultPolicy?.kind === 'surface') {
+        const carrier = featureImportedStep?.surfaceCarrier;
+        if (featureImportedStep?.sourceFormat !== 'iges' || resourceImportedStep?.source !== 'iges'
+            || carrier?.schema !== 'formcad.imported-surface/v1'
+            || stableStringify(carrier) !== stableStringify(resourceImportedStep?.surfaceCarrier)
+            || resource.encoding !== 'base64'
+            || studioSha256BytesHex(decodeCanonicalBase64(resource.data, resource.byteLength)) !== carrier.sha256) {
+          fail('INVALID_IMPORTED_SURFACE', featurePath + ' must reference the unchanged exact IGES surface resource and its SHA-256 carrier.');
+        }
+      }
       const resourceHasHealing = isRecord(resourceImportedStep)
         && Object.prototype.hasOwnProperty.call(resourceImportedStep, 'healing');
       if (featureHasHealing !== resourceHasHealing) {
@@ -2931,11 +2946,8 @@ export function prepareStudioV5Project(candidate) {
   validateStepHealingEvidenceLinks(parts, resourceEntries);
   requireRecord(candidate.metadata, 'project.metadata');
   validateOptionalRecord(candidate.extensions, 'project.extensions');
+  validateProjectReferenceMeshes(candidate);
 
-  // Configuration sets depend on already-validated part parameters and feature
-  // IDs. Keep them outside the core part records so selecting a row never
-  // rewrites the authored feature history, and canonicalize only after every
-  // referenced part has passed the schema boundary above.
   const prepared = clone(candidate);
   const configurationSets = requireArray(
     candidate.partConfigurationSets === undefined ? [] : candidate.partConfigurationSets,
@@ -2968,6 +2980,13 @@ export function prepareStudioV5Project(candidate) {
     assertStudioAssemblyFeaturesProject(prepared);
   } catch (error) {
     if (error instanceof StudioAssemblyFeatureError) fail(error.code, error.message);
+    throw error;
+  }
+
+  try {
+    assertStudioExternalSketchProject(prepared);
+  } catch (error) {
+    if (error instanceof StudioExternalSketchError) fail(error.code, error.message);
     throw error;
   }
 

@@ -9,10 +9,8 @@ import { startPartModeServer, type RunningPartModeServer } from '../src/server.j
 
 const repositoryRoot = resolve(import.meta.dirname, '..', '..');
 const temporaryDirectory = mkdtempSync(resolve(tmpdir(), 'partmode-drawing-derived-ui-'));
-const fixture = JSON.parse(await readFile(
-  resolve(repositoryRoot, 'tests', 'fixtures', 'three-body.json'),
-  'utf8',
-));
+const fixturePath = resolve(repositoryRoot, 'tests', 'fixtures', 'three-body.json');
+const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
 
 let local: RunningPartModeServer | undefined;
 let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
@@ -140,33 +138,26 @@ try {
 
   const response = await page.goto(local.url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   assert.equal(response?.status(), 200, 'derived-view UI route did not return HTTP 200');
-  await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
+  await page.waitForFunction(() => {
+    const studio = (window as any).__bwStudio;
+    return studio?.documentRevision?.() > 0
+      && studio.appliedRevision() === studio.documentRevision()
+      && studio.mode()?.kind === 'idle';
+  }, { polling: 100, timeout: 60_000 });
+  const openFile = await page.$('input#bw-open-file');
+  assert.ok(openFile, 'project file input is missing');
+  try {
+    await openFile.uploadFile(fixturePath);
+  } finally {
+    await openFile.dispose();
+  }
+  await waitForSettledProject(page, fixture.projectId);
   await page.evaluate(async () => (window as any).__bwStudio.flushStorage());
-  await page.evaluate(async (documentFixture) => {
-    const database = await new Promise<IDBDatabase>((resolveOpen, rejectOpen) => {
-      const request = indexedDB.open('partmode-studio', 1);
-      request.addEventListener('success', () => resolveOpen(request.result), { once: true });
-      request.addEventListener('error', () => rejectOpen(request.error), { once: true });
-    });
-    try {
-      await new Promise<void>((resolveTransaction, rejectTransaction) => {
-        const transaction = database.transaction(['meta', 'projects'], 'readwrite');
-        transaction.objectStore('projects').put({
-          projectId: documentFixture.projectId,
-          title: documentFixture.name,
-          document: documentFixture,
-          commandRevision: 0,
-          updatedAt: '2000-01-01T00:00:00.000Z',
-        });
-        transaction.objectStore('meta').put({ key: 'activeProjectId', value: documentFixture.projectId });
-        transaction.addEventListener('complete', () => resolveTransaction(), { once: true });
-        transaction.addEventListener('abort', () => rejectTransaction(transaction.error), { once: true });
-        transaction.addEventListener('error', () => rejectTransaction(transaction.error), { once: true });
-      });
-    } finally {
-      database.close();
-    }
-  }, fixture);
+  assert.equal(
+    await page.evaluate(async () => (await (window as any).__bwStudio.journalState())?.projectId),
+    fixture.projectId,
+    'opened fixture was not persisted as the active project',
+  );
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 });
   await waitForSettledProject(page, fixture.projectId);
   assert.deepEqual(

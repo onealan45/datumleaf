@@ -1,0 +1,1780 @@
+{
+  "schema": "datumleaf.offline-definition-pool/v1",
+  "ok": true,
+  "scope": "Actual file:// embedded production workers: bounded nested workers, user cancellation, parent/child termination, retry and project replacement. No GPU or T16 performance claim.",
+  "verifier": {
+    "path": "scripts/offline-definition-pool.mjs",
+    "sha256": "08447b0975f864ed793c245de6dd99166626c38ae8dfca62a5064232c10c6462",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/representative-scale.mjs",
+        "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+      }
+    ]
+  },
+  "htmlSha256": "247c3721a1565e60c10a71be215793e9bf5b10d1c1c8aaeb6281d1d76b948ccf",
+  "fixtureSha256": "4a63da12adeb4208610a47b31ac72dd5d74d4b8d39aab2912c7720b08712711d",
+  "environment": {
+    "platform": "win32",
+    "browserExecutable": "chrome",
+    "browserChannel": "chrome",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "hardwareConcurrency": 16
+  },
+  "diagnostics": {
+    "observedTargets": [
+      {
+        "targetId": "FC13C322A9957769F3E51C9E8730FC19",
+        "type": "worker",
+        "url": "blob:null/02af34bd-7b7f-40ba-823e-a77df5e0002f",
+        "parentId": "35687E43D494BDF8110A5F3801516B3E",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "995CF55CD91DD4E7EAAE5EFDF222DFD4",
+        "type": "worker",
+        "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8",
+        "parentId": "FC13C322A9957769F3E51C9E8730FC19",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "9570F82C61331D97ADB070D9E9BA9EF8",
+        "type": "worker",
+        "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8",
+        "parentId": "FC13C322A9957769F3E51C9E8730FC19",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "5BD2B5C572621C53F4B1C640456A58EB",
+        "type": "worker",
+        "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8",
+        "parentId": "FC13C322A9957769F3E51C9E8730FC19",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "F352B20D70102F166B45A187CE0EE74D",
+        "type": "worker",
+        "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8",
+        "parentId": "FC13C322A9957769F3E51C9E8730FC19",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "DFEE03CA0A0B75C701FBB8243C2796E3",
+        "type": "worker",
+        "url": "blob:null/02af34bd-7b7f-40ba-823e-a77df5e0002f",
+        "parentId": "35687E43D494BDF8110A5F3801516B3E",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "F4064612478DA3615D233AFEC5E01774",
+        "type": "worker",
+        "url": "blob:null/5cbef82f-3d70-4fd3-a13d-06825bb554d9",
+        "parentId": "DFEE03CA0A0B75C701FBB8243C2796E3",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "808B8E94746762458404B0A780914BC6",
+        "type": "worker",
+        "url": "blob:null/5cbef82f-3d70-4fd3-a13d-06825bb554d9",
+        "parentId": "DFEE03CA0A0B75C701FBB8243C2796E3",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "33B5FE2753EB3EBD470556326332FDFA",
+        "type": "worker",
+        "url": "blob:null/5cbef82f-3d70-4fd3-a13d-06825bb554d9",
+        "parentId": "DFEE03CA0A0B75C701FBB8243C2796E3",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "6B28ADE68BDC3A169FAD737D36593E82",
+        "type": "worker",
+        "url": "blob:null/5cbef82f-3d70-4fd3-a13d-06825bb554d9",
+        "parentId": "DFEE03CA0A0B75C701FBB8243C2796E3",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      },
+      {
+        "targetId": "97021E913873EFB91C7A7B60CD2D5BD7",
+        "type": "worker",
+        "url": "blob:null/02af34bd-7b7f-40ba-823e-a77df5e0002f",
+        "parentId": "35687E43D494BDF8110A5F3801516B3E",
+        "parentFrameId": "35687E43D494BDF8110A5F3801516B3E"
+      }
+    ],
+    "observations": [
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [],
+        "state": {
+          "projectId": "2eb6df2b-705a-4235-a59d-80bae37ab673",
+          "revision": 1,
+          "applied": 1,
+          "active": false,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 0
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [
+          "FC13C322A9957769F3E51C9E8730FC19"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [
+          "FC13C322A9957769F3E51C9E8730FC19"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "準備精確模型…",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [
+          "FC13C322A9957769F3E51C9E8730FC19",
+          "995CF55CD91DD4E7EAAE5EFDF222DFD4",
+          "9570F82C61331D97ADB070D9E9BA9EF8",
+          "5BD2B5C572621C53F4B1C640456A58EB",
+          "F352B20D70102F166B45A187CE0EE74D"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 0 / 100",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "cancel all workers",
+        "workerTargetIds": [
+          "FC13C322A9957769F3E51C9E8730FC19",
+          "995CF55CD91DD4E7EAAE5EFDF222DFD4",
+          "9570F82C61331D97ADB070D9E9BA9EF8",
+          "5BD2B5C572621C53F4B1C640456A58EB",
+          "F352B20D70102F166B45A187CE0EE74D"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": false,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "cancel all workers",
+        "workerTargetIds": [
+          "FC13C322A9957769F3E51C9E8730FC19",
+          "9570F82C61331D97ADB070D9E9BA9EF8",
+          "5BD2B5C572621C53F4B1C640456A58EB",
+          "F352B20D70102F166B45A187CE0EE74D"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": false,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "cancel all workers",
+        "workerTargetIds": [
+          "FC13C322A9957769F3E51C9E8730FC19"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": false,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "retry independent pool",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry independent pool",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "準備精確模型…",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry independent pool",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 0 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 0 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 1 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 2 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 5 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 9 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 13 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 14 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 17 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 19 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 23 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 25 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 29 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 33 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 34 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 37 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 39 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 43 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 44 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 48 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 49 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3",
+          "F4064612478DA3615D233AFEC5E01774",
+          "808B8E94746762458404B0A780914BC6",
+          "33B5FE2753EB3EBD470556326332FDFA",
+          "6B28ADE68BDC3A169FAD737D36593E82"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 50 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 50 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 55 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 60 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 65 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 70 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 75 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 80 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 85 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 90 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "計算零件 · 95 / 100",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "retry exact rebuild",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "建立顯示模型 · 0 / 50",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "DFEE03CA0A0B75C701FBB8243C2796E3"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 3,
+          "applied": 3,
+          "active": true,
+          "mode": "idle",
+          "bodies": 50,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 2
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "準備精確模型…",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 0 / 2",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 1 / 2",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 0 / 3",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 0 / 4",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 0 / 2",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 0 / 7",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "計算特徵 · 6 / 7",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "解算組立 · 0 / 5",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "project replacement",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 3,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 50,
+          "errors": [],
+          "operation": "建立顯示模型 · 0 / 5",
+          "workerSerial": 3
+        }
+      },
+      {
+        "phase": "final state",
+        "workerTargetIds": [
+          "97021E913873EFB91C7A7B60CD2D5BD7"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-5-5",
+          "revision": 4,
+          "applied": 4,
+          "active": true,
+          "mode": "idle",
+          "bodies": 5,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 3
+        }
+      }
+    ],
+    "nativeMessages": [
+      {
+        "workerSerial": 1,
+        "kind": "kernel-status",
+        "status": "loading"
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-status",
+        "status": "ready"
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-progress",
+        "requestId": 1,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 2,
+        "phase": "preparing",
+        "completed": 0,
+        "total": 1
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-progress",
+        "requestId": 1,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 2,
+        "phase": "definitions",
+        "completed": 0,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-status",
+        "status": "loading"
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-status",
+        "status": "ready"
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "preparing",
+        "completed": 0,
+        "total": 1
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 0,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 1,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 2,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 5,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 9,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 13,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 14,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 17,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 19,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 23,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 25,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 29,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 33,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 34,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 37,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 39,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 43,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 44,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 48,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 49,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 50,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 55,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 60,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 65,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 70,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 75,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 80,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 85,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 90,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 95,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "definitions",
+        "completed": 100,
+        "total": 100
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "placements",
+        "completed": 0,
+        "total": 50
+      },
+      {
+        "workerSerial": 2,
+        "kind": "kernel-progress",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "phase": "meshes",
+        "completed": 0,
+        "total": 50
+      },
+      {
+        "workerSerial": 2,
+        "kind": "rebuild-result",
+        "requestId": 2,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 3,
+        "bodies": 50
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-status",
+        "status": "loading"
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-status",
+        "status": "ready"
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "preparing",
+        "completed": 0,
+        "total": 1
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "definitions",
+        "completed": 0,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 0,
+        "total": 2
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 1,
+        "total": 2
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "definitions",
+        "completed": 1,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 0,
+        "total": 3
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "definitions",
+        "completed": 2,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 0,
+        "total": 4
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "definitions",
+        "completed": 3,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 0,
+        "total": 2
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "definitions",
+        "completed": 4,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 0,
+        "total": 7
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "features",
+        "completed": 6,
+        "total": 7
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "definitions",
+        "completed": 5,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "placements",
+        "completed": 0,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "kernel-progress",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "phase": "meshes",
+        "completed": 0,
+        "total": 5
+      },
+      {
+        "workerSerial": 3,
+        "kind": "rebuild-result",
+        "requestId": 3,
+        "projectId": "datumleaf-representative-5-5",
+        "revision": 4,
+        "bodies": 5
+      }
+    ],
+    "crashes": [],
+    "lastState": {
+      "projectId": "datumleaf-representative-5-5",
+      "revision": 4,
+      "applied": 4,
+      "active": true,
+      "mode": "idle",
+      "bodies": 5,
+      "errors": [],
+      "operation": "精確模型尚未完成；專案內容已保留。",
+      "workerSerial": 3
+    }
+  },
+  "checks": {
+    "parentCancellation": {
+      "observedParentAndChildren": [
+        {
+          "targetId": "FC13C322A9957769F3E51C9E8730FC19",
+          "url": "blob:null/02af34bd-7b7f-40ba-823e-a77df5e0002f"
+        },
+        {
+          "targetId": "995CF55CD91DD4E7EAAE5EFDF222DFD4",
+          "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8"
+        },
+        {
+          "targetId": "9570F82C61331D97ADB070D9E9BA9EF8",
+          "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8"
+        },
+        {
+          "targetId": "5BD2B5C572621C53F4B1C640456A58EB",
+          "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8"
+        },
+        {
+          "targetId": "F352B20D70102F166B45A187CE0EE74D",
+          "url": "blob:null/2dc8e9ef-4516-457e-87e8-48d993c10ab8"
+        }
+      ],
+      "nestedChildren": 4,
+      "allEmbedded": true,
+      "remainingWorkerTargets": 0,
+      "noLateSettlementMs": 1500
+    },
+    "retry": {
+      "exactBodies": 50,
+      "allAnalyticVolumes": true,
+      "remainingWorkerTargets": 1,
+      "parentTargetId": "DFEE03CA0A0B75C701FBB8243C2796E3",
+      "canonicalHash": "4a63da12adeb4208610a47b31ac72dd5d74d4b8d39aab2912c7720b08712711d"
+    },
+    "projectReplacement": {
+      "oldParentRemoved": true,
+      "newExactBodies": 5,
+      "remainingWorkerTargets": 1,
+      "allAnalyticVolumes": true
+    }
+  },
+  "errors": [],
+  "networkRequests": []
+}

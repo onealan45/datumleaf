@@ -97,8 +97,6 @@ const independentM6External = (() => {
   const pitchMm = 1;
   const nominalMajorDiameterMm = 6;
   const fundamentalTriangleHeightMm = Math.sqrt(3) * pitchMm / 2;
-  // Independent ISO-position-g arithmetic for this bounded M6 acceptance
-  // fixture; no authored Thread definition or worker evidence is read here.
   const allowanceMm = (15 + 11 * pitchMm) / 1000;
   const majorRadiusMm = (nominalMajorDiameterMm - allowanceMm) / 2;
   const minorRadiusMm = (
@@ -622,8 +620,6 @@ async function discoverCylindricalFace(
   const result = await rebuild(kernel, document, `${label}-discovery`);
   const body = assertExactBody(result, document, `${label} source discovery`);
   const matches = (body.mesh.topologyFaces || []).filter((entry: JsonRecord) =>
-    // Serialized selection signatures are intentionally display-quantized;
-    // the worker re-derives and validates the unrounded radius from OCCT.
     entry.geomType === 'CYLINDRE' && closeTo(Number(entry.sig?.r), expectedRadiusMm, 0.01));
   assert.equal(matches.length, 1,
     `${label}: runtime did not expose one persistently named radius-${expectedRadiusMm} cylindrical face: `
@@ -809,8 +805,6 @@ async function assertRequestRejection(
   }
   assert.ok(rejected instanceof Error, `${label}: malformed document unexpectedly produced a rebuild payload`);
   assert.match(rejected.message, messagePattern, `${label}: wrong document-contract refusal reason`);
-  // HeadlessKernel rejects only a `kernel-error` response. Such a response has
-  // no bodies, transfer list, BREP, mesh, topology, or evidence to leak.
 }
 
 const externalThreadId = 'feature-thread-v2-external-seven';
@@ -836,15 +830,13 @@ let cosmeticEvidence: JsonRecord;
 let externalArtifactReadback: JsonRecord;
 let taperedArtifactReadback: JsonRecord;
 let interiorSpanReadback: JsonRecord;
+const displacedThreads: { handedness: 'right' | 'left'; body: JsonRecord }[] = [];
+const displacedReadback: JsonRecord[] = [];
 
 try {
   kernel = await createHeadlessKernel();
   await kernel.waitForKernel();
 
-  // The ordinary external acceptance path starts from a current production-
-  // worker topology inventory. The authored support remains nominal Ø6; the
-  // bounded 6g allowance is realized by exact geometry rather than requiring
-  // callers to pre-machine a hidden Ø5.974 fixture.
   const externalBase = saveReopen(
     cylinderProject('project-thread-v2-external', 3, 7),
     'external source',
@@ -891,9 +883,6 @@ try {
     'external modeled Thread is indistinguishable from its source cylinder');
   externalTopologyNames = structuredClone(externalEvidence.resultTopology.persistentNames);
 
-  // An interior, non-integral offset keeps both requested thread boundaries
-  // away from the carrier caps. Exact-artifact readback can therefore detect
-  // a groove tool that silently cuts beyond the authored axial span.
   const offsetBase = saveReopen(
     cylinderProject('project-thread-v2-interior-offset', 3, 5.5),
     'interior offset source',
@@ -926,10 +915,32 @@ try {
     'interior offset modeled Thread',
   );
 
-  // Updating the typed feature exercises warm feature-checkpoint replay. A
-  // cosmetic recipe is still a kernel-validated analytic thread: it must keep
-  // exact source geometry byte-identical while publishing enough current,
-  // hash-bound helix data for the viewport overlay.
+  const displacedEmpty = runtime.createStudioV5RuntimePartProject({
+    projectId: 'project-thread-v2-displaced', name: 'Displaced YZ thread', units: 'mm', parameters: [], features: [],
+  });
+  const displacedBase = agent.applyCadTransaction(displacedEmpty, {
+    transactionId: 'displaced-source', label: 'Displaced YZ source', expectedRevision: displacedEmpty.revision, atomic: true,
+    operations: [
+      { kind: 'sketch.constrained.create', input: { id: 'sketch-displaced', name: 'YZ profile', plane: 'YZ', z: 7,
+        constrained: { entities: [{ id: 'center-displaced', kind: 'point', at: [4, -2], fixed: true },
+          { id: 'circle-displaced', kind: 'circle', center: 'center-displaced', r: 3 }], constraints: [], blockInstances: [], relations: [] } } },
+      { kind: 'feature.extrude', input: { id: 'feature-displaced-shaft', name: 'M6 shaft', sketchId: 'sketch-displaced',
+        plane: 'YZ', height: 12, resultPolicy: { kind: 'new-body', bodyName: 'M6 shaft' } } },
+    ],
+  }).project;
+  const displacedDiscovery = await discoverCylindricalFace(kernel, displacedBase, 3, 'displaced YZ M6');
+  for (const handedness of ['right', 'left'] as const) {
+    const feature = createThreadFeature(displacedBase, displacedDiscovery.face, 'feature-displaced-' + handedness, {
+      name: 'Displaced ' + handedness + ' thread', mode: 'modeled', threadKind: 'external', handedness,
+      span: { mode: 'fraction', start: 0.1, end: 0.35 }, runout: 'full-profile',
+    });
+    const document = saveReopen(applyThread(displacedBase, feature, 'displaced-' + handedness), 'displaced ' + handedness);
+    const result = await rebuild(kernel, document, 'displaced-' + handedness);
+    const body = assertExactBody(result, document, 'displaced ' + handedness);
+    assertThreadEvidence(body, document, feature, sha256(displacedDiscovery.body.exactBrep), 'displaced ' + handedness);
+    displacedThreads.push({ handedness, body });
+  }
+
   const cosmeticFeature = createThreadFeature(externalDocument, externalFace, externalThreadId, {
     name: 'Cosmetic external M6 tapered overlay',
     mode: 'cosmetic',
@@ -962,9 +973,6 @@ try {
     'cosmetic Thread lost its bounded offset span');
   assert.equal(cosmeticEvidence.definition.runout.form, 'one-pitch-taper',
     'cosmetic Thread lost explicit tapered runout');
-  // This contract is filled by the production worker, not inferred from DOM
-  // text or tessellated mesh counts. It is intentionally asserted below once
-  // as a structured analytic overlay rather than a screenshot surrogate.
   const overlay = cosmeticEvidence.representation;
   assert.equal(overlay?.kind, 'analytic-helix-overlay',
     'cosmetic Thread omitted authoritative analytic overlay evidence');
@@ -1021,11 +1029,6 @@ try {
     closeTo(coordinate, expectedOverlayEnd[index]!, 1e-8)),
   'cosmetic overlay analytic end point is inconsistent');
 
-  // Thread evidence describes the exact result at the Thread checkpoint. A
-  // downstream body modifier changes that result, so the old digest/topology
-  // record must not be relabelled with the new document hash. Keep the valid
-  // Thread history, rebuild the downstream body exactly, and publish no stale
-  // Thread evidence until a future contract can prove the composed result.
   const transformedCosmeticDocument = saveReopen(agent.applyCadTransaction(cosmeticDocument, {
     transactionId: 'transaction-cosmetic-thread-downstream-transform',
     label: 'Move body after cosmetic Thread',
@@ -1142,9 +1145,6 @@ try {
     'typed Thread delete did not restore the canonical source BREP');
   assert.deepEqual(deletedBody.threadEvidence || [], [], 'typed Thread delete retained stale evidence');
 
-  // Internal support comes from a real annular solid. The target is selected
-  // from its current exact topology inventory by the ISO basic minor radius,
-  // not inserted as a fixture name or authored world axis.
   const internalDefinition = threads.studioThreadV2Definition({
     mode: 'modeled', threadKind: 'internal', designation: 'M6', toleranceClass: '6H',
     span: { mode: 'fraction', start: 0, end: 1 }, runout: 'full-profile',
@@ -1187,9 +1187,6 @@ try {
   assert.ok(internalBody.geometry.volume < internalDiscovery.body.geometry.volume,
     'internal modeled groove removed no exact material');
 
-  // The same source-owned construction must follow an arbitrary exact cylinder
-  // axis. This three-turn one-pitch-taper path also proves bounded fractional
-  // span resolution without relying on a world-Z special case.
   const arbitraryBase = saveReopen(
     rotatedCylinderProject('project-thread-v2-arbitrary', 3, 3),
     'arbitrary-axis source',
@@ -1225,10 +1222,16 @@ try {
   assert.equal(arbitraryEvidence.definition.resolvedSpanMm.turnCount, 3,
     'arbitrary-axis fractional span did not resolve to three turns');
 
-  // These checks open the canonical result BREP in a second OCCT instance and
-  // measure its exact curves/sections. They intentionally consume neither the
-  // authored Thread definition nor the production worker's threadEvidence.
   const independentRc = await independentReplicad();
+  for (const { handedness, body } of displacedThreads) {
+    const frame = exactAxisFrame([1, 0, 0], [7, 4, -2]);
+    displacedReadback.push({ handedness,
+      helix: exactModeledThreadReadback(independentRc, body.exactBrep, frame, {
+        label: 'displaced YZ ' + handedness, handedness, span: [1.2, 4.2], runout: 'full-profile', sectionStation: 2.25,
+      }),
+      span: exactInteriorSpanReadback(independentRc, body.exactBrep, frame, [1.2, 4.2]),
+    });
+  }
   const worldFrame = exactAxisFrame([0, 0, 1]);
   const arbitraryFrame = exactAxisFrame([
     Math.sin(37 * Math.PI / 180),
@@ -1277,10 +1280,6 @@ try {
     'negative control: wrong modeled handedness unexpectedly passed exact-artifact readback',
   );
 
-  // Source edits invalidate the stored face signature. The worker must refuse
-  // the stale association, then accept a face freshly selected from the edited
-  // exact topology. This request follows a valid result for the same project,
-  // so last-valid leakage would be observable.
   const sourceFeatureId = rootPart(externalDocument).features[0].id;
   const sourceEdited = agent.applyCadTransaction(externalDocument, {
     transactionId: 'transaction-edit-thread-source-height',
@@ -1319,8 +1318,6 @@ try {
   assert.equal(reboundBody.exactBrep, editedDiscovery.body.exactBrep,
     'source-edit cosmetic rebind changed the edited exact source');
 
-  // Fail-closed production-worker matrix. Every invalid revision is inspected
-  // for absence of exact BREP, display mesh, topology, evidence, and fallback.
   const planarFace = externalDiscovery.body.mesh.topologyFaces.find((entry: JsonRecord) =>
     entry.geomType === 'PLANE');
   assert.ok(planarFace?.name, 'external source has no named planar face for non-cylinder refusal');
@@ -1471,9 +1468,6 @@ try {
   await rebuild(kernel, externalDocument, 'prime-before-recipe-tamper');
   await assertRequestRejection(kernel, tamperedDocument, 'tampered source-owned recipe', /recipe|source-owned|Thread/iu);
 
-  // A second production worker must independently derive byte-identical exact
-  // BREP, complete names, and evidence. Dispose first because the headless host
-  // intentionally exposes one worker instance per process.
   await kernel.dispose();
   kernel = null;
   freshKernel = await createHeadlessKernel();
@@ -1529,6 +1523,7 @@ try {
       externalFullProfile: externalArtifactReadback,
       arbitraryAxisTapered: taperedArtifactReadback,
       interiorOffsetSpan: interiorSpanReadback,
+      displacedYzFractionalSpan: displacedReadback,
       negativeControls: ['plain-cylinder-no-helix', 'wrong-handedness-rejected'],
     },
     refusals: [

@@ -1,12 +1,3 @@
-// Stable creation provenance for schema-5 profiles that still use
-// `feature.sketch.shapes` instead of exact sketch entities.
-//
-// An inline shape is eligible only when it owns an explicit, stable `id`.
-// Rectangle edge roles and a circle's curve are construction semantics, not
-// topology discovered by traversal or geometry. Polygons additionally need an
-// explicit `edgeIds` entry for every segment. If any shape cannot meet that
-// contract, conversion fails closed and returns no sources at all.
-
 export const INLINE_PROFILE_SEMANTICS_CODES = Object.freeze({
   duplicateEntityId: 'INLINE_PROFILE_DUPLICATE_ENTITY_ID',
   duplicateShapeId: 'INLINE_PROFILE_DUPLICATE_SHAPE_ID',
@@ -63,13 +54,6 @@ function failResult(diagnostics, shapeCount) {
   });
 }
 
-// Returns sources in the exact input format consumed by
-// studio-topo-naming.js creationNamesForSweep:
-//   line   { kind, id, a2, b2 }
-//   circle { kind, id, center2, radius }
-//
-// Entity order follows drawing construction for convenience, but persistent
-// identity comes only from the explicit shape/edge ids encoded in each source.
 export function inlineProfileCreationSources(shapes, evaluate = Number) {
   const shapeCount = Array.isArray(shapes) ? shapes.length : 0;
   if (!Array.isArray(shapes) || shapes.length === 0) {
@@ -251,11 +235,6 @@ export function inlineProfileCreationSources(shapes, evaluate = Number) {
   });
 }
 
-// Build the drawing that corresponds to one eligible inline shape. This keeps
-// geometry construction and semantic sources on the same contract. In
-// particular, a circle must use replicad's single-curve builder: `drawCircle`
-// deliberately creates two semicircles, whose two cylindrical faces cannot be
-// assigned stable suffixes without extra provenance.
 export function inlineStableShapeDrawing(rc, shape, evaluate = Number) {
   const outcome = inlineProfileCreationSources([shape], evaluate);
   if (!outcome.complete) return Object.freeze({ ...outcome, drawing: null });

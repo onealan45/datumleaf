@@ -1,0 +1,103 @@
+{
+  "schema": "datumleaf.offline-subassembly-edit/v1",
+  "ok": false,
+  "verifier": {
+    "path": "scripts/offline-subassembly-edit-smoke.mjs",
+    "sha256": "8493a6543e0c55478c49d6c09509016482d3750d1d95e894cc349048de34c104",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/subassembly-edit.mjs",
+        "sha256": "0ecce3f6ebbf624dabd7f9c54c11096028d934d157fc97275dc86af4d57f97ef"
+      },
+      {
+        "path": "tests/assembly-runtime/two-part-constrained.partmode.json",
+        "sha256": "38665db8d67bb30318f239c5c657bbc699d136918690fc5bc8477591c423ccc1"
+      },
+      {
+        "path": "src/static/studio-bom.js",
+        "sha256": "38d93ce5a9aeceb76da1f443e0bcc25d819a9e11f3def873ed6f075ef2aa3b75"
+      },
+      {
+        "path": "src/static/studio-v5-runtime-document.js",
+        "sha256": "591db552b9d20ac344b0feb5c71e4d731a06e7f1246982a47aa6e55942cb7b3c"
+      },
+      {
+        "path": "src/static/studio-model-tree.js",
+        "sha256": "6afefff588af6367e070ec953bc063fa8fa57036dd2e6213d30c621ba4047566"
+      }
+    ]
+  },
+  "htmlSha256": "153870b6d365176c1c41d17ae91186a2cebaf18b9073790db04f88eb2c7ca088",
+  "environment": {
+    "platform": "win32",
+    "browserExecutable": "chrome",
+    "browserChannel": "chrome",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "159.0.8154.58"
+  },
+  "tolerances": {
+    "volumeMm3": 1e-7
+  },
+  "checks": {
+    "initial": {
+      "exactBodies": 6,
+      "totalVolume": 8576,
+      "spareVolumes": [
+        1344,
+        1344
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 2
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 4
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    },
+    "nestedLeafEntry": {
+      "pathDepth": 3,
+      "sharedScopeVisible": true,
+      "selectedOwner": "assembly-two-blocks",
+      "documentPreservedExceptActiveDefinition": true,
+      "exactBodies": 3,
+      "totalVolume": 4288,
+      "spareVolumes": [
+        1344
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 1
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 2
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    }
+  },
+  "errors": [],
+  "networkRequests": [],
+  "failure": "AssertionError [ERR_ASSERTION]: return must clear the former definition occurrence selection\n+ actual - expected\n\n+ 'occurrence-inspection-spare'\n- null\n\n    at returnToRoot (file:///D:/Project/Datumleaf-completion-20261211/scripts/offline-subassembly-edit-smoke.mjs:82:10)\n    at async file:///D:/Project/Datumleaf-completion-20261211/scripts/offline-subassembly-edit-smoke.mjs:105:11",
+  "failureState": {
+    "error": "",
+    "mode": {
+      "kind": "idle"
+    },
+    "errors": []
+  }
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "path": "completion-candidate4-subassembly-r2-chrome/report.json",
+    "bytes": 5263,
+    "sha256": "45048f5a01414ffa899c886e186a10d99a2241fae0a779bb8f4af7a7a4223773"
+  },
+  {
+    "path": "completion-candidate4-subassembly-r2-chrome/nested-replacement.mcad",
+    "bytes": 12480,
+    "sha256": "dfe5dcd6495467925648688cf5c54e54d40d9027c662000b5f3a4aca4741e2b9"
+  },
+  {
+    "path": "completion-candidate4-subassembly-r2-msedge/report.json",
+    "bytes": 5277,
+    "sha256": "f258cf08450ebdb7fb8a078dec6a990bbf4853ad9b2fff08aba126700371cda4"
+  },
+  {
+    "path": "completion-candidate4-subassembly-r2-msedge/nested-replacement.mcad",
+    "bytes": 12480,
+    "sha256": "dfe5dcd6495467925648688cf5c54e54d40d9027c662000b5f3a4aca4741e2b9"
+  }
+]

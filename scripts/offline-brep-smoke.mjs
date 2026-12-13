@@ -15,7 +15,10 @@ assert(!(opts.executable&&opts.channel));
 const htmlPath=resolve(root,opts.html||'dist/Datumleaf.html'),reportPath=resolve(root,opts.report||'artifacts/offline-brep.json');
 await mkdir(dirname(reportPath),{recursive:true});
 const html=await readFile(htmlPath);
-const report={schema:'formcad.offline-brep/v1',ok:false,environment:{platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};
+const browserExecutable = opts.channel || opts.executable || puppeteer.executablePath();
+const browserChannel = opts.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
+const verifier = { path: 'scripts/offline-brep-smoke.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') };
+const report={verifier,schema:'formcad.offline-brep/v1',ok:false,environment:{browserExecutable,browserChannel,headless:true,platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};
 let browser;
 const project=structuredClone(STUDIO_TEMPLATES.find(entry=>entry.id==='four-hole-plate').document);
 for(const parameter of project.parameters)if(Object.hasOwn({width:100,depth:60,height:8},parameter.name))parameter.value={width:100,depth:60,height:8}[parameter.name];
@@ -28,6 +31,7 @@ try{
   context.on('request',request=>{if(/^https?:/i.test(request.url()))report.networkRequests.push(request.url());});
   page.on('pageerror',error=>report.errors.push(String(error)));page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
   await page.goto(pathToFileURL(htmlPath).href,{waitUntil:'domcontentloaded'});
+  report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
   await page.waitForFunction(()=>window.__bwStudio?.mode().kind==='idle',null,{timeout:60000});
   const call=async(kind,document,fields={})=>page.evaluate(async({kind,document,fields})=>{
     if(!window.__brepWorker){window.__brepWorker=window.__FORMCAD_ASSETS__.createKernelWorker();window.__brepRequest=0;}
@@ -63,7 +67,6 @@ try{
   const multiple=await call('export-brep',assembly,{bodyIds:assemblyBuilt.bodies.map(body=>body.bodyId)});assert(multiple.errors.some(error=>error.code==='BREP_SINGLE_SOLID_REQUIRED'));assert(!multiple.blobText);
   report.checks.assemblyPlacement={sourceBodyId:source.bodyId,volume:source.geometry.volume,bounds:source.geometry.bounds,preserved:true};
   report.checks.failClosed={missingUnits:missingUnits.code,disguisedJson:disguisedJson.code,empty:empty.code,surfaceImport:surfaceImport.code,surfaceExport:'BREP_SINGLE_SOLID_REQUIRED',multipleExport:'BREP_SINGLE_SOLID_REQUIRED'};
-  // Exercise the actual file controls as well as the Worker protocol.
   await page.setViewportSize({width:1920,height:1080});
   const sourcePath=resolve(dirname(reportPath),'brep-source.mcad');await writeFile(sourcePath,JSON.stringify(project,null,2)+'\n');
   await page.locator('#bw-open-file').setInputFiles(sourcePath);

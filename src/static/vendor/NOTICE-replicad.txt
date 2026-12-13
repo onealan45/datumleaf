@@ -9,13 +9,25 @@ Author and npm maintainer: Steve Genoud.
 Vendored files:
 
 - replicad.module.js, from replicad dist/replicad.js, locally modified.
-  FORMCAD change (2026-12-10): STEP export uses the OCCT Handle as the
-  sole owner of XSControl_WorkSession to avoid a second destructor after
-  JavaScript garbage collection. The MIT notice is retained.
-- replicad-oc.module.js, from replicad-opencascadejs
-  src/replicad_single.js, unmodified.
-- replicad_single.wasm, from replicad-opencascadejs
-  src/replicad_single.wasm, unmodified.
+  Datumleaf changes: native ownership fixes retain XSControl_WorkSession
+  through its Handle only and dispose temporary OCCT owners after use.
+  Topology iteration uses exact IsSame identity within hash buckets; mesh
+  callbacks correlate display groups without treating HashCode as unique.
+  The MIT notice is retained; the repository history records each change.
+- replicad-oc.module.js and replicad_single.wasm: Datumleaf custom OCCT 7.6.2
+  build, based on the replicad-opencascadejs 0.23.0 binding selection.
+  Added IGES, selective face-offset and STEP XCAF bindings; corrected the
+  BRepCheck_Analyzer destructor binding and 19 other reviewed native owners
+  (nine TopoDS value classes, HLRBRep_HLRToShape, fillet/chamfer builders,
+  and seven gp value classes). Other destructor policies are unchanged.
+  The exact whitelist and original/patched source identities are in
+  vendor-source/occt/candidate/shape-lifetime-inputs.json.
+  All 20 corrected binding objects are recompiled; link inputs are sorted.
+  Built with Emscripten 3.1.14 in the pinned OpenCascade.js image.
+  Exact identities and two-build evidence: vendor-source/occt/adopted-build.json.
+  Corresponding sources: occt-source-inputs.tar.gz in the recorded build
+  artifacts; distribute as Datumleaf-OCCT-source.tar.gz with a matching release.
+  Rebuild and replacement instructions: docs/OCCT-BUILD-PROVENANCE.md.
 
 The replicad and replicad-opencascadejs JavaScript packaging is distributed
 under the MIT License in LICENSE-replicad.txt. The WebAssembly binary contains

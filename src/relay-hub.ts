@@ -7,13 +7,11 @@ import {
 export type { AgentKeyAccess } from './account-store.js';
 
 export interface AgentIdentity {
-  /** True when the key was created with the headless execution grant. */
   headless?: boolean;
   accountId: string;
   keyId: string;
   keyLabel: string;
   access: AgentKeyAccess;
-  /** Persisted authority from key creation. New product permissions never widen an existing key. */
   grantCeiling: readonly string[];
 }
 
@@ -857,7 +855,6 @@ export class RelayHub {
           reason: safeLabel(reason, 'Session closed'),
         });
       } catch {
-        // The peer is already unavailable; there is no payload to retain.
       }
     }
     for (const [requestId, pending] of this.#pendingToolCalls) {

@@ -1,16 +1,3 @@
-// Constraint inference for interactive sketching. Pure math, no DOM: the
-// pointer tools feed placements through here and get back snapped positions
-// plus the constraints a competent CAD sketcher would add automatically.
-//
-// Inference kinds:
-//   - coincident: a placement within snapRadius of an existing point snaps
-//     onto that point (returns its id instead of creating a duplicate).
-//   - horizontal / vertical: a segment within snapAngleDeg of an axis snaps
-//     onto it, and the matching constraint is recorded.
-//
-// The caller owns id allocation and entity insertion; this module only
-// decides positions and constraint records so it stays trivially testable.
-
 const DEFAULTS = Object.freeze({
   snapRadiusMm: 2.5,
   snapAngleDeg: 7,
@@ -44,9 +31,6 @@ export function axisSnap(from, to, snapAngleDeg = DEFAULTS.snapAngleDeg) {
   return { at: [to[0], to[1]], axis: null };
 }
 
-// Perpendicular foot on the interior of a line / circle / arc within
-// snapRadius. Endpoint neighbourhoods are excluded on purpose — those belong
-// to nearestPoint, which reuses ids instead of pinning onto the curve.
 export function nearestOnEntity(at, entities, snapRadiusMm = DEFAULTS.snapRadiusMm, excludeIds = null) {
   const list = entities || [];
   const byId = new Map(list.map((entity) => [entity.id, entity]));
@@ -71,13 +55,24 @@ export function nearestOnEntity(at, entities, snapRadiusMm = DEFAULTS.snapRadius
       consider({ entityId: entity.id, kind: 'line', at: [px, py], distance: Math.hypot(at[0] - px, at[1] - py) });
       continue;
     }
+    if (entity.kind === 'ellipse') {
+      const center = byId.get(entity.center)?.at, a = byId.get(entity.a)?.at, b = byId.get(entity.b)?.at;
+      if (!center || !a || !b) continue;
+      const ux = a[0] - center[0], uy = a[1] - center[1], vx = b[0] - center[0], vy = b[1] - center[1];
+      const dx = at[0] - center[0], dy = at[1] - center[1];
+      const radius = Math.hypot((dx * ux + dy * uy) / (ux * ux + uy * uy), (dx * vx + dy * vy) / (vx * vx + vy * vy));
+      if (!(radius > 1e-9)) continue;
+      const hit = [center[0] + dx / radius, center[1] + dy / radius];
+      consider({ entityId: entity.id, kind: entity.kind, at: hit, distance: Math.hypot(hit[0] - at[0], hit[1] - at[1]) });
+      continue;
+    }
     if (entity.kind !== 'circle' && entity.kind !== 'arc') continue;
     const center = byId.get(entity.center);
     if (!center) continue;
     let radius;
     if (entity.kind === 'circle') {
       radius = entity.r;
-      if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) continue; // expression radii resolve at solve time
+      if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) continue;
     } else {
       const a = byId.get(entity.a);
       if (!a) continue;
@@ -114,9 +109,6 @@ export function nearestOnEntity(at, entities, snapRadiusMm = DEFAULTS.snapRadius
   return best;
 }
 
-// Tangent continuation: when the chain leaves a point that is an arc
-// endpoint and the drawn direction is within snapAngleDeg of the arc's
-// tangent there, project the target onto the tangent ray.
 export function tangentContinuation(options) {
   const { fromPointId, from, to, entities, snapAngleDeg = DEFAULTS.snapAngleDeg } = options;
   const list = entities || [];
@@ -135,7 +127,6 @@ export function tangentContinuation(options) {
     const ry = from[1] - center.at[1];
     const rlen = Math.hypot(rx, ry);
     if (rlen < 1e-9) continue;
-    // Tangent is perpendicular to the radius; pick the sign following the draw.
     let tx = -ry / rlen;
     let ty = rx / rlen;
     if (tx * dx + ty * dy < 0) { tx = -tx; ty = -ty; }
@@ -149,13 +140,6 @@ export function tangentContinuation(options) {
   return best;
 }
 
-// One line-tool placement: given the chain's previous point (id or null for
-// the first click) and the raw click position, produce the snapped position,
-// whether it lands on an existing point or curve, and the constraints to
-// record. Segment constraints come back as {kind:'horizontal'|'vertical'},
-// {kind:'tangent', arc} or {kind:'equal', line}; landing on a curve interior
-// adds pointConstraints ({kind:'pointOnLine', line} / {kind:'pointOnCircle',
-// circle}) for the caller to attach to the newly created point.
 export function inferLinePlacement(options) {
   const { sketch, fromPointId, at, snapRadiusMm = DEFAULTS.snapRadiusMm, snapAngleDeg = DEFAULTS.snapAngleDeg } = options;
   const entities = sketch?.entities || [];
@@ -163,7 +147,7 @@ export function inferLinePlacement(options) {
   let target = [at[0], at[1]];
   let axis = null;
   let tangentArc = null;
-  let dir = null; // unit direction of an axis/tangent snap, when one applied
+  let dir = null;
   if (from) {
     const tangent = tangentContinuation({ fromPointId, from: from.at, to: target, entities, snapAngleDeg });
     if (tangent) {
@@ -177,21 +161,16 @@ export function inferLinePlacement(options) {
       if (axis) dir = axis === 'horizontal' ? [Math.sign(target[0] - from.at[0]) || 1, 0] : [0, Math.sign(target[1] - from.at[1]) || 1];
     }
   }
-  // Coincidence wins over every other snap: landing on an existing point
-  // reuses it exactly (id-based connectivity, no tolerance welding later).
   const hit = nearestPoint(target, entities, snapRadiusMm);
   if (hit) {
     const constraints = [];
     if (from && axis) {
-      // Keep the axis constraint only if the existing point actually lies on
-      // the snapped axis; otherwise the coincidence decides the direction.
       const stillAxis = axis === 'horizontal'
         ? Math.abs(hit.at[1] - from.at[1]) <= 1e-9
         : Math.abs(hit.at[0] - from.at[0]) <= 1e-9;
       if (stillAxis) constraints.push({ kind: axis });
     }
     if (from && tangentArc && dir) {
-      // Keep the tangency only if the existing point lies on the tangent ray.
       const cross = Math.abs(dir[0] * (hit.at[1] - from.at[1]) - dir[1] * (hit.at[0] - from.at[0]));
       if (cross <= 1e-6) constraints.push({ kind: 'tangent', arc: tangentArc });
     }
@@ -201,8 +180,6 @@ export function inferLinePlacement(options) {
   const constraints = [];
   const pointConstraints = [];
   let onEntity = null;
-  // The chain is leaving the from-point: curves attached to it hug the new
-  // segment near its start, so they never count as a landing surface.
   const excludeIds = from
     ? new Set(entities.filter((entity) => (entity.kind === 'line' || entity.kind === 'arc') && (entity.a === fromPointId || entity.b === fromPointId)).map((entity) => entity.id))
     : null;
@@ -212,9 +189,6 @@ export function inferLinePlacement(options) {
     let landed = curveHit.at;
     let keepDirection = false;
     if (from && dir && curveHit.kind === 'line') {
-      // Terminating a directed segment on a line: land on the intersection of
-      // the direction ray and that line, keeping both constraints, as long as
-      // the intersection is still near the click and inside the segment.
       const lineEntity = entities.find((entity) => entity.id === curveHit.entityId);
       const a = entities.find((entity) => entity.id === lineEntity?.a);
       const b = entities.find((entity) => entity.id === lineEntity?.b);
@@ -248,8 +222,6 @@ export function inferLinePlacement(options) {
   }
   if (axis) constraints.push({ kind: axis });
   if (tangentArc) constraints.push({ kind: 'tangent', arc: tangentArc });
-  // Equal-length inference: a free endpoint whose segment comes out within
-  // snap distance of an existing line's length snaps to exactly that length.
   if (from) {
     const length = Math.hypot(target[0] - from.at[0], target[1] - from.at[1]);
     if (length > 1e-9) {
@@ -277,10 +249,50 @@ export function inferLinePlacement(options) {
   return { at: target, coincidentWith: null, axis, constraints, pointConstraints, onEntity };
 }
 
-// Build a fully-defined axis-aligned rectangle from two corner picks. The
-// first corner is fixed (anchoring the sketch), sides carry H/V constraints,
-// and the two driving dimensions come from the actual drag, rounded to the
-// grid so hand-drawn rectangles come out with round numbers.
+export function constrainedLineChain({ sketch = {}, points, closed = true, construction = false,
+  idPrefix = 'sk', snapRadiusMm = DEFAULTS.snapRadiusMm }) {
+  if (!Array.isArray(points) || points.length < (closed ? 3 : 2)
+    || points.some(point => !Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite))) return null;
+  const working = { entities: [...(sketch.entities || [])], constraints: [] };
+  const used = new Set(working.entities.map(entity => entity.id));
+  const entities = [], constraints = [], pointIds = [];
+  const hasFixed = working.entities.some(entity => entity.kind === 'point' && entity.fixed);
+  let pointSequence = 0, lineSequence = 0, previousId = null;
+  const nextId = kind => {
+    let id;
+    do { id = idPrefix + '-' + kind + (kind === 'p' ? pointSequence++ : lineSequence++); } while (used.has(id));
+    used.add(id); return id;
+  };
+  for (let index = 0; index < points.length + (closed ? 1 : 0); index++) {
+    const isClose = closed && index === points.length;
+    const raw = isClose ? points[0] : points[index];
+    const placement = inferLinePlacement({ sketch: working, fromPointId: previousId, at: raw, snapRadiusMm });
+    let pointId = placement.coincidentWith;
+    if (isClose && !pointId) pointId = pointIds[0];
+    if (!pointId) {
+      pointId = nextId('p');
+      const point = { id: pointId, kind: 'point', at: [...placement.at], ...(!hasFixed && index === 0 ? { fixed: true } : {}) };
+      working.entities.push(point); entities.push(point);
+      for (const landed of placement.pointConstraints || []) constraints.push(landed.kind === 'pointOnLine'
+        ? { kind: 'pointOnLine', point: pointId, line: landed.line }
+        : { kind: 'pointOnCircle', point: pointId, circle: landed.circle });
+    }
+    if (previousId && previousId !== pointId) {
+      const lineId = nextId('l');
+      const line = { id: lineId, kind: 'line', a: previousId, b: pointId, ...(construction ? { construction: true } : {}) };
+      working.entities.push(line); entities.push(line);
+      for (const inferred of placement.constraints) {
+        if (inferred.kind === 'tangent') constraints.push({ kind: 'tangent', a: lineId, b: inferred.arc });
+        else if (inferred.kind === 'equal') constraints.push({ kind: 'equal', a: lineId, b: inferred.line });
+        else constraints.push({ ...inferred, line: lineId });
+      }
+    }
+    if (!isClose) pointIds.push(pointId);
+    previousId = pointId;
+  }
+  return entities.some(entity => entity.kind === 'line') ? { entities, constraints, pointIds, closed, construction } : null;
+}
+
 export function constrainedRectangle(options) {
   const { corner, opposite, idPrefix = 'sk', gridMm = 1 } = options;
   const round = (value) => {
@@ -314,7 +326,24 @@ export function constrainedRectangle(options) {
   };
 }
 
-// A dimensioned circle from a centre pick and a radius pick.
+export function constrainedEllipse({ center, rx, ry, idPrefix = 'sk' }) {
+  if (![rx, ry].every(value => Number.isFinite(value) && value > 1e-7)) return null;
+  const c = idPrefix + '-c', a = idPrefix + '-a', b = idPrefix + '-b';
+  return {
+    entities: [
+      { id: c, kind: 'point', at: [...center], fixed: true },
+      { id: a, kind: 'point', at: [center[0] + rx, center[1]] },
+      { id: b, kind: 'point', at: [center[0], center[1] + ry] },
+      { id: idPrefix + '-ellipse', kind: 'ellipse', center: c, a, b },
+    ],
+    constraints: [
+      { id: idPrefix + '-horizontal', kind: 'horizontal', a: c, b: a },
+      { id: idPrefix + '-rx', kind: 'distance', a: c, b: a, value: rx },
+      { id: idPrefix + '-ry', kind: 'distance', a: c, b, value: ry },
+    ],
+  };
+}
+
 export function constrainedCircle(options) {
   const { center, radiusPoint, idPrefix = 'sk', gridMm = 1 } = options;
   const round = (value) => {
@@ -334,7 +363,6 @@ export function constrainedCircle(options) {
   };
 }
 
-// Circumcircle of three points; null when collinear (no arc exists).
 export function arcFromThreePoints(a, via, b) {
   const d = 2 * (a[0] * (via[1] - b[1]) + via[0] * (b[1] - a[1]) + b[0] * (a[1] - via[1]));
   if (Math.abs(d) < 1e-9) return null;
@@ -344,15 +372,10 @@ export function arcFromThreePoints(a, via, b) {
   const cx = (aa * (via[1] - b[1]) + vv * (b[1] - a[1]) + bb * (a[1] - via[1])) / d;
   const cy = (aa * (b[0] - via[0]) + vv * (a[0] - b[0]) + bb * (via[0] - a[0])) / d;
   const r = Math.hypot(a[0] - cx, a[1] - cy);
-  // Orientation: does start -> via -> end turn left (ccw)?
   const ccw = ((via[0] - a[0]) * (b[1] - a[1]) - (via[1] - a[1]) * (b[0] - a[0])) > 0;
   return { center: [cx, cy], r, ccw };
 }
 
-// One arc-tool placement: three raw picks (start, end, via). Endpoints snap
-// to existing points; if a snapped endpoint belongs to a line whose direction
-// is tangent to the arc there (within snapAngleDeg), a tangent constraint is
-// recorded. Returns null for degenerate (collinear or tiny) picks.
 export function inferArcPlacement(options) {
   const { sketch, start, end, via, snapRadiusMm = DEFAULTS.snapRadiusMm, snapAngleDeg = DEFAULTS.snapAngleDeg } = options;
   const entities = sketch?.entities || [];
@@ -367,10 +390,9 @@ export function inferArcPlacement(options) {
   const constraints = [];
   const tangentAt = (endpoint, label) => {
     if (!endpoint.coincidentWith) return;
-    // Arc tangent direction at a point is perpendicular to the radius there.
     const rx = endpoint.at[0] - geometry.center[0];
     const ry = endpoint.at[1] - geometry.center[1];
-    const tangentAngle = Math.atan2(rx, -ry); // perpendicular to (rx, ry)
+    const tangentAngle = Math.atan2(rx, -ry);
     for (const entity of entities) {
       if (entity.kind !== 'line') continue;
       if (entity.a !== endpoint.coincidentWith && entity.b !== endpoint.coincidentWith) continue;
@@ -382,7 +404,7 @@ export function inferArcPlacement(options) {
       delta = Math.min(delta, Math.PI - delta);
       if (delta <= (snapAngleDeg * Math.PI) / 180) {
         constraints.push({ kind: 'tangent', line: entity.id, at: label });
-        return; // one tangency per endpoint
+        return;
       }
     }
   };
@@ -391,12 +413,6 @@ export function inferArcPlacement(options) {
   return { start: s, end: e, center: geometry.center, r: geometry.r, ccw: geometry.ccw, constraints };
 }
 
-// Project a face outline (sampled polylines in sketch-plane coordinates)
-// into fixed construction geometry: new sketches can then snap, chain, and
-// dimension against the body's real edges. Collinear runs merge into single
-// lines; closed round contours are recognised and become construction
-// circles with a radius dimension. Every projected point is fixed, so the
-// projection adds zero degrees of freedom.
 export function projectOutline(options) {
   const { polylines, idPrefix = 'proj', angleTolDeg = 1.5, gridMm = 0.01 } = options;
   const entities = [];
@@ -419,7 +435,6 @@ export function projectOutline(options) {
     }
     if (pts.length < 2) continue;
     if (closed && pts.length >= 8) {
-      // Round contour? All samples equidistant from the centroid.
       const cx = pts.reduce((sum, p) => sum + p[0], 0) / pts.length;
       const cy = pts.reduce((sum, p) => sum + p[1], 0) / pts.length;
       const radii = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
@@ -434,7 +449,6 @@ export function projectOutline(options) {
         continue;
       }
     }
-    // Merge collinear runs: keep a vertex only where the contour turns.
     const count = pts.length;
     const kept = [];
     for (let index = 0; index < count; index++) {
@@ -469,11 +483,6 @@ export function projectOutline(options) {
   return { entities, constraints, projected };
 }
 
-// Mirror entities across an axis line, emitting symmetric constraints so the
-// copies stay mirrored under later edits. Expects solved coordinates on the
-// entities passed in. Points lying on the axis are reused instead of
-// duplicated; pointMap (source point id -> mirrored point id) carries reuse
-// across repeated calls in one mirror session.
 export function mirrorEntities(options) {
   const { sketch, axisId, entityIds, idPrefix = 'sk', pointMap = new Map() } = options;
   const entities = sketch?.entities || [];
@@ -503,7 +512,6 @@ export function mirrorEntities(options) {
     if (!source) return null;
     const at = reflect(source.at);
     if (Math.hypot(at[0] - source.at[0], at[1] - source.at[1]) <= 1e-6) {
-      // On the axis: its mirror is itself.
       pointMap.set(pointId, pointId);
       return pointId;
     }
@@ -530,13 +538,12 @@ export function mirrorEntities(options) {
       newEntities.push({ id, kind: 'circle', center, r: typeof entity.r === 'number' ? entity.r : 1, ...(entity.construction ? { construction: true } : {}) });
       newConstraints.push({ kind: 'equal', a: entityId, b: id });
       mirrored++;
-    } else if (entity.kind === 'arc') {
+    } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
       const center = mirrorPoint(entity.center);
       const a = mirrorPoint(entity.a);
       const b = mirrorPoint(entity.b);
       if (!center || !a || !b) continue;
-      // Reflection flips orientation.
-      newEntities.push({ id: idPrefix + '-ma' + (seq++), kind: 'arc', center, a, b, ccw: entity.ccw === false, ...(entity.construction ? { construction: true } : {}) });
+      newEntities.push({ id: idPrefix + '-ma' + (seq++), kind: entity.kind, center, a, b, ...(entity.kind === 'arc' ? { ccw: entity.ccw === false } : {}), ...(entity.construction ? { construction: true } : {}) });
       mirrored++;
     } else if (entity.kind === 'spline') {
       const through = entity.through.map((pointId) => mirrorPoint(pointId));
@@ -549,13 +556,6 @@ export function mirrorEntities(options) {
   return { entities: newEntities, constraints: newConstraints, mirrored };
 }
 
-// Offset a line, circle, or arc: `through` (the second click) picks the side
-// and the distance, rounded to the grid. The result is fully defined by ONE
-// driving distance dimension; lines get perpendicular construction
-// connectors at both ends so the offset direction is pinned without
-// redundant equations. Expects solved coordinates. Returns null when the
-// pick is degenerate (zero-length line, inward offset swallowing the
-// radius).
 export function offsetEntity(options) {
   const { sketch, entityId, through, gridMm = 1, idPrefix = 'sk' } = options;
   const entities = sketch?.entities || [];
@@ -645,21 +645,19 @@ export function offsetEntity(options) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Trim: remove the clicked span of a curve up to its nearest intersections.
 
-function lineLineIntersection(a1, b1, a2, b2) {
+function lineLineIntersection(a1, b1, a2, b2, extendFirst = false) {
   const d1x = b1[0] - a1[0], d1y = b1[1] - a1[1];
   const d2x = b2[0] - a2[0], d2y = b2[1] - a2[1];
   const denom = d1x * d2y - d1y * d2x;
   if (Math.abs(denom) < 1e-12) return null;
   const t = ((a2[0] - a1[0]) * d2y - (a2[1] - a1[1]) * d2x) / denom;
   const s = ((a2[0] - a1[0]) * d1y - (a2[1] - a1[1]) * d1x) / denom;
-  if (t < -1e-9 || t > 1 + 1e-9 || s < -1e-9 || s > 1 + 1e-9) return null;
+  if ((!extendFirst && (t < -1e-9 || t > 1 + 1e-9)) || s < -1e-9 || s > 1 + 1e-9) return null;
   return { t, point: [a1[0] + d1x * t, a1[1] + d1y * t] };
 }
 
-function lineCircleIntersections(a, b, center, r) {
+function lineCircleIntersections(a, b, center, r, extendLine = false) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const fx = a[0] - center[0], fy = a[1] - center[1];
   const A = dx * dx + dy * dy;
@@ -671,7 +669,7 @@ function lineCircleIntersections(a, b, center, r) {
   const root = Math.sqrt(disc);
   const ts = root < 1e-9 ? [-B / (2 * A)] : [(-B - root) / (2 * A), (-B + root) / (2 * A)];
   return ts
-    .filter((t) => t > -1e-9 && t < 1 + 1e-9)
+    .filter((t) => extendLine || (t > -1e-9 && t < 1 + 1e-9))
     .map((t) => ({ t, point: [a[0] + dx * t, a[1] + dy * t] }));
 }
 
@@ -689,7 +687,6 @@ function circleCircleIntersections(c1, r1, c2, r2) {
   return points;
 }
 
-// Angular span of an arc; fraction of an angle within it (null outside).
 function arcSpan(center, aPt, bPt, ccw) {
   const start = Math.atan2(aPt[1] - center[1], aPt[0] - center[0]);
   const end = Math.atan2(bPt[1] - center[1], bPt[0] - center[0]);
@@ -707,10 +704,152 @@ function arcFractionOf(spanInfo, point, center) {
   return fraction >= -1e-9 && fraction <= 1 + 1e-9 ? Math.min(1, Math.max(0, fraction)) : null;
 }
 
-// Trim the clicked span of entityId out of the sketch. `at` is the click
-// (solved coordinates expected on the sketch, as for mirror/offset).
-// Returns { entities, constraints, removedEntityIds } — a complete new
-// constrained sketch — or null when the click does not resolve to a trim.
+export class SketchExtensionError extends Error {
+  constructor(code, message) { super(message); this.name = 'SketchExtensionError'; this.code = code; }
+}
+function extensionFail(code, message) { throw new SketchExtensionError(code, message); }
+const extensionPoint = (value) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
+const extensionDistance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const extensionTau = 2 * Math.PI;
+const extensionModAngle = (angle) => ((angle % extensionTau) + extensionTau) % extensionTau;
+
+function extensionRound(entity, byId) {
+  const center = byId.get(entity.center)?.at;
+  const a = byId.get(entity.a)?.at, b = byId.get(entity.b)?.at;
+  const radius = entity.kind === 'circle' ? Number(entity.solvedR ?? entity.r)
+    : extensionPoint(center) && extensionPoint(a) ? extensionDistance(center, a) : NaN;
+  if (!extensionPoint(center) || !Number.isFinite(radius) || radius < 1e-8) return null;
+  if (entity.kind === 'arc' && (!extensionPoint(a) || !extensionPoint(b)
+    || Math.abs(extensionDistance(center, b) - radius) > 1e-6
+    || extensionDistance(a, b) < 1e-8)) return null;
+  return { center, radius, ...(entity.kind === 'arc' ? { span: arcSpan(center, a, b, entity.ccw) } : {}) };
+}
+
+function uniqueExtensionPick(candidates, snapRadius) {
+  const ordered = candidates.filter((entry) => Number.isFinite(entry.distance) && entry.distance <= snapRadius)
+    .sort((a, b) => a.distance - b.distance);
+  if (!ordered.length) return { status: 'none', candidates: [] };
+  const tied = ordered.filter((entry) => entry.distance - ordered[0].distance <= Math.max(1e-7, snapRadius * 1e-6));
+  return tied.length > 1 ? { status: 'ambiguous', candidates: tied } : { status: 'ok', ...ordered[0] };
+}
+
+export function pickSketchExtensionEndpoint({ entities, at, snapRadius = DEFAULTS.snapRadiusMm }) {
+  const byId = new Map((entities || []).map((entity) => [entity.id, entity]));
+  const candidates = [];
+  for (const entity of entities || []) {
+    if (entity.kind !== 'line' && entity.kind !== 'arc') continue;
+    for (const end of ['a', 'b']) {
+      const point = byId.get(entity[end])?.at;
+      if (extensionPoint(point)) candidates.push({ entityId: entity.id, pointId: entity[end], end, at: [...point], distance: extensionDistance(point, at) });
+    }
+  }
+  return uniqueExtensionPick(candidates, snapRadius);
+}
+
+export function pickSketchExtensionBoundary({ entities, at, snapRadius = DEFAULTS.snapRadiusMm, excludeIds = [] }) {
+  const byId = new Map((entities || []).map((entity) => [entity.id, entity]));
+  const excluded = new Set(excludeIds), candidates = [];
+  for (const entity of entities || []) {
+    if (excluded.has(entity.id)) continue;
+    let closest;
+    if (entity.kind === 'line') {
+      const a = byId.get(entity.a)?.at, b = byId.get(entity.b)?.at;
+      if (!extensionPoint(a) || !extensionPoint(b)) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1], length2 = dx * dx + dy * dy;
+      if (length2 < 1e-16) continue;
+      const t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length2));
+      closest = [a[0] + t * dx, a[1] + t * dy];
+    } else if (entity.kind === 'circle' || entity.kind === 'arc') {
+      const round = extensionRound(entity, byId);
+      if (!round) continue;
+      const distance = extensionDistance(at, round.center);
+      if (distance < 1e-9) continue;
+      closest = round.center.map((value, index) => value + (at[index] - value) * round.radius / distance);
+      if (round.span && arcFractionOf(round.span, closest, round.center) == null) {
+        closest = [byId.get(entity.a).at, byId.get(entity.b).at]
+          .sort((a, b) => extensionDistance(a, at) - extensionDistance(b, at))[0];
+      }
+    } else continue;
+    candidates.push({ entityId: entity.id, at: [...closest], distance: extensionDistance(closest, at) });
+  }
+  return uniqueExtensionPick(candidates, snapRadius);
+}
+
+export function extendEntityToBoundary({ sketch, entityId, pointId, boundaryId }) {
+  const entities = sketch?.entities || [];
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  const target = byId.get(entityId), boundary = byId.get(boundaryId);
+  if (!target || !['line', 'arc'].includes(target.kind)) {
+    extensionFail('SKETCH_EXTEND_TARGET_UNSUPPORTED', 'Extend requires an open line or circular arc endpoint.');
+  }
+  if (pointId !== target.a && pointId !== target.b) extensionFail('SKETCH_EXTEND_ENDPOINT_INVALID', 'Choose an endpoint of the line or arc.');
+  if (!boundary || boundary.id === target.id || !['line', 'arc', 'circle'].includes(boundary.kind)) {
+    extensionFail('SKETCH_EXTEND_BOUNDARY_UNSUPPORTED', 'Choose a different line, circular arc, or circle as the boundary.');
+  }
+  const from = byId.get(pointId)?.at;
+  if (!extensionPoint(from)) extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The endpoint has no finite solved coordinates.');
+  if (byId.get(pointId).fixed) extensionFail('SKETCH_EXTEND_FIXED_ENDPOINT', 'The endpoint is fixed. Unfix it before extending.');
+  const shared = entities.find((entity) => entity.id !== target.id && entity.kind !== 'point'
+    && (['a', 'b', 'center'].some((key) => entity[key] === pointId) || entity.through?.includes(pointId)));
+  if (shared) extensionFail('SKETCH_EXTEND_SHARED_ENDPOINT', 'This endpoint is shared by another curve. Separate that connection before extending.');
+  const a = byId.get(target.a)?.at, b = byId.get(target.b)?.at;
+  if (!extensionPoint(a) || !extensionPoint(b) || extensionDistance(a, b) < 1e-8) {
+    extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The source curve is degenerate.');
+  }
+  const round = target.kind === 'arc' ? extensionRound(target, byId) : null;
+  if (target.kind === 'arc' && !round) extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The arc must have a nonzero constant radius and distinct endpoints.');
+  const boundaryRound = boundary.kind !== 'line' ? extensionRound(boundary, byId) : null;
+  const ca = byId.get(boundary.a)?.at, cb = byId.get(boundary.b)?.at;
+  if (boundary.kind === 'line' ? (!extensionPoint(ca) || !extensionPoint(cb) || extensionDistance(ca, cb) < 1e-8) : !boundaryRound) {
+    extensionFail('SKETCH_EXTEND_GEOMETRY_INVALID', 'The selected boundary is degenerate or unsolved.');
+  }
+  let hits;
+  if (target.kind === 'line' && boundary.kind === 'line') {
+    const cross = (u, v) => u[0] * v[1] - u[1] * v[0];
+    const direction = [b[0] - a[0], b[1] - a[1]], other = [cb[0] - ca[0], cb[1] - ca[1]];
+    if (Math.abs(cross(direction, other)) < 1e-12 && Math.abs(cross(direction, [ca[0] - a[0], ca[1] - a[1]])) < 1e-10) {
+      extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'Collinear curves have no unique boundary intersection.');
+    }
+    const hit = lineLineIntersection(a, b, ca, cb, true);
+    hits = hit ? [hit.point] : [];
+  } else if (target.kind === 'line') {
+    hits = lineCircleIntersections(a, b, boundaryRound.center, boundaryRound.radius, true).map((hit) => hit.point);
+  } else if (boundary.kind === 'line') {
+    hits = lineCircleIntersections(ca, cb, round.center, round.radius).map((hit) => hit.point);
+  } else {
+    if (extensionDistance(round.center, boundaryRound.center) < 1e-8 && Math.abs(round.radius - boundaryRound.radius) < 1e-8) {
+      extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'Coincident circular curves have no unique boundary intersection.');
+    }
+    hits = circleCircleIntersections(round.center, round.radius, boundaryRound.center, boundaryRound.radius);
+  }
+  if (boundaryRound?.span) hits = hits.filter((at) => arcFractionOf(boundaryRound.span, at, boundaryRound.center) != null);
+  const length = extensionDistance(a, b);
+  const progress = (at) => {
+    if (target.kind === 'line') {
+      const t = ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / (length * length);
+      return (pointId === target.b ? t - 1 : -t) * length;
+    }
+    const before = Math.atan2(from[1] - round.center[1], from[0] - round.center[0]);
+    const after = Math.atan2(at[1] - round.center[1], at[0] - round.center[0]);
+    const direction = (target.ccw === false ? -1 : 1) * (pointId === target.b ? 1 : -1);
+    const angle = extensionModAngle((after - before) * direction);
+    return angle + Math.abs(round.span.span) >= extensionTau - 1e-9 ? -1 : angle * round.radius;
+  };
+  const forward = hits.map((at) => ({ at, distance: progress(at) })).filter((hit) => hit.distance > 1e-8)
+    .sort((left, right) => left.distance - right.distance);
+  if (!forward.length) extensionFail('SKETCH_EXTEND_NO_INTERSECTION', 'No forward intersection exists on the selected finite boundary.');
+  if (forward.length > 1 && Math.abs(forward[1].distance - forward[0].distance) < 1e-8
+    && extensionDistance(forward[1].at, forward[0].at) > 1e-8) {
+    extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'The boundary has more than one equally near forward intersection.');
+  }
+  const hit = forward[0];
+  const endpointMatches = boundary.kind === 'circle' ? [] : [boundary.a, boundary.b]
+    .filter((id) => extensionDistance(byId.get(id).at, hit.at) < 1e-7);
+  if (endpointMatches.length > 1) extensionFail('SKETCH_EXTEND_AMBIGUOUS_BOUNDARY', 'The boundary endpoint is ambiguous.');
+  return { entityId, pointId, boundaryId, from: [...from], at: [...hit.at], distance: hit.distance,
+    boundaryPointId: endpointMatches[0] || null, boundaryKind: boundary.kind };
+}
+
 export function trimEntityAt(options) {
   const { sketch, entityId, at, idPrefix = 'sk' } = options;
   const entities = sketch?.entities || [];
@@ -726,7 +865,6 @@ export function trimEntityAt(options) {
     return center && a ? Math.hypot(a[0] - center[0], a[1] - center[1]) : null;
   };
 
-  // Geometry of the target in its own parameter space.
   const isLine = target.kind === 'line';
   const lineA = isLine ? pointOf(target.a) : null;
   const lineB = isLine ? pointOf(target.b) : null;
@@ -744,7 +882,6 @@ export function trimEntityAt(options) {
       return ((point[0] - lineA[0]) * dx + (point[1] - lineA[1]) * dy) / len2;
     }
     if (target.kind === 'arc') return arcFractionOf(spanInfo, point, center);
-    // Circle parameter: absolute angle scaled to [0,1).
     const angle = Math.atan2(point[1] - center[1], point[0] - center[0]);
     return (angle < 0 ? angle + Math.PI * 2 : angle) / (Math.PI * 2);
   };
@@ -754,8 +891,7 @@ export function trimEntityAt(options) {
     return [center[0] + Math.cos(angle) * radius, center[1] + Math.sin(angle) * radius];
   };
 
-  // Collect intersections with every other curve, in target parameter space.
-  const cuts = []; // { t, point, cutterId, cutterKind }
+  const cuts = [];
   for (const cutter of entities) {
     if (cutter.id === entityId) continue;
     if (cutter.kind !== 'line' && cutter.kind !== 'circle' && cutter.kind !== 'arc') continue;
@@ -786,8 +922,6 @@ export function trimEntityAt(options) {
     for (const point of hits) {
       const t = paramOfPoint(point);
       if (t == null) continue;
-      // Interior cuts only: intersections at the target's own endpoints do
-      // not split anything.
       if (target.kind !== 'circle' && (t < 1e-6 || t > 1 - 1e-6)) continue;
       cuts.push({ t, point, cutterId: cutter.id, cutterKind: cutter.kind });
     }
@@ -817,7 +951,7 @@ export function trimEntityAt(options) {
     for (const entity of nextEntities) {
       if (entity.kind === 'line') { referenced.add(entity.a); referenced.add(entity.b); }
       else if (entity.kind === 'circle') referenced.add(entity.center);
-      else if (entity.kind === 'arc') { referenced.add(entity.center); referenced.add(entity.a); referenced.add(entity.b); }
+      else if (entity.kind === 'arc' || entity.kind === 'ellipse') { referenced.add(entity.center); referenced.add(entity.a); referenced.add(entity.b); }
     }
     for (const id of candidateIds) {
       if (referenced.has(id)) continue;
@@ -848,18 +982,14 @@ export function trimEntityAt(options) {
 
   if (target.kind === 'circle') {
     if (cuts.length < 2) {
-      // Nothing to trim against: delete the whole circle.
       removeEntity(entityId);
       dropConstraintsReferencing([entityId]);
       cleanupOrphanPoints([target.center]);
       return finish();
     }
-    // Remove the clicked span between the bracketing cuts (wrapping), keep
-    // the complement as an arc that RETAINS the circle's id, so radius,
-    // concentric, and tangent references survive.
     const sorted = [...cuts].sort((x, y) => x.t - y.t);
     let hiIndex = sorted.findIndex((cut) => cut.t > tClick);
-    if (hiIndex === -1) hiIndex = 0; // wrapped
+    if (hiIndex === -1) hiIndex = 0;
     const loIndex = (hiIndex + sorted.length - 1) % sorted.length;
     const lo = sorted[loIndex];
     const hi = sorted[hiIndex];
@@ -871,7 +1001,7 @@ export function trimEntityAt(options) {
     self.kind = 'arc';
     self.a = startId;
     self.b = endId;
-    self.ccw = true; // from the end of the removed span, counter-clockwise around to its start
+    self.ccw = true;
     return finish();
   }
 
@@ -881,7 +1011,6 @@ export function trimEntityAt(options) {
   const lo = below.length ? below[below.length - 1] : null;
   const hi = above.length ? above[0] : null;
   if (!lo && !hi) {
-    // No intersections: the click deletes the whole entity.
     const ownPoints = isLine ? [target.a, target.b] : [target.center, target.a, target.b];
     removeEntity(entityId);
     dropConstraintsReferencing([entityId]);
@@ -891,9 +1020,6 @@ export function trimEntityAt(options) {
   const self = nextEntities.find((entity) => entity.id === entityId);
   dropLengthDims(entityId);
   if (lo && hi) {
-    // Middle span removed: the original id keeps the lower piece, a new
-    // entity carries the upper piece, and the pieces stay geometrically
-    // related (H/V copies, else parallel for lines; equal radii for arcs).
     const splitLoId = makeSplitPoint(lo);
     const splitHiId = makeSplitPoint(hi);
     const secondId = idPrefix + '-tt';
@@ -915,7 +1041,6 @@ export function trimEntityAt(options) {
     }
     return finish();
   }
-  // Span reaches one endpoint: shrink in place, freeing the outer endpoint.
   const cut = lo || hi;
   const splitId = makeSplitPoint(cut);
   const freedEnd = lo ? self.b : self.a;

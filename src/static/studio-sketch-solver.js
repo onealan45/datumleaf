@@ -1,58 +1,9 @@
-// Constraint-based sketch solver for PartMode.
-//
-// This module is deliberately free of DOM, three.js, and OpenCascade
-// dependencies so the sketch editor, the kernel worker, the agent service,
-// and headless CI checks all solve through exactly the same code.
-//
-// Model
-//   entities: [
-//     { id, kind: 'point',  at: [x, y], fixed?: true }
-//     { id, kind: 'line',   a: pointId, b: pointId, construction?: true }
-//     { id, kind: 'circle', center: pointId, r: number|string, construction?: true }
-//     { id, kind: 'arc',    center: pointId, a: pointId, b: pointId, ccw?: boolean }
-//   ]
-//   constraints: [
-//     { id?, kind: 'coincident',    a: pointId, b: pointId }
-//     { id?, kind: 'horizontal',    line: lineId }            (or { a, b } point pair)
-//     { id?, kind: 'vertical',      line: lineId }            (or { a, b } point pair)
-//     { id?, kind: 'parallel',      a: lineId, b: lineId }
-//     { id?, kind: 'perpendicular', a: lineId, b: lineId }
-//     { id?, kind: 'tangent',       a: lineId|circleId|arcId, b: circleId|arcId }
-//     { id?, kind: 'equal',         a: lineId|circleId|arcId, b: lineId|circleId|arcId }
-//     { id?, kind: 'concentric',    a: circleId|arcId, b: circleId|arcId }
-//     { id?, kind: 'midpoint',      point: pointId, line: lineId }
-//     { id?, kind: 'pointOnLine',   point: pointId, line: lineId }
-//     { id?, kind: 'pointOnCircle', point: pointId, circle: circleId|arcId }
-//     { id?, kind: 'pierce',        point: pointId, curveSketchId, planeDatumId }
-//     { id?, kind: 'symmetric',     a: pointId, b: pointId, axis: lineId }
-//     { id?, kind: 'distance',           a: pointId, b: pointId, value: dim }
-//     { id?, kind: 'horizontalDistance', a: pointId, b: pointId, value: dim }   (signed b-a)
-//     { id?, kind: 'verticalDistance',   a: pointId, b: pointId, value: dim }   (signed b-a)
-//     { id?, kind: 'length',        line: lineId, value: dim }
-//     { id?, kind: 'radius',        circle: circleId|arcId, value: dim }
-//     { id?, kind: 'angle',         a: lineId, b: lineId, value: dim }  (degrees, a->b ccw)
-//   ]
-//   Any dimensional constraint may instead carry { driving: false } and
-//   omit value. It is then a measured reference dimension: the solver ignores
-//   it as an equation and measureSketchDimension reads the solved geometry.
-//   A dim is a finite number or an expression string; expression strings are
-//   resolved through options.resolveDimension so the caller supplies the same
-//   parameter evaluator the rest of the document uses.
-//
-// Solving is damped least squares (Levenberg-Marquardt) over the free point
-// coordinates and circle radii. Under-constrained sketches stay near their
-// current positions via a weak prior; they do not jump. Degrees of freedom
-// are reported from the rank of the hard-constraint Jacobian.
-
 const SOLVER_DEFAULTS = Object.freeze({
   tolerance: 1e-9,
   maxIterations: 150,
   rankTolerance: 1e-7,
 });
 
-// Diagnostics deliberately stop before analysis cost can grow with an
-// industrial-size sketch.  The solver still returns its normal residual
-// diagnostics when one of these limits is reached.
 const CONSTRAINT_DIAGNOSTIC_LIMITS = Object.freeze({
   maxComponents: 16,
   maxConstraintsPerComponent: 32,
@@ -62,8 +13,8 @@ const CONSTRAINT_DIAGNOSTIC_LIMITS = Object.freeze({
 });
 
 const POINT_KINDS = new Set(['point']);
-const CURVE_KINDS = new Set(['line', 'circle', 'arc']);
-const ENTITY_KINDS = new Set(['point', 'line', 'circle', 'arc', 'spline']);
+const CENTERED_KINDS = new Set(['circle', 'arc', 'ellipse']);
+const ENTITY_KINDS = new Set(['point', 'line', ...CENTERED_KINDS, 'spline']);
 
 const CONSTRAINT_ARITY = Object.freeze({
   coincident: ['a', 'b'],
@@ -179,7 +130,6 @@ function coincidencePathEntries(entries, startPointId, endPointId) {
   return [];
 }
 
-// --- structural validation -------------------------------------------------
 
 export function validateConstraintSketch(sketch) {
   const diagnostics = [];
@@ -228,11 +178,13 @@ export function validateConstraintSketch(sketch) {
       if (!(typeof entity.r === 'number' && Number.isFinite(entity.r) && entity.r > 0) && typeof entity.r !== 'string') {
         fail('CIRCLE_RADIUS_INVALID', label + ' needs r as a positive number or expression string.', { entityId: entity.id });
       }
-    } else if (entity.kind === 'arc') {
+    } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
       requireRef(entity, 'center', POINT_KINDS, label);
       requireRef(entity, 'a', POINT_KINDS, label);
       requireRef(entity, 'b', POINT_KINDS, label);
-      if (entity.a === entity.b) fail('ARC_DEGENERATE', label + ' endpoints must be distinct points.', { entityId: entity.id });
+      if (entity.kind === 'ellipse' && new Set([entity.center, entity.a, entity.b]).size !== 3) {
+        fail('ELLIPSE_DEGENERATE', label + ' requires a center and two distinct axis points.', { entityId: entity.id });
+      } else if (entity.a === entity.b) fail('ARC_DEGENERATE', label + ' endpoints must be distinct points.', { entityId: entity.id });
     } else if (entity.kind === 'spline') {
       const through = entity.through;
       if (!Array.isArray(through) || through.length < 2) {
@@ -240,8 +192,6 @@ export function validateConstraintSketch(sketch) {
       } else {
         for (let index = 0; index < through.length; index++) {
           requireRef({ ref: through[index] }, 'ref', POINT_KINDS, label + '.through[' + index + ']');
-          // A closed spline repeats its first point at the end; consecutive
-          // repeats are degenerate.
           if (index > 0 && through[index] === through[index - 1]) {
             fail('SPLINE_DEGENERATE', label + ' repeats point "' + through[index] + '" consecutively.', { entityId: entity.id });
           }
@@ -283,7 +233,8 @@ export function validateConstraintSketch(sketch) {
     } else if (kind === 'parallel' || kind === 'perpendicular' || kind === 'angle') {
       need('a', LINE_ONLY); need('b', LINE_ONLY);
     } else if (kind === 'tangent') {
-      need('a', TANGENT_A); need('b', ROUND_KINDS);
+      const a = need('a', TANGENT_A);
+      need('b', a?.kind === 'line' ? CENTERED_KINDS : ROUND_KINDS);
     } else if (kind === 'equal') {
       const a = need('a', EQUAL_KINDS); const b = need('b', EQUAL_KINDS);
       if (a && b) {
@@ -291,11 +242,11 @@ export function validateConstraintSketch(sketch) {
         if (aRound !== bRound) fail('EQUAL_MIXED', label + ' cannot equate a length with a radius.', { constraintIndex: index });
       }
     } else if (kind === 'concentric') {
-      need('a', ROUND_KINDS); need('b', ROUND_KINDS);
+      need('a', CENTERED_KINDS); need('b', CENTERED_KINDS);
     } else if (kind === 'midpoint' || kind === 'pointOnLine') {
       need('point', POINT_KINDS); need('line', LINE_ONLY);
     } else if (kind === 'pointOnCircle') {
-      need('point', POINT_KINDS); need('circle', ROUND_KINDS);
+      need('point', POINT_KINDS); need('circle', CENTERED_KINDS);
     } else if (kind === 'pierce') {
       need('point', POINT_KINDS);
       if (typeof constraint.curveSketchId !== 'string' || !constraint.curveSketchId) {
@@ -325,7 +276,6 @@ export function validateConstraintSketch(sketch) {
   return diagnostics;
 }
 
-// --- solve state -----------------------------------------------------------
 
 function buildSystem(sketch, options) {
   const resolve = options.resolveDimension || defaultResolveDimension;
@@ -333,8 +283,6 @@ function buildSystem(sketch, options) {
   const constraints = sketch.constraints || [];
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
 
-  // Union coincident points so shared corners solve as one node. This keeps
-  // the system small and makes loop extraction exact instead of tolerance-based.
   const parent = new Map();
   const find = (id) => {
     let root = id;
@@ -350,15 +298,11 @@ function buildSystem(sketch, options) {
     if (constraint.kind === 'coincident') {
       const ra = find(constraint.a); const rb = find(constraint.b);
       if (ra !== rb) parent.set(ra, rb);
-      continue; // handled structurally, not as a residual
+      continue;
     }
     mergedConstraints.push(constraint);
   }
 
-  // Diagnose incompatible fixed points before choosing a representative for
-  // the coincident cluster.  Entity ordering therefore cannot decide which
-  // fixed point is reported, and the diagnostic carries the exact shortest
-  // coincidence path that creates the conflict.
   const fixedByCluster = new Map();
   for (const entity of entities) {
     if (entity.kind !== 'point' || !entity.fixed) continue;
@@ -392,15 +336,8 @@ function buildSystem(sketch, options) {
     }
   }
 
-  // Free parameters: one (x, y) pair per point cluster root (unless a fixed
-  // point is in the cluster), plus one radius per circle.
   const clusterOf = (pointId) => find(pointId);
-  const clusters = new Map(); // root -> {x, y, fixed, fixedEntityId, index|-1}
-  // Cluster initialization is semantic, not document-order based. The lowest
-  // stable point id supplies an unconstrained cluster's initial value, and the
-  // lowest stable fixed-point id supplies a within-tolerance fixed anchor.
-  // Reordering entities or coincidence constraints must therefore produce the
-  // same exact solution bytes.
+  const clusters = new Map();
   const orderedPoints = entities
     .filter((entity) => entity.kind === 'point')
     .sort((left, right) => compareText(left.id, right.id));
@@ -432,7 +369,7 @@ function buildSystem(sketch, options) {
     cluster.index = params.length;
     params.push(cluster.x, cluster.y);
   }
-  const radii = new Map(); // circleId -> {index, value}
+  const radii = new Map();
   for (const entity of entities) {
     if (entity.kind !== 'circle') continue;
     const value = resolve(entity.r);
@@ -445,18 +382,25 @@ function buildSystem(sketch, options) {
   const py = (x, pointId) => { const c = clusters.get(clusterOf(pointId)); return c.fixed ? c.y : x[c.index + 1]; };
   const rOf = (x, circleId) => x[radii.get(circleId).index];
 
-  // Radius accessor that works for circles (parameter) and arcs (derived).
   const roundRadius = (x, entity) => entity.kind === 'circle'
     ? rOf(x, entity.id)
     : Math.hypot(px(x, entity.a) - px(x, entity.center), py(x, entity.a) - py(x, entity.center));
 
-  const residuals = []; // {constraint, eval(x, out)} pushing 1..2 values
+  const residuals = [];
   const pushResidual = (constraint, count, evaluate) => residuals.push({ constraint, count, evaluate });
 
-  // Arcs stay circular: |center-a| === |center-b|.
+  const axis = (x, entity, key) => [px(x, entity[key]) - px(x, entity.center), py(x, entity[key]) - py(x, entity.center)];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
   for (const entity of entities) {
-    if (entity.kind !== 'arc') continue;
     if (options.skipArcInternalIds?.has(entity.id)) continue;
+    if (entity.kind === 'ellipse') {
+      pushResidual({ kind: 'ellipse-perpendicular', id: entity.id }, 1, (x, out) => {
+        const a = axis(x, entity, 'a'), b = axis(x, entity, 'b');
+        out.push(dot(a, b) / Math.max(1e-12, Math.hypot(...a), Math.hypot(...b)));
+      });
+      continue;
+    }
+    if (entity.kind !== 'arc') continue;
     pushResidual({ kind: 'arc-internal', id: entity.id }, 1, (x, out) => {
       const cx = px(x, entity.center), cy = py(x, entity.center);
       out.push(Math.hypot(px(x, entity.a) - cx, py(x, entity.a) - cy)
@@ -490,8 +434,6 @@ function buildSystem(sketch, options) {
       const a = byId.get(constraint.a), b = byId.get(constraint.b);
       const x0 = Float64Array.from(params);
       if (a.kind === 'line') {
-        // Which side the circle sits on is decided by the input configuration,
-        // so solving is deterministic and the circle never flips across.
         const d0 = dir(x0, a);
         const signed0 = (d0[0] * (py(x0, b.center) - py(x0, a.a)) - d0[1] * (px(x0, b.center) - px(x0, a.a))) / norm(d0);
         const sign = signed0 >= 0 ? 1 : -1;
@@ -499,7 +441,11 @@ function buildSystem(sketch, options) {
           const d = dir(x, a);
           const cxv = px(x, b.center) - px(x, a.a);
           const cyv = py(x, b.center) - py(x, a.a);
-          out.push((d[0] * cyv - d[1] * cxv) / norm(d) - sign * roundRadius(x, b));
+          const normal = [-d[1] / norm(d), d[0] / norm(d)];
+          const radius = b.kind === 'ellipse'
+            ? Math.hypot(dot(normal, axis(x, b, 'a')), dot(normal, axis(x, b, 'b')))
+            : roundRadius(x, b);
+          out.push(normal[0] * cxv + normal[1] * cyv - sign * radius);
         });
       } else {
         const gap0 = Math.hypot(px(x0, b.center) - px(x0, a.center), py(x0, b.center) - py(x0, a.center));
@@ -542,8 +488,12 @@ function buildSystem(sketch, options) {
     } else if (kind === 'pointOnCircle') {
       const circle = byId.get(constraint.circle);
       pushResidual(constraint, 1, (x, out) => {
-        out.push(Math.hypot(px(x, constraint.point) - px(x, circle.center),
-                            py(x, constraint.point) - py(x, circle.center)) - roundRadius(x, circle));
+        const offset = [px(x, constraint.point) - px(x, circle.center), py(x, constraint.point) - py(x, circle.center)];
+        if (circle.kind === 'ellipse') {
+          const a = axis(x, circle, 'a'), b = axis(x, circle, 'b');
+          const aa = Math.max(1e-24, dot(a, a)), bb = Math.max(1e-24, dot(b, b));
+          out.push((Math.hypot(dot(offset, a) / aa, dot(offset, b) / bb) - 1) * Math.sqrt(Math.min(aa, bb)));
+        } else out.push(Math.hypot(...offset) - roundRadius(x, circle));
       });
     } else if (kind === 'pierce') {
       if (typeof options.resolvePierce !== 'function') {
@@ -635,7 +585,6 @@ function numericJacobian(system, x, baseValues) {
 }
 
 function solveNormalEquations(jtj, rhs) {
-  // Cholesky with diagonal jitter fallback; deterministic.
   const n = rhs.length;
   const a = jtj.map((row) => row.slice());
   const b = rhs.slice();
@@ -699,10 +648,6 @@ function jacobianRank(jacobian, tolerance) {
   return rank;
 }
 
-// Identify which scalar parameters can move in the local null space of the
-// hard-constraint Jacobian. A pivot is not automatically fixed: in x - y = 0,
-// both x and y can still translate together. Reducing all pivot rows exposes
-// that dependency without running one additional rank solve per parameter.
 function jacobianParameterMobility(jacobian, parameterCount, tolerance) {
   if (parameterCount === 0) return [];
   if (!jacobian.length) return Array(parameterCount).fill(true);
@@ -754,7 +699,7 @@ function entityParameterIndexes(entity, system) {
     addPoint(entity.center);
     const radius = system.radii.get(entity.id);
     if (radius) indexes.add(radius.index);
-  } else if (entity.kind === 'arc') {
+  } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
     addPoint(entity.center);
     addPoint(entity.a);
     addPoint(entity.b);
@@ -778,7 +723,7 @@ function collectEntityInfluenceKeys(entityId, byId, keys, visiting = new Set()) 
   } else if (entity.kind === 'circle') {
     collectEntityInfluenceKeys(entity.center, byId, keys, visiting);
     keys.add('radius:' + entityId);
-  } else if (entity.kind === 'arc') {
+  } else if (entity.kind === 'arc' || entity.kind === 'ellipse') {
     collectEntityInfluenceKeys(entity.center, byId, keys, visiting);
     collectEntityInfluenceKeys(entity.a, byId, keys, visiting);
     collectEntityInfluenceKeys(entity.b, byId, keys, visiting);
@@ -797,9 +742,6 @@ function constraintInfluenceKeys(constraint, byId) {
     keys.add('pierce-curve:' + String(constraint.curveSketchId || 'missing'));
     keys.add('pierce-plane:' + String(constraint.planeDatumId || 'missing'));
   }
-  // A valid constraint always references geometry.  This key keeps malformed
-  // or future zero-reference constraints isolated instead of joining them by
-  // accident.
   if (!keys.size) keys.add('constraint-kind:' + (constraint?.kind || 'unknown'));
   return keys;
 }
@@ -856,8 +798,6 @@ function diagnoseConflictSets(sketch, settings) {
     return resultIsConstraintConflict(solveSketchInternal(candidate, settings, false));
   };
 
-  // If geometry-internal equations are already inconsistent, no user
-  // constraint set can truthfully be blamed.
   if (oracle([])) return { groups: [], truncated, oracleSolves, baseGeometryInconsistent: true };
 
   const groups = [];
@@ -878,8 +818,6 @@ function diagnoseConflictSets(sketch, settings) {
 
       let candidate = remaining.slice();
       let minimal = true;
-      // Canonical reverse deletion retains the lexically earliest valid
-      // explanation when more than one inclusion-minimal set exists.
       for (const entry of [...candidate].reverse()) {
         const trial = candidate.filter((other) => other !== entry);
         const trialConflicts = oracle(trial);
@@ -1078,10 +1016,6 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
   const x = Float64Array.from(system.params);
   const n = x.length;
 
-  // Damped least squares. The damping term keeps every step minimal-norm,
-  // which is what makes under-constrained sketches settle near their input
-  // instead of drifting; no explicit prior is needed (a prior would bias the
-  // converged solution away from exactly satisfying the constraints).
   let lambda = 1e-4;
   let iterations = 0;
   let evaluation = evaluateResiduals(system, x);
@@ -1095,24 +1029,29 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
     const m = evaluation.values.length;
     const jtj = Array.from({ length: n }, () => new Float64Array(n));
     const rhs = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      // JᵀJ is symmetric. Preserve each dot product's accumulation order,
-      // compute it once, and reuse the result in the transposed cell.
-      for (let j = i; j < n; j++) {
-        let sum = 0;
-        for (let row = 0; row < m; row++) sum += jacobian[row][i] * jacobian[row][j];
-        jtj[i][j] = sum;
-        jtj[j][i] = sum;
+    const activeColumns = [];
+    for (let row = 0; row < m; row++) {
+      const derivatives = jacobian[row];
+      activeColumns.length = 0;
+      for (let column = 0; column < n; column++) {
+        if (derivatives[column] !== 0) activeColumns.push(column);
       }
-      let g = 0;
-      for (let row = 0; row < m; row++) g += jacobian[row][i] * evaluation.values[row];
-      rhs[i] = -g;
+      for (let left = 0; left < activeColumns.length; left++) {
+        const i = activeColumns[left];
+        const derivative = derivatives[i];
+        rhs[i] += derivative * evaluation.values[row];
+        for (let right = left; right < activeColumns.length; right++) {
+          const j = activeColumns[right];
+          jtj[i][j] += derivative * derivatives[j];
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      rhs[i] = -rhs[i];
+      for (let j = i + 1; j < n; j++) jtj[j][i] = jtj[i][j];
     }
     let accepted = false;
     for (let inner = 0; inner < 8 && !accepted; inner++) {
-      // Marquardt scaling plus an absolute floor: parameters no constraint
-      // touches get a well-conditioned identity block (and a zero gradient,
-      // so they simply do not move).
       const damped = jtj.map((row, i) => {
         const copy = row.slice();
         copy[i] += lambda * copy[i] + lambda;
@@ -1141,12 +1080,6 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
   const maxResidual = evaluation.values.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
   const converged = maxResidual < Math.max(settings.tolerance, 1e-7);
 
-  // Live direct manipulation needs the same nonlinear residual solve, but it
-  // does not need a second full Jacobian plus rank, null-space mobility, and
-  // bounded diagnostic oracles for every pointer sample.  The ordinary
-  // solveSketch path keeps all of that analysis; solveSketchPreview below is
-  // deliberately geometry-only and callers must run a full solve before
-  // committing authored state.
   const jacobian = analyzeDefinition ? numericJacobian(system, x, evaluation.values) : [];
   const rank = analyzeDefinition ? jacobianRank(jacobian, settings.rankTolerance) : null;
   const dof = analyzeDefinition ? Math.max(0, n - rank) : null;
@@ -1236,7 +1169,6 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
     });
   }
 
-  // Write solved coordinates back into entity copies.
   const solvedEntities = (sketch.entities || []).map((entity) => {
     if (entity.kind === 'point') {
       const cluster = system.clusters.get(system.clusterOf(entity.id));
@@ -1251,6 +1183,14 @@ function solveSketchInternal(sketch, options = {}, analyzeConstraints = true, an
     return { ...entity };
   });
 
+  for (const entity of solvedEntities) {
+    if (entity.kind !== 'ellipse') continue;
+    const length = key => Math.hypot(system.px(x, entity[key]) - system.px(x, entity.center), system.py(x, entity[key]) - system.py(x, entity.center));
+    if (!(length('a') > 1e-7 && length('b') > 1e-7)) {
+      diagnostics.push({ code: 'ELLIPSE_DEGENERATE', severity: 'error', entityId: entity.id, message: 'Both ellipse axes must have positive length.' });
+      return { status: 'invalid', entities: solvedEntities, diagnostics };
+    }
+  }
   return {
     status: converged ? 'ok' : 'inconsistent',
     entities: solvedEntities,
@@ -1273,11 +1213,6 @@ export function solveSketch(sketch, options = {}) {
   return solveSketchInternal(sketch, options, true);
 }
 
-// Geometry-only solve for transient interaction previews.  This is not a
-// completion or document-validation API: it intentionally omits DOF/rank,
-// entity-definition state, redundancy analysis, and conflict-set isolation.
-// A caller that persists its result must validate the settled sketch through
-// solveSketch first.
 export function solveSketchPreview(sketch, options = {}) {
   return solveSketchInternal(sketch, options, false, false);
 }
@@ -1344,11 +1279,7 @@ export function sketchDof(sketch, options = {}) {
   };
 }
 
-// --- profile extraction ----------------------------------------------------
 
-// Turns solved entities into closed loops the kernel can sweep: circles become
-// standalone round loops; lines and arcs chain end-to-end (coincidence is by
-// shared or coincident-merged point ids, never by distance tolerance).
 export function constraintSketchToLoops(sketch, options = {}) {
   const solved = options.presolved || solveSketch(sketch, options);
   if (solved.status === 'invalid') return { status: 'invalid', loops: [], diagnostics: solved.diagnostics };
@@ -1374,6 +1305,12 @@ export function constraintSketchToLoops(sketch, options = {}) {
   const loops = [];
   const diagnostics = [];
   for (const entity of entities) {
+    if (entity.kind === 'ellipse' && !entity.construction) {
+      const center = at(entity.center), a = at(entity.a), b = at(entity.b);
+      loops.push({ kind: 'ellipse', entityId: entity.id, center,
+        rx: Math.hypot(a[0] - center[0], a[1] - center[1]), ry: Math.hypot(b[0] - center[0], b[1] - center[1]),
+        rotation: Math.atan2(a[1] - center[1], a[0] - center[0]) * 180 / Math.PI });
+    }
     if (entity.kind === 'circle' && !entity.construction) {
       loops.push({
         kind: 'circle',
@@ -1388,7 +1325,7 @@ export function constraintSketchToLoops(sketch, options = {}) {
     ? (end === 'a' ? segment.through[0] : segment.through[segment.through.length - 1])
     : segment[end];
   const segments = entities.filter((entity) => (entity.kind === 'line' || entity.kind === 'arc' || entity.kind === 'spline') && !entity.construction);
-  const bySocket = new Map(); // cluster root -> [{segment, end: 'a'|'b'}]
+  const bySocket = new Map();
   for (const segment of segments) {
     for (const end of ['a', 'b']) {
       const root = find(endPoint(segment, end));
@@ -1409,7 +1346,6 @@ export function constraintSketchToLoops(sketch, options = {}) {
       const exitEnd = find(endPoint(current, 'a')) === entrySocket ? 'b' : 'a';
       chain.push({ segment: current, reversed: exitEnd === 'a' });
       const exitSocket = find(endPoint(current, exitEnd));
-      // A closed spline is a loop all by itself (its two sockets coincide).
       const selfClosed = chain.length === 1 && current.kind === 'spline'
         && find(endPoint(current, 'a')) === find(endPoint(current, 'b'));
       if (chain.length > 1 || segments.length === 1 || selfClosed) {
@@ -1450,13 +1386,6 @@ export function constraintSketchToLoops(sketch, options = {}) {
   return { status: diagnostics.length ? 'invalid' : 'ok', loops, diagnostics, solved };
 }
 
-// --- spline geometry --------------------------------------------------------
-// Splines interpolate their through-points with a uniform Catmull-Rom curve,
-// expressed as cubic Bezier segments so the exact kernel path and every
-// display sampler trace the SAME curve. A closed spline repeats its first
-// point id at the end of `through`; tangents then wrap around the loop.
-// (studio-kernel.worker.js carries a twin of catmullRomBeziers — keep them
-// in sync.)
 
 export function catmullRomBeziers(points) {
   const closed = points.length > 2

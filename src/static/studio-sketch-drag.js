@@ -37,7 +37,7 @@ function deepFreeze(value, seen = new Set()) {
 function entityPointReferences(entity) {
   if (entity.kind === 'line') return [entity.a, entity.b];
   if (entity.kind === 'circle') return [entity.center];
-  if (entity.kind === 'arc') return [entity.center, entity.a, entity.b];
+  if (entity.kind === 'arc' || entity.kind === 'ellipse') return [entity.center, entity.a, entity.b];
   if (entity.kind === 'spline') return entity.through || [];
   return [];
 }
@@ -265,10 +265,6 @@ function solveTransient(componentSketch, handle, target, solveOptions, tolerance
     return withProjectionEvidence(hardResult, handle, currentTarget, target, false);
   }
 
-  // A point with fewer than two free coordinates cannot generally land on the
-  // raw cursor.  Seed it at the request without fixing either coordinate, then
-  // solve only the authored constraints.  The second solve is the exact
-  // constraint-manifold projection used for display and settlement.
   let projectedResult = null;
   let projectedTarget = null;
   let movement = 0;
@@ -360,14 +356,9 @@ function mergeSolvedEntities(
           merged[index] = { ...clone(baseline), solvedR: solved.solvedR };
         }
       }
-      // Lines, arcs, and splines retain stable references; their point
-      // geometry is read through the independently replaced point entries.
     }
     return merged;
   }
-  // Keep result ownership independent without paying one structured-clone
-  // invocation per entity on every pointer sample. One array clone preserves
-  // the same deep-copy contract; indexed patching touches only solved geometry.
   const merged = clone(baselineEntities || []);
   for (const solved of solvedEntities || []) {
     const index = entityIndex(entityIndexById, solved.id);

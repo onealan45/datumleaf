@@ -1,28 +1,5 @@
 import { derivePersistentVertexNames } from './studio-topology-vertices.js';
 
-// Topological naming for the CAD Studio v5 evaluator.
-//
-// Implements the reference contract of CAD_STUDIO_V5_COMPLEX_MODELING_SPEC.md §18:
-// topology created by a feature receives a persistent provenance name, and every
-// downstream operation propagates names through OCCT shape history
-// (Modified/Generated/IsDeleted on the raw builders). Stored references resolve
-// name-first without signature fallback; only unnamed signature references may use
-// geometric-signature matching.
-//
-// A name table is an array of { name, face } entries where `face` is a replicad
-// Face wrapper whose TopoDS handle stays valid for the lifetime of the owning
-// body result (cache entries carry their tables; dispose together). Imported
-// exact bodies may additionally own `explicitEdgeTable` and
-// `explicitVertexTable` arrays. Those tables carry registry-backed opaque
-// names which must never be replaced by face-incidence or coordinate guesses.
-//
-// Face names:
-//   F<featureId>:cap:start / F<featureId>:cap:end      extrude caps
-//   F<featureId>:side:<entityId>                        lateral face of a sketch entity
-//   F<featureId>:blend:<edgeName>                       fillet/chamfer face from an edge
-//   body:<toolBodyId>/<name>                            face arriving via a boolean body op
-//   <name>#<k>                                          deterministic split disambiguator
-// Edge names: E(<faceNameA>|<faceNameB>)[#<k>], canonical lexicographic face order.
 
 export const TOPOLOGY_NAMING_ERROR_CODES = Object.freeze({
   ambiguousIdentity: 'TOPOLOGY_NAMING_AMBIGUOUS_IDENTITY',
@@ -38,10 +15,6 @@ export class TopologyNamingError extends Error {
   }
 }
 
-// A persistent suffix needs authoritative construction provenance. Geometry can
-// be useful diagnostic evidence, but it cannot decide which exact subshape owns
-// #0 or #1 because dimensional edits can reverse that order. Refuse every
-// multi-candidate suffix group instead of guessing.
 export function strictTopologySuffixOrder(baseName, candidates, _keyOf, topologyKind = 'topology') {
   if (candidates.length > 1) {
     throw new TopologyNamingError(
@@ -64,21 +37,19 @@ export function createStudioTopoNaming(rc) {
 
   const safeDelete = (value) => { try { value?.delete(); } catch {} };
 
-  // ---- OCCT list + history helpers -------------------------------------------
 
-  // TopTools_ListOfShape has no bound iterator; Assign-copy and drain so the
-  // builder's internal history list stays intact (verified empirically).
-  // Takes ownership of `list` (the embind copy returned by Modified/Generated)
-  // and frees it; the returned TopoDS_Shape copies are owned by the caller,
-  // who must safeDelete each after use.
   function drainList(list) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
+    let assigned = null;
     try {
-      copy.Assign(list);
+      assigned = copy.Assign(list);
       while (copy.Size() > 0) { shapes.push(copy.First_1()); copy.RemoveFirst(); }
-    } finally { safeDelete(copy); safeDelete(list); }
+    } catch (error) {
+      shapes.forEach(safeDelete);
+      throw error;
+    } finally { safeDelete(assigned); safeDelete(copy); safeDelete(list); }
     return shapes;
   }
 
@@ -97,7 +68,6 @@ export function createStudioTopoNaming(rc) {
     },
   });
 
-  // ---- vector helpers --------------------------------------------------------
 
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -108,9 +78,6 @@ export function createStudioTopoNaming(rc) {
   const POSITION_TOLERANCE = 1e-4;
   const DIRECTION_TOLERANCE = 1 - 1e-6;
 
-  // Replicad's public `.faces` / `.edges` accessors deduplicate by HashCode.
-  // HashCode is a display/session identifier, not exact identity. Traverse the
-  // OCCT topology directly and deduplicate only with TopoDS_Shape::IsSame.
   function exactSubshapeWrappers(shape, kind) {
     const shapeKind = kind === 'face'
       ? oc.TopAbs_ShapeEnum.TopAbs_FACE
@@ -123,17 +90,20 @@ export function createStudioTopoNaming(rc) {
       oc.TopAbs_ShapeEnum.TopAbs_SHAPE,
     );
     const wrappers = [];
+    const exactShapes = new Map();
     try {
       while (explorer.More()) {
         let current = null;
         let wrapper = null;
         try {
           current = explorer.Current();
-          wrapper = rc.cast(current);
-          if (wrappers.some((candidate) => candidate.wrapped.IsSame(wrapper.wrapped))) {
-            safeDelete(wrapper);
-          } else {
+          const key = current.HashCode(2147483647);
+          const bucket = exactShapes.get(key) || [];
+          if (!bucket.some((candidate) => candidate.IsSame(current))) {
+            wrapper = rc.cast(current);
             wrappers.push(wrapper);
+            bucket.push(wrapper.wrapped);
+            exactShapes.set(key, bucket);
             wrapper = null;
           }
         } finally {
@@ -156,9 +126,21 @@ export function createStudioTopoNaming(rc) {
   const exactVertices = (shape) => exactSubshapeWrappers(shape, 'vertex');
   const disposeWrappers = (wrappers) => { for (const wrapper of wrappers || []) safeDelete(wrapper); };
 
-  function exactEntryName(candidate, table, wrapperKey, topologyKind) {
+  function exactIndex(values, wrappedOf = (value) => value.wrapped) {
+    const buckets = new Map();
+    for (const value of values) {
+      const key = wrappedOf(value).HashCode(2147483647);
+      const bucket = buckets.get(key) || [];
+      bucket.push(value);
+      buckets.set(key, bucket);
+    }
+    return (wrapped) => (buckets.get(wrapped.HashCode(2147483647)) || [])
+      .filter((candidate) => wrappedOf(candidate).IsSame(wrapped));
+  }
+
+  function exactEntryName(candidate, table, wrapperKey, topologyKind, resolve = null) {
     const candidateWrapped = candidate?.wrapped || candidate;
-    const matches = (table || []).filter((entry) => {
+    const matches = resolve ? resolve(candidateWrapped) : (table || []).filter((entry) => {
       try { return entry[wrapperKey].wrapped.IsSame(candidateWrapped); } catch { return false; }
     });
     if (!matches.length) return null;
@@ -178,7 +160,6 @@ export function createStudioTopoNaming(rc) {
     return names[0];
   }
 
-  // ---- name tables -----------------------------------------------------------
 
   function disposeTable(table) {
     for (const entry of table || []) safeDelete(entry.face);
@@ -193,7 +174,8 @@ export function createStudioTopoNaming(rc) {
     table.diagnostics = [...(sourceTable?.diagnostics || [])];
     try {
       const names = new Set();
-      const claimed = [];
+      const claimed = new Set();
+      const resolve = exactIndex(candidates);
       for (const entry of sourceTable || []) {
         if (typeof entry?.name !== 'string' || !entry.name || names.has(entry.name) || !entry?.[wrapperKey]?.wrapped) {
           throw new TopologyNamingError(
@@ -202,9 +184,8 @@ export function createStudioTopoNaming(rc) {
             { reason: 'invalid-explicit-table-entry', topologyKind: kind },
           );
         }
-        const matches = candidates.filter((candidate) =>
-          candidate.wrapped.IsSame(entry[wrapperKey].wrapped));
-        if (matches.length !== 1 || claimed.some((candidate) => candidate.wrapped.IsSame(matches[0].wrapped))) {
+        const matches = resolve(entry[wrapperKey].wrapped);
+        if (matches.length !== 1 || claimed.has(matches[0])) {
           throw new TopologyNamingError(
             TOPOLOGY_NAMING_ERROR_CODES.ambiguousIdentity,
             'An explicit persistent ' + kind + ' name does not own exactly one exact subshape.',
@@ -217,10 +198,10 @@ export function createStudioTopoNaming(rc) {
           );
         }
         names.add(entry.name);
-        claimed.push(matches[0]);
+        claimed.add(matches[0]);
         table.push({ name: entry.name, [wrapperKey]: matches[0].clone() });
       }
-      return table;
+      return { table, complete: table.length === candidates.length };
     } catch (error) {
       for (const entry of table) safeDelete(entry[wrapperKey]);
       throw error;
@@ -231,25 +212,9 @@ export function createStudioTopoNaming(rc) {
 
   const stripSplitSuffix = (name) => name.replace(/#\d+$/, '');
 
-  // Propagate a name table through a history-reporting builder. `tables` is
-  // ordered by precedence: the boolean target's names come before tool names, so
-  // retained target faces win coincident-face merges (spec §18).
-  //
-  // Two-phase: first collect (inputName -> outputFace) pairs from the history
-  // (Modified outputs, an operation-specific Generated fallback, or IsSame
-  // survival for untouched faces), then resolve
-  // per output face:
-  //   - one contributor: keep its name;
-  //   - several contributors that are #k siblings of one base (a seam-split
-  //     surface re-unified by SimplifyResult): the base name;
-  //   - genuinely different contributors (coincident faces merged): the
-  //     highest-precedence contributor wins;
-  // and finally re-suffix #k (by quantized centroid) when one name still maps
-  // to several output faces (a split). Consumes nothing; caller disposes input
-  // tables afterwards.
   function propagateTables(history, tables, resultShape, options = {}) {
-    const pairs = []; // { name, order, output: replicad Face }
-    const outputRegistry = []; // unique output faces (replicad wrappers)
+    const pairs = [];
+    const outputRegistry = [];
     const registerOutput = (topoShape) => {
       let found = outputRegistry.find((candidate) => candidate.wrapped.IsSame(topoShape));
       if (!found) { found = rc.cast(topoShape); outputRegistry.push(found); }
@@ -278,13 +243,11 @@ export function createStudioTopoNaming(rc) {
             }
             continue;
           }
-          // Untouched faces keep their exact TopoDS identity in the result.
           const survivor = facesOfResult().find((candidate) => candidate.wrapped.IsSame(topo));
           if (survivor) pairs.push({ name, order, output: registerOutput(survivor.wrapped) });
         }
       }
-      // Resolve one candidate name per distinct exact output face.
-      const candidates = []; // { name, output }
+      const candidates = [];
       for (const output of outputRegistry) {
         const contributors = pairs.filter((pair) => pair.output === output).sort((a, b) => a.order - b.order);
         const uniqueNames = [...new Set(contributors.map((pair) => pair.name))];
@@ -297,9 +260,6 @@ export function createStudioTopoNaming(rc) {
         }
         candidates.push({ name, output });
       }
-      // A single persistent input name splitting into several exact outputs has
-      // no identity until the operation supplies more provenance. Omit that
-      // whole group and expose a structured diagnostic; never order by geometry.
       const byName = new Map();
       for (const candidate of candidates) {
         if (!byName.has(candidate.name)) byName.set(candidate.name, []);
@@ -387,9 +347,6 @@ export function createStudioTopoNaming(rc) {
         sourceNames.add(entry.name);
         sourceShapes.push(source);
 
-        // Exact survival is stronger evidence than Modified history. Offset
-        // builders can retain an outer boundary IsSame while also reporting a
-        // newly created inner boundary from that source subshape.
         const survivors = resultCandidates.filter((candidate) =>
           candidate.wrapped.IsSame(source.wrapped));
         if (survivors.length > 1) {
@@ -449,11 +406,6 @@ export function createStudioTopoNaming(rc) {
         if (!output) {
           const generated = history.generated(source.wrapped);
           for (const raw of generated) safeDelete(raw);
-          // Generated topology is new topology. It never inherits the opaque
-          // identity of the consumed input edge or vertex. Likewise, when a
-          // builder supplies neither IsSame survival nor one Modified result,
-          // the opaque name is retired; derived result provenance may name the
-          // replacement, but the old identity is never guessed onto it.
           continue;
         }
         if (claimedOutputs.some((candidate) => candidate.wrapped.IsSame(output.wrapped))) {
@@ -553,11 +505,7 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // ---- shape modifiers with history -----------------------------------------
 
-  // Mirrors replicad's rigid/uniform transform path (copy=true) while retaining
-  // BRepBuilderAPI_Transform long enough to map every named input face through
-  // its Modified history.
   function transformWithNames(shape, transformation, faceTable) {
     let builder = null;
     let rawResult = null;
@@ -602,9 +550,6 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // Mirrors Shape.draft exactly: degrees at the public boundary, a neutral
-  // plane normal as pull direction, and BRepOffsetAPI_DraftAngle history for
-  // both selected and adjacent faces.
   function draftWithNames(shape, selectedFaces, faceTable, angleDegrees, neutralPlane) {
     let builder = null;
     let origin = null;
@@ -652,8 +597,6 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // Mirrors Shape.shell exactly. `thickness` retains replicad's public sign
-  // convention; MakeThickSolidByJoin receives its negation.
   function shellWithNames(shape, selectedFaces, faceTable, thickness, tolerance = 1e-3) {
     let builder = null;
     let facesToRemove = null;
@@ -683,20 +626,12 @@ export function createStudioTopoNaming(rc) {
       safeDelete(rawResult);
       rawResult = null;
       if (!resultShape) throw new Error('Could not shell as a 3d shape');
-      // A removed opening face may appear in Modified history as a newly made
-      // rim face. That rim is not the old face, so its old persistent name must
-      // disappear. Unselected walls still propagate through Modified/IsSame;
-      // generated offset and rim topology stays unnamed until it receives its
-      // own feature-derived provenance scheme.
       const survivingTable = (faceTable || []).filter(({ face }) =>
         !selectedFaces.some((selected) => selected.wrapped.IsSame(face.wrapped)));
       survivingTable.diagnostics = [...(faceTable?.diagnostics || [])];
       const history = historyOf(builder, true);
       const names = propagateTables(history, [survivingTable], resultShape);
       try {
-        // Opening faces are excluded only from face-name propagation. Their
-        // boundary E/V identities still survive when OCCT retains them exactly
-        // or reports one authoritative Modified result.
         attachExplicitTopology(names, history, [faceTable], resultShape);
       } catch (error) {
         disposeTable(names);
@@ -714,22 +649,20 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // ---- booleans with history -------------------------------------------------
 
-  // Mirrors replicad's fuse/cut/intersect (same builders, same SimplifyResult
-  // call) but keeps the builder long enough to read its history.
   function booleanWithNames(kind, targetShape, toolShape, targetTable, toolTable) {
     const progress = new oc.Message_ProgressRange_1();
     let builder = null;
     let resultShape = null;
+    let rawResult = null;
     try {
       builder =
         kind === 'fuse' ? new oc.BRepAlgoAPI_Fuse_3(targetShape.wrapped, toolShape.wrapped, progress)
         : kind === 'cut' ? new oc.BRepAlgoAPI_Cut_3(targetShape.wrapped, toolShape.wrapped, progress)
         : new oc.BRepAlgoAPI_Common_3(targetShape.wrapped, toolShape.wrapped, progress);
-      builder.Build(progress);
       builder.SimplifyResult(true, true, 1e-3);
-      resultShape = rc.cast(builder.Shape());
+      rawResult = builder.Shape();
+      resultShape = rc.cast(rawResult);
       if (!resultShape) throw new Error('Could not ' + kind + ' as a 3d shape');
       const history = historyOf(builder, true);
       const names = propagateTables(history, [targetTable, toolTable], resultShape);
@@ -744,15 +677,14 @@ export function createStudioTopoNaming(rc) {
       safeDelete(resultShape);
       throw error;
     } finally {
+      safeDelete(rawResult);
       safeDelete(builder);
       safeDelete(progress);
     }
   }
 
-  // ---- creation naming for extrusions ---------------------------------------
 
   function planeGeometry(face) {
-    // Exact plane parameters of a planar face.
     const center = face.center;
     const normal = face.normalAt();
     try {
@@ -808,16 +740,6 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // Assign creation names to the faces of a freshly built extrude/cut solid.
-  // `context` carries exact construction knowledge:
-  //   featureId, entities (non-construction exact sketch entities),
-  //   toWorld(point2d) -> 3D point on the sketch plane, sweepDirection (unit),
-  //   capOffsets: [startOffset, endOffset] along sweepDirection from the sketch
-  //   plane's origin projection.
-  // Any ambiguity (a face matching several entities or several faces matching
-  // one entity) leaves that topology unnamed. Schema-5 serialization then emits
-  // TOPOLOGY_PERSISTENCE_INCOMPLETE, and named references never fall back to a
-  // geometric signature.
   function creationNamesForSweep(solidShape, context) {
     const { featureId, entities, toWorld, sweepDirection, capOffsets } = context;
     const names = [];
@@ -826,11 +748,15 @@ export function createStudioTopoNaming(rc) {
     const claimed = new Set();
     const planeOrigin = toWorld([0, 0]);
     try {
-      // Caps: planar faces whose normal is parallel to the sweep direction.
+      const surfaceByFace = new Map(faces.map((face) => {
+        const type = face.geomType;
+        return [face, { type, geometry: type === 'PLANE' ? planeGeometry(face) : type === 'CYLINDRE' ? cylinderGeometry(face) : null }];
+      }));
       const capCandidates = [];
       for (const face of faces) {
-        if (face.geomType !== 'PLANE') continue;
-        const { origin, normal } = planeGeometry(face);
+        const surface = surfaceByFace.get(face);
+        if (surface.type !== 'PLANE') continue;
+        const { origin, normal } = surface.geometry;
         if (Math.abs(dot(normal, sweepDirection)) < DIRECTION_TOLERANCE) continue;
         capCandidates.push({ face, offset: dot(sub(origin, planeOrigin), sweepDirection) });
       }
@@ -843,12 +769,6 @@ export function createStudioTopoNaming(rc) {
         }
       }
 
-      // Side faces: each swept entity produces one lateral face whose surface we
-      // can predict exactly. Entities arrive pre-evaluated:
-      //   { kind: 'line', id, a2: [x, y], b2: [x, y] }
-      //   { kind: 'circle' | 'arc', id, center2: [x, y], radius }
-      // A face matching several entities, or several faces matching one entity,
-      // stays unnamed.
       const sideMatches = new Map();
       for (const entity of entities) {
         let matches = [];
@@ -859,19 +779,13 @@ export function createStudioTopoNaming(rc) {
           if (norm(segment) < POSITION_TOLERANCE) continue;
           const expectedNormal = normalize(cross(normalize(segment), sweepDirection));
           matches = faces.filter((face) => {
-            if (face.geomType !== 'PLANE' || claimed.has(face)) return false;
-            const { origin, normal } = planeGeometry(face);
+            const surface = surfaceByFace.get(face);
+            if (surface.type !== 'PLANE' || claimed.has(face)) return false;
+            const { origin, normal } = surface.geometry;
             if (Math.abs(dot(normal, expectedNormal)) < DIRECTION_TOLERANCE) return false;
             return Math.abs(dot(sub(start, origin), normal)) < POSITION_TOLERANCE
               && Math.abs(dot(sub(end, origin), normal)) < POSITION_TOLERANCE;
           });
-          // Concave profiles can contain disconnected, collinear boundary
-          // segments (for example the two outer flange edges of a channel).
-          // Their lateral faces share one support plane, so plane membership
-          // alone is deliberately ambiguous. Resolve only from the complete
-          // authored sweep envelope for this semantic segment; this remains
-          // construction provenance and never orders faces by a geometry
-          // signature or traversal index.
           if (matches.length > 1) {
             const corners = [start, end].flatMap((point) => capOffsets.map((offset) => [
               point[0] + sweepDirection[0] * offset,
@@ -885,9 +799,9 @@ export function createStudioTopoNaming(rc) {
           const center = toWorld(entity.center2);
           if (!(entity.radius > 0)) continue;
           matches = faces.filter((face) => {
-            // replicad reports cylindrical surfaces as 'CYLINDRE'.
-            if (face.geomType !== 'CYLINDRE' || claimed.has(face)) return false;
-            const cylinder = cylinderGeometry(face);
+            const surface = surfaceByFace.get(face);
+            if (surface.type !== 'CYLINDRE' || claimed.has(face)) return false;
+            const cylinder = surface.geometry;
             if (!cylinder) return false;
             return Math.abs(cylinder.radius - entity.radius) < POSITION_TOLERANCE
               && Math.abs(dot(cylinder.axisDirection, sweepDirection)) > DIRECTION_TOLERANCE
@@ -898,10 +812,6 @@ export function createStudioTopoNaming(rc) {
         }
         if (matches.length) sideMatches.set(entity.id, matches);
       }
-      // A face claimed by two entities is genuinely ambiguous (coincident
-      // geometry) — drop it everywhere. An entity owning several faces of its
-      // own surface (a cylinder split at the seam) is normal only when the
-      // geometric ordering key is unique.
       const faceUses = new Map();
       for (const matches of sideMatches.values()) {
         for (const face of matches) faceUses.set(face, (faceUses.get(face) || 0) + 1);
@@ -924,6 +834,7 @@ export function createStudioTopoNaming(rc) {
         names.push({ name: baseName, face: unambiguous[0].clone() });
         claimed.add(unambiguous[0]);
       }
+      attachSweepEndpointProvenance(solidShape, names, context);
       return names;
     } catch (error) {
       disposeTable(names);
@@ -933,19 +844,105 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // ---- edge naming and reference resolution ---------------------------------
 
-  // Derive the edge name table from exact face incidence. An ordinary edge
-  // bounded by two named faces is E(a|b). A periodic face seam is incident to
-  // one named face on both sides and is E(a|a). Several exact edges sharing one
-  // incidence key remain ambiguous without additional construction provenance,
-  // so the whole group is omitted.
+  function attachSweepEndpointProvenance(shape, faceTable, context) {
+    const source = context.profileSource;
+    if (!source?.sketchId || !Array.isArray(source.entities)) return;
+    const points = new Map(source.entities.filter(entity => entity.kind === 'point').map(point => [point.id, point]));
+    const parents = new Map([...points.keys()].map(id => [id, id]));
+    const find = id => {
+      if (!parents.has(id)) return null;
+      let root = id;
+      while (parents.get(root) !== root) root = parents.get(root);
+      return root;
+    };
+    for (const constraint of source.constraints || []) {
+      if (constraint.kind !== 'coincident') continue;
+      const left = find(constraint.a), right = find(constraint.b);
+      if (left !== null && right !== null && left !== right) parents.set(left, right);
+    }
+    const groups = new Map();
+    for (const [id, point] of points) {
+      const root = find(id);
+      if (!groups.has(root)) groups.set(root, { points: [], sides: new Set() });
+      groups.get(root).points.push(point);
+    }
+    const faceByName = new Map(faceTable.map(entry => [entry.name, entry.face]));
+    for (const entity of source.entities) {
+      if (entity.construction || !['line', 'arc'].includes(entity.kind)) continue;
+      const side = 'F' + context.featureId + ':side:' + entity.id;
+      if (!faceByName.has(side)) continue;
+      for (const pointId of [entity.a, entity.b]) groups.get(find(pointId))?.sides.add(side);
+    }
+    const byPair = new Map();
+    for (const group of groups.values()) {
+      if (group.sides.size !== 2) continue;
+      const pair = [...group.sides].sort();
+      const key = 'E(' + pair.join('|') + ')';
+      const orderedPoints = group.points.sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+      const at = orderedPoints[0].at;
+      if (!orderedPoints.every(point => Math.hypot(point.at[0] - at[0], point.at[1] - at[1]) <= POSITION_TOLERANCE)) continue;
+      const origin = context.toWorld(at);
+      const endpoints = context.capOffsets.map(offset => origin.map((value, axis) => value + context.sweepDirection[axis] * offset));
+      const name = key + ':point:' + encodeURIComponent(source.sketchId) + '/'
+        + orderedPoints.map(point => encodeURIComponent(point.id)).join('+');
+      if (!byPair.has(key)) byPair.set(key, { pair, sources: [] });
+      byPair.get(key).sources.push({ name, endpoints });
+    }
+    if (![...byPair.values()].some(group => group.sources.length > 1)) return;
+
+    let table = null;
+    let allEdges = [];
+    try {
+      table = deriveEdgeTable(shape, faceTable);
+      for (const diagnostic of table.diagnostics) {
+        const group = byPair.get(diagnostic.persistentBaseName);
+        if (diagnostic.code !== TOPOLOGY_NAMING_ERROR_CODES.ambiguousSuffix || !group
+            || group.sources.length !== diagnostic.candidateCount) return;
+        const left = exactEdges(faceByName.get(group.pair[0]));
+        let right = [];
+        try {
+          right = exactEdges(faceByName.get(group.pair[1]));
+          const candidates = left.filter(edge => right.some(other => edge.wrapped.IsSame(other.wrapped)));
+          if (candidates.length !== group.sources.length) return;
+          const claimed = new Set();
+          for (const edge of candidates) {
+            if (edge.geomType !== 'LINE') return;
+            const vertices = exactVertices(edge);
+            let matches;
+            try {
+              if (vertices.length !== 2) return;
+              const actual = vertices.map(vertex => vertex.asTuple());
+              const near = (point, expected) => norm(sub(point, expected)) <= POSITION_TOLERANCE;
+              matches = group.sources.filter(source =>
+                (near(actual[0], source.endpoints[0]) && near(actual[1], source.endpoints[1]))
+                || (near(actual[0], source.endpoints[1]) && near(actual[1], source.endpoints[0])));
+            } finally { disposeWrappers(vertices); }
+            if (matches.length !== 1 || claimed.has(matches[0])) return;
+            claimed.add(matches[0]);
+            table.push({ name: matches[0].name, edge: edge.clone() });
+          }
+          if (claimed.size !== group.sources.length) return;
+        } finally { disposeWrappers(left); disposeWrappers(right); }
+      }
+      allEdges = exactEdges(shape);
+      if (table.length !== allEdges.length) return;
+      table.diagnostics = [];
+      faceTable.explicitEdgeTable = table;
+      table = null;
+    } finally {
+      disposeWrappers(allEdges);
+      if (table) disposeWrappers(table.map(entry => entry.edge));
+    }
+  }
+
   function deriveEdgeTable(shape, faceTable) {
     const table = [];
     table.diagnostics = [];
     if (!faceTable?.length) return table;
     const faces = exactFaces(shape);
-    const edgeRegistry = []; // owned { edge, faceNames:Set }
+    const edgeRegistry = [];
+    const edgeBuckets = new Map();
     let returned = false;
     try {
       for (const face of faces) {
@@ -953,10 +950,14 @@ export function createStudioTopoNaming(rc) {
         const faceEdges = exactEdges(face);
         try {
           for (const edge of faceEdges) {
-            let entry = edgeRegistry.find((candidate) => candidate.edge.wrapped.IsSame(edge.wrapped));
+            const key = edge.wrapped.HashCode(2147483647);
+            const bucket = edgeBuckets.get(key) || [];
+            let entry = bucket.find((candidate) => candidate.edge.wrapped.IsSame(edge.wrapped));
             if (!entry) {
               entry = { edge: edge.clone(), faceNames: new Set() };
               edgeRegistry.push(entry);
+              bucket.push(entry);
+              edgeBuckets.set(key, bucket);
             }
             if (faceName) entry.faceNames.add(faceName);
           }
@@ -964,7 +965,7 @@ export function createStudioTopoNaming(rc) {
           disposeWrappers(faceEdges);
         }
       }
-      const grouped = new Map(); // canonical adjacent-face incidence -> entries
+      const grouped = new Map();
       for (const entry of edgeRegistry) {
         if (entry.faceNames.size < 1 || entry.faceNames.size > 2) continue;
         const pair = [...entry.faceNames].sort();
@@ -1027,11 +1028,13 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  function mergeExplicitOverlay(shape, sourceTable, derivedTable, kind) {
+  function mergeExplicitOverlay(shape, sourceTable, deriveTable, kind) {
     const wrapperKey = kind === 'edge' ? 'edge' : 'vertex';
-    const explicit = validatedExplicitTable(shape, sourceTable, kind);
-    const exactCandidates = kind === 'edge' ? exactEdges(shape) : exactVertices(shape);
+    const { table: explicit, complete } = validatedExplicitTable(shape, sourceTable, kind);
+    let derivedTable = [];
     try {
+      if (complete) return explicit;
+      derivedTable = deriveTable();
       const names = new Set(explicit.map((entry) => entry.name));
       const keptDerived = [];
       const shadowedDerived = [];
@@ -1060,16 +1063,9 @@ export function createStudioTopoNaming(rc) {
         keptDerived.push(entry);
       }
       const merged = [...explicit, ...keptDerived];
-      const explicitIsComplete = explicit.length === exactCandidates.length
-        && exactCandidates.every((candidate) => explicit.filter((entry) =>
-          entry[wrapperKey].wrapped.IsSame(candidate.wrapped)).length === 1);
       merged.diagnostics = [
         ...(sourceTable?.diagnostics || []),
-        // A complete, validated construction-owned table resolves every exact
-        // subshape directly. Face-incidence ambiguity is then diagnostic noise,
-        // not missing provenance. Partial overlays still retain all derived
-        // diagnostics and therefore fail closed where incidence is ambiguous.
-        ...(explicitIsComplete ? [] : derivedTable?.diagnostics || []),
+        ...(derivedTable?.diagnostics || []),
       ];
       if (derivedTable?.counts) merged.counts = { ...derivedTable.counts, namedVertexCount: merged.length };
       for (const entry of shadowedDerived) safeDelete(entry[wrapperKey]);
@@ -1078,21 +1074,17 @@ export function createStudioTopoNaming(rc) {
       for (const entry of explicit) safeDelete(entry[wrapperKey]);
       for (const entry of derivedTable) safeDelete(entry[wrapperKey]);
       throw error;
-    } finally {
-      disposeWrappers(exactCandidates);
     }
   }
 
   function edgeTableWithExplicitOverlay(shape, faceTable) {
-    const derived = deriveEdgeTable(shape, faceTable);
-    if (!faceTable || !Object.prototype.hasOwnProperty.call(faceTable, 'explicitEdgeTable')) return derived;
-    return mergeExplicitOverlay(shape, faceTable.explicitEdgeTable, derived, 'edge');
+    if (!faceTable || !Object.prototype.hasOwnProperty.call(faceTable, 'explicitEdgeTable')) return deriveEdgeTable(shape, faceTable);
+    return mergeExplicitOverlay(shape, faceTable.explicitEdgeTable, () => deriveEdgeTable(shape, faceTable), 'edge');
   }
 
   function vertexTableWithExplicitOverlay(shape, faceTable, edgeTable) {
     if (!faceTable || !Object.prototype.hasOwnProperty.call(faceTable, 'explicitVertexTable')) return [];
-    const derived = derivedVertexTable(edgeTable);
-    return mergeExplicitOverlay(shape, faceTable.explicitVertexTable, derived, 'vertex');
+    return mergeExplicitOverlay(shape, faceTable.explicitVertexTable, () => derivedVertexTable(edgeTable), 'vertex');
   }
 
   function nameLookups(shape, faceTable) {
@@ -1102,13 +1094,15 @@ export function createStudioTopoNaming(rc) {
     try {
       edgeCandidates = exactEdges(shape);
       faceCandidates = exactFaces(shape);
+      const resolveEdges = exactIndex(edgeTable, (entry) => entry.edge.wrapped);
+      const resolveFaces = exactIndex(faceTable || [], (entry) => entry.face.wrapped);
       return {
         edgeTable,
         edgeCandidates,
         faceCandidates,
         diagnostics: edgeTable.diagnostics || [],
-        getEdgeName: (candidate) => exactEntryName(candidate, edgeTable, 'edge', 'edge'),
-        getFaceName: (candidate) => exactEntryName(candidate, faceTable, 'face', 'face'),
+        getEdgeName: (candidate) => exactEntryName(candidate, edgeTable, 'edge', 'edge', resolveEdges),
+        getFaceName: (candidate) => exactEntryName(candidate, faceTable, 'face', 'face', resolveFaces),
         dispose() {
           disposeWrappers(edgeTable.map((entry) => entry.edge));
           disposeWrappers(edgeCandidates);
@@ -1123,12 +1117,11 @@ export function createStudioTopoNaming(rc) {
     }
   }
 
-  // ---- fillet / chamfer with history ----------------------------------------
 
-  // `picks` entries: { edge (replicad Edge), radii (number | [start, end]), edgeName? }.
   function filletChamferWithNames(kind, shape, picks, faceTable, featureId) {
     let builder = null;
     let resultShape = null;
+    let rawResult = null;
     try {
       builder = kind === 'fillet'
         ? new oc.BRepFilletAPI_MakeFillet(shape.wrapped, oc.ChFi3d_FilletShape.ChFi3d_Rational)
@@ -1137,7 +1130,8 @@ export function createStudioTopoNaming(rc) {
         if (Array.isArray(pick.radii)) builder.Add_3(pick.radii[0], pick.radii[1], pick.edge.wrapped);
         else builder.Add_2(pick.radii, pick.edge.wrapped);
       }
-      resultShape = rc.cast(builder.Shape());
+      rawResult = builder.Shape();
+      resultShape = rc.cast(rawResult);
       if (!resultShape) throw new Error('Could not ' + kind + ' as a 3d shape');
       const history = historyOf(builder, true);
       const names = propagateTables(history, [faceTable], resultShape);
@@ -1184,39 +1178,41 @@ export function createStudioTopoNaming(rc) {
       safeDelete(resultShape);
       throw error;
     } finally {
+      safeDelete(rawResult);
       safeDelete(builder);
     }
   }
 
-  // ---- serialization ---------------------------------------------------------
 
-  // Serialization retains exact lookup tables. Hash codes are used only later
-  // to correlate Replicad's display mesh groups, never to assign names.
   function serializationNames(shape, faceTable) {
     const edgeTable = edgeTableWithExplicitOverlay(shape, faceTable);
     let vertexTable = [];
     try {
       vertexTable = vertexTableWithExplicitOverlay(shape, faceTable, edgeTable);
+      const resolveFaces = exactIndex(faceTable || [], (entry) => entry.face.wrapped);
+      const resolveEdges = exactIndex(edgeTable, (entry) => entry.edge.wrapped);
+      const resolveVertices = exactIndex(vertexTable, (entry) => entry.vertex.wrapped);
+      return {
+        edgeTable,
+        vertexTable,
+        diagnostics: [
+          ...(faceTable?.diagnostics || []),
+          ...(edgeTable.diagnostics || []),
+          ...(vertexTable.diagnostics || []),
+        ],
+        getFaceName: (candidate) => exactEntryName(candidate, faceTable, 'face', 'face', resolveFaces),
+        getEdgeName: (candidate) => exactEntryName(candidate, edgeTable, 'edge', 'edge', resolveEdges),
+        getVertexName: (candidate) => exactEntryName(candidate, vertexTable, 'vertex', 'vertex', resolveVertices),
+        dispose() {
+          disposeWrappers(edgeTable.map((entry) => entry.edge));
+          disposeWrappers(vertexTable.map((entry) => entry.vertex));
+        },
+      };
     } catch (error) {
       disposeWrappers(edgeTable.map((entry) => entry.edge));
+      disposeWrappers(vertexTable.map((entry) => entry.vertex));
       throw error;
     }
-    return {
-      edgeTable,
-      vertexTable,
-      diagnostics: [
-        ...(faceTable?.diagnostics || []),
-        ...(edgeTable.diagnostics || []),
-        ...(vertexTable.diagnostics || []),
-      ],
-      getFaceName: (candidate) => exactEntryName(candidate, faceTable, 'face', 'face'),
-      getEdgeName: (candidate) => exactEntryName(candidate, edgeTable, 'edge', 'edge'),
-      getVertexName: (candidate) => exactEntryName(candidate, vertexTable, 'vertex', 'vertex'),
-      dispose() {
-        disposeWrappers(edgeTable.map((entry) => entry.edge));
-        disposeWrappers(vertexTable.map((entry) => entry.vertex));
-      },
-    };
   }
 
   return {

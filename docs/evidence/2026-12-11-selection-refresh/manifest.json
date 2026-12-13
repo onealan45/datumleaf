@@ -1,0 +1,47 @@
+{
+  "schema": "datumleaf.focused-selection-evidence/v1",
+  "notReleaseEvidence": true,
+  "files": {
+    "before-10x100.json": "a0d2197d63dc4e5ed0ebb545f54a55578e1e6823eecf9d8cd31bafcc08c024b2",
+    "before-10x100-tree.cpuprofile.gz": "d4388d7a07fa2e3ddf1a01a918809a192a18fce8945daa9620d93543944a2e7d",
+    "before-10x100-viewport.cpuprofile.gz": "46f0dc0a265b1f6cf87e4c3298d26ce3af6d9899afd31c3566334bfe5d36b0aa",
+    "before-100x1000.json": "e441d70bf5ea3c9baa63f7f98103b642bc5f88186b1b27f09f129619c1a9d240",
+    "before-100x1000-tree.cpuprofile.gz": "1b7f2706cf1eb146d1604f8c6be2ac633080252a88d61bd326804792fe5c8d13",
+    "before-100x1000-viewport.cpuprofile.gz": "b6d5ed85ba6b0834915d6d694d15cb5529b7fd1648544fbf8e628eb99d9dfac9",
+    "after-10x100.json": "9c19b4a976ddc0e8ccff7d034d3bcb4a994ff2bac928b7c426759ee853004169",
+    "after-10x100-tree.cpuprofile.gz": "a9332c063dd01acce84c0c6054c9a7fb162906fd8d4d97f049d5ad0398598370",
+    "after-10x100-viewport.cpuprofile.gz": "e4d4e20db39ba9729a9cfd8c55b6a2a15afefd04cd5cb3595fc10102ec3cb936",
+    "after-100x1000.json": "2ce15a3a78754a87d7afa17325c2c70a87d6559b28f28d195989e8a6096e7ab1",
+    "after-100x1000-tree.cpuprofile.gz": "92c9851044d381058267b0be2e42321d65ba7686bae1062327b0d677774f0fbb",
+    "after-100x1000-viewport.cpuprofile.gz": "9e0114baba27178ea00b265c9fcbb4cc8ea903bb02bb9d5718ff914d62757d52"
+  },
+  "sourceSha256": {
+    "scripts/formcad-picking-profile.mjs": "b6194d6a350a2e9aa212a2ddb405370bd422bc5d963e0e11bc7b5ff7edbbdafc",
+    "scripts/formcad-edge-instancing.mjs": "3e6febd1e54aa79481903d3f4dbca4d71d5ec221dd0b345263e013993f45f53c",
+    "scripts/formcad-edge-instancing-allocation.mjs": "e4bfa41e7013de0569ea516f48e18e02da24e41ae7f41d416a0c0a888d9641cc",
+    "scripts/shared-edge-batches.test.mjs": "6a68e22b2841d159cfaf0e72113e472af5a5a83b79b356777dcd9305f8187c55",
+    "scripts/render-edge-buffers.test.mjs": "c23991f591de771404a3d1d3bad92037a00cb50b61ef6f87fc2e265d97a5684c",
+    "src/static/formcad-render-batches.js": "d3cd15259c2309cbf7d7bf4a931e52203bd32a2cb458df44ea120151c6b4ccf7"
+  },
+  "beforeSymbolMapping": {
+    "Lr": "setV6SemanticSelection",
+    "UO": "applySelectionCandidate",
+    "ip": "selectBody",
+    "kte": "selectV6Entity",
+    "ld": "renderHistory",
+    "$o": "syncBodyMeshState",
+    "Oc": "renderAssemblyTree",
+    "dd": "renderBodies",
+    "vO": "syncV6TreeSelectionClasses",
+    "aw": "selectOccurrence",
+    "bn": "labelV6DynamicControls",
+    "jG": "rebuildSceneBatches"
+  },
+  "commands": [
+    "node --test scripts/shared-edge-batches.test.mjs scripts/render-edge-buffers.test.mjs",
+    "node scripts/formcad-edge-instancing.mjs reports/edge-instancing/browser-hardware.json",
+    "node scripts/formcad-edge-instancing-allocation.mjs --native reports/scale-investigation/native-100x10000.v8 --report reports/edge-instancing/allocation.json",
+    "node scripts/formcad-picking-profile.mjs --case equipment-10x100 --report reports/picking/after-10x100.json",
+    "node scripts/formcad-picking-profile.mjs --case equipment-100x1000 --report reports/picking/after-100x1000.json"
+  ]
+}

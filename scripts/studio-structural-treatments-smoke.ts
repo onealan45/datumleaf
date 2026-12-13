@@ -119,7 +119,11 @@ function familyEndCapProject(family: JsonRecord): { project: JsonRecord; bodyId:
     },
   ]);
   const profile = structural.studioStructuralProfile(family.id, preset.id, { anchor: 'center', rotationDegrees: 0, offset: [0, 0] });
-  return { project, bodyId: 'body-' + treatmentId, expectedVolume: profile.area * 2 };
+  const outerArea = Math.abs(profile.points.reduce((sum: number, point: number[], index: number, points: number[][]) => {
+    const next = points[(index + 1) % points.length]!;
+    return sum + point[0]! * next[1]! - next[0]! * point[1]!;
+  }, 0) / 2);
+  return { project, bodyId: 'body-' + treatmentId, expectedVolume: outerArea * 2 };
 }
 
 check('weldment-treatment schema changed', treatments.STUDIO_WELDMENT_TREATMENT_SCHEMA === 'partmode.weldment-treatment/v1');

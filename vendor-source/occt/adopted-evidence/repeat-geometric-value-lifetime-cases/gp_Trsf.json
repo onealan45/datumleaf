@@ -1,0 +1,154 @@
+{
+  "schema": "datumleaf.geometric-value-lifetime/v1",
+  "ok": true,
+  "moduleSha256": "874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b",
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "verifier": {
+    "path": "vendor-source/occt/candidate/verify-geometric-value-lifetime.mjs",
+    "sha256": "23043c5673a2958a4f1da0210c4670d94e193aaf94929bf0eec908dd407a77d2"
+  },
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "node": "v22.13.1"
+  },
+  "policy": {
+    "classes": [
+      "gp_Pnt",
+      "gp_XYZ",
+      "gp_Trsf",
+      "gp_Vec",
+      "gp_Dir",
+      "gp_Ax1",
+      "gp_Ax2"
+    ],
+    "warmupIterations": 256,
+    "measuredIterationsPerMode": 1000000,
+    "maximumHeapGrowthBytes": 8388608,
+    "modes": [
+      "derived-constructor-control",
+      "native-getter-value"
+    ],
+    "freshProcessPerClass": true,
+    "scope": "Owned native value lifetime with unchanged mathematical values. This is not T16 performance certification."
+  },
+  "cases": [
+    {
+      "class": "gp_Trsf",
+      "operation": "gp_Trsf.Inverted()",
+      "modes": [
+        {
+          "mode": "constructor",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 558.597892,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        },
+        {
+          "mode": "getter",
+          "baselineHeapBytes": 16777216,
+          "heapGrowthBytes": 0,
+          "elapsedMs": 526.7545050000001,
+          "samples": [
+            {
+              "iteration": 0,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 100000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 200000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 300000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 400000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 500000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 600000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 700000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 800000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 900000,
+              "heapBytes": 16777216
+            },
+            {
+              "iteration": 1000000,
+              "heapBytes": 16777216
+            }
+          ],
+          "valuesUnchanged": true,
+          "withinMemoryBound": true
+        }
+      ],
+      "sourcesUnchanged": true,
+      "ok": true,
+      "cloneAndRetainedPartnerPreserved": true
+    }
+  ]
+}

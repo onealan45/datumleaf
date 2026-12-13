@@ -1,0 +1,101 @@
+{
+   "schemaVersion": 2,
+   "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+   "config": {
+      "mediaType": "application/vnd.docker.container.image.v1+json",
+      "size": 8869,
+      "digest": "sha256:334eaf223475860df3ea19b1748c60f4cf4992e17c0a46e94ad48b598e9e4008"
+   },
+   "layers": [
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 28572632,
+         "digest": "sha256:d7bfe07ed8476565a440c2113cc64d7c0409dba8ef761fb3ec019d7e6b5952df"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 387490072,
+         "digest": "sha256:45d1f07f58a29fbfef23e7253b2eb7f2c7d171afed05bb0fe89dc90941ce0a4b"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 5145,
+         "digest": "sha256:a99066f61ff1308f8a214cbe1bf2addb6e6643ec8c89474bd004d6377260c7d5"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 217250512,
+         "digest": "sha256:153a0829b8cf86cedbf8b83ec8e0b0b014e98ccfcabfa673008554c664417ae3"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 126,
+         "digest": "sha256:789739987bb138a932b3ee896c8d2a7f3b61dffbb7a1438bf01ff8bf530cc725"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 148699335,
+         "digest": "sha256:43ba14c35cf6a06faa460e43118a70edc5aa91496fad49c61f18e8fbc0f11991"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 46602757,
+         "digest": "sha256:b2ac9aa4bcd413acdca062aa7a6dd6cbbf09c98522ff4b41cb6fed408379ca09"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 130,
+         "digest": "sha256:865e747d3f4a595aa2aa2625460f94cad7e28d50d43e559e83fc408964a5da28"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 32430226,
+         "digest": "sha256:18966790804f31de3b510c2792744d85836b605636eb25952619d5f5320d9ada"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 131,
+         "digest": "sha256:a63b0d52942d7cd61c7318e745a60a2150c7fc40d77fec7433a0e3f71be589d3"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 32832162,
+         "digest": "sha256:f5c03b3aae754889f5ab63cc70dbfcbce7b7aa14f39d1ece504d81f86bd919f3"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 127,
+         "digest": "sha256:ee5ab27aeff0f6dbcd352e2ed1328e55c0af0c33a084b51581f02eff5ba46ccc"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 95957779,
+         "digest": "sha256:0c3ec531ebee70e4eaa89353f16e204796a3a70a3e11b117e07e52a681a33953"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 137,
+         "digest": "sha256:0882e5193290b2ab0841867a1234242d997b05dd69d202c83910f5e58eb79fe2"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 25219,
+         "digest": "sha256:3dd08b889f3fd9e0fedf4686d764081cb5b590b1d9a47e6888ab1932342fd085"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 32,
+         "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 9528,
+         "digest": "sha256:3d578cc774ae29425b7359c7870a86cb7818d291b9078c48f3ad0c541ece0610"
+      },
+      {
+         "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+         "size": 817495024,
+         "digest": "sha256:718ff4f930184ca70a0e8d199eb001dc4a95b43a52724734a280de1e1b1b6a41"
+      }
+   ]
+}

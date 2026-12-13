@@ -1,16 +1,3 @@
-// Headless Node host for the PartMode CAD kernel.
-//
-// The exact browser worker module (studio-kernel.worker.js) runs unmodified
-// in a Node worker thread (kernel-thread.ts supplies the browser seams).
-// Keeping it off the main thread is a hard requirement on the server: the
-// wasm kernel is synchronous, so a rebuild would otherwise block HTTP, the
-// browser relay, and authentication for every tenant while one tenant's
-// geometry builds. Request and reply payloads stay byte-identical to the
-// browser path; there is no headless-only geometry code.
-//
-// The worker module keeps kernel state in module scope and assumes one
-// document at a time, exactly like its one browser tab, so requests are
-// serialized here.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,9 +5,6 @@ import { Worker } from 'node:worker_threads';
 
 export type KernelMessage = Record<string, unknown>;
 
-/** One synchronous wasm kernel serves the process. This ceiling includes
- * the active request and queued requests, so authenticated tenants cannot
- * grow the worker queue without bound. */
 export const MAX_PENDING_HEADLESS_KERNEL_REQUESTS = 16;
 
 export class HeadlessKernelCapacityError extends Error {
@@ -33,9 +17,7 @@ export class HeadlessKernelCapacityError extends Error {
 }
 
 export interface HeadlessKernel {
-  /** Send one worker request and await the reply with the same requestId. */
-  request(message: KernelMessage, timeoutMs?: number): Promise<KernelMessage>;
-  /** Resolves when the wasm kernel reports ready; rejects if it fails. */
+  request(message: KernelMessage, timeoutMs?: number, onProgress?: (message: KernelMessage) => void): Promise<KernelMessage>;
   waitForKernel(timeoutMs?: number): Promise<void>;
   dispose(): Promise<void>;
 }
@@ -44,7 +26,6 @@ export function resolveStaticDir(explicit?: string): string {
   const candidates = [
     explicit,
     process.env.PARTMODE_STATIC_DIR,
-    // Compiled location is .build/src/headless/, sources sit at src/static/.
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'src', 'static'),
   ];
   for (const candidate of candidates) {
@@ -98,7 +79,7 @@ async function start(options: { staticDir?: string }): Promise<HeadlessKernel> {
   let queue: Promise<unknown> = Promise.resolve();
 
   return {
-    request(message: KernelMessage, timeoutMs = 120_000): Promise<KernelMessage> {
+    request(message: KernelMessage, timeoutMs = 120_000, onProgress?: (message: KernelMessage) => void): Promise<KernelMessage> {
       const requestId = message.requestId;
       if (typeof message.kind !== 'string' || typeof requestId !== 'string') {
         return Promise.reject(new Error('kernel requests need string kind and requestId fields'));
@@ -129,11 +110,22 @@ async function start(options: { staticDir?: string }): Promise<HeadlessKernel> {
             return;
           }
           if (reply.requestId !== requestId) return;
+          if (reply.kind === 'kernel-progress') {
+            try { onProgress?.(reply); }
+            catch (error) {
+              clearTimeout(timeout);
+              listeners.delete(onReply);
+              reject(error instanceof Error ? error : new Error(String(error)));
+            }
+            return;
+          }
           clearTimeout(timeout);
           listeners.delete(onReply);
           if (reply.kind === 'kernel-error') {
-            const error = new Error(String(reply.message ?? 'kernel error')) as Error & { code?: string };
+            const error = new Error(String(reply.message ?? 'kernel error')) as Error & { code?: string; details?: Record<string, unknown> };
             if (typeof reply.code === 'string') error.code = reply.code;
+            error.details = Object.fromEntries(['stage', 'bodyId', 'sourceBodyId', 'sourceKey', 'partId', 'featureId', 'diagnostics']
+              .filter((key) => reply[key] !== undefined).map((key) => [key, reply[key]]));
             reject(error);
           } else resolve(reply);
         };

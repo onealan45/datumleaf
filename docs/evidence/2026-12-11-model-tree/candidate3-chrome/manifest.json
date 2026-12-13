@@ -1,0 +1,27 @@
+{
+  "schema": "datumleaf.evidence-copy/v1",
+  "sourceDirectory": "D:\\Project\\Datumleaf-completion-20261211\\reports\\model-tree-20261211-candidate3-chrome",
+  "transferVerifiedAgainstWindowsSha256": true,
+  "files": [
+    {
+      "path": "report.json",
+      "bytes": 8720,
+      "sha256": "2f1fa19feef0556328ebfeb74e6a89564278a011035c416a4e9166d9fa916467"
+    },
+    {
+      "path": "tree-window.png",
+      "bytes": 136659,
+      "sha256": "b901f651ca0227557529fc0ad604c9e0a27b94dff70894550003cb280958aa0d"
+    },
+    {
+      "path": "tree-search-last.png",
+      "bytes": 128065,
+      "sha256": "33f691eca63ff71d5c327dbf3c197e2fcf4df9afc348fa506a175b4440a6e001"
+    },
+    {
+      "path": "tree-mobile-part.png",
+      "bytes": 41638,
+      "sha256": "3f7c83864681e3bbc56aea7349d754a4d93f8598825c36f3f3687b888231ee70"
+    }
+  ]
+}

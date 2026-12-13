@@ -1,0 +1,71 @@
+{
+  "schema": "datumleaf.host-identity-verification/v1",
+  "ok": true,
+  "sourcesStable": true,
+  "sources": [
+    {
+      "path": "scripts/host-identity.mjs",
+      "sha256": "88c898d65c9fee4474b0d63a8610058a134fe12720183cad4b5a36a7e58e291f"
+    },
+    {
+      "path": "scripts/host-identity.test.mjs",
+      "sha256": "b7da4dc613fa8e68b54b3fbdb85c565462de99502c772b13c70475b49aed2211"
+    },
+    {
+      "path": "scripts/offline-browser-smoke.mjs",
+      "sha256": "44705c40c5ed8fe25cab9512619fbbc964ac593357cce35c30772218d803237c"
+    },
+    {
+      "path": "scripts/offline-transfer-smoke.mjs",
+      "sha256": "58b14d32b2d819aefbab78139457949a7000acb455dfe67717cb7d5aba389fd6"
+    },
+    {
+      "path": "scripts/formcad-release-evidence.mjs",
+      "sha256": "e4bd6ff2e59bb85b2c893f5747cb3b37f480e1def840ec2213f46e36ace3fdc7"
+    },
+    {
+      "path": "scripts/formcad-release-evidence.test.mjs",
+      "sha256": "23bb4eb2499d6677ac9b5f1d3538bfeb953b22be405ffdde67f32b678ce736bb"
+    }
+  ],
+  "checks": [
+    {
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "scripts/host-identity.test.mjs",
+        "scripts/formcad-release-evidence.test.mjs"
+      ],
+      "exitCode": 0,
+      "output": "node-tests.tap"
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "scripts/offline-browser-smoke.mjs"
+      ],
+      "exitCode": 0,
+      "output": "check-1.txt"
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "scripts/offline-transfer-smoke.mjs"
+      ],
+      "exitCode": 0,
+      "output": "check-2.txt"
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exitCode": 0,
+      "output": "check-3.txt"
+    }
+  ]
+}

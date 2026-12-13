@@ -51,8 +51,8 @@ for (const helper of [
   requireText(studio, 'v5RuntimeTools.' + helper, 'configuration UI bypasses runtime helper ' + helper);
 }
 
-const regionStart = studio.indexOf('// --- part configurations + deterministic design table');
-const regionEnd = studio.indexOf('// --- persistence', regionStart);
+const regionStart = studio.indexOf("const configurationDialog = $('bw-configurations')");
+const regionEnd = studio.indexOf('let storageWriteSequence =', regionStart);
 assert.ok(regionStart >= 0 && regionEnd > regionStart, 'configuration UI source region is missing');
 const region = studio.slice(regionStart, regionEnd);
 const transactionStart = region.indexOf('function runPartConfigurationMutation');

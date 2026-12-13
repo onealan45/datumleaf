@@ -1,0 +1,6 @@
+{
+  "validWholeProject": true,
+  "partDefinitions": 35,
+  "referenceMeshes": 1,
+  "childError": "Reference mesh geometry is absent from the project bundle."
+}

@@ -1,7 +1,8 @@
 import { buildPartDrawingSheet } from './studio-part-drawing.js';
+import { STUDIO_DRAWING_STANDARD_SCALES } from './studio-drawing-standards.js';
 
 export const STUDIO_DRAWING_SVG_SCHEMA = 'partmode.drawing-svg/v1';
-export const STUDIO_DRAWING_SVG_SCALES = Object.freeze([10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]);
+export const STUDIO_DRAWING_SVG_SCALES = STUDIO_DRAWING_STANDARD_SCALES;
 
 export class StudioDrawingSvgError extends Error {
   constructor(code, message) {
@@ -79,8 +80,11 @@ export function createStudioDrawingSvg(response, partName = 'Part', options = {}
   const rawScale = Math.min(
     (sheetW - margin * 2 - 70 - gap - 26) / Math.max(1e-6, fw + rw),
     (sheetH - margin * 2 - gap - 34) / Math.max(1e-6, fh + th),
+    66 / Math.max(1e-6, iso.viewBox[2]),
+    70 / Math.max(1e-6, iso.viewBox[3]),
   );
-  const scale = STUDIO_DRAWING_SVG_SCALES.find((value) => value <= rawScale) || STUDIO_DRAWING_SVG_SCALES.at(-1);
+  const scale = STUDIO_DRAWING_SVG_SCALES.find((value) => value <= rawScale);
+  if (scale == null) fail('DRAWING_SCALE_DOES_NOT_FIT', 'The exact views do not fit A4 at any supported standard scale.');
   const parts = [];
   const placedViews = new Map();
   const placeView = (entry, x, y) => {
@@ -140,6 +144,6 @@ export function createStudioDrawingSvg(response, partName = 'Part', options = {}
   const date = /^\d{4}-\d{2}-\d{2}$/u.test(options.date || '') ? options.date : new Date().toISOString().slice(0, 10);
   const blockX = sheetW - margin - 92;
   const blockY = sheetH - margin - 24;
-  const block = `<g font-family="Arial,sans-serif" fill="#1c2733"><rect x="${blockX}" y="${blockY}" width="92" height="24" fill="none" stroke="#1c2733" stroke-width="0.4"/><line x1="${blockX}" y1="${blockY + 8}" x2="${sheetW - margin}" y2="${blockY + 8}" stroke="#1c2733" stroke-width="0.25"/><line x1="${blockX}" y1="${blockY + 16}" x2="${sheetW - margin}" y2="${blockY + 16}" stroke="#1c2733" stroke-width="0.25"/><text x="${blockX + 3}" y="${blockY + 5.5}" font-size="3.6" font-weight="600">${esc(partName)}</text><text x="${blockX + 3}" y="${blockY + 13.5}" font-size="3">Scale ${scaleLabel} | millimetres | third angle</text><text x="${blockX + 3}" y="${blockY + 21.5}" font-size="3">PartMode | ${date}</text></g>`;
+  const block = `<g font-family="Arial,sans-serif" fill="#1c2733"><rect x="${blockX}" y="${blockY}" width="92" height="24" fill="none" stroke="#1c2733" stroke-width="0.4"/><line x1="${blockX}" y1="${blockY + 8}" x2="${sheetW - margin}" y2="${blockY + 8}" stroke="#1c2733" stroke-width="0.25"/><line x1="${blockX}" y1="${blockY + 16}" x2="${sheetW - margin}" y2="${blockY + 16}" stroke="#1c2733" stroke-width="0.25"/><text x="${blockX + 3}" y="${blockY + 5.5}" font-size="3.6" font-weight="600">${esc(partName)}</text><text x="${blockX + 3}" y="${blockY + 13.5}" font-size="3">Scale ${scaleLabel} | millimetres | third angle</text><text x="${blockX + 3}" y="${blockY + 21.5}" font-size="3">Datumleaf | ${date}</text></g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210" data-drawing-schema="${STUDIO_DRAWING_SVG_SCHEMA}" data-projection="third-angle" data-scale="${scaleLabel}"><defs><marker id="da" markerWidth="6" markerHeight="6" refX="1" refY="3" orient="auto"><path d="M6 0.6 1 3l5 2.4z" fill="#31547a"/></marker><marker id="db" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0.6 5 3 0 5.4z" fill="#31547a"/></marker></defs><rect width="297" height="210" fill="#fff"/><rect x="6" y="6" width="285" height="198" fill="none" stroke="#1c2733" stroke-width="0.5"/>${parts.join('')}${block}</svg>`;
 }

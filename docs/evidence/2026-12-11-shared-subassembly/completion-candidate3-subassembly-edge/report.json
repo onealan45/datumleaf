@@ -1,0 +1,201 @@
+{
+  "schema": "datumleaf.offline-subassembly-edit/v1",
+  "ok": true,
+  "verifier": {
+    "path": "scripts/offline-subassembly-edit-smoke.mjs",
+    "sha256": "caacb0fab92042effaa36e952981c892aeb7d262bbade0c67b598a019ac3591d",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/subassembly-edit.mjs",
+        "sha256": "0ecce3f6ebbf624dabd7f9c54c11096028d934d157fc97275dc86af4d57f97ef"
+      },
+      {
+        "path": "tests/assembly-runtime/two-part-constrained.partmode.json",
+        "sha256": "38665db8d67bb30318f239c5c657bbc699d136918690fc5bc8477591c423ccc1"
+      },
+      {
+        "path": "src/static/studio-bom.js",
+        "sha256": "38d93ce5a9aeceb76da1f443e0bcc25d819a9e11f3def873ed6f075ef2aa3b75"
+      },
+      {
+        "path": "src/static/studio-v5-runtime-document.js",
+        "sha256": "591db552b9d20ac344b0feb5c71e4d731a06e7f1246982a47aa6e55942cb7b3c"
+      },
+      {
+        "path": "src/static/studio-model-tree.js",
+        "sha256": "6afefff588af6367e070ec953bc063fa8fa57036dd2e6213d30c621ba4047566"
+      }
+    ]
+  },
+  "htmlSha256": "153870b6d365176c1c41d17ae91186a2cebaf18b9073790db04f88eb2c7ca088",
+  "environment": {
+    "platform": "win32",
+    "browserExecutable": "msedge",
+    "browserChannel": "msedge",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "158.0.4370.61"
+  },
+  "tolerances": {
+    "volumeMm3": 1e-7
+  },
+  "checks": {
+    "initial": {
+      "exactBodies": 6,
+      "totalVolume": 8576,
+      "spareVolumes": [
+        1344,
+        1344
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 2
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 4
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    },
+    "nestedLeafEntry": {
+      "pathDepth": 3,
+      "sharedScopeVisible": true,
+      "selectedOwner": "assembly-two-blocks",
+      "documentPreservedExceptActiveDefinition": true,
+      "exactBodies": 3,
+      "totalVolume": 4288,
+      "spareVolumes": [
+        1344
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 1
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 2
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    },
+    "sharedVisibility": {
+      "hiddenInstances": 2,
+      "exactBodies": 6,
+      "totalVolume": 8576,
+      "spareVolumes": [
+        1344,
+        1344
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 2
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 4
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    },
+    "treeSubassemblyNavigation": {
+      "levelsOpened": 2,
+      "originalRootRetained": true,
+      "visibleBodies": 3
+    },
+    "replacement": {
+      "cancelledDraftPreservedDocument": true,
+      "exactBodies": 3,
+      "totalVolume": 4544,
+      "spareVolumes": [
+        1600.0000000000002
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 2
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 1
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    },
+    "undoRedo": {
+      "restoredOriginalSpareVolume": 1344,
+      "restoredReplacementSpareVolume": 1600,
+      "noLostMates": true
+    },
+    "returnedRoot": {
+      "exactBodies": 6,
+      "totalVolume": 9088,
+      "spareVolumes": [
+        1600.0000000000002,
+        1600.0000000000002
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 4
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 2
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    },
+    "freshContextReopen": {
+      "file": {
+        "filename": "nested-replacement.mcad",
+        "bytes": 12480,
+        "sha256": "dfe5dcd6495467925648688cf5c54e54d40d9027c662000b5f3a4aca4741e2b9"
+      },
+      "canonicalHash": "c03b144f235eae3ebc70f708a67f13b78ed5115933f8d19039d7d06e416581de",
+      "noStaleNavigationState": true,
+      "exactBodies": 6,
+      "totalVolume": 9088,
+      "spareVolumes": [
+        1600.0000000000002,
+        1600.0000000000002
+      ],
+      "bom": [
+        {
+          "partNumber": "BASE-20",
+          "quantity": 4
+        },
+        {
+          "partNumber": "MOV-12",
+          "quantity": 2
+        }
+      ],
+      "stableIdsAndPlacements": true,
+      "unchangedPartDefinitions": true,
+      "unchangedMates": true,
+      "mateCount": 3
+    }
+  },
+  "errors": [],
+  "networkRequests": []
+}

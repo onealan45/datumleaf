@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { readDocument } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 
@@ -31,10 +32,6 @@ function rootPart(document: JsonRecord): JsonRecord {
     || document.partDefinitions?.[0];
   assert.ok(part, 'browser document has no active part definition');
   return part;
-}
-
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
 }
 
 async function readPart(page: Page): Promise<JsonRecord> {
@@ -217,8 +214,6 @@ async function exactCurrent(page: Page, label: string): Promise<JsonRecord> {
       const entries = result.topology.filter((entry: JsonRecord) =>
         entry.owner?.kind === 'body' && entry.owner.id === body.bodyId
         && entry.topologySignature?.kind === kind);
-      // topologyInventoryForTest intentionally publishes named subshapes
-      // only. Matching the kernel's full exact count proves completeness.
       assert.equal(entries.length, body.geometry?.[countKey],
         `${label}/${body.bodyId}: persistently named ${kind} topology inventory is incomplete`);
       assert.ok(entries.every((entry: JsonRecord) => typeof entry.stableId === 'string' && entry.stableId.length > 0),
@@ -301,9 +296,6 @@ async function dragDirectPushPull(page: Page): Promise<{ before: JsonRecord; aft
   await page.mouse.down();
   await page.waitForFunction(() => (window as any).__bwStudio.directEditDragStateForTest()?.dragging === true,
     { polling: 25, timeout: 30_000 });
-  // One real pointermove is enough to exercise TransformControls. Extra
-  // interpolation steps each force a synchronous software-WebGL frame and
-  // add no acceptance value.
   await page.mouse.move(before.pointerEnd.x, before.pointerEnd.y, { steps: 1 });
   await page.mouse.up();
   await page.waitForFunction((value) => {
@@ -362,8 +354,6 @@ try {
   assert.equal(response?.status(), 200, 'PT013 UI route did not return HTTP 200');
   await page.waitForFunction(() => Boolean((window as any).__bwStudio), { polling: 100, timeout: 60_000 });
   await waitForSettlement(page);
-  // The privacy banner is intentionally above every app surface until the
-  // user records a first-party essential-storage choice.
   if (await page.$eval('#pm-cookie-banner', (element) => !(element as HTMLElement).hidden)) {
     await clickVisible(page, '#pm-cookie-essential');
     await page.waitForFunction(() => (document.getElementById('pm-cookie-banner') as HTMLElement | null)?.hidden === true,
@@ -449,8 +439,6 @@ try {
   assert.ok(closeTo(baselineTarget.geometry.volume, 448), 'baseline target is not the 448 mm³ base-plus-boss solid');
   assert.ok(closeTo(baselineReplacement.geometry.volume, 64), 'baseline replacement is not the 64 mm³ prism');
 
-  // A real TransformControls gesture must remain a preview and Cancel must
-  // remove both scene guides without touching document bytes or history.
   const beforeCancel = await projectState(page);
   await openCreate(page, '#bw-direct-push-pull-open', 'push-pull');
   const selectedTarget = await selectPlanarFace(page, '#bw-direct-edit-target-face', { highest: true, normalZ: 1 });
@@ -466,8 +454,6 @@ try {
   assert.equal(cancelledPreview.active, false, 'Cancel left the Direct Push/Pull TransformControls preview active');
   assert.equal(cancelledPreview.guideCount, 0, 'Cancel leaked a detached face or extent guide');
 
-  // Create Push/Pull from a second real pointer gesture, then visibly edit and
-  // delete it through the same typed lifecycle.
   await openCreate(page, '#bw-direct-push-pull-open', 'push-pull');
   await selectPlanarFace(page, '#bw-direct-edit-target-face', { highest: true, normalZ: 1 });
   await replaceValue(page, '#bw-direct-edit-distance', '2');
@@ -520,8 +506,6 @@ try {
   assert.equal(exactBody(afterPushDelete, TARGET_BODY_ID, 'push delete').exactBrep, baselineTarget.exactBrep,
     'typed Direct Push/Pull delete did not restore the source BREP');
 
-  // Replace Face create/edit/save/reload/delete. Body and face selectors are
-  // visible typed controls, while the replacement source remains unchanged.
   await openCreate(page, '#bw-replace-face-open', 'replace-face');
   await selectPlanarFace(page, '#bw-direct-edit-target-face', { highest: true, normalZ: 1 });
   await selectBody(page, '#bw-direct-edit-replacement-body', REPLACEMENT_BODY_ID);
@@ -574,7 +558,6 @@ try {
   assert.equal(exactBody(afterReplaceDelete, TARGET_BODY_ID, 'replace delete').exactBrep, baselineTarget.exactBrep,
     'typed Replace Face delete did not restore the source BREP');
 
-  // Delete Face uses a distinct lower parallel face as its exact patch plane.
   await openCreate(page, '#bw-delete-face-open', 'delete-face');
   const deleteTarget = await selectPlanarFace(page, '#bw-direct-edit-target-face', { highest: true, normalZ: 1 });
   const patchFace = await selectPlanarFace(page, '#bw-direct-edit-patch-face', {

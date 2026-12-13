@@ -1,8 +1,3 @@
-// Safe, shared expression grammar for every PartMode document boundary.
-// Geometry is canonical millimetres/degrees, so unit literals are normalized
-// before callers receive a number. Trigonometric arguments and inverse results
-// use degrees to match the application's existing angle fields.
-
 export const STUDIO_EXPRESSION_UNITS = Object.freeze({
   mm: 1, cm: 10, m: 1000, um: 0.001,
   in: 25.4, inch: 25.4, ft: 304.8, mil: 0.0254,

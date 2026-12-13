@@ -1,0 +1,108 @@
+{
+  "schema": "datumleaf.occt-build-provenance/v1",
+  "recordedOnTaipei": "2026-12-10",
+  "image": {
+    "reference": "donalffons/opencascade.js@sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d",
+    "manifestUrl": "https://registry-1.docker.io/v2/donalffons/opencascade.js/manifests/sha256:3069f4c2e3ab62bb82d81843bad2c0f8552ee92373208f8f655ef9bf71c0524d",
+    "tagObservationUrl": "https://hub.docker.com/v2/repositories/donalffons/opencascade.js/tags/latest",
+    "configSha256": "334eaf223475860df3ea19b1748c60f4cf4992e17c0a46e94ad48b598e9e4008",
+    "platform": "linux/amd64",
+    "compressedBytes": 1807371074,
+    "created": "2023-03-23T09:19:51.128110104Z",
+    "occtCommit": "bb368e271e24f63078129283148ce83db6b9670a",
+    "threading": "single-threaded"
+  },
+  "emsdk": {
+    "tag": "3.1.14",
+    "digest": "sha256:4c3e0a0dac61430b719e82118ae9b2c7480902a2713267e80fa296d39f7ab921",
+    "manifestSha256": "4c3e0a0dac61430b719e82118ae9b2c7480902a2713267e80fa296d39f7ab921",
+    "baseLayerCount": 5,
+    "ocjsPrefixMatches": true
+  },
+  "opencascadejs": {
+    "repository": "https://github.com/donalffons/opencascade.js",
+    "commit": "b5ff9847200016dce0d92fe747fc38a945771dc5",
+    "sourceLayerDigest": "sha256:3dd08b889f3fd9e0fedf4686d764081cb5b590b1d9a47e6888ab1932342fd085",
+    "matchedSourceFiles": 21,
+    "unmatchedSourceFiles": 0,
+    "ignoredOciMarker": "src/.wh..wh..opq"
+  },
+  "occt": {
+    "repository": "https://github.com/Open-Cascade-SAS/OCCT",
+    "commit": "bb368e271e24f63078129283148ce83db6b9670a",
+    "version": "7.6.2",
+    "snapshotFiles": 35523,
+    "byteExactFiles": 35387,
+    "lineEndingOnlyFiles": 136,
+    "otherDifferences": [],
+    "srcDirectoryByteExact": true
+  },
+  "dependencies": [
+    {
+      "component": "rapidjson",
+      "layerDigest": "sha256:18966790804f31de3b510c2792744d85836b605636eb25952619d5f5320d9ada",
+      "bytes": 32430226,
+      "gitCommit": "083f359f5c36198accc2b9360ce1e32a333231d9",
+      "head": "ref: refs/heads/master"
+    },
+    {
+      "component": "freetype",
+      "layerDigest": "sha256:f5c03b3aae754889f5ab63cc70dbfcbce7b7aa14f39d1ece504d81f86bd919f3",
+      "bytes": 32832162,
+      "gitCommit": "4d8db130ea4342317581bab65fc96365ce806b77",
+      "head": "ref: refs/heads/master"
+    },
+    {
+      "component": "occt",
+      "layerDigest": "sha256:0c3ec531ebee70e4eaa89353f16e204796a3a70a3e11b117e07e52a681a33953",
+      "bytes": 95957779,
+      "snapshotSha256": "b9964cbeffb94cfd04413b9cd5c54057ba962493eb04b94b78ede0a9c43cc05a",
+      "snapshotBytes": 48209164,
+      "versionHeaderSha256": "d0bd77890e1f18b14a096da1d92dfaf0a4086a1e3527d8008d65daedaf498559"
+    }
+  ],
+  "replicad": {
+    "repository": "https://github.com/sgenoud/replicad",
+    "package": "replicad-opencascadejs",
+    "version": "0.23.0",
+    "packageCommit": "19fb8212e0bb12a07a7a49f96950f8903903d469",
+    "binaryAndConfigCommit": "bcc344da9a02066702ba7452b7b652112886cb94",
+    "configGitBlob": "575ed60581761da39e80ab79e2ef35a06dd877a6",
+    "wasmGitBlob": "bfac894f53565c382c0af3b065e06835af457930"
+  },
+  "recipeInputs": {
+    "custom_build_single.yml": {
+      "url": "https://raw.githubusercontent.com/sgenoud/replicad/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs/build-config/custom_build_single.yml",
+      "sha256": "8fec96b0068821ef1915ff922269155d19f5584ee45f14673aeb5cadbe17006f",
+      "bytes": 9388
+    },
+    "LICENSE-replicad-opencascadejs.txt": {
+      "url": "https://raw.githubusercontent.com/sgenoud/replicad/19fb8212e0bb12a07a7a49f96950f8903903d469/packages/replicad-opencascadejs/LICENSE",
+      "sha256": "7a3c098c1cf5d8de05efa0b930e7c8398c221da2a59032b617057fb7f122cf70",
+      "bytes": 1063
+    },
+    "Dockerfile.upstream": {
+      "url": "https://raw.githubusercontent.com/donalffons/opencascade.js/b5ff9847200016dce0d92fe747fc38a945771dc5/Dockerfile",
+      "sha256": "c2a94be59c9cbc2476158c5cd2989d313af836c61ec9f96fbe6b56953c257333",
+      "bytes": 1671
+    }
+  },
+  "expectedArtifacts": {
+    "replicad_single.js": {
+      "vendoredPath": "src/static/vendor/replicad-oc.module.js",
+      "bytes": 135504,
+      "sha256": "0fefcfb51bb8aefbff826f5d25cd06781117197eef1e60700cf71ff4b754e90a"
+    },
+    "replicad_single.wasm": {
+      "vendoredPath": "src/static/vendor/replicad_single.wasm",
+      "bytes": 10855736,
+      "sha256": "2e07c45b83267b38d3102ec411fad11e7ce2ed71854084e461c5ab5fee94aaff"
+    }
+  },
+  "verificationState": {
+    "pinnedImageSourceIdentity": "verified",
+    "historicalImageUse": "not-attested",
+    "rebuildMatchesVendor": "not-run",
+    "formalReleaseGate": "unverified"
+  }
+}

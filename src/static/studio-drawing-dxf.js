@@ -1,24 +1,3 @@
-// Source-owned partmode.dxf/v1 writer and bounded R12 sketch importer.
-//
-// Emits deterministic DXF R12 (AC1009) ASCII text for two bounded exports:
-//   - createStudioDrawingDxf: the exact OCCT HLR projection paths of the
-//     generic four-view drawing sheet, unscaled model millimetres, one layer
-//     pair per view with a documented third-angle offset layout.
-//   - createStudioSketchDxf: one solved constraint-native sketch profile in
-//     sketch-local millimetres.
-//
-// Entity vocabulary: LINE, ARC, CIRCLE, and LWPOLYLINE. LWPOLYLINE is emitted
-// only under the explicit documented spline tessellation policy; the default
-// policy fails closed on every curve class that DXF R12 cannot carry exactly
-// (quadratic/cubic Bezier spans and elliptical arcs). Nothing user-controlled
-// is embedded in the artifact. See docs/dxf-export.md for the full contract.
-//
-// importStudioSketchDxf reads the same bounded vocabulary back from DXF R12
-// ASCII text in millimetres into one constraint-native sketch. Every group
-// code, entity type, version, unit declaration, and bound outside the
-// documented subset fails closed with a typed StudioDxfError; DWG and R13+
-// remain explicit exclusions.
-
 import { sampleSplineThrough, solveSketch } from './studio-sketch-solver.js';
 
 export const STUDIO_DXF_SCHEMA = 'partmode.dxf/v1';
@@ -33,10 +12,6 @@ export const STUDIO_DXF_FULL_CIRCLE_CHORD_MM = 1e-3;
 
 const STANDARD_VIEWS = Object.freeze(['front', 'top', 'right', 'iso']);
 
-// The DXF sheet carries the orthographic views only. The pictorial iso view
-// projects circular model edges as elliptical arcs, and DXF R12 has no exact
-// ellipse entity, so the iso view is an explicit exclusion of this slice
-// rather than a silent approximation.
 export const STUDIO_DXF_SHEET_VIEWS = Object.freeze(['front', 'top', 'right']);
 
 export class StudioDxfError extends Error {
@@ -51,8 +26,6 @@ function fail(code, message) {
   throw new StudioDxfError(code, message);
 }
 
-// Deterministic coordinate formatting: round half away from zero at 1e-6 mm,
-// never scientific notation, never negative zero.
 function num(value) {
   const number = Number(value);
   if (!Number.isFinite(number) || Math.abs(number) > 1e9) {
@@ -70,7 +43,6 @@ function splinePolicyOf(options) {
   return policy;
 }
 
-// --- primitive collection ---------------------------------------------------
 
 function createCollector() {
   const entities = [];
@@ -102,8 +74,6 @@ function createCollector() {
       touch(center[0] + r, center[1] + r);
       push({ kind: 'circle', layer, center, r });
     },
-    // startDeg/endDeg follow the DXF convention: counterclockwise from start
-    // to end. Bounds are the conservative full-circle box.
     arc(layer, center, r, startDeg, endDeg) {
       if (!(r > 0)) fail('DXF_INVALID_NUMBER', 'DXF arc radius must be positive.');
       touch(center[0] - r, center[1] - r);
@@ -118,7 +88,6 @@ function createCollector() {
   };
 }
 
-// --- DXF text emission ------------------------------------------------------
 
 function normalizeAngle(degrees) {
   const wrapped = ((degrees % 360) + 360) % 360;
@@ -213,11 +182,7 @@ function emitDxf(comments, collector, layerOrder) {
   return text;
 }
 
-// --- exact HLR path parsing -------------------------------------------------
 
-// The exact worker serializes OCCT HLR edges through replicad as absolute SVG
-// path data with the fixed grammar M / L / Q / C / A / Z, space separated.
-// Anything outside that grammar fails closed.
 const COMMAND_ARITY = Object.freeze({ M: 2, L: 2, Q: 4, C: 6, A: 7, Z: 0 });
 const NUMBER_PATTERN = /^-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?$/iu;
 
@@ -288,8 +253,6 @@ function parseExactPath(path) {
   return primitives;
 }
 
-// Endpoint-parameterized circular arc to center form, in y-up model
-// coordinates. ccw is the y-up sweep direction.
 function arcCenterForm(a, b, r, largeArc, ccw) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -301,8 +264,6 @@ function arcCenterForm(a, b, r, largeArc, ccw) {
     half = r;
   }
   const height = Math.sqrt(Math.max(0, r * r - half * half));
-  // Counterclockwise minor arcs and clockwise major arcs keep their center on
-  // the left of the directed chord.
   const sign = (ccw !== largeArc) ? 1 : -1;
   const center = [
     (a[0] + b[0]) / 2 + sign * height * (-dy / chord),
@@ -334,7 +295,6 @@ function sampleBezier(primitive, steps) {
   return points;
 }
 
-// --- drawing sheet export ---------------------------------------------------
 
 function exactViews(response) {
   if (!response || response.kind !== 'drawing-result' || response.errors?.length
@@ -383,12 +343,6 @@ export function studioDrawingDxfLayerName(view, hidden) {
   return 'PM-' + view.toUpperCase() + (hidden ? '-HIDDEN' : '');
 }
 
-// The documented third-angle layout: every view keeps its exact unscaled
-// model-space millimetre coordinates (the SVG y axis is mirrored back to the
-// model y axis) plus one per-view translation. front is untranslated, top
-// sits one gap above front, right sits one gap to the right of front, and iso
-// sits one further gap to the right of the right view with its bottom edge on
-// the bottom edge of front.
 export function studioDrawingDxfViewOffsets(byView) {
   const boxes = Object.fromEntries(STUDIO_DXF_SHEET_VIEWS.map((view) => [view, modelBox(byView.get(view).viewBox)]));
   const gap = STUDIO_DXF_VIEW_GAP_MM;
@@ -425,7 +379,6 @@ export function createStudioDrawingDxf(response, options = {}) {
             }
             const a = toModel(primitive.a);
             const b = toModel(primitive.b);
-            // Mirroring the SVG y axis flips the sweep direction.
             const ccw = !primitive.sweep;
             const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
             if (primitive.largeArc && chord <= STUDIO_DXF_FULL_CIRCLE_CHORD_MM) {
@@ -456,7 +409,6 @@ export function createStudioDrawingDxf(response, options = {}) {
   return emitDxf(comments, collector, layerOrder);
 }
 
-// --- sketch profile export --------------------------------------------------
 
 export const STUDIO_DXF_SKETCH_LAYER = 'PM-SKETCH';
 
@@ -547,14 +499,6 @@ export function createStudioSketchDxf(sketch, options = {}) {
   return emitDxf(comments, collector, layers);
 }
 
-// --- DXF R12 sketch import --------------------------------------------------
-//
-// Bounded read half of partmode.dxf/v1: DXF R12 (AC1009) ASCII text in
-// millimetres becomes one constraint-native sketch. The entity vocabulary is
-// exactly LINE, ARC, CIRCLE, and straight LWPOLYLINE; coordinates land as
-// authored sketch entities with no inferred constraints beyond coincident
-// endpoints, which merge into one shared sketch point inside the documented
-// exact tolerance. Everything else fails closed with a typed error.
 
 export const STUDIO_DXF_IMPORT_MAX_BYTES = 8 * 1024 * 1024;
 export const STUDIO_DXF_IMPORT_MAX_ENTITIES = 5_000;
@@ -563,8 +507,6 @@ export const STUDIO_DXF_IMPORT_COINCIDENCE_TOLERANCE_MM = 1e-4;
 export const STUDIO_DXF_IMPORT_ENTITY_TYPES = Object.freeze(['LINE', 'ARC', 'CIRCLE', 'LWPOLYLINE']);
 
 const IMPORT_NUMBER_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu;
-// Group codes every supported entity may carry without changing its bounded
-// 2D millimetre meaning: handle, linetype, layer, and color.
 const IMPORT_IGNORED_ENTITY_CODES = new Set([5, 6, 8, 62]);
 
 function importNumber(raw, label) {
@@ -600,8 +542,6 @@ function importGroupPairs(text) {
   return pairs;
 }
 
-// One flat scalar record for LINE, ARC, and CIRCLE. Repeated scalar codes and
-// codes outside the documented R12 subset fail closed.
 function importScalarRecord(entity, allowedCodes) {
   const values = new Map();
   for (const [code, raw] of entity.pairs) {
@@ -624,8 +564,6 @@ function requireImportValue(values, code, type) {
   return values.get(code);
 }
 
-// The sketch import is strictly planar: any nonzero z, elevation, thickness,
-// or tilted extrusion direction fails closed instead of being flattened.
 function assertPlanarImportRecord(values, type) {
   for (const [code, expected] of [[30, 0], [31, 0], [38, 0], [39, 0], [210, 0], [220, 0], [230, 1]]) {
     if (values.has(code) && Math.abs(values.get(code) - expected) > 1e-9) {
@@ -645,8 +583,6 @@ function createImportSketchBuilder() {
     entities.push({ id, kind: 'point', at: [at[0], at[1]] });
     return id;
   };
-  // Coincident curve endpoints inside the exact tolerance merge into one
-  // shared sketch point; this is the only inferred relationship.
   const endpoint = (at) => {
     for (const candidate of endpointRegistry) {
       if (Math.hypot(candidate.at[0] - at[0], candidate.at[1] - at[1]) <= STUDIO_DXF_IMPORT_COINCIDENCE_TOLERANCE_MM) {
@@ -691,8 +627,6 @@ function createImportSketchBuilder() {
       if (aId === bId) {
         fail('DXF_IMPORT_INVALID', 'DXF import found a degenerate ARC inside the coincidence tolerance.');
       }
-      // DXF arcs run counterclockwise from start to end; the sketch arc
-      // entity defaults to counterclockwise, so authored direction survives.
       entities.push({ id: 'dxf-a' + (++curveCount), kind: 'arc', center: freshPoint(center), a: aId, b: bId });
     },
     stats: () => ({
@@ -849,8 +783,6 @@ export function importStudioSketchDxf(text) {
         current.pairs.push([entityCode, entityValue]);
       }
     } else {
-      // TABLES, BLOCKS, and other declarative sections carry no sketch
-      // geometry in this slice; skip them structurally to the ENDSEC.
       for (;;) {
         const [skipCode, skipValue] = nextPair('the ' + String(sectionName).slice(0, 16) + ' section');
         if (skipCode === 0 && skipValue === 'ENDSEC') break;
@@ -913,10 +845,6 @@ export function importStudioSketchDxf(text) {
     blockInstances: [],
     relations: [],
   };
-  // The importer authors coordinates directly; the production solver must
-  // accept them and settle within the documented coincidence tolerance of the
-  // authored geometry, otherwise the import fails closed instead of
-  // publishing drifted geometry.
   let solved;
   try {
     solved = solveSketch({ entities: constrained.entities, constraints: [] }, {});

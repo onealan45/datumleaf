@@ -54,8 +54,6 @@ try {
     JSON.stringify(reordered.entityStates) === JSON.stringify(solved.entityStates),
   );
 
-  // A pivot coordinate can still move when it is coupled to a free variable.
-  // This guards against mistaking Gaussian-elimination pivots for fixed DOF.
   const coupled = solveSketch({
     entities: [
       { id: 'a', kind: 'point', at: [0, 0] },
@@ -97,9 +95,6 @@ try {
     return visual?.solverStatus === 'ok' && visual.geometry?.length === 8;
   });
 
-  // The constraint panel populates asynchronously and can relayout the canvas
-  // between the first paint and a one-shot sample. Poll until the rendered
-  // pixels are stable; the assertions below still require the exact colors.
   await page.waitForFunction(() => {
     const studio = (window as any).__bwStudio;
     const visual = studio?.sketchVisualState?.();

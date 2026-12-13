@@ -1,0 +1,41 @@
+{
+  "schema": "datumleaf.review-evidence/v1",
+  "date": "2026-12-11",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 3507,
+      "sha256": "a2408c20420c6d9f3d4454b7295436160759cd1d3d4f5e312c8fd2a0e8c6e7dc"
+    },
+    {
+      "path": "check-1.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "check-2.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "check-3.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "node-tests.tap",
+      "bytes": 12533,
+      "sha256": "c5f3d6133b9340c959222771811bca3200450401b43cbc710d5f38a70688c079"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 1755,
+      "sha256": "768d7874afb3558ae5ceb80a36b9995f752d49f15239e573fd2d0c03fd66e9bb"
+    },
+    {
+      "path": "windows-probe.json",
+      "bytes": 457,
+      "sha256": "109761c4a4553b9e3e9184512d2c508d3f0fdc54853d9c88a868cb21e69b906c"
+    }
+  ]
+}

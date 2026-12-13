@@ -1,10 +1,3 @@
-// Pure, kernel-independent persistent vertex naming.
-//
-// Vertex identity comes only from the caller's exact topological identity
-// adapters. Coordinates are intentionally absent from this contract: two
-// vertices may occupy the same point and must remain distinct when the kernel
-// says they are distinct.
-
 export const PERSISTENT_VERTEX_DIAGNOSTIC_CODES = Object.freeze({
   invalidInput: 'TOPOLOGY_VERTEX_INPUT_INVALID',
   invalidEndpoints: 'TOPOLOGY_VERTEX_EDGE_ENDPOINTS_INVALID',
@@ -97,11 +90,6 @@ function readEdgeEndpoints(edge, getEdgeEndpoints) {
   return [endpoints[0], endpoints[1]];
 }
 
-/**
- * Encode an unambiguous vertex name from an authoritative edge-incidence set.
- * Components are sorted and length-prefixed because edge names can themselves
- * contain every punctuation character used by the face/edge naming grammar.
- */
 export function persistentVertexNameFromEdgeNames(edgeNames) {
   if (!Array.isArray(edgeNames)) throw new TypeError('Persistent vertex edge names must be an array.');
   const names = edgeNames.map((name) => {
@@ -117,19 +105,6 @@ export function persistentVertexNameFromEdgeNames(edgeNames) {
   return 'V(' + names.map((name) => name.length + ':' + name).join('|') + ')';
 }
 
-/**
- * Derive persistent vertex names from exact topology and persistent edge names.
- *
- * Required worker adapters:
- * - getEdgeName(edge): persistent edge name or null
- * - getEdgeEndpoints(edge): exactly two kernel vertex wrappers
- * - isSameEdge(left, right): exact kernel edge identity
- * - isSameVertex(left, right): exact kernel vertex identity
- *
- * `vertexTable` is sorted by generated name. A worker can map an exact vertex
- * back to its name with `isSameVertex(tableEntry.vertex, candidateVertex)`.
- * Diagnostics contain no coordinate-derived identity or input-order ordinals.
- */
 export function derivePersistentVertexNames({
   edges,
   getEdgeName,
@@ -154,8 +129,6 @@ export function derivePersistentVertexNames({
 
   const diagnostics = [];
   try {
-    // Group input wrappers by exact edge identity before reading incidence. A
-    // repeated exact edge is reported and counted once, not silently doubled.
     const edgeGroups = [];
     for (const edge of edges) {
       if (edge == null) {
@@ -235,8 +208,6 @@ export function derivePersistentVertexNames({
       });
     }
 
-    // A persistent edge name must itself identify one exact edge. Duplicate
-    // names on distinct edges are removed from authoritative incidence.
     const recordsByName = new Map();
     for (const record of edgeRecords) {
       if (!record.name) continue;
@@ -256,7 +227,6 @@ export function derivePersistentVertexNames({
       });
     }
 
-    // Partition endpoints only through the exact vertex identity adapter.
     const vertexRecords = [];
     for (const edgeRecord of edgeRecords) {
       for (const endpoint of edgeRecord.endpoints) {
@@ -265,9 +235,6 @@ export function derivePersistentVertexNames({
           ? { value: endpoint, incidences: [] }
           : vertexRecords[matchIndex];
         if (matchIndex < 0) vertexRecords.push(vertexRecord);
-        // A closed periodic edge legitimately has one exact vertex serving as
-        // both endpoints. Count that edge once; this is valid B-rep topology,
-        // not duplicate input and therefore not a correctness diagnostic.
         if (!vertexRecord.incidences.includes(edgeRecord)) {
           vertexRecord.incidences.push(edgeRecord);
         }
@@ -309,9 +276,6 @@ export function derivePersistentVertexNames({
         );
         continue;
       }
-      // The full incidence set is a witness only when no other exact vertex
-      // contains every same named edge. A superset is still ambiguous because
-      // the witness edges meet at both vertices.
       const matchingVertexIndices = incidenceSets
         .map((candidate, index) => names.every((name) => candidate.has(name)) ? index : -1)
         .filter((index) => index >= 0);

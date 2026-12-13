@@ -1,0 +1,44 @@
+[
+  {
+    "file": "node22-startup-before.json",
+    "source": ".git/startup-race/node22-before.json",
+    "bytes": 630,
+    "sha256": "0f580254584a89f878a8e738f0744c7ce143c1164eb9c7790f70520b81cfed29"
+  },
+  {
+    "file": "node24-startup-before.json",
+    "source": ".git/startup-race/before.json",
+    "bytes": 1000,
+    "sha256": "68ab38fec43d99243f837e6c836b16406f8a2faff8699e9d849f23be04c1a22a"
+  },
+  {
+    "file": "node22-pool-before.json",
+    "source": "reports/ci-node22-pool-before/report.json",
+    "bytes": 1890,
+    "sha256": "826cc86565c0a216ffaa2154b562b5c654b894fcb8ad03a9a4123adfc0b47a3b"
+  },
+  {
+    "file": "node22-pool-interrupted-by-build.json",
+    "source": "reports/ci-node22-pool-after/report.json",
+    "bytes": 3464,
+    "sha256": "629615d23b675998b9ba13d910143760e24ecdec388d63de00e4d3818bf6ea96"
+  },
+  {
+    "file": "node22-pool-cleanup-wait-red.json",
+    "source": "reports/ci-node22-pool-fixed/report.json",
+    "bytes": 3937,
+    "sha256": "3915bdf561f1c3e81a0e23345a97d18492376abb0b82e8a3b7b9b25381dd2a7a"
+  },
+  {
+    "file": "node22-startup-fixed.json",
+    "source": "reports/headless-startup-node22/report.json",
+    "bytes": 518,
+    "sha256": "9b3dccb4c252596eebc4a857218d726552d14c3340e8d452070d430361c23c57"
+  },
+  {
+    "file": "node24-startup-fixed.json",
+    "source": "reports/headless-startup-node24/report.json",
+    "bytes": 518,
+    "sha256": "f3408e6be2c59d03d4288ddd8558b35afcb9a2bde6368591a523401f423ef5be"
+  }
+]

@@ -106,8 +106,6 @@ function closedRoundedRectangle(): any {
 }
 
 function openThreeEdgeChain(): any {
-  // Only the upper-left corner is rounded. The top line, quarter arc, and left
-  // line are one open tangent contour; the sharp corners terminate both ends.
   const drawing = rc.draw([-10, -5])
     .hLine(20)
     .vLine(10)
@@ -269,9 +267,6 @@ function directContourFixture(
     check(`${label} refusal probes mutated the exact source`,
       brepEvidenceModule.canonicalStudioBrepEvidence(rc, restored.shape) === sourceBeforeFailures);
 
-    // Imported names are real carrier-restored persistent names. Explicit edge
-    // and vertex tables exercise the same complete propagation path as the
-    // production imported-step feature checkpoint.
     const faceTable = restored.names.faces;
     faceTable.explicitEdgeTable = restored.names.edges;
     faceTable.explicitVertexTable = restored.names.vertices;
@@ -802,6 +797,4 @@ try {
   await warmKernel?.dispose();
 }
 
-// The headless module-hooks workers can retain an event-loop handle after the
-// exact evidence has been printed. Exit deterministically like adjacent gates.
 process.exit(0);

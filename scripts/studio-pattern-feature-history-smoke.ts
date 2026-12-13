@@ -159,8 +159,6 @@ function buildLinear(serialized: string | null, spacing: number): {
       sourceShape: source,
       sourceTables: tables,
       featureId: 'linear-main',
-      // Deliberately reverse the declaration order. Stable instance IDs, not
-      // array order, determine the returned order and persistent names.
       instances: [
         { instanceId: 'linear-2', transforms: [{ kind: 'translate', vector: [2 * spacing, 0, 0] }] },
         { instanceId: 'linear-1', transforms: [{ kind: 'translate', vector: [spacing, 0, 0] }] },
@@ -175,9 +173,6 @@ function buildLinear(serialized: string | null, spacing: number): {
 
 const results: Record<string, unknown> = {};
 
-// Linear patterns retain complete exact face/edge/vertex provenance through a
-// save/reopen cycle and through spacing edits. A named source face must move to
-// the intended instance, never another face with a similar signature.
 {
   const pristine = rc.makeBox([0, 0, 0], [4, 3, 2]);
   const serialized = pristine.serialize();
@@ -241,9 +236,6 @@ function buildCircular(serialized: string | null, angle: number): {
   }
 }
 
-// Circular pattern occurrence names are semantic in source vertex + stable
-// instance ID. Reopen and angular-spacing edits preserve the name set while
-// the exact named vertex follows the requested rotation.
 {
   const pristine = rc.makeBox([8, 0, 0], [12, 3, 2]);
   const serialized = pristine.serialize();
@@ -310,10 +302,26 @@ function buildFused(serialized: string | null, spacing: number): {
   }
 }
 
-// Union mode consumes the occurrence builders' exact provenance and then the
-// boolean Modified/Generated history. Merged topology gets a contributor-set
-// name; indistinguishable contributor sets fail rather than receiving an
-// explorer-order suffix.
+for (const [spacing, expectedFaces] of [[6, 12], [4, 6]] as const) {
+  const build = buildFused(null, spacing);
+  try {
+    const { outcome } = build;
+    checkValid(`spacing ${spacing}`, outcome);
+    check(`spacing ${spacing} keeps the correct boundary`, outcome.names.faces.length === expectedFaces);
+    check('union volume', closeTo(rc.measureVolume(outcome.shape), 128));
+    if (spacing > 4) {
+      for (const id of ['seed', 'translated']) {
+        const name = module.patternInstanceSubshapeName('fuse-main', id, 'face', 'Fstock:4,2,2');
+        const face = outcome.names.faces.find(entry => entry.name === name)?.face;
+        check('separate faces retain occurrence identities', face && closeTo(centerOfFace(face)[0], id === 'seed' ? 4 : 10));
+      }
+    }
+  } finally {
+    history.disposeOutcome(build.outcome);
+    disposeSource(build.source, build.tables);
+  }
+}
+
 {
   const pristine = rc.makeBox([0, 0, 0], [4, 4, 4]);
   const serialized = pristine.serialize();
@@ -352,8 +360,6 @@ function buildFused(serialized: string | null, spacing: number): {
   }
 }
 
-// Fail-closed behavior is part of the public contract: incomplete source
-// coverage and duplicate stable instance IDs both have structured diagnostics.
 {
   const source = rc.makeBox([0, 0, 0], [4, 3, 2]);
   const tables = sourceTables(source);

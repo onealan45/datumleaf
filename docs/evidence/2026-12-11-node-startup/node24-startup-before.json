@@ -1,0 +1,42 @@
+{
+  "firstDelivered": true,
+  "afterReadyDelivered": true,
+  "messages": [
+    {
+      "kind": "kernel-status",
+      "status": "loading"
+    },
+    {
+      "kind": "kernel-status",
+      "status": "ready"
+    },
+    {
+      "kind": "memory-stats-result",
+      "requestId": "immediate-first",
+      "projectId": "startup-race",
+      "revision": 1,
+      "memory": {
+        "wasmHeapBytes": 16777216,
+        "retainedShapeEntries": 0,
+        "retainedAssemblySolutions": 0,
+        "retainedHydratedVariants": 0,
+        "retainedHydratedBodies": 0,
+        "activeDefinitionWorkers": 0
+      }
+    },
+    {
+      "kind": "memory-stats-result",
+      "requestId": "after-ready",
+      "projectId": "startup-race",
+      "revision": 1,
+      "memory": {
+        "wasmHeapBytes": 16777216,
+        "retainedShapeEntries": 0,
+        "retainedAssemblySolutions": 0,
+        "retainedHydratedVariants": 0,
+        "retainedHydratedBodies": 0,
+        "activeDefinitionWorkers": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,1802 @@
+{
+  "schema": "datumleaf.offline-measurement/v1",
+  "ok": true,
+  "verifier": {
+    "path": "scripts/offline-measurement-smoke.mjs",
+    "sha256": "8124be63b48490f52c1c9b04ecd7887ea6dd018792c7917ba4344670d900e184",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/measurement-ui.mjs",
+        "sha256": "71421632a9fea25544e2878acc62a43082623db3182de426f1eae04b6c3224a9"
+      },
+      {
+        "path": "tests/assembly-runtime/two-part-constrained.partmode.json",
+        "sha256": "38665db8d67bb30318f239c5c657bbc699d136918690fc5bc8477591c423ccc1"
+      },
+      {
+        "path": "src/static/formcad-equipment.js",
+        "sha256": "2828af5be8dbaeb257d7234b369aa9bb91176de3207cb892c5c645c7aecdbd05"
+      }
+    ]
+  },
+  "htmlSha256": "169623ca70a4c3c5c8dd8a6b3eb6d83f3fe6340d274d62b499ea55789fe3865f",
+  "environment": {
+    "platform": "win32",
+    "node": "v24.19.0",
+    "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "browserChannel": "chrome",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "tolerances": {
+    "scalarAndCoordinate": 1e-7,
+    "boundingBoxMm": 0.000001
+  },
+  "checks": {
+    "invalidFormRefused": {
+      "missingMessage": "Choose a current reference for this measurement.",
+      "duplicateMessage": "Choose two distinct measurement references.",
+      "canonicalDocumentPreserved": true
+    },
+    "assemblyMeasurements": {
+      "height": 8,
+      "effectiveDocumentHash": "71388961c52eddade12f8bd9a379050bfea5a7c844a1382914fc3b0f723e7db7",
+      "results": [
+        {
+          "id": "measurement-9zmreq",
+          "name": "Exact vertical edge",
+          "kind": "edge-length",
+          "valid": true,
+          "value": 8,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-zodb0i",
+          "name": "Exact top corner",
+          "kind": "coordinate",
+          "valid": true,
+          "value": [
+            -10,
+            -5,
+            8
+          ],
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-3870qy",
+          "name": "Exact point distance",
+          "kind": "point-distance",
+          "valid": true,
+          "value": 8,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-ejhnyk",
+          "name": "Perpendicular planes",
+          "kind": "face-angle",
+          "valid": true,
+          "value": 90,
+          "unit": "deg"
+        },
+        {
+          "id": "measurement-ahfs26",
+          "name": "Base wall thickness",
+          "kind": "wall-thickness",
+          "valid": true,
+          "value": 8,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-gh6dsn",
+          "name": "Base bounding box",
+          "kind": "bounding-box",
+          "valid": true,
+          "value": [
+            20.000000200000002,
+            10.0000002,
+            8.000000200000002
+          ],
+          "coordinates": [
+            [
+              -10.000000100000001,
+              -5.0000001,
+              -1.000000004440892e-7
+            ],
+            [
+              10.000000100000001,
+              5.0000001,
+              8.000000100000001
+            ]
+          ],
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-n4q8up",
+          "name": "Twelve millimetre gap",
+          "kind": "minimum-clearance",
+          "valid": true,
+          "value": 12,
+          "unit": "mm"
+        }
+      ]
+    },
+    "materialProperties": {
+      "property": {
+        "bodyId": "occurrence-base:body-base-block",
+        "bodyName": "Base block / Base block solid",
+        "occurrencePath": [
+          "occurrence-base"
+        ],
+        "partId": "part-base-block",
+        "sourceBodyId": "body-base-block",
+        "volumeMm3": 1600.0000000000002,
+        "surfaceAreaMm2": 879.9999999999999,
+        "centerOfMassMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "inertiaReferencePointMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            21866.666666666668,
+            7.275957614183426e-12,
+            7.275957614183426e-12
+          ],
+          [
+            7.275957614183426e-12,
+            61866.66666666667,
+            1.4551915228366852e-11
+          ],
+          [
+            7.275957614183426e-12,
+            1.4551915228366852e-11,
+            66666.66666666667
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          21866.666666666668,
+          61866.66666666667,
+          66666.66666666667
+        ],
+        "principalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          3.696845502136472,
+          6.2182527020592095,
+          6.454972243679028
+        ],
+        "massKg": 0.012560000000000003,
+        "massInertiaTensorKgMm2": [
+          [
+            0.17165333333333338,
+            5.71162672713399e-17,
+            5.71162672713399e-17
+          ],
+          [
+            5.71162672713399e-17,
+            0.48565333333333344,
+            1.142325345426798e-16
+          ],
+          [
+            5.71162672713399e-17,
+            1.142325345426798e-16,
+            0.5233333333333334
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          0.17165333333333338,
+          0.48565333333333344,
+          0.5233333333333334
+        ],
+        "densityKgM3": 7850,
+        "materialId": "material-generic-steel",
+        "materialName": "Generic steel",
+        "health": {
+          "valid": true,
+          "brepValid": true,
+          "solidCount": 1,
+          "shellCount": 1,
+          "faceCount": 6,
+          "edgeCount": 12,
+          "vertexCount": 8,
+          "freeEdgeCount": 0,
+          "nonManifold": false,
+          "recoveredLastValid": false
+        },
+        "bounds": [
+          [
+            -10.000000100000001,
+            -5.0000001,
+            -1.000000004440892e-7
+          ],
+          [
+            10.000000100000001,
+            5.0000001,
+            8.000000100000001
+          ]
+        ]
+      },
+      "aggregate": {
+        "volumeMm3": 1600.0000000000002,
+        "surfaceAreaMm2": 879.9999999999999,
+        "massKg": 0.012560000000000003,
+        "knownMassKg": 0.012560000000000003,
+        "centerOfVolumeMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "centerOfMassMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "centerOfKnownMassMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "inertiaReferencePointMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            21866.666666666668,
+            7.275957614183426e-12,
+            7.275957614183426e-12
+          ],
+          [
+            7.275957614183426e-12,
+            61866.66666666667,
+            1.4551915228366852e-11
+          ],
+          [
+            7.275957614183426e-12,
+            1.4551915228366852e-11,
+            66666.66666666667
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          21866.666666666668,
+          61866.66666666667,
+          66666.66666666667
+        ],
+        "volumePrincipalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "knownMassInertiaTensorKgMm2": [
+          [
+            0.17165333333333338,
+            5.71162672713399e-17,
+            5.71162672713399e-17
+          ],
+          [
+            5.71162672713399e-17,
+            0.48565333333333344,
+            1.142325345426798e-16
+          ],
+          [
+            5.71162672713399e-17,
+            1.142325345426798e-16,
+            0.5233333333333334
+          ]
+        ],
+        "knownMassInertiaReferencePointMm": [
+          -5.551115123125782e-17,
+          5.551115123125784e-18,
+          3.9999999999999996
+        ],
+        "knownPrincipalMomentsKgMm2": [
+          0.17165333333333338,
+          0.48565333333333344,
+          0.5233333333333334
+        ],
+        "knownPrincipalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "knownRadiiOfGyrationMm": [
+          3.696845502136472,
+          6.2182527020592095,
+          6.454972243679028
+        ],
+        "massInertiaTensorKgMm2": [
+          [
+            0.17165333333333338,
+            5.71162672713399e-17,
+            5.71162672713399e-17
+          ],
+          [
+            5.71162672713399e-17,
+            0.48565333333333344,
+            1.142325345426798e-16
+          ],
+          [
+            5.71162672713399e-17,
+            1.142325345426798e-16,
+            0.5233333333333334
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          0.17165333333333338,
+          0.48565333333333344,
+          0.5233333333333334
+        ],
+        "principalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          3.696845502136472,
+          6.2182527020592095,
+          6.454972243679028
+        ],
+        "missingMaterialBodyIds": [],
+        "valid": true
+      },
+      "visible": "Revision-keyed engineering inspection1e48a406de30d8b267b91ed8e60963142f8fdd143a8b726f8d577648222bc7c1 · 1 exact bodiesVolume: 1600.000 mm³Surface area: 880.000 mm²Mass: 0.012560 kgCenter of mass: -0.000, 0.000, 4.000 mmPrincipal inertia: 0.171653, 0.485653, 0.523333 kg·mm²B-rep health: validClose results"
+    },
+    "upstreamEdit": {
+      "height": 12.123456789,
+      "effectiveDocumentHash": "cdde958134998bb9d2c7ba4189c9407430c8ab3d29bad69d80bbd19cec87a1e8",
+      "results": [
+        {
+          "id": "measurement-9zmreq",
+          "name": "Exact vertical edge",
+          "kind": "edge-length",
+          "valid": true,
+          "value": 12.123456789,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-zodb0i",
+          "name": "Exact top corner",
+          "kind": "coordinate",
+          "valid": true,
+          "value": [
+            -10,
+            -5,
+            12.123456789
+          ],
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-3870qy",
+          "name": "Exact point distance",
+          "kind": "point-distance",
+          "valid": true,
+          "value": 12.123456789,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-ejhnyk",
+          "name": "Perpendicular planes",
+          "kind": "face-angle",
+          "valid": true,
+          "value": 90,
+          "unit": "deg"
+        },
+        {
+          "id": "measurement-ahfs26",
+          "name": "Base wall thickness",
+          "kind": "wall-thickness",
+          "valid": true,
+          "value": 12.123456789,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-gh6dsn",
+          "name": "Base bounding box",
+          "kind": "bounding-box",
+          "valid": true,
+          "value": [
+            20.000000200000002,
+            10.0000002,
+            12.123456989000003
+          ],
+          "coordinates": [
+            [
+              -10.000000100000001,
+              -5.0000001,
+              -1.000000004440892e-7
+            ],
+            [
+              10.000000100000001,
+              5.0000001,
+              12.123456889000002
+            ]
+          ],
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-n4q8up",
+          "name": "Twelve millimetre gap",
+          "kind": "minimum-clearance",
+          "valid": true,
+          "value": 12,
+          "unit": "mm"
+        }
+      ],
+      "authoredReferencesUnchanged": true
+    },
+    "upstreamProperties": {
+      "property": {
+        "bodyId": "occurrence-base:body-base-block",
+        "bodyName": "Base block / Base block solid",
+        "occurrencePath": [
+          "occurrence-base"
+        ],
+        "partId": "part-base-block",
+        "sourceBodyId": "body-base-block",
+        "volumeMm3": 2424.6913578000003,
+        "surfaceAreaMm2": 1127.4074073399997,
+        "centerOfMassMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "inertiaReferencePointMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            49903.826504323006,
+            1.4551915228366852e-11,
+            0
+          ],
+          [
+            1.4551915228366852e-11,
+            110521.11044932298,
+            0
+          ],
+          [
+            0,
+            0,
+            101028.80657500002
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          49903.826504323006,
+          101028.80657500002,
+          110521.11044932298
+        ],
+        "principalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            -1,
+            0
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          4.53668568923348,
+          6.454972243679029,
+          6.751408522885861
+        ],
+        "massKg": 0.01903382715873,
+        "massInertiaTensorKgMm2": [
+          [
+            0.3917450380589356,
+            1.142325345426798e-16,
+            0
+          ],
+          [
+            1.142325345426798e-16,
+            0.8675907170271855,
+            0
+          ],
+          [
+            0,
+            0,
+            0.7930761316137503
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          0.3917450380589356,
+          0.7930761316137503,
+          0.8675907170271855
+        ],
+        "densityKgM3": 7850,
+        "materialId": "material-generic-steel",
+        "materialName": "Generic steel",
+        "health": {
+          "valid": true,
+          "brepValid": true,
+          "solidCount": 1,
+          "shellCount": 1,
+          "faceCount": 6,
+          "edgeCount": 12,
+          "vertexCount": 8,
+          "freeEdgeCount": 0,
+          "nonManifold": false,
+          "recoveredLastValid": false
+        },
+        "bounds": [
+          [
+            -10.000000100000001,
+            -5.0000001,
+            -1.000000004440892e-7
+          ],
+          [
+            10.000000100000001,
+            5.0000001,
+            12.123456889000002
+          ]
+        ]
+      },
+      "aggregate": {
+        "volumeMm3": 2424.6913578000003,
+        "surfaceAreaMm2": 1127.4074073399997,
+        "massKg": 0.01903382715873,
+        "knownMassKg": 0.01903382715873,
+        "centerOfVolumeMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "centerOfMassMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "centerOfKnownMassMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "inertiaReferencePointMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            49903.826504323006,
+            1.4551915228366852e-11,
+            0
+          ],
+          [
+            1.4551915228366852e-11,
+            110521.11044932298,
+            0
+          ],
+          [
+            0,
+            0,
+            101028.80657500002
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          49903.826504323006,
+          101028.80657500002,
+          110521.11044932298
+        ],
+        "volumePrincipalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            -1,
+            0
+          ]
+        ],
+        "knownMassInertiaTensorKgMm2": [
+          [
+            0.3917450380589356,
+            1.142325345426798e-16,
+            0
+          ],
+          [
+            1.142325345426798e-16,
+            0.8675907170271855,
+            0
+          ],
+          [
+            0,
+            0,
+            0.7930761316137503
+          ]
+        ],
+        "knownMassInertiaReferencePointMm": [
+          3.663057637595565e-17,
+          -3.3080576071824955e-17,
+          6.061728394499999
+        ],
+        "knownPrincipalMomentsKgMm2": [
+          0.3917450380589356,
+          0.7930761316137503,
+          0.8675907170271855
+        ],
+        "knownPrincipalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            -1,
+            0
+          ]
+        ],
+        "knownRadiiOfGyrationMm": [
+          4.53668568923348,
+          6.4549722436790296,
+          6.751408522885861
+        ],
+        "massInertiaTensorKgMm2": [
+          [
+            0.3917450380589356,
+            1.142325345426798e-16,
+            0
+          ],
+          [
+            1.142325345426798e-16,
+            0.8675907170271855,
+            0
+          ],
+          [
+            0,
+            0,
+            0.7930761316137503
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          0.3917450380589356,
+          0.7930761316137503,
+          0.8675907170271855
+        ],
+        "principalAxes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            -1,
+            0
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          4.53668568923348,
+          6.4549722436790296,
+          6.751408522885861
+        ],
+        "missingMaterialBodyIds": [],
+        "valid": true
+      },
+      "visible": "Revision-keyed engineering inspectioncdde958134998bb9d2c7ba4189c9407430c8ab3d29bad69d80bbd19cec87a1e8 · 1 exact bodiesVolume: 2424.691 mm³Surface area: 1127.407 mm²Mass: 0.019034 kgCenter of mass: 0.000, -0.000, 6.062 mmPrincipal inertia: 0.391745, 0.793076, 0.867591 kg·mm²B-rep health: validClose results"
+    },
+    "freshAssemblyReopen": {
+      "height": 12.123456789,
+      "effectiveDocumentHash": "cdde958134998bb9d2c7ba4189c9407430c8ab3d29bad69d80bbd19cec87a1e8",
+      "results": [
+        {
+          "id": "measurement-9zmreq",
+          "name": "Exact vertical edge",
+          "kind": "edge-length",
+          "valid": true,
+          "value": 12.123456789,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-zodb0i",
+          "name": "Exact top corner",
+          "kind": "coordinate",
+          "valid": true,
+          "value": [
+            -10,
+            -5,
+            12.123456789
+          ],
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-3870qy",
+          "name": "Exact point distance",
+          "kind": "point-distance",
+          "valid": true,
+          "value": 12.123456789,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-ejhnyk",
+          "name": "Perpendicular planes",
+          "kind": "face-angle",
+          "valid": true,
+          "value": 90,
+          "unit": "deg"
+        },
+        {
+          "id": "measurement-ahfs26",
+          "name": "Base wall thickness",
+          "kind": "wall-thickness",
+          "valid": true,
+          "value": 12.123456789,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-gh6dsn",
+          "name": "Base bounding box",
+          "kind": "bounding-box",
+          "valid": true,
+          "value": [
+            20.000000200000002,
+            10.0000002,
+            12.123456989000003
+          ],
+          "coordinates": [
+            [
+              -10.000000100000001,
+              -5.0000001,
+              -1.000000004440892e-7
+            ],
+            [
+              10.000000100000001,
+              5.0000001,
+              12.123456889000002
+            ]
+          ],
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-n4q8up",
+          "name": "Twelve millimetre gap",
+          "kind": "minimum-clearance",
+          "valid": true,
+          "value": 12,
+          "unit": "mm"
+        }
+      ],
+      "projectSha256": "0c56384b0383cf101c8cae2ad3fef9bcac10bd0015456123e6ef043c0edf3bbf",
+      "newBrowserContext": true
+    },
+    "invalidReferenceRefused": {
+      "result": {
+        "id": "measurement-9zmreq",
+        "name": "Exact vertical edge",
+        "kind": "edge-length",
+        "valid": false,
+        "error": "No edge matched the stored persistent name \"deleted-measurement-edge\".",
+        "code": "TOPOLOGY_REFERENCE_MISSING"
+      },
+      "otherValidMeasurements": 6,
+      "namedReferenceDidNotFallBackToValidSignature": true,
+      "canonicalDocumentPreserved": true
+    },
+    "partMeasurements": {
+      "diameter": 30.123456,
+      "results": [
+        {
+          "id": "measurement-ra3hzr",
+          "name": "Outer radius",
+          "kind": "radius",
+          "valid": true,
+          "value": 15.061728,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-q0mih6",
+          "name": "Outer diameter",
+          "kind": "diameter",
+          "valid": true,
+          "value": 30.123456,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-f1szjn",
+          "name": "Outer circumference",
+          "kind": "edge-length",
+          "valid": true,
+          "value": 94.63562807033541,
+          "unit": "mm"
+        }
+      ],
+      "effectiveDocumentHash": "4f5e69e2131c20d4de40c247001c56e774afc570499030522de3f2f94610a8d9"
+    },
+    "partMaterialProperties": {
+      "property": {
+        "bodyId": "body-measurement-ui-ring",
+        "bodyName": "Exact circular measurements",
+        "occurrencePath": [],
+        "partId": "part-measurement-ui-ring",
+        "sourceBodyId": "body-measurement-ui-ring",
+        "volumeMm3": 6203.172407344122,
+        "surfaceAreaMm2": 2568.274025404011,
+        "centerOfMassMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853311e-15,
+          5.172839
+        ],
+        "inertiaReferencePointMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853311e-15,
+          5.172839
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            462963.4362429362,
+            5.820766091346741e-11,
+            1.1641532182693481e-10
+          ],
+          [
+            5.820766091346741e-11,
+            462963.43622380355,
+            1.1641532182693481e-10
+          ],
+          [
+            1.1641532182693481e-10,
+            1.1641532182693481e-10,
+            815269.4586703517
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          462963.43622380355,
+          462963.4362429362,
+          815269.4586703517
+        ],
+        "principalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          8.639058611422556,
+          8.639058611601065,
+          11.464197537245774
+        ],
+        "massKg": 0.04869490339765136,
+        "massInertiaTensorKgMm2": [
+          [
+            3.6342629745070494,
+            4.569301381707192e-16,
+            9.138602763414384e-16
+          ],
+          [
+            4.569301381707192e-16,
+            3.6342629743568584,
+            9.138602763414384e-16
+          ],
+          [
+            9.138602763414384e-16,
+            9.138602763414384e-16,
+            6.399865250562262
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          3.6342629743568584,
+          3.6342629745070494,
+          6.399865250562262
+        ],
+        "densityKgM3": 7850,
+        "materialId": "material-generic-steel",
+        "materialName": "Generic steel",
+        "health": {
+          "valid": true,
+          "brepValid": true,
+          "solidCount": 1,
+          "shellCount": 1,
+          "faceCount": 4,
+          "edgeCount": 6,
+          "vertexCount": 4,
+          "freeEdgeCount": 0,
+          "nonManifold": false,
+          "recoveredLastValid": false
+        },
+        "bounds": [
+          [
+            -15.061728100000005,
+            -15.080149932362554,
+            -0.024564213060814317
+          ],
+          [
+            15.086292213060815,
+            15.080149932362552,
+            10.370242213060815
+          ]
+        ]
+      },
+      "aggregate": {
+        "volumeMm3": 6203.172407344122,
+        "surfaceAreaMm2": 2568.274025404011,
+        "massKg": 0.04869490339765136,
+        "knownMassKg": 0.04869490339765136,
+        "centerOfVolumeMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853311e-15,
+          5.172839
+        ],
+        "centerOfMassMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853313e-15,
+          5.172839
+        ],
+        "centerOfKnownMassMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853313e-15,
+          5.172839
+        ],
+        "inertiaReferencePointMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853313e-15,
+          5.172839
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            462963.4362429362,
+            5.820766091346741e-11,
+            1.1641532182693481e-10
+          ],
+          [
+            5.820766091346741e-11,
+            462963.43622380355,
+            1.1641532182693481e-10
+          ],
+          [
+            1.1641532182693481e-10,
+            1.1641532182693481e-10,
+            815269.4586703517
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          462963.43622380355,
+          462963.4362429362,
+          815269.4586703517
+        ],
+        "volumePrincipalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "knownMassInertiaTensorKgMm2": [
+          [
+            3.6342629745070494,
+            4.569301381707192e-16,
+            9.138602763414384e-16
+          ],
+          [
+            4.569301381707192e-16,
+            3.6342629743568584,
+            9.138602763414384e-16
+          ],
+          [
+            9.138602763414384e-16,
+            9.138602763414384e-16,
+            6.399865250562262
+          ]
+        ],
+        "knownMassInertiaReferencePointMm": [
+          -2.3458827633322594e-15,
+          -1.5604004770853313e-15,
+          5.172839
+        ],
+        "knownPrincipalMomentsKgMm2": [
+          3.6342629743568584,
+          3.6342629745070494,
+          6.399865250562262
+        ],
+        "knownPrincipalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "knownRadiiOfGyrationMm": [
+          8.639058611422556,
+          8.639058611601065,
+          11.464197537245775
+        ],
+        "massInertiaTensorKgMm2": [
+          [
+            3.6342629745070494,
+            4.569301381707192e-16,
+            9.138602763414384e-16
+          ],
+          [
+            4.569301381707192e-16,
+            3.6342629743568584,
+            9.138602763414384e-16
+          ],
+          [
+            9.138602763414384e-16,
+            9.138602763414384e-16,
+            6.399865250562262
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          3.6342629743568584,
+          3.6342629745070494,
+          6.399865250562262
+        ],
+        "principalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          8.639058611422556,
+          8.639058611601065,
+          11.464197537245775
+        ],
+        "missingMaterialBodyIds": [],
+        "valid": true
+      },
+      "visible": "Revision-keyed engineering inspectioneef6a5d9a4a819ed3c421795d45a0b4ccdd84a5e87defb75520f5c9239c0df1d · 1 exact bodiesVolume: 6203.172 mm³Surface area: 2568.274 mm²Mass: 0.048695 kgCenter of mass: -0.000, -0.000, 5.173 mmPrincipal inertia: 3.634263, 3.634263, 6.399865 kg·mm²B-rep health: validClose results"
+    },
+    "partParameterEdit": {
+      "diameter": 34.987654,
+      "results": [
+        {
+          "id": "measurement-ra3hzr",
+          "name": "Outer radius",
+          "kind": "radius",
+          "valid": true,
+          "value": 17.493827,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-q0mih6",
+          "name": "Outer diameter",
+          "kind": "diameter",
+          "valid": true,
+          "value": 34.987654,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-f1szjn",
+          "name": "Outer circumference",
+          "kind": "edge-length",
+          "valid": true,
+          "value": 109.9169567727416,
+          "unit": "mm"
+        }
+      ],
+      "effectiveDocumentHash": "07c840206cbae5c8a3c984da0d4d8fd041180b06ce857fec656afce62608fbd1",
+      "nativePartScopePreserved": true
+    },
+    "partParameterProperties": {
+      "property": {
+        "bodyId": "body-measurement-ui-ring",
+        "bodyName": "Exact circular measurements",
+        "occurrencePath": [],
+        "partId": "part-measurement-ui-ring",
+        "sourceBodyId": "body-measurement-ui-ring",
+        "volumeMm3": 8776.619136040026,
+        "surfaceAreaMm2": 3223.861868615527,
+        "centerOfMassMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "inertiaReferencePointMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            828757.8623099395,
+            1.1641532182693481e-10,
+            2.3283064365386963e-10
+          ],
+          [
+            1.1641532182693481e-10,
+            828757.8622756822,
+            2.3283064365386963e-10
+          ],
+          [
+            2.3283064365386963e-10,
+            2.3283064365386963e-10,
+            1500951.000651744
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          828757.8622756822,
+          828757.8623099395,
+          1500951.000651744
+        ],
+        "principalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          9.717402784755347,
+          9.717402784956185,
+          13.077346502749116
+        ],
+        "massKg": 0.06889646021791422,
+        "massInertiaTensorKgMm2": [
+          [
+            6.505749219133025,
+            9.138602763414384e-16,
+            1.827720552682877e-15
+          ],
+          [
+            9.138602763414384e-16,
+            6.505749218864106,
+            1.827720552682877e-15
+          ],
+          [
+            1.827720552682877e-15,
+            1.827720552682877e-15,
+            11.78246535511619
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          6.505749218864106,
+          6.505749219133025,
+          11.78246535511619
+        ],
+        "densityKgM3": 7850,
+        "materialId": "material-generic-steel",
+        "materialName": "Generic steel",
+        "health": {
+          "valid": true,
+          "brepValid": true,
+          "solidCount": 1,
+          "shellCount": 1,
+          "faceCount": 4,
+          "edgeCount": 6,
+          "vertexCount": 4,
+          "freeEdgeCount": 0,
+          "nonManifold": false,
+          "recoveredLastValid": false
+        },
+        "bounds": [
+          [
+            -17.493827100000004,
+            -17.512421558940037,
+            -0.02479417663708346
+          ],
+          [
+            17.518621176637083,
+            17.512421558940037,
+            10.370472176637083
+          ]
+        ]
+      },
+      "aggregate": {
+        "volumeMm3": 8776.619136040026,
+        "surfaceAreaMm2": 3223.861868615527,
+        "massKg": 0.06889646021791422,
+        "knownMassKg": 0.06889646021791422,
+        "centerOfVolumeMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "centerOfMassMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "centerOfKnownMassMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "inertiaReferencePointMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "volumeInertiaTensorMm5": [
+          [
+            828757.8623099395,
+            1.1641532182693481e-10,
+            2.3283064365386963e-10
+          ],
+          [
+            1.1641532182693481e-10,
+            828757.8622756822,
+            2.3283064365386963e-10
+          ],
+          [
+            2.3283064365386963e-10,
+            2.3283064365386963e-10,
+            1500951.000651744
+          ]
+        ],
+        "principalVolumeMomentsMm5": [
+          828757.8622756822,
+          828757.8623099395,
+          1500951.000651744
+        ],
+        "volumePrincipalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "knownMassInertiaTensorKgMm2": [
+          [
+            6.505749219133025,
+            9.138602763414384e-16,
+            1.827720552682877e-15
+          ],
+          [
+            9.138602763414384e-16,
+            6.505749218864106,
+            1.827720552682877e-15
+          ],
+          [
+            1.827720552682877e-15,
+            1.827720552682877e-15,
+            11.78246535511619
+          ]
+        ],
+        "knownMassInertiaReferencePointMm": [
+          -1.813472481182264e-15,
+          -7.662291987931208e-16,
+          5.172839000000001
+        ],
+        "knownPrincipalMomentsKgMm2": [
+          6.505749218864106,
+          6.505749219133025,
+          11.78246535511619
+        ],
+        "knownPrincipalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "knownRadiiOfGyrationMm": [
+          9.717402784755347,
+          9.717402784956183,
+          13.077346502749114
+        ],
+        "massInertiaTensorKgMm2": [
+          [
+            6.505749219133025,
+            9.138602763414384e-16,
+            1.827720552682877e-15
+          ],
+          [
+            9.138602763414384e-16,
+            6.505749218864106,
+            1.827720552682877e-15
+          ],
+          [
+            1.827720552682877e-15,
+            1.827720552682877e-15,
+            11.78246535511619
+          ]
+        ],
+        "principalMomentsKgMm2": [
+          6.505749218864106,
+          6.505749219133025,
+          11.78246535511619
+        ],
+        "principalAxes": [
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        "radiiOfGyrationMm": [
+          9.717402784755347,
+          9.717402784956183,
+          13.077346502749114
+        ],
+        "missingMaterialBodyIds": [],
+        "valid": true
+      },
+      "visible": "Revision-keyed engineering inspection07c840206cbae5c8a3c984da0d4d8fd041180b06ce857fec656afce62608fbd1 · 1 exact bodiesVolume: 8776.619 mm³Surface area: 3223.862 mm²Mass: 0.068896 kgCenter of mass: -0.000, -0.000, 5.173 mmPrincipal inertia: 6.505749, 6.505749, 11.782465 kg·mm²B-rep health: validClose results"
+    },
+    "freshPartReopen": {
+      "diameter": 34.987654,
+      "results": [
+        {
+          "id": "measurement-ra3hzr",
+          "name": "Outer radius",
+          "kind": "radius",
+          "valid": true,
+          "value": 17.493827,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-q0mih6",
+          "name": "Outer diameter",
+          "kind": "diameter",
+          "valid": true,
+          "value": 34.987654,
+          "unit": "mm"
+        },
+        {
+          "id": "measurement-f1szjn",
+          "name": "Outer circumference",
+          "kind": "edge-length",
+          "valid": true,
+          "value": 109.9169567727416,
+          "unit": "mm"
+        }
+      ],
+      "effectiveDocumentHash": "07c840206cbae5c8a3c984da0d4d8fd041180b06ce857fec656afce62608fbd1",
+      "projectSha256": "56b38f45d47a9b07e2471d3a3c46629ae676b9e6276d90f294c489f60372e08e",
+      "newBrowserContext": true
+    }
+  },
+  "authored": [
+    {
+      "name": "Exact vertical edge",
+      "kind": "edge-length",
+      "id": "measurement-9zmreq",
+      "references": [
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "edge",
+          "name": "E(Ffeature-base-extrude:side:base-edge-bottom|Ffeature-base-extrude:side:base-edge-left)",
+          "signature": {
+            "p": [
+              -10,
+              -5,
+              4
+            ],
+            "l": 8,
+            "curveType": "LINE"
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · line at (-10.000, -5.000, 4.000) mm"
+      ]
+    },
+    {
+      "name": "Exact top corner",
+      "kind": "coordinate",
+      "id": "measurement-zodb0i",
+      "references": [
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "vertex",
+          "name": "V(76:E(Ffeature-base-extrude:cap:end|Ffeature-base-extrude:side:base-edge-bottom)|74:E(Ffeature-base-extrude:cap:end|Ffeature-base-extrude:side:base-edge-left)|88:E(Ffeature-base-extrude:side:base-edge-bottom|Ffeature-base-extrude:side:base-edge-left))",
+          "signature": {
+            "p": [
+              -10,
+              -5,
+              8
+            ]
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · vertex at (-10.000, -5.000, 8.000) mm"
+      ]
+    },
+    {
+      "name": "Exact point distance",
+      "kind": "point-distance",
+      "id": "measurement-3870qy",
+      "references": [
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "vertex",
+          "name": "V(76:E(Ffeature-base-extrude:cap:end|Ffeature-base-extrude:side:base-edge-bottom)|74:E(Ffeature-base-extrude:cap:end|Ffeature-base-extrude:side:base-edge-left)|88:E(Ffeature-base-extrude:side:base-edge-bottom|Ffeature-base-extrude:side:base-edge-left))",
+          "signature": {
+            "p": [
+              -10,
+              -5,
+              8
+            ]
+          }
+        },
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "vertex",
+          "name": "V(78:E(Ffeature-base-extrude:cap:start|Ffeature-base-extrude:side:base-edge-bottom)|76:E(Ffeature-base-extrude:cap:start|Ffeature-base-extrude:side:base-edge-left)|88:E(Ffeature-base-extrude:side:base-edge-bottom|Ffeature-base-extrude:side:base-edge-left))",
+          "signature": {
+            "p": [
+              -10,
+              -5,
+              0
+            ]
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · vertex at (-10.000, -5.000, 8.000) mm",
+        "Body · vertex at (-10.000, -5.000, 0.000) mm"
+      ]
+    },
+    {
+      "name": "Perpendicular planes",
+      "kind": "face-angle",
+      "id": "measurement-ejhnyk",
+      "references": [
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "face",
+          "name": "Ffeature-base-extrude:cap:end",
+          "signature": {
+            "p": [
+              0,
+              0,
+              8
+            ],
+            "n": [
+              0,
+              0,
+              1
+            ],
+            "topologyKind": "planar-face"
+          }
+        },
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "face",
+          "name": "Ffeature-base-extrude:side:base-edge-right",
+          "signature": {
+            "p": [
+              10,
+              0,
+              4
+            ],
+            "n": [
+              1,
+              0,
+              0
+            ],
+            "topologyKind": "planar-face"
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · plane at (0.000, 0.000, 8.000) mm",
+        "Body · plane at (10.000, 0.000, 4.000) mm"
+      ]
+    },
+    {
+      "name": "Base wall thickness",
+      "kind": "wall-thickness",
+      "id": "measurement-ahfs26",
+      "references": [
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "face",
+          "name": "Ffeature-base-extrude:cap:end",
+          "signature": {
+            "p": [
+              0,
+              0,
+              8
+            ],
+            "n": [
+              0,
+              0,
+              1
+            ],
+            "topologyKind": "planar-face"
+          }
+        },
+        {
+          "bodyId": "occurrence-base:body-base-block",
+          "topologyKind": "face",
+          "name": "Ffeature-base-extrude:cap:start",
+          "signature": {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "n": [
+              0,
+              0,
+              -1
+            ],
+            "topologyKind": "planar-face"
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · plane at (0.000, 0.000, 8.000) mm",
+        "Body · plane at (0.000, 0.000, 0.000) mm"
+      ]
+    },
+    {
+      "name": "Base bounding box",
+      "kind": "bounding-box",
+      "id": "measurement-gh6dsn",
+      "references": [],
+      "visibleOptions": []
+    },
+    {
+      "name": "Twelve millimetre gap",
+      "kind": "minimum-clearance",
+      "id": "measurement-n4q8up",
+      "references": [],
+      "visibleOptions": []
+    },
+    {
+      "name": "Outer radius",
+      "kind": "radius",
+      "id": "measurement-ra3hzr",
+      "references": [
+        {
+          "bodyId": "body-measurement-ui-ring",
+          "topologyKind": "edge",
+          "name": "E(Fpart-measurement-ui-ring:feature:1:cap:start|Fpart-measurement-ui-ring:feature:1:side:part-measurement-ui-ring:feature:1:profile:0:circle)",
+          "signature": {
+            "p": [
+              -15.06,
+              0,
+              0
+            ],
+            "l": 94.64,
+            "curveType": "CIRCLE",
+            "r": 15.06,
+            "c": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · circle at (-15.060, 0.000, 0.000) mm"
+      ]
+    },
+    {
+      "name": "Outer diameter",
+      "kind": "diameter",
+      "id": "measurement-q0mih6",
+      "references": [
+        {
+          "bodyId": "body-measurement-ui-ring",
+          "topologyKind": "face",
+          "name": "Fpart-measurement-ui-ring:feature:1:side:part-measurement-ui-ring:feature:1:profile:0:circle",
+          "signature": {
+            "p": [
+              0,
+              0,
+              5.17
+            ],
+            "n": [
+              -15.06,
+              0,
+              0
+            ],
+            "topologyKind": "cylindrical-face",
+            "a": [
+              0,
+              0,
+              0
+            ],
+            "d": [
+              0,
+              0,
+              -1
+            ],
+            "r": 15.06
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · cylinder at (0.000, 0.000, 5.170) mm"
+      ]
+    },
+    {
+      "name": "Outer circumference",
+      "kind": "edge-length",
+      "id": "measurement-f1szjn",
+      "references": [
+        {
+          "bodyId": "body-measurement-ui-ring",
+          "topologyKind": "edge",
+          "name": "E(Fpart-measurement-ui-ring:feature:1:cap:start|Fpart-measurement-ui-ring:feature:1:side:part-measurement-ui-ring:feature:1:profile:0:circle)",
+          "signature": {
+            "p": [
+              -15.06,
+              0,
+              0
+            ],
+            "l": 94.64,
+            "curveType": "CIRCLE",
+            "r": 15.06,
+            "c": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "visibleOptions": [
+        "Body · circle at (-15.060, 0.000, 0.000) mm"
+      ]
+    }
+  ],
+  "errors": [],
+  "networkRequests": []
+}
+

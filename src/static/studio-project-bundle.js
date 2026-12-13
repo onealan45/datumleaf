@@ -1,8 +1,3 @@
-// Deterministic dependency manifest for the canonical self-contained project
-// artifact. PartMode stores reusable definitions and imported exact resources
-// inside the project document, so this manifest is the pack-and-go contract:
-// every referenced definition/resource is present before bytes are exported.
-
 export class StudioProjectBundleError extends Error {
   constructor(code, message, details = {}) {
     super(message);
@@ -57,6 +52,10 @@ export function createStudioProjectBundleManifest(project) {
   }
 
   const resourceReferences = [];
+  for (const reference of project.extensions?.meshReferences || []) {
+    if (!resources.has(reference.resourceId)) throw new StudioProjectBundleError('MISSING_BUNDLE_RESOURCE', 'Reference mesh geometry is absent from the project bundle.');
+    resourceReferences.push({ partId: '', featureId: reference.id, resourceId: reference.resourceId });
+  }
   for (const part of parts.values()) {
     for (const feature of part.features || []) {
       if (feature?.type !== 'imported-step') continue;

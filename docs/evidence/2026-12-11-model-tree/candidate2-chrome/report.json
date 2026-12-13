@@ -1,0 +1,354 @@
+{
+  "schema": "datumleaf.offline-model-tree/v1",
+  "ok": true,
+  "htmlSha256": "9326fa39b4489aaf936940e6e9c6447e1cf72f6f2041621f070251c09c89ff47",
+  "verifier": {
+    "path": "scripts/offline-model-tree-smoke.mjs",
+    "sha256": "0b283e498f502dae825a0b0cb3827f4ec8020566bc0d06e29d1043811f94fc18",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/representative-scale.mjs",
+        "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+      },
+      {
+        "path": "tests/assembly-runtime/two-part-constrained.partmode.json",
+        "sha256": "38665db8d67bb30318f239c5c657bbc699d136918690fc5bc8477591c423ccc1"
+      },
+      {
+        "path": "src/static/studio-model-tree.js",
+        "sha256": "78cf67f60f2cde6827c5c84d896695930ce4dc04d95e7c291fb7562ccf6e96fb"
+      },
+      {
+        "path": "src/static/studio-view-states.js",
+        "sha256": "74127b0ce2333654e010ace33bbe634efee6e63e5292624c27b41051d6340c85"
+      }
+    ]
+  },
+  "environment": {
+    "platform": "win32",
+    "node": "v24.19.0",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browserChannel": "chrome",
+    "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+  },
+  "checks": {
+    "firstOpenFraming": {
+      "camera": {
+        "position": [
+          173295.59043829713,
+          86279.21809432573,
+          122706.43618865148
+        ],
+        "target": [
+          54075.75,
+          176.00000000000003,
+          -49499.99999999999
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projection": "perspective",
+        "zoom": 1,
+        "viewId": "fit",
+        "generation": 1,
+        "near": 73.44139879054933,
+        "far": 520221.31088853563,
+        "viewMatrix": [
+          0.8221921916437788,
+          -0.21642558586562655,
+          0.5264598425167109,
+          0,
+          2.7755575615628914e-17,
+          0.9248956660924215,
+          0.3802209973731803,
+          0,
+          -0.569209978830308,
+          -0.3126147351392386,
+          0.7604419947463608,
+          0,
+          -72636.55335938133,
+          -3933.8351517514093,
+          -217349.46671090415,
+          1
+        ],
+        "projectionMatrix": [
+          1.4928558826510414,
+          0,
+          0,
+          0,
+          0,
+          2.414213562373095,
+          0,
+          0,
+          0,
+          0,
+          -1.0002823866177233,
+          -1,
+          0,
+          0,
+          -146.903536449304,
+          0
+        ],
+        "bounds": [
+          [
+            -20,
+            -171.5,
+            -3.5998900258307764e-21
+          ],
+          [
+            108171.5,
+            99171.5,
+            352.00000000000006
+          ]
+        ]
+      },
+      "projectedCorners": [
+        [
+          -0.49996039248445706,
+          -0.04426700305686496,
+          0.9996061272594082
+        ],
+        [
+          -0.5002686140729685,
+          -0.0406738663771696,
+          0.9996057103509154
+        ],
+        [
+          -0.08262212613050629,
+          0.22324346722104496,
+          0.9997806226238032
+        ],
+        [
+          -0.08265991300288442,
+          0.22603138671679032,
+          0.9997803931442085
+        ],
+        [
+          0.1509294210022743,
+          -0.412712584446053,
+          0.9993657925692654
+        ],
+        [
+          0.15105556316325405,
+          -0.4081493571144169,
+          0.9993650265081937
+        ],
+        [
+          0.46055538766657816,
+          0.037445020075762274,
+          0.9996594274881326
+        ],
+        [
+          0.46081692547867886,
+          0.040801200566011046,
+          0.9996590737253233
+        ]
+      ],
+      "input": "ordinary file picker; no view navigation"
+    },
+    "initialWindow": {
+      "windowed": "true",
+      "logicalRows": 1100,
+      "mountedRows": 28,
+      "minimumRowHeight": 28,
+      "capacity": 43,
+      "scrollTop": 0,
+      "scrollHeight": 32243,
+      "viewportHeight": 815,
+      "analyticVolumeChecks": 1000,
+      "allAnalyticVolumes": true,
+      "absentOffscreenRow": true
+    },
+    "searchCollapsedAndExport": {
+      "bodyId": "rep-module-occ-0/rep-child-1:body-r0001",
+      "runtimeOccurrenceId": "rep-module-occ-0/rep-child-1",
+      "selectedBodyId": "rep-module-occ-0/rep-child-1:body-r0001",
+      "selectedOccurrenceId": "rep-module-occ-0/rep-child-1",
+      "collapsedRows": 1090,
+      "originalExpansionRestored": true,
+      "exportChoiceRetainedAcrossUnmount": true
+    },
+    "keyboardAcrossWindows": {
+      "lastBodyId": "rep-module-occ-99/rep-child-9:body-r0009",
+      "previousBodyId": "rep-module-occ-99/rep-child-8:body-r0008",
+      "atEnd": {
+        "windowed": "true",
+        "logicalRows": 1090,
+        "mountedRows": 34,
+        "minimumRowHeight": 28,
+        "capacity": 43,
+        "scrollTop": 31063,
+        "scrollHeight": 31963,
+        "viewportHeight": 815
+      },
+      "homeAndExpansion": true
+    },
+    "bomReveal": {
+      "bodyId": "rep-module-occ-0/rep-child-0:body-r0000",
+      "runtimeOccurrenceId": "rep-module-occ-0/rep-child-0",
+      "windowed": "true",
+      "logicalRows": 1100,
+      "mountedRows": 33,
+      "minimumRowHeight": 28,
+      "capacity": 43,
+      "scrollTop": 156,
+      "scrollHeight": 32243,
+      "viewportHeight": 815
+    },
+    "viewportReveal": {
+      "bodyId": "rep-module-occ-99/rep-child-9:body-r0009",
+      "windowed": "true",
+      "logicalRows": 1100,
+      "mountedRows": 34,
+      "minimumRowHeight": 28,
+      "capacity": 43,
+      "scrollTop": 31343,
+      "scrollHeight": 32243,
+      "viewportHeight": 815
+    },
+    "selectionRetainsRows": {
+      "sameRow": true,
+      "mutations": 0
+    },
+    "assemblyDocumentUnchanged": {
+      "beforeHash": "a178e58f77b2127696b3fd2562a66d0babebf67b9b34fd341ad85ec94c5936d4",
+      "afterHash": "a178e58f77b2127696b3fd2562a66d0babebf67b9b34fd341ad85ec94c5936d4"
+    },
+    "partFeatureBodySketchDatumSearch": {
+      "queries": [
+        "Base block extrude",
+        "Base block solid",
+        "Searchable maintenance profile",
+        "datum-base-x"
+      ],
+      "emptyAndClear": true
+    },
+    "mobilePartSearch": {
+      "width": 390,
+      "height": 844,
+      "documentUnchanged": true,
+      "label": {
+        "text": "Base corner X plane",
+        "width": 295,
+        "height": 16.265625,
+        "panelWidth": 390
+      }
+    },
+    "manualViewPreserved": {
+      "input": "actual Right view cube click during exact rebuild",
+      "modeAtInput": "rebuilding",
+      "beforeSettlement": {
+        "position": [
+          88.09967376259443,
+          5.008809967376267,
+          5.394549173964366e-15
+        ],
+        "target": [
+          0,
+          5,
+          0
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projection": "perspective",
+        "zoom": 1
+      },
+      "afterSettlement": {
+        "position": [
+          88.09967376259443,
+          5.008809967376267,
+          5.394549173964366e-15
+        ],
+        "target": [
+          0,
+          5,
+          0
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projection": "perspective",
+        "zoom": 1
+      },
+      "afterEdits": {
+        "position": [
+          88.09967376259443,
+          5.008809967376267,
+          5.394549173964366e-15
+        ],
+        "target": [
+          0,
+          5,
+          0
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projection": "perspective",
+        "zoom": 1
+      },
+      "visibilityRoundTrip": true,
+      "canonicalDocumentUnchanged": true
+    },
+    "savedViewPreserved": {
+      "expected": {
+        "position": [
+          37,
+          28,
+          91
+        ],
+        "target": [
+          4,
+          3,
+          -7
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projection": "orthographic",
+        "orthographicHeight": 123.456,
+        "zoom": 1.25
+      },
+      "actual": {
+        "position": [
+          36.99999999999999,
+          28,
+          90.99999999999997
+        ],
+        "target": [
+          4,
+          3,
+          -7
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projection": "orthographic",
+        "zoom": 1.25,
+        "orthographicHeight": 123.456
+      },
+      "viewId": "saved:saved-camera-control",
+      "freshContext": true
+    }
+  },
+  "errors": [],
+  "networkRequests": []
+}

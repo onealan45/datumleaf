@@ -9,6 +9,7 @@ function check(label: string, condition: unknown): asserts condition {
 const root = process.cwd();
 const moduleAt = async (path: string): Promise<any> => import(pathToFileURL(resolve(root, path)).href);
 const history = await moduleAt('src/static/studio-document-history.js');
+const service = await moduleAt('src/static/studio-agent-service.js');
 const runtime = await moduleAt('src/static/studio-v5-runtime-document.js');
 const viewStates = await moduleAt('src/static/studio-view-states.js');
 const scenes = await moduleAt('src/static/studio-scene-settings.js');
@@ -71,8 +72,6 @@ const partFinalHash = runtime.studioV5CanonicalHash(part.current);
 exactWalk(part);
 check('part redo did not recover the exact final canonical hash', runtime.studioV5CanonicalHash(part.current) === partFinalHash);
 
-// Persist a history with a non-terminal cursor. Decode must restore both stack
-// directions and the exact active document, not merely the last saved state.
 const firstUndo = history.traverseStudioDocumentHistory(part.undo, part.redo, part.current, 'undo');
 check('persistence setup undo failed', firstUndo);
 part.current = firstUndo.document;
@@ -87,7 +86,6 @@ check('decoded active document changed', decoded.current === snapshot(part.curre
 check('decoded undo depth changed', decoded.undoStack.length === part.undo.length);
 check('decoded redo depth changed', decoded.redoStack.length === part.redo.length);
 
-// A new edit after undo must cut off the abandoned future branch.
 const branchEntry = history.createStudioDocumentHistoryEntry('Branch rename', part.current);
 part.current = runtime.updateStudioV5Body(part.current, 'body-feature-shaft', { name: 'Branched shaft' });
 history.recordStudioDocumentCommit(part.undo, part.redo, branchEntry);
@@ -103,8 +101,6 @@ const assemblyFinalHash = runtime.studioV5CanonicalHash(assembly.current);
 exactWalk(assembly);
 check('assembly redo did not recover the exact final canonical hash', runtime.studioV5CanonicalHash(assembly.current) === assemblyFinalHash);
 
-// Entry and byte ceilings are hard bounds. The most recent operations remain
-// traversable when older snapshots are evicted.
 const boundedUndo: StackEntry[] = [];
 const boundedRedo: StackEntry[] = [];
 let boundedDocument: any = { schemaVersion: 5, marker: 0 };
@@ -125,10 +121,25 @@ for (let index = 0; index < 6; index++) {
 const retainedBytes = byteUndo.reduce((total: number, item: StackEntry) => total + history.studioDocumentHistoryEntryBytes(item), 0);
 check('UTF-8 byte ceiling was not enforced', retainedBytes <= 1500 && byteUndo.length >= 1 && byteUndo.length < 6);
 
-// A serialization or persisted-entry failure cannot partially consume either
-// stack. Production creates the entry before mutation and records it only
-// after a successful normalized replacement.
 const guardedUndo = clone(assembly.undo);
+const prior = snapshot(assembly.current);
+const cleared = runtime.prepareStudioV5RuntimeProject(service.clearedStudioProject(assembly.current));
+const transaction = service.applyCadTransaction(assembly.current, {
+  transactionId: 'history-clear-test', label: 'Clear part', expectedRevision: 0, atomic: true,
+  operations: [{ kind: 'project.clear', input: {} }],
+});
+check('clearing through the UI differs from the command result', snapshot(cleared) === snapshot(transaction.project));
+check('clear mutated the original assembly', snapshot(assembly.current) === prior);
+const clearStack: StackEntry[] = [];
+history.recordStudioDocumentCommit(clearStack, [], history.createStudioDocumentHistoryEntry('Clear', assembly.current));
+const savedClear = history.encodeStudioDocumentHistory(clearStack, [], cleared);
+const loadedClear = history.decodeStudioDocumentHistory(savedClear);
+check('clear lost its undo document on disk', history.traverseStudioDocumentHistory(loadedClear.undoStack, [], cleared, 'undo').snapshot === prior);
+clearStack[0]!.snap = '{';
+let rejectedEdit = false;
+try { history.encodeStudioDocumentHistory(clearStack, [], cleared); }
+catch { rejectedEdit = true; }
+check('previously validated history accepted a mutated snapshot', rejectedEdit);
 const guardedRedo = clone(assembly.redo);
 const guardedBefore = JSON.stringify({ guardedUndo, guardedRedo });
 const circular: any = { schemaVersion: 5 };
@@ -154,7 +165,8 @@ const buildSource = await readFile(resolve(root, 'scripts/build.ts'), 'utf8');
 check('production does not import the document-wide history boundary', studioSource.includes("import('/static/studio-document-history.js')"));
 check('production commit does not snapshot before mutation', studioSource.indexOf('createStudioDocumentHistoryEntry(label, doc)') < studioSource.indexOf('replacement = mutate()'));
 check('production records history before successful mutation settlement', studioSource.indexOf('recordStudioDocumentCommit(undoStack, redoStack, historyEntry)') > studioSource.indexOf('doc = normalizeDoc(replacement || doc)'));
-check('typed agent transactions do not share the central commit boundary', /function commitHumanOperations[\s\S]*?commit\(label, \(\) => applied\.project/.test(studioSource));
+check('typed agent transactions do not share the central commit boundary', /function commitHumanOperations[\s\S]*?commit\(label, applied\.project,/.test(studioSource));
+check('clear does not share the central commit boundary', studioSource.includes("commit('Clear part', agentTools.clearedStudioProject(doc)"));
 check('monolithic runtime still mutates undo stack directly', !/undoStack\.(push|pop|shift|unshift)\(/.test(studioSource));
 check('monolithic runtime still mutates redo stack directly', !/redoStack\.(push|pop|shift|unshift)\(/.test(studioSource));
 check('visible undo/redo controls are missing', pageSource.includes('id="bw-undo"') && pageSource.includes('id="bw-redo"'));
@@ -176,7 +188,7 @@ const sanctionedAssignments = [
   /^doc = normalizeDoc\(doc\);$/,
   /^if \(d .* doc = normalizeDoc\(/,
   /^else doc = normalizeDoc\(doc\);$/,
-  /^doc = normalizeDoc\(imported\.document\);$/,
+  /^doc = importedDocument;$/,
   /^doc = normalizeDoc\(deepCopy\(previous\.document\)\);$/,
   /^doc = normalizeDoc\(preserveAgent/,
   /^doc = normalizeDoc\(starterDocument\(\)\);$/,

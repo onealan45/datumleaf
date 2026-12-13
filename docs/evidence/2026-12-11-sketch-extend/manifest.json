@@ -1,0 +1,115 @@
+{
+  "schema": "datumleaf.sketch-extend-evidence/v1",
+  "scope": "Candidate 4 F03 construction, open lines, extension and persisted exact geometry; not a whole-project release certificate",
+  "html": {
+    "bytes": 20501943,
+    "sha256": "f68653f0e9ffee96ec0e4e17d9833b377720b7b20d6caec9dc32384de45c8068"
+  },
+  "browserVerifier": {
+    "path": "scripts/offline-sketch-extend-smoke.mjs",
+    "sha256": "9500e80b5d73e1a65f8ffdc245ce3312b5f030803b6a3e9cba1dce7df946c014",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/sketch-extend.mjs",
+        "sha256": "ebdcc3be8c7a08dd60d22b76451c884b1e83c58ba234b69c14e028a8e8529196"
+      },
+      {
+        "path": "src/static/studio-v5-runtime-document.js",
+        "sha256": "591db552b9d20ac344b0feb5c71e4d731a06e7f1246982a47aa6e55942cb7b3c"
+      }
+    ]
+  },
+  "nativeVerifier": {
+    "path": "scripts/formcad-sketch-extend.mjs",
+    "sha256": "64ab1df1f6ec5e95d97cbd2c0644744acbab54065cb5a318f22b11c651f5cf40"
+  },
+  "archivalSources": [
+    {
+      "path": "scripts/offline-sketch-extend-smoke.mjs",
+      "sha256": "9500e80b5d73e1a65f8ffdc245ce3312b5f030803b6a3e9cba1dce7df946c014"
+    },
+    {
+      "path": "scripts/formcad-sketch-extend.mjs",
+      "sha256": "64ab1df1f6ec5e95d97cbd2c0644744acbab54065cb5a318f22b11c651f5cf40"
+    },
+    {
+      "path": "scripts/formcad-release-evidence.mjs",
+      "sha256": "479b669af273d8fe02a6c58055208e1d6a59317d9dd9db9438073852fcb83adf"
+    },
+    {
+      "path": "src/static/studio-sketch-infer.js",
+      "sha256": "44822ef0b7b36bfc4e4aa06a3c762e9f99fc483f46cdfb5ae344e737a0ee89b0"
+    },
+    {
+      "path": "src/static/studio-sketch-constraint-edit.js",
+      "sha256": "29d96c6b12c627e1597dabc09a4a2189d7aeeba8ba5b1430635bb435198d7f29"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "README.md",
+      "bytes": 4439,
+      "sha256": "60ecccd503308156ebea99335b61e4bbdb7685ba2c71e2610d4ce0b0d2bb25d1"
+    },
+    {
+      "path": "acceptance-archived.json",
+      "bytes": 630,
+      "sha256": "2da5c0ccd4358baa4981ef353a881f104b14850782bf80bae58b60d20c541fd2"
+    },
+    {
+      "path": "acceptance-original.json",
+      "bytes": 595,
+      "sha256": "4572f995216ad32d6713278cb6884651f6435e6f454881630ff0a4d56cbcd41b"
+    },
+    {
+      "path": "candidate4-chrome/authored-construction.mcad",
+      "bytes": 6640,
+      "sha256": "28a49ffa6ea90ed34bfd33b8ed36437a8536dbb78e8adfb0a34c81ce68ecab20"
+    },
+    {
+      "path": "candidate4-chrome/extended-profiles.mcad",
+      "bytes": 8614,
+      "sha256": "af9596aafe1707a4bed325088a4bcdd160c2219ae02924df821cd488c1208901"
+    },
+    {
+      "path": "candidate4-chrome/report.json",
+      "bytes": 14399,
+      "sha256": "1b3ac48899d017597d5118139fabb602a77c5c431a48969c87c5dc48b7289132"
+    },
+    {
+      "path": "candidate4-msedge/authored-construction.mcad",
+      "bytes": 6640,
+      "sha256": "4eb8b049aa49c518bebb90c6e3948c5caee6f47965761bf53e346a45cff35cf0"
+    },
+    {
+      "path": "candidate4-msedge/extended-profiles.mcad",
+      "bytes": 8614,
+      "sha256": "f37f15cc74d169b5328c14a1a592e4d938b0c966b29033ad744f0ab8db256474"
+    },
+    {
+      "path": "candidate4-msedge/report.json",
+      "bytes": 14361,
+      "sha256": "1a4cc1e08b71e601e89e3c52bf88a977ca4e8ee52fd4db13dc6fed1ffc3142cf"
+    },
+    {
+      "path": "inventory-archived.json",
+      "bytes": 340,
+      "sha256": "4ffc10896d6e670c1edbe0c1e1f8654e67b1465186bf04858eaefecc1be02aeb"
+    },
+    {
+      "path": "inventory-original.json",
+      "bytes": 255,
+      "sha256": "07a720ab161b109773a505c87e64190d9d4f5e2e62600423cd8102a84ec01650"
+    },
+    {
+      "path": "native-report.json",
+      "bytes": 14888,
+      "sha256": "62de260e44c4bff950dad93ada50d1a242b07743e231e630c79f4cedfb4be606"
+    },
+    {
+      "path": "origins.json",
+      "bytes": 2063,
+      "sha256": "2f1a3a903a8b353a95d904b4b71d2e0230f25f8627ad04b792d851565f9f2b8d"
+    }
+  ]
+}

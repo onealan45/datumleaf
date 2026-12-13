@@ -511,10 +511,6 @@ async function importedScenarioDocument(): Promise<JsonDocument> {
     };
       return document;
     } finally {
-      // The Emscripten Node shim installs process-global exception listeners.
-      // They are appropriate while initializing its WASM runtime but would
-      // otherwise intercept later Puppeteer assertion failures and replace the
-      // useful harness stack with a many-megabyte minified module line.
       for (const listener of process.listeners('uncaughtException')) {
         if (!priorUncaughtListeners.has(listener)) process.removeListener('uncaughtException', listener);
       }
@@ -981,9 +977,6 @@ async function scenarioDefinitions(): Promise<ScenarioDefinition[]> {
         id: 'split-upstream-height', editedFeatureTypes: ['boolean-split-side', 'extrude'],
         evaluatedFeatureIds: ['feature-split-target', 'feature-split-outside', 'feature-split-inside'],
         changedBodyIds: ['body-split-target', 'body-split-outside', 'body-split-inside'],
-        // The split tool spans z=-4..16. Keep the target cap strictly inside
-        // that interval so this route varies geometry without changing the
-        // intended Boolean topology regime.
         apply: set('split_target_height', 9, 15),
       }, {
         id: 'face-cut-upstream-height', editedFeatureTypes: ['cut', 'extrude'],
@@ -1282,9 +1275,6 @@ function setProjectParameter(document: JsonDocument, name: string, value: number
   const parameter = matches[0];
   invariant(parameter, `parameter ${name} is unavailable`);
   const current = Number(parameter.value);
-  // A rounded PRNG value can occasionally land on the current value. Every
-  // numbered cycle is an actual edit, so deterministically nudge that rare
-  // collision instead of accepting a cache no-op as stress coverage.
   parameter.value = Object.is(current, value) ? rounded(value + 0.001) : value;
 }
 
@@ -1528,11 +1518,6 @@ async function runBrowserModel(page: Page, model: PreparedModel, options: Stress
     const stableString = (value: unknown): string => JSON.stringify(value);
     const normalize = (value: any): any => {
       if (value == null || typeof value !== 'object') {
-        // OCCT expands exact B-rep bounds by its 1e-7 modeling tolerance. A
-        // serialize/restore path can spell that same zero-bound tolerance one
-        // ULP differently, so canonicalize only this sub-micron zero noise.
-        // Mesh coordinates, topology signatures, volumes, areas, and every
-        // other finite response number remain bit-for-bit evidence.
         if (typeof value === 'number' && Math.abs(value) <= 1e-6) return 0;
         return typeof value === 'number' && Object.is(value, -0) ? 0 : value;
       }
@@ -1649,11 +1634,6 @@ async function runBrowserModel(page: Page, model: PreparedModel, options: Stress
           identity: {
             bodyId,
             topologyKind,
-            // Face names encode producer feature, operation role, and source
-            // entity. Derived edge and vertex names encode the canonical named
-            // incidence graph. Imported names are registry-backed opaque
-            // lineage. Geometry family is deliberately not identity: an exact
-            // parametric edit may specialize a B-spline into a plane or line.
             constructionLineage: name,
           },
           geometryClass,
@@ -2067,10 +2047,6 @@ async function runBrowserModel(page: Page, model: PreparedModel, options: Stress
         topologyIdentityDigests.push(await sha256(identityInventorySource(currentNames)));
         topologyEvidenceDigests.push(await sha256(inventorySource(currentNames)));
         previousNamedInventory = currentNames;
-        // Probe failure recovery only after proving the valid edit's dirty
-        // subgraph. Running the invalid variant first would legitimately
-        // evaluate that edit and make the immediately following valid rebuild
-        // appear reused, weakening the trace oracle.
         if (cycle.runInvalidProbe) {
           invalidProbes += 1;
           incrementalRevision += 1;

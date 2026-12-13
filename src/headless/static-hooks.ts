@@ -1,7 +1,3 @@
-// Module hooks that let the browser kernel worker run unmodified under Node.
-// The worker imports its siblings by the absolute /static/ URLs the web
-// server exposes, so resolution has to map those specifiers onto the
-// checkout's static source tree.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -11,11 +7,6 @@ export function initialize(data: { staticDir: string }): void {
   staticDir = data.staticDir;
 }
 
-// The Emscripten glue detects Node and then loads the wasm through fs using
-// the /static/ URL path, which only exists on the web server. Forcing the
-// detection off sends it down the fetch + instantiateStreaming path, which
-// the headless host serves from disk. Exact-match so a vendor update that
-// changes the glue fails loudly here instead of drifting past the rewrite.
 const NODE_DETECTION =
   'var ENVIRONMENT_IS_NODE=typeof process=="object"&&typeof process.versions=="object"&&typeof process.versions.node=="string"';
 
@@ -43,10 +34,6 @@ export async function load(
   return { ...result, source: source.replace(NODE_DETECTION, 'var ENVIRONMENT_IS_NODE=false') };
 }
 
-// Development serves modules at /static/; production builds rewrite that
-// prefix to the immutable /assets/<version>/ path. Both shapes must map onto
-// the configured directory so the same host runs against src/static and a
-// deployed dist/assets/<version> tree.
 export const WEB_ASSET_PREFIX = /^\/(?:static|assets\/[A-Za-z0-9]+)\//;
 
 export async function resolve(

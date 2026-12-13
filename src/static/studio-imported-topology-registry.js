@@ -1,37 +1,4 @@
-// Persistent topology for imported OCCT solids.
-//
-// A BREP reopen creates new TopoDS_TShape instances. Comparing a separately
-// deserialized face, edge, or vertex with a subshape of the reopened solid is
-// therefore not a persistence mechanism: TopoDS_Shape::IsSame is false even
-// when both objects came from identical BREP text.
-//
-// This registry stores one carrier BREP. The carrier contains the imported
-// solid and exact references to each of its subshapes in the *same* OCCT shape
-// graph. A marker is identified by a persisted structural slot encoded in the
-// orientation multiplicities of one repeated exact child. Geometry, explorer
-// order, HashCode, serialized subshape comparison, and proximity never select
-// a subshape. The source BREP
-// is retained separately and compared as full canonical text, not as a hash,
-// so a stale registry cannot be applied to a replacement import.
-//
-// Import-boundary persistence contract:
-//   const captured = registry.capture({ shape: importedSolid, registryId });
-//   resource.data = base64(captured.sourceBrep);
-//   resource.extensions.studioImportedStep.topologyRegistry = captured.registry;
-//   feature.extensions.studioImportedStep.topologyRegistry = captured.featureReference;
-//
-// Rebuild contract:
-//   registry.restore({
-//     sourceBrep: decodedResourceData,
-//     registry: resource.extensions.studioImportedStep.topologyRegistry,
-//     expectedRegistryRef: feature.extensions.studioImportedStep.topologyRegistry,
-//   });
-//
-// The restore result owns `{ shape, names: {faces, edges, vertices} }` and must
-// be disposed with `disposeOutcome`. A persistent-topology-required rebuild of
-// an older imported-step feature with no registry must fail; it must not create
-// names from the reopened shape. Resource budgets must include UTF-8 bytes for
-// both `sourceBrep` and `registry.carrierBrep`.
+import { studioSha256TextHex } from './studio-sha256.js';
 
 export const IMPORTED_TOPOLOGY_REGISTRY_SCHEMA = 'partmode.imported-topology-registry/v1';
 export const IMPORTED_TOPOLOGY_REGISTRY_VERSION = 1;
@@ -68,20 +35,12 @@ const descriptor = Object.freeze({
 const SLOT_BASE = 16;
 const SLOT_DIGIT_COUNT = 4;
 const MAX_SLOT = SLOT_BASE ** SLOT_DIGIT_COUNT - 1;
+const CHECKPOINT_REFERENCES = 'occt-brep-checkpoint-references-v1';
 const MAX_CANONICAL_BREP_REOPEN_PASSES = 32;
-// OCCT rebuilds gp_Ax2/gp_Ax3 frames from cross products while reading
-// analytic curve and surface records. Near-zero double-roundoff components can
-// therefore drift for hundreds of reopen passes or differ between a solid and
-// its co-serialized carrier even though the geometry is unchanged. Quantize
-// only the nine dimensionless direction coefficients to the measured stable
-// sub-picoradian grid; origins and scalar parameters remain exact.
 const CANONICAL_ANALYTIC_FRAME_GRID = 1e-12;
 const BREP_NUMBER_TOKEN = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[Ee][-+]?\d+)?$/;
 const compareCodeUnits = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const ANALYTIC_SURFACE_FRAME_TOKEN_COUNTS = Object.freeze({
-  // GeomTools surface record type: plane, cylinder, cone, sphere, torus.
-  // A cone's semi-angle is written on the following line; its reference
-  // radius remains the final token of the frame line.
   1: 13,
   2: 14,
   3: 14,
@@ -89,7 +48,6 @@ const ANALYTIC_SURFACE_FRAME_TOKEN_COUNTS = Object.freeze({
   5: 15,
 });
 const ANALYTIC_CURVE_FRAME_TOKEN_COUNTS = Object.freeze({
-  // GeomTools 3D curve record type: circle, ellipse, parabola, hyperbola.
   2: 14,
   3: 15,
   4: 14,
@@ -184,6 +142,13 @@ const encoded = (value) => {
 
 const opaqueTokenForSlot = (slot) => Number(slot).toString(36).padStart(4, '0');
 
+function checkpointDigest(registry, sourceBrep) {
+  const references = [...registry.entries].sort((a, b) => a.slot - b.slot)
+    .map(({ slot, kind, name }) => [slot, kind, name]);
+  const header = JSON.stringify([registry.registryId, registry.sourceRootKind, registry.carrierFormat, references]);
+  return studioSha256TextHex(header + encoded(sourceBrep) + registry.carrierBrep);
+}
+
 export function importedTopologyPersistentName(registryId, topologyKind, opaqueToken) {
   const info = descriptor[topologyKind];
   if (!info) {
@@ -204,7 +169,7 @@ export function importedTopologyFeatureReference(registry) {
   });
 }
 
-export function createStudioImportedTopologyRegistry(rc) {
+export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new WeakMap()) {
   const oc = rc.getOC();
   const safeDelete = (value) => { try { value?.delete?.(); } catch {} };
   const disposeWrappers = (values) => { for (const value of values || []) safeDelete(value); };
@@ -224,6 +189,18 @@ export function createStudioImportedTopologyRegistry(rc) {
     compound: oc.TopAbs_ShapeEnum.TopAbs_COMPOUND,
   });
 
+  function exactIndex(values) {
+    const buckets = new Map();
+    for (const value of values) {
+      const key = value.wrapped.HashCode(2147483647);
+      const bucket = buckets.get(key) || [];
+      bucket.push(value);
+      buckets.set(key, bucket);
+    }
+    return (wrapped) => (buckets.get(wrapped.HashCode(2147483647)) || [])
+      .filter((candidate) => candidate.wrapped.IsSame(wrapped));
+  }
+
   function exactSubshapes(shape, kind) {
     const target = shapeEnum[kind];
     if (target == null || !shape?.wrapped) {
@@ -239,17 +216,20 @@ export function createStudioImportedTopologyRegistry(rc) {
       oc.TopAbs_ShapeEnum.TopAbs_SHAPE,
     );
     const wrappers = [];
+    const exactShapes = new Map();
     try {
       while (explorer.More()) {
         let current = null;
         let wrapper = null;
         try {
           current = explorer.Current();
-          wrapper = rc.cast(current);
-          if (wrappers.some((candidate) => candidate.wrapped.IsSame(wrapper.wrapped))) {
-            safeDelete(wrapper);
-          } else {
+          const key = current.HashCode(2147483647);
+          const bucket = exactShapes.get(key) || [];
+          if (!bucket.some((candidate) => candidate.IsSame(current))) {
+            wrapper = rc.cast(current);
             wrappers.push(wrapper);
+            bucket.push(wrapper.wrapped);
+            exactShapes.set(key, bucket);
             wrapper = null;
           }
         } finally {
@@ -267,7 +247,9 @@ export function createStudioImportedTopologyRegistry(rc) {
     }
   }
 
-  function canonicalBrep(shape) {
+  const freshlyCaptured = new WeakMap();
+
+  function canonicalBrep(shape, verifiedBrep) {
     if (!shape?.wrapped || typeof shape.serialize !== 'function') {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -276,6 +258,7 @@ export function createStudioImportedTopologyRegistry(rc) {
       );
     }
     let current = normalizeBrepAnalyticFrameNoise(shape.serialize());
+    if (current === verifiedBrep) return current;
     const seen = new Map([[current, 0]]);
     let lastDifference = null;
     for (let pass = 1; pass <= MAX_CANONICAL_BREP_REOPEN_PASSES; pass++) {
@@ -285,9 +268,6 @@ export function createStudioImportedTopologyRegistry(rc) {
         oc.BRepTools.Clean(reopened.wrapped, true);
         const next = normalizeBrepAnalyticFrameNoise(reopened.serialize());
         if (next === current) {
-          // Verify once more from a new OCCT graph. This is deliberately more
-          // than bounded convergence: the returned bytes must themselves be
-          // an exact clean serialize/reopen fixed point.
           let verification = null;
           try {
             verification = rc.deserializeShape(next);
@@ -307,11 +287,6 @@ export function createStudioImportedTopologyRegistry(rc) {
         lastDifference = firstBrepDifference(current, next);
         const previousPass = seen.get(next);
         if (previousPass !== undefined) {
-          // Some valid gp_Ax2/gp_Ax3 records form an irreducible two-state
-          // serialize/reopen cycle at full double precision. Every phase in a
-          // deterministic cycle has the same geometry. Select its exact
-          // code-unit-minimum BREP as the canonical representative instead of
-          // rounding nonzero model data or depending on the starting phase.
           return [...seen.entries()]
             .filter(([, seenPass]) => seenPass >= previousPass)
             .map(([candidate]) => candidate)
@@ -381,7 +356,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     return Object.keys(persistentRootKinds).find((kind) => persistentRootKinds[kind] === shapeType) || null;
   }
 
-  function validateOneSolidRoot(shape, context) {
+  function validateOneSolidRoot(shape, context, checkedShape = null) {
     const rootKind = persistentRootKind(shape);
     if (!rootKind) {
       fail(
@@ -402,17 +377,19 @@ export function createStudioImportedTopologyRegistry(rc) {
     } finally {
       disposeWrappers(solids);
     }
-    const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
-    try {
-      if (!analyzer.IsValid_2()) {
-        fail(
-          IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.unsupportedShape,
-          'Persistent topology checkpoints require a valid OCCT one-solid root.',
-          { reason: 'invalid-checkpoint-root', context },
-        );
+    if (checkedShape !== shape) {
+      const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
+      try {
+        if (!analyzer.IsValid_2()) {
+          fail(
+            IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.unsupportedShape,
+            'Persistent topology checkpoints require a valid OCCT one-solid root.',
+            { reason: 'invalid-checkpoint-root', context },
+          );
+        }
+      } finally {
+        safeDelete(analyzer);
       }
-    } finally {
-      safeDelete(analyzer);
     }
     const faces = exactSubshapes(shape, 'face');
     try {
@@ -465,9 +442,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     for (const orientation of slotOrientations) {
       const digit = remainder % SLOT_BASE;
       remainder = Math.floor(remainder / SLOT_BASE);
-      // One sentinel occurrence in each orientation makes a registry marker
-      // independently recognizable. The additional 0..15 occurrences encode
-      // one base-16 digit. Child ordering is never read.
       for (let index = 0; index <= digit; index++) {
         const occurrence = child.Oriented(orientation);
         try { builder.Add(marker, occurrence); }
@@ -528,8 +502,6 @@ export function createStudioImportedTopologyRegistry(rc) {
     let edgeMaker = null;
     try {
       point = oc.BRep_Tool.Pnt(sourceVertex.wrapped);
-      // Marker geometry is never queried during restore. Its only purpose is
-      // to make a valid auxiliary edge that retains the exact source vertex.
       tokenPoint = new oc.gp_Pnt_3(point.X() + 1, point.Y() + 2, point.Z() + 3);
       tokenMaker = new oc.BRepBuilderAPI_MakeVertex(tokenPoint);
       tokenVertex = tokenMaker.Vertex();
@@ -576,12 +548,60 @@ export function createStudioImportedTopologyRegistry(rc) {
     return typeof value === 'string' && value.length >= 1 && value.length <= 160;
   }
 
+  function writeCheckpointReference(builder, carrier, shape, slot) {
+    while (slot > 0) {
+      const reference = shape.Oriented(slotOrientations[slot & 3]);
+      try { builder.Add(carrier, reference); }
+      finally { safeDelete(reference); }
+      slot >>>= 2;
+    }
+  }
+
+  function checkpointReferences(carrier, entries) {
+    const references = [];
+    try {
+      for (const [kind, avoid] of [['face', 'shell'], ['edge', 'face'], ['vertex', 'edge']]) {
+        const explorer = new oc.TopExp_Explorer_2(carrier.wrapped, shapeEnum[kind], shapeEnum[avoid]);
+        let current = null;
+        let digit = 0;
+        try {
+          while (explorer.More()) {
+            const raw = explorer.Current();
+            try {
+              if (!current || !current.marker.wrapped.IsSame(raw)) {
+                if (references.length === entries.length) {
+                  fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.incompleteCoverage, 'Excess checkpoint references.');
+                }
+                current = { kind, slot: 0, marker: rc.cast(raw) };
+                references.push(current);
+                digit = 0;
+              }
+              const bits = slotOrientations.indexOf(raw.Orientation_1());
+              if (bits < 0 || digit >= 8) fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidCarrier, 'Invalid checkpoint reference.');
+              current.slot |= bits << (2 * digit++);
+              current.digits = digit;
+            } finally { safeDelete(raw); }
+            explorer.Next();
+          }
+        } finally { safeDelete(explorer); }
+      }
+      if (references.some(ref => !ref.slot || ref.slot < 4 ** (ref.digits - 1))) {
+        fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidCarrier, 'Noncanonical checkpoint reference.');
+      }
+      return references.sort((a, b) => a.slot - b.slot);
+    } catch (error) {
+      disposeMarkers(references);
+      throw error;
+    }
+  }
+
   function validateRegistry(registry) {
     if (!registry || typeof registry !== 'object'
       || registry.schema !== IMPORTED_TOPOLOGY_REGISTRY_SCHEMA
       || registry.version !== IMPORTED_TOPOLOGY_REGISTRY_VERSION
       || !validRegistryId(registry.registryId)
-      || registry.carrierFormat !== 'occt-brep-shared-identity-carrier-v1'
+      || !(registry.carrierFormat === 'occt-brep-shared-identity-carrier-v1'
+        || (registry.carrierFormat === CHECKPOINT_REFERENCES && registry.nameMode === 'provided-persistent-names-v1'))
       || typeof registry.carrierBrep !== 'string'
       || !registry.carrierBrep.length
       || !Array.isArray(registry.entries)
@@ -720,9 +740,6 @@ export function createStudioImportedTopologyRegistry(rc) {
       builder.Add(rawCarrier, source.wrapped);
       const entries = [];
       let slot = 0;
-      // This is the one-time import capture, where no older identity exists.
-      // Enumeration assigns fresh opaque entries once; restore never assigns
-      // by enumeration position and only accepts self-decoding markers.
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
         for (const subshape of sourceTables[info.tableKey]) {
@@ -740,9 +757,6 @@ export function createStudioImportedTopologyRegistry(rc) {
       carrier = rc.cast(rawCarrier);
       safeDelete(rawCarrier);
       rawCarrier = null;
-      // TopoDS_Builder makes a child occurrence non-free when it is inserted
-      // into the carrier. Persist the canonical body evidence after that
-      // administrative flag transition so save/reopen comparison is exact.
       sourceBrep = canonicalBrep(source);
       const registry = {
         schema: IMPORTED_TOPOLOGY_REGISTRY_SCHEMA,
@@ -771,10 +785,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     }
   }
 
-  // Capture a complete existing F/E/V name set into a private shared-identity
-  // carrier. Unlike one-time import capture, names already exist and must move
-  // to the checkpoint solid only through authoritative OCCT history.
-  function captureNamed({ shape, registryId, names }) {
+  function captureNamed({ shape, registryId, names }, { geometry, validateOnly = false, compact = false } = {}) {
     if (!validRegistryId(registryId) || !names || typeof names !== 'object') {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -782,7 +793,9 @@ export function createStudioImportedTopologyRegistry(rc) {
         { reason: 'invalid-named-capture-metadata' },
       );
     }
-    validateOneSolidRoot(shape, 'named-capture');
+    const checkedShape = checkedFeatures.get(geometry);
+    checkedFeatures.delete(geometry);
+    validateOneSolidRoot(shape, 'named-capture', checkedShape);
     let sourceRootKind = null;
     let identity = null;
     let copier = null;
@@ -793,6 +806,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     let rawCarrier = null;
     const inputTables = { faces: [], edges: [], vertices: [] };
     const sourceTables = { faces: [], edges: [], vertices: [] };
+    const sourceIndices = {};
     const mappedNames = { faces: [], edges: [], vertices: [] };
     try {
       for (const kind of Object.keys(descriptor)) {
@@ -805,20 +819,20 @@ export function createStudioImportedTopologyRegistry(rc) {
           );
         }
         inputTables[info.tableKey] = exactSubshapes(shape, kind);
+        const resolveInput = exactIndex(inputTables[info.tableKey]);
         const supplied = names[info.tableKey];
         const suppliedNames = new Set();
-        const claimedInputs = [];
+        const claimedInputs = new Set();
         for (const entry of supplied) {
           const wrapper = entry?.[info.wrapperKey];
           const persistentName = entry?.name;
-          const matches = inputTables[info.tableKey].filter((candidate) =>
-            wrapper?.wrapped && candidate.wrapped.IsSame(wrapper.wrapped));
+          const matches = wrapper?.wrapped ? resolveInput(wrapper.wrapped) : [];
           if (
             typeof persistentName !== 'string'
             || !persistentName
             || suppliedNames.has(persistentName)
             || matches.length !== 1
-            || claimedInputs.some((candidate) => candidate.wrapped.IsSame(matches[0].wrapped))
+            || claimedInputs.has(matches[0])
           ) {
             fail(
               matches.length > 1 || suppliedNames.has(persistentName)
@@ -834,7 +848,7 @@ export function createStudioImportedTopologyRegistry(rc) {
             );
           }
           suppliedNames.add(persistentName);
-          claimedInputs.push(matches[0]);
+          claimedInputs.add(matches[0]);
         }
         if (supplied.length !== inputTables[info.tableKey].length) {
           fail(
@@ -850,6 +864,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         }
       }
 
+      if (validateOnly) return;
       identity = new rc.Transformation();
       copier = new oc.BRepBuilderAPI_Transform_2(shape.wrapped, identity.wrapped, true);
       if (!copier.IsDone()) {
@@ -863,8 +878,8 @@ export function createStudioImportedTopologyRegistry(rc) {
       source = rc.cast(rawSource);
       safeDelete(rawSource);
       rawSource = null;
-      sourceRootKind = validateOneSolidRoot(source, 'named-capture-copy');
-      if (sourceRootKind !== 'solid') {
+      sourceRootKind = persistentRootKind(source);
+      if (sourceRootKind && sourceRootKind !== 'solid') {
         const copiedSolids = exactSubshapes(source, 'solid');
         try {
           if (copiedSolids.length !== 1) {
@@ -880,19 +895,20 @@ export function createStudioImportedTopologyRegistry(rc) {
         } finally {
           disposeWrappers(copiedSolids);
         }
-        validateOneSolidRoot(source, 'normalized-named-capture-copy');
       }
+      validateOneSolidRoot(source, 'named-capture-copy');
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
         sourceTables[info.tableKey] = exactSubshapes(source, kind);
+        const resolveSource = exactIndex(sourceTables[info.tableKey]);
+        sourceIndices[info.tableKey] = resolveSource;
+        const claimedSources = new Set();
         for (const entry of names[info.tableKey]) {
           let raw = null;
           try {
             raw = copier.ModifiedShape(entry[info.wrapperKey].wrapped);
-            const matches = sourceTables[info.tableKey].filter((candidate) =>
-              candidate.wrapped.IsSame(raw));
-            if (matches.length !== 1 || mappedNames[info.tableKey].some((mapped) =>
-              mapped[info.wrapperKey].wrapped.IsSame(matches[0].wrapped))) {
+            const matches = resolveSource(raw);
+            if (matches.length !== 1 || claimedSources.has(matches[0])) {
               fail(
                 IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.ambiguousProvenance,
                 'OCCT checkpoint-copy history did not transfer one persistent name one-to-one.',
@@ -906,8 +922,9 @@ export function createStudioImportedTopologyRegistry(rc) {
             }
             mappedNames[info.tableKey].push({
               name: entry.name,
-              [info.wrapperKey]: matches[0].clone(),
+              [info.wrapperKey]: matches[0],
             });
+            claimedSources.add(matches[0]);
           } finally {
             safeDelete(raw);
           }
@@ -933,8 +950,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         const info = descriptor[kind];
         const sorted = [...mappedNames[info.tableKey]].sort((left, right) => compareCodeUnits(left.name, right.name));
         for (const entry of sorted) {
-          const matches = sourceTables[info.tableKey].filter((subshape) =>
-            entry[info.wrapperKey].wrapped.IsSame(subshape.wrapped));
+          const matches = sourceIndices[info.tableKey](entry[info.wrapperKey].wrapped);
           if (matches.length !== 1 || allNames.has(entry.name)) {
             fail(
               IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.ambiguousProvenance,
@@ -948,7 +964,8 @@ export function createStudioImportedTopologyRegistry(rc) {
           }
           slot++;
           const opaqueToken = opaqueTokenForSlot(slot);
-          createMarker(builder, rawCarrier, kind, matches[0], slot);
+          if (compact) writeCheckpointReference(builder, rawCarrier, matches[0].wrapped, slot);
+          else createMarker(builder, rawCarrier, kind, matches[0], slot);
           entries.push({ slot, kind, opaqueToken, name: entry.name });
           allNames.add(entry.name);
         }
@@ -983,7 +1000,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         registryId,
         nameMode: 'provided-persistent-names-v1',
         sourceRootKind,
-        carrierFormat: 'occt-brep-shared-identity-carrier-v1',
+        carrierFormat: compact ? CHECKPOINT_REFERENCES : 'occt-brep-shared-identity-carrier-v1',
         carrierBrep: carrier.serialize(),
         topologyCounts: {
           faces: sourceTables.faces.length,
@@ -993,15 +1010,18 @@ export function createStudioImportedTopologyRegistry(rc) {
         entries,
       };
       validateRegistry(registry);
+      const featureReference = importedTopologyFeatureReference(registry);
+      if (!compact) freshlyCaptured.set(registry, sourceBrep);
       return {
         sourceBrep,
         registry,
-        featureReference: importedTopologyFeatureReference(registry),
+        featureReference: compact
+          ? Object.freeze({ ...featureReference, checkpointSha256: checkpointDigest(registry, sourceBrep) })
+          : featureReference,
       };
     } finally {
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
-        disposeWrappers(mappedNames[info.tableKey].map((entry) => entry[info.wrapperKey]));
         disposeWrappers(sourceTables[info.tableKey]);
         disposeWrappers(inputTables[info.tableKey]);
       }
@@ -1101,7 +1121,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     for (const entry of markers || []) safeDelete(entry?.marker);
   }
 
-  function restore({ sourceBrep, registry, expectedRegistryRef = null }) {
+  function restore({ sourceBrep, registry, expectedRegistryRef = null }, { checkpoint = false } = {}) {
     if (typeof sourceBrep !== 'string' || !sourceBrep.length) {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -1111,17 +1131,27 @@ export function createStudioImportedTopologyRegistry(rc) {
     }
     validateRegistry(registry);
     validateExpectedReference(registry, expectedRegistryRef);
+    const compact = registry.carrierFormat === CHECKPOINT_REFERENCES;
+    if (compact && !checkpoint) {
+      fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidRegistry, 'Internal checkpoints cannot be used as imported topology.');
+    }
+    if (compact && expectedRegistryRef?.checkpointSha256 !== checkpointDigest(registry, sourceBrep)) {
+      fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.registryMismatch, 'Checkpoint shape or name binding changed.');
+    }
     let carrier = null;
     let body = null;
     let markers = [];
     const bodyTables = { faces: [], edges: [], vertices: [] };
+    const bodyIndices = {};
+    const ownershipCounts = new Map();
     const names = { faces: [], edges: [], vertices: [] };
     try {
       carrier = rc.deserializeShape(registry.carrierBrep);
       body = bodyFromCarrier(carrier, registry);
       if ((registry.nameMode || 'opaque-import-v1') === 'opaque-import-v1') validateSolid(body, 'restore');
       else validateOneSolidRoot(body, 'restore');
-      const restoredEvidence = canonicalBrep(body);
+      const restoredEvidence = canonicalBrep(body, compact ? sourceBrep : freshlyCaptured.get(registry));
+      freshlyCaptured.delete(registry);
       if (restoredEvidence !== sourceBrep) {
         const firstDifference = firstBrepDifference(sourceBrep, restoredEvidence);
         fail(
@@ -1142,6 +1172,7 @@ export function createStudioImportedTopologyRegistry(rc) {
       bodyTables.vertices = exactSubshapes(body, 'vertex');
       for (const kind of Object.keys(descriptor)) {
         const info = descriptor[kind];
+        bodyIndices[info.tableKey] = exactIndex(bodyTables[info.tableKey]);
         if (bodyTables[info.tableKey].length !== registry.topologyCounts[info.tableKey]) {
           fail(
             IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.incompleteCoverage,
@@ -1158,7 +1189,7 @@ export function createStudioImportedTopologyRegistry(rc) {
 
       const recordBySlot = new Map(registry.entries.map((entry) => [entry.slot, entry]));
       const mappedSlots = new Set();
-      markers = discoverMarkers(carrier);
+      markers = compact ? checkpointReferences(carrier, registry.entries) : discoverMarkers(carrier);
       if (markers.length !== registry.entries.length) {
         fail(
           IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.incompleteCoverage,
@@ -1185,7 +1216,7 @@ export function createStudioImportedTopologyRegistry(rc) {
         }
         const info = descriptor[record.kind];
         const expectedEnvelopeKind = record.kind === 'face' ? 'shell' : 'wire';
-        if (envelopeKind !== expectedEnvelopeKind) {
+        if (compact ? markerEntry.kind !== record.kind : envelopeKind !== expectedEnvelopeKind) {
           fail(
             IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.missingProvenance,
             'Imported topology marker envelope does not match its persisted topology kind.',
@@ -1197,13 +1228,13 @@ export function createStudioImportedTopologyRegistry(rc) {
             },
           );
         }
-        const markerSubshapes = exactSubshapes(marker, record.kind);
+        const markerSubshapes = compact ? [marker] : exactSubshapes(marker, record.kind);
         try {
-          if (record.kind === 'vertex') {
+          if (!compact && record.kind === 'vertex') {
             const markerEdges = exactSubshapes(marker, 'edge');
             try {
-              const sourceEdgeCount = bodyTables.edges.filter((candidate) =>
-                markerEdges.some((marked) => marked.wrapped.IsSame(candidate.wrapped))).length;
+              const sourceEdgeCount = new Set(markerEdges.flatMap((marked) =>
+                bodyIndices.edges(marked.wrapped))).size;
               if (sourceEdgeCount !== 0) {
                 fail(
                   IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.ambiguousProvenance,
@@ -1215,8 +1246,8 @@ export function createStudioImportedTopologyRegistry(rc) {
               disposeWrappers(markerEdges);
             }
           }
-          const matches = bodyTables[info.tableKey].filter((candidate) =>
-            markerSubshapes.some((marked) => marked.wrapped.IsSame(candidate.wrapped)));
+          const matches = [...new Set(markerSubshapes.flatMap((marked) =>
+            bodyIndices[info.tableKey](marked.wrapped)))];
           if (matches.length !== 1) {
             fail(
               matches.length
@@ -1232,9 +1263,10 @@ export function createStudioImportedTopologyRegistry(rc) {
             );
           }
           names[info.tableKey].push({ name: record.name, [info.wrapperKey]: matches[0].clone() });
+          ownershipCounts.set(matches[0], (ownershipCounts.get(matches[0]) || 0) + 1);
           mappedSlots.add(slot);
         } finally {
-          disposeWrappers(markerSubshapes);
+          if (!compact) disposeWrappers(markerSubshapes);
         }
       }
 
@@ -1249,10 +1281,9 @@ export function createStudioImportedTopologyRegistry(rc) {
         const info = descriptor[kind];
         const candidates = bodyTables[info.tableKey];
         const table = names[info.tableKey];
-        const ownershipCounts = candidates.map((candidate) => table.filter((entry) =>
-          entry[info.wrapperKey].wrapped.IsSame(candidate.wrapped)).length);
-        const missingCount = ownershipCounts.filter((count) => count === 0).length;
-        const ambiguousCount = ownershipCounts.filter((count) => count > 1).length;
+        const counts = candidates.map((candidate) => ownershipCounts.get(candidate) || 0);
+        const missingCount = counts.filter((count) => count === 0).length;
+        const ambiguousCount = counts.filter((count) => count > 1).length;
         if (missingCount || ambiguousCount || table.length !== candidates.length) {
           fail(
             ambiguousCount
@@ -1306,7 +1337,7 @@ export function createStudioImportedTopologyRegistry(rc) {
     capture,
     captureNamed,
     restore,
-    canonicalBrep,
+    canonicalBrep: (shape) => canonicalBrep(shape),
     exactFaces: (shape) => exactSubshapes(shape, 'face'),
     exactEdges: (shape) => exactSubshapes(shape, 'edge'),
     exactVertices: (shape) => exactSubshapes(shape, 'vertex'),

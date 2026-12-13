@@ -1,0 +1,196 @@
+{
+  "schema": "datumleaf.offline-definition-pool/v1",
+  "ok": false,
+  "scope": "Actual file:// embedded production workers: bounded nested workers, user cancellation, parent/child termination, retry and project replacement. No GPU or T16 performance claim.",
+  "verifier": {
+    "path": "scripts/offline-definition-pool.mjs",
+    "sha256": "08447b0975f864ed793c245de6dd99166626c38ae8dfca62a5064232c10c6462",
+    "dependencies": [
+      {
+        "path": "tests/fixtures/representative-scale.mjs",
+        "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+      }
+    ]
+  },
+  "htmlSha256": "2bb670963326f6469125b63a278cbbb20cadc9ef2c00901fbea5951f2cdb0bef",
+  "fixtureSha256": "4a63da12adeb4208610a47b31ac72dd5d74d4b8d39aab2912c7720b08712711d",
+  "environment": {
+    "platform": "win32",
+    "browserExecutable": "chrome",
+    "browserChannel": "chrome",
+    "protocol": "file:",
+    "offline": true,
+    "headless": true,
+    "freshContext": true,
+    "browser": "159.0.8154.58",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "hardwareConcurrency": 16
+  },
+  "diagnostics": {
+    "observedTargets": [
+      {
+        "targetId": "907A4628A7DD77B19ABF667AA9A4F50F",
+        "type": "worker",
+        "url": "blob:null/6e29391b-5dc2-468f-840c-6bf76221fb97",
+        "parentId": "02E8BC21944BE67D4A18AC3B95DCECD2",
+        "parentFrameId": "02E8BC21944BE67D4A18AC3B95DCECD2"
+      }
+    ],
+    "observations": [
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [],
+        "state": {
+          "projectId": "6c599bb7-2efa-4eef-9d07-da02e3ec170e",
+          "revision": 1,
+          "applied": 1,
+          "active": false,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 0
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [
+          "907A4628A7DD77B19ABF667AA9A4F50F"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [
+          "907A4628A7DD77B19ABF667AA9A4F50F"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "rebuilding",
+          "bodies": 0,
+          "errors": [],
+          "operation": "準備精確模型…",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "initial independent pool",
+        "workerTargetIds": [
+          "907A4628A7DD77B19ABF667AA9A4F50F"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      },
+      {
+        "phase": "final state",
+        "workerTargetIds": [
+          "907A4628A7DD77B19ABF667AA9A4F50F"
+        ],
+        "state": {
+          "projectId": "datumleaf-representative-50-50",
+          "revision": 2,
+          "applied": 1,
+          "active": true,
+          "mode": "idle",
+          "bodies": 0,
+          "errors": [],
+          "operation": "精確模型尚未完成；專案內容已保留。",
+          "workerSerial": 1
+        }
+      }
+    ],
+    "nativeMessages": [
+      {
+        "workerSerial": 1,
+        "kind": "kernel-status",
+        "status": "loading"
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-status",
+        "status": "ready"
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-progress",
+        "requestId": 1,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 2,
+        "phase": "preparing",
+        "completed": 0,
+        "total": 1
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-progress",
+        "requestId": 1,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 2,
+        "phase": "definitions",
+        "completed": 0,
+        "total": 100
+      },
+      {
+        "workerSerial": 1,
+        "kind": "kernel-error",
+        "requestId": 1,
+        "projectId": "datumleaf-representative-50-50",
+        "revision": 2,
+        "message": "Failed to construct 'Worker': Script at 'blob:null/6e29391b-5dc2-468f-840c-6bf76221fb97' cannot be accessed from origin 'null'."
+      }
+    ],
+    "crashes": [],
+    "lastState": {
+      "projectId": "datumleaf-representative-50-50",
+      "revision": 2,
+      "applied": 1,
+      "active": true,
+      "mode": "idle",
+      "bodies": 0,
+      "errors": [],
+      "operation": "精確模型尚未完成；專案內容已保留。",
+      "workerSerial": 1
+    }
+  },
+  "checks": {},
+  "errors": [],
+  "networkRequests": [],
+  "failure": "Error: Native kernel failure during initial independent pool: Failed to construct 'Worker': Script at 'blob:null/6e29391b-5dc2-468f-840c-6bf76221fb97' cannot be accessed from origin 'null'.\n    at until (file:///D:/Project/Datumleaf-completion-20261211/scripts/offline-definition-pool.mjs:62:51)\n    at async file:///D:/Project/Datumleaf-completion-20261211/scripts/offline-definition-pool.mjs:110:17"
+}

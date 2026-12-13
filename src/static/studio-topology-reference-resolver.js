@@ -1,10 +1,3 @@
-// Pure, kernel-independent topology-reference resolution.
-//
-// Persistent names are authoritative. Once a reference carries a name, a dead
-// or ambiguous name is a repair condition and must never be redirected through
-// a geometric signature. Bare signatures are the canonical unnamed-reference
-// form.
-
 export const TOPOLOGY_REFERENCE_ERROR_CODES = Object.freeze({
   invalid: 'TOPOLOGY_REFERENCE_INVALID',
   missing: 'TOPOLOGY_REFERENCE_MISSING',
@@ -41,13 +34,6 @@ function requireExactlyOne(matches, context) {
   });
 }
 
-/**
- * Resolve a stored topology reference against current candidates.
- *
- * `reference` is either a named `{ name, sig }` reference or an unnamed
- * signature (a bare signature or `{ sig }`). `getName` and `matchesSignature`
- * adapt kernel-specific candidate objects without coupling this module to OCCT.
- */
 export function resolveTopologyReference({
   reference,
   topologyKind,

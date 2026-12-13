@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { createStudioDrawingPrintDocument, createStudioDrawingPdf } from '../src/static/studio-drawing-pdf.js';
 
-// These independent vector records exercise state restore, cubic curves,
-// even-odd clipping and escaped text beyond the rectangular browser fixture.
 const content = [
   '0 0 0 RG 1 w [] 0 d',
   'q', '0 0 100 100 re W* n',

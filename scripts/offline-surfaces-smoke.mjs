@@ -37,7 +37,10 @@ project = parseStudioV5Project(JSON.stringify(project));
 const fixturePath = resolve(dirname(reportPath),'surface-matrix.mcad');
 await writeFile(fixturePath,JSON.stringify(project,null,2)+'\n');
 const html = await readFile(htmlPath);
-const report = {schema:'formcad.offline-surfaces/v1',ok:false,environment:{platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};
+const browserExecutable = opts.channel || opts.executable || puppeteer.executablePath();
+const browserChannel = opts.channel || (/msedge(?:\.exe)?$/i.test(browserExecutable) ? 'msedge' : /chrome(?:\.exe)?$/i.test(browserExecutable) ? 'chrome' : 'chromium');
+const verifier = { path: 'scripts/offline-surfaces-smoke.mjs', sha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex') };
+const report = {verifier,schema:'formcad.offline-surfaces/v1',ok:false,environment:{browserExecutable,browserChannel,headless:true,platform:process.platform,protocol:'file:',freshContext:true,offline:true},htmlSha256:createHash('sha256').update(html).digest('hex'),checks:{},errors:[],networkRequests:[]};
 let browser;
 try {
   browser = await chromium.launch({headless:true,...(opts.channel?{channel:opts.channel}:{executablePath:opts.executable||puppeteer.executablePath()}),args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(process.platform==='linux'?['--no-sandbox']:[])]});
@@ -48,6 +51,7 @@ try {
   page.on('pageerror',error=>report.errors.push(String(error)));
   page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
   await page.goto(pathToFileURL(htmlPath).href,{waitUntil:'domcontentloaded'});
+  report.environment.userAgent = await page.evaluate(() => navigator.userAgent);
   await page.waitForFunction(()=>window.__bwStudio?.mode().kind==='idle',null,{timeout:60000});
   const run = async document => page.evaluate(async document => {
     if (!window.__surfaceTestWorker) {
@@ -100,7 +104,6 @@ try {
   const solidInspection=await inspection(['thick']);
   assert.deepEqual(solidInspection.errors,[]);near(solidInspection.inspection.aggregate.volumeMm3,18000);
   report.checks.inspection={surfaceRejected:surfaceInspection.code,mixedRejected:mixedInspection.code,solidVolume:solidInspection.inspection.aggregate.volumeMm3};
-  // Also route the fixture through real file input, production renderer and saver.
   await page.locator('#bw-open-file').setInputFiles(fixturePath);
   await page.waitForFunction(()=>window.__bwStudio?.appliedRevision()===window.__bwStudio?.documentRevision() && window.__bwStudio?.bodyResults().length===9,null,{timeout:60000});
   const visible=await page.evaluate(()=>({triangles:window.__bwStudio.triCount(),errors:window.__bwStudio.errors(),document:window.__bwStudio.docJson()}));
@@ -111,7 +114,6 @@ try {
   report.checks.ui={triangles:visible.triangles,projectRoundTrip:true,savedPath};
   await page.waitForFunction(()=>{const state=window.__bwStudio.renderResolutionState();return state.currentPixelRatio===state.fullPixelRatio;},null,{timeout:10000});
   await page.screenshot({path:resolve(dirname(reportPath),'offline-surfaces-1920.png')});
-  // Do not retain megabytes of raw B-rep in the report; retain verifiable digests.
   for(const body of report.checks.initial.bodies){body.exactBrepSha256=createHash('sha256').update(body.exactBrep||'').digest('hex');delete body.exactBrep;}
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.networkRequests,[]);
   report.ok=true;

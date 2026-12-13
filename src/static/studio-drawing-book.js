@@ -1,13 +1,16 @@
 import { canonicalStudioV5Project } from './studio-v5-runtime-document.js';
 import { STUDIO_STANDARD_DRAWING_VIEWS, STUDIO_TANGENT_EDGE_MODES, studioDrawingViewIds } from './studio-drawing-views.js';
+import { STUDIO_DRAWING_STANDARD_SCALES } from './studio-drawing-standards.js';
 
 export const STUDIO_DRAWING_BOOK_SCHEMA = 'partmode.drawing-book/v1';
 export const STUDIO_DRAWING_VIEWS = STUDIO_STANDARD_DRAWING_VIEWS;
-export const STUDIO_DRAWING_STANDARD_SCALES = Object.freeze([10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]);
+export { STUDIO_DRAWING_STANDARD_SCALES };
 export const STUDIO_DRAWING_SHEET_TEMPLATES = Object.freeze([
   Object.freeze({ id: 'iso-a4-landscape', name: 'ISO A4 landscape', standard: 'ISO', size: 'A4', widthMm: 297, heightMm: 210, projection: 'third-angle', titleBlock: 'iso-default' }),
   Object.freeze({ id: 'iso-a3-landscape', name: 'ISO A3 landscape', standard: 'ISO', size: 'A3', widthMm: 420, heightMm: 297, projection: 'third-angle', titleBlock: 'iso-default' }),
   Object.freeze({ id: 'iso-a2-landscape', name: 'ISO A2 landscape', standard: 'ISO', size: 'A2', widthMm: 594, heightMm: 420, projection: 'third-angle', titleBlock: 'iso-default' }),
+  Object.freeze({ id: 'iso-a1-landscape', name: 'ISO A1 landscape', standard: 'ISO', size: 'A1', widthMm: 841, heightMm: 594, projection: 'third-angle', titleBlock: 'iso-default' }),
+  Object.freeze({ id: 'iso-a0-landscape', name: 'ISO A0 landscape', standard: 'ISO', size: 'A0', widthMm: 1189, heightMm: 841, projection: 'third-angle', titleBlock: 'iso-default' }),
   Object.freeze({ id: 'ansi-a-landscape', name: 'ANSI A landscape', standard: 'ANSI', size: 'A', widthMm: 279.4, heightMm: 215.9, projection: 'third-angle', titleBlock: 'ansi-default' }),
   Object.freeze({ id: 'ansi-b-landscape', name: 'ANSI B landscape', standard: 'ANSI', size: 'B', widthMm: 431.8, heightMm: 279.4, projection: 'third-angle', titleBlock: 'ansi-default' }),
   Object.freeze({ id: 'din-a4-landscape', name: 'DIN A4 landscape', standard: 'DIN', size: 'A4', widthMm: 297, heightMm: 210, projection: 'third-angle', titleBlock: 'din-default' }),
@@ -104,10 +107,12 @@ function alignments(value, sheetViews) {
 }
 
 function resolvedFormat(input = {}) {
+  const projection = input.projection ?? 'third-angle';
+  if (!['first-angle', 'third-angle'].includes(projection)) fail('DRAWING_BOOK_INPUT_INVALID', 'Choose first-angle or third-angle projection.');
   if (input.templateId) {
     const template = templates.get(String(input.templateId));
     if (!template) fail('DRAWING_TEMPLATE_NOT_FOUND', `Drawing sheet template "${input.templateId}" does not exist.`);
-    return { kind: 'template', templateId: template.id, ...clone(template) };
+    return { kind: 'template', templateId: template.id, ...clone(template), projection };
   }
   const widthMm = dimension(input.widthMm, 'Custom sheet width');
   const heightMm = dimension(input.heightMm, 'Custom sheet height');
@@ -119,7 +124,7 @@ function resolvedFormat(input = {}) {
     size: text(input.size || 'Custom', 'Custom format size', 40),
     widthMm,
     heightMm,
-    projection: input.projection === 'first-angle' ? 'first-angle' : 'third-angle',
+    projection,
     titleBlock: text(input.titleBlock || 'custom-default', 'Title-block format', 80),
   };
 }
@@ -157,7 +162,7 @@ function validateBook(value, namedViewIds = new Set()) {
     const folded = sheet.name.toLowerCase();
     if (names.has(folded)) fail('DRAWING_BOOK_INVALID', 'Drawing-sheet names must be unique.');
     sheet.format = sheet.format?.kind === 'template'
-      ? resolvedFormat({ templateId: sheet.format.templateId })
+      ? resolvedFormat({ templateId: sheet.format.templateId, projection: sheet.format.projection })
       : resolvedFormat(sheet.format || {});
     sheet.scale = scale(sheet.scale);
     sheet.views = views(sheet.views, namedViewIds);
@@ -183,14 +188,19 @@ function attach(project, book) {
   return canonicalStudioV5Project(candidate);
 }
 
-export function initializeStudioDrawingBook(project, input = {}) {
+export function draftStudioDrawingBook(project, input = {}) {
   if (project?.extensions?.drawingBook) fail('DRAWING_BOOK_ALREADY_INITIALIZED', 'Project drawing book is already initialized.');
   const book = { schema: STUDIO_DRAWING_BOOK_SCHEMA, sequence: 0, title: text(input.title || 'Drawing set', 'Drawing-book title'), activeSheetId: null, sheets: [] };
   const namedViewIds = studioDrawingViewIds(project);
-  const sheet = sheetRecord(book, { templateId: input.templateId || 'iso-a4-landscape', name: input.name || 'Sheet 1', scale: input.scale, views: input.views, tangentEdges: input.tangentEdges, alignments: input.alignments }, namedViewIds);
+  const templateId = input.templateId ?? (input.widthMm == null && input.heightMm == null ? 'iso-a4-landscape' : null);
+  const sheet = sheetRecord(book, { ...input, templateId }, namedViewIds);
   book.sheets.push(sheet);
   book.activeSheetId = sheet.id;
-  return attach(project, book);
+  return book;
+}
+
+export function initializeStudioDrawingBook(project, input = {}) {
+  return attach(project, draftStudioDrawingBook(project, input));
 }
 
 export function createStudioDrawingSheet(project, input = {}) {
@@ -209,13 +219,15 @@ export function updateStudioDrawingSheet(project, input = {}) {
   const sheet = book.sheets.find((entry) => entry.id === input.sheetId);
   if (!sheet) fail('DRAWING_SHEET_NOT_FOUND', 'Requested drawing sheet does not exist.');
   const patch = input.patch && typeof input.patch === 'object' ? input.patch : {};
-  const allowed = new Set(['name', 'templateId', 'customFormat', 'scale', 'views', 'tangentEdges', 'alignments', 'description']);
+  const allowed = new Set(['name', 'templateId', 'customFormat', 'projection', 'scale', 'views', 'tangentEdges', 'alignments', 'description']);
   const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
   if (unknown.length) fail('DRAWING_BOOK_INPUT_INVALID', 'Drawing-sheet patch contains unsupported fields.', { unknown });
   if (patch.name != null) sheet.name = text(patch.name, 'Sheet name');
   if (patch.templateId != null && patch.customFormat != null) fail('DRAWING_BOOK_INPUT_INVALID', 'Choose either a template or a custom sheet format.');
-  if (patch.templateId != null) sheet.format = resolvedFormat({ templateId: patch.templateId });
-  if (patch.customFormat != null) sheet.format = resolvedFormat(patch.customFormat);
+  if (patch.templateId != null || patch.customFormat != null || patch.projection != null) {
+    const format = patch.templateId != null ? { templateId: patch.templateId } : patch.customFormat ?? sheet.format;
+    sheet.format = resolvedFormat({ ...format, projection: patch.projection ?? patch.customFormat?.projection ?? sheet.format.projection });
+  }
   if (patch.scale != null) sheet.scale = scale(patch.scale);
   const namedViewIds = studioDrawingViewIds(project);
   if (patch.views != null) sheet.views = views(patch.views, namedViewIds);

@@ -1,10 +1,3 @@
-// Pure schema-5 part configuration and design-table helpers.
-//
-// Configuration application deliberately does not prepare or rebuild the
-// project. It returns an isolated schema-5 document with only the selected
-// part's parameter values and feature suppression flags changed. The regular
-// schema boundary and kernel remain the authorities for the resulting model.
-
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const PARAMETER_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const FEATURE_COLUMN_PREFIX = 'feature:';
@@ -459,11 +452,6 @@ function normalizeColumnList(value, descriptor, available) {
   return [...seen].sort(compareText);
 }
 
-/**
- * Validate and canonicalize a configuration set without changing either input.
- * Overrides may be maps or entry arrays; the result always contains sorted maps
- * and sorted configuration/column arrays.
- */
 export function normalizeStudioPartConfigurationSet(project, input) {
   const set = requireRecord(input, 'configurationSet');
   const partId = requireId(set.partId, 'configurationSet.partId', STUDIO_PART_CONFIGURATION_ERROR_CODES.invalidSet);
@@ -550,7 +538,6 @@ export function normalizeStudioPartConfigurationSet(project, input) {
   };
 }
 
-/** Apply one exact configuration ID to an isolated clone of the project. */
 export function applyStudioPartConfiguration(project, configurationSet, configurationId = configurationSet?.activeConfigurationId) {
   const normalized = normalizeStudioPartConfigurationSet(project, configurationSet);
   requireId(configurationId, 'configurationId');
@@ -577,6 +564,36 @@ export function applyStudioPartConfiguration(project, configurationSet, configur
   };
 }
 
+export function studioPartConfigurationSettings(project, part, occurrenceOverrides = {}) {
+  const sets = (project.partConfigurationSets || []).filter((entry) => entry.partId === part.id);
+  if (sets.length > 1) fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.duplicatePart, 'Part has multiple configuration sets.', { partId: part.id });
+  const set = sets[0];
+  const configuration = set?.configurations.find((entry) => entry.id === set.activeConfigurationId) || null;
+  if (set && !configuration) fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.unknownId, 'Active part configuration no longer exists.', { partId: part.id, configurationId: set.activeConfigurationId });
+  if (!isRecord(occurrenceOverrides)) fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.invalidParameterValue, 'Occurrence parameter overrides must be an object.', { partId: part.id });
+  const parameterOverrides = { ...(configuration?.parameterOverrides || {}), ...occurrenceOverrides };
+  const names = Object.keys(parameterOverrides);
+  if (names.length) {
+    const parameters = new Set(part.parameters.map((entry) => entry.name));
+    for (const name of names) if (!parameters.has(name)) {
+      fail(STUDIO_PART_CONFIGURATION_ERROR_CODES.unknownParameter, 'Component parameter "' + name + '" no longer exists in part "' + part.id + '".', { partId: part.id, parameterName: name });
+    }
+  }
+  return { configuration, parameterOverrides, featureSuppressionOverrides: configuration?.featureSuppressionOverrides || {} };
+}
+
+export function studioEffectivePartDefinition(project, part, occurrenceOverrides = {}) {
+  const settings = studioPartConfigurationSettings(project, part, occurrenceOverrides);
+  if (!Object.keys(settings.parameterOverrides).length && !Object.keys(settings.featureSuppressionOverrides).length) return part;
+  return {
+    ...part,
+    parameters: part.parameters.map((parameter) => Object.hasOwn(settings.parameterOverrides, parameter.name)
+      ? { ...parameter, value: settings.parameterOverrides[parameter.name] } : parameter),
+    features: part.features.map((feature) => Object.hasOwn(settings.featureSuppressionOverrides, feature.id)
+      ? { ...feature, suppressed: settings.featureSuppressionOverrides[feature.id] } : feature),
+  };
+}
+
 function hashName32(source, seed) {
   let hash = seed >>> 0;
   for (let index = 0; index < source.length; index++) {
@@ -589,7 +606,6 @@ function hashName32(source, seed) {
   return hash.toString(16).padStart(8, '0');
 }
 
-/** Stable default identity for a CSV row that provides only a configuration name. */
 export function studioPartConfigurationIdFromName(name) {
   const normalized = requireConfigurationName(name, 'Configuration');
   return 'configuration-' + hashName32(normalized, 0x811c9dc5) + hashName32(normalized, 0x9e3779b9);
@@ -728,11 +744,6 @@ function parseCsvParameterValue(cell, row, column) {
   return value;
 }
 
-/**
- * Parse an RFC4180-style design table. The first column contains configuration
- * names. Exact IDs may be supplied through `configurationIdsByName`; otherwise
- * a stable ID is derived from the exact normalized name.
- */
 export function parseStudioPartDesignTable(source, options) {
   const input = requireRecord(options, 'designTableOptions');
   const project = input.project;
@@ -860,7 +871,6 @@ function serializeParameterValue(value) {
   return value;
 }
 
-/** Serialize a canonical RFC4180 design table with CRLF records. */
 export function serializeStudioPartDesignTable(project, configurationSet) {
   const normalized = normalizeStudioPartConfigurationSet(project, configurationSet);
   const header = [

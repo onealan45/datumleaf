@@ -105,21 +105,20 @@ async function assertHitTestable(page: Page, selector: string): Promise<void> {
   const control = await page.$(selector);
   assert.ok(control, `visible control is missing: ${selector}`);
   try {
-    await control.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
-    const box = await control.boundingBox();
-    assert.ok(box && box.width > 0 && box.height > 0, `control has no hit-test bounds: ${selector}`);
-    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const hit = await control.evaluate((element, location) => {
-      if (!(element instanceof HTMLElement)) return { visible: false, owns: false };
+    const hit = await control.evaluate((element) => {
+      element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
-      const target = document.elementFromPoint(location.x, location.y);
+      const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
       return {
-        visible: !element.hidden && style.display !== 'none' && style.visibility !== 'hidden',
+        visible: element instanceof HTMLElement && !element.hidden && rect.width > 0 && rect.height > 0
+          && style.display !== 'none' && style.visibility !== 'hidden',
         owns: Boolean(target && (target === element || element.contains(target))),
+        blocker: target?.id || target?.tagName,
       };
-    }, point);
+    });
     assert.equal(hit.visible, true, `control is hidden: ${selector}`);
-    assert.equal(hit.owns, true, `control does not own its center hit target: ${selector}`);
+    assert.equal(hit.owns, true, `control does not own its center hit target: ${selector} (hit ${hit.blocker})`);
   } finally {
     await control.dispose();
   }
@@ -992,6 +991,7 @@ try {
     const part = document.partDefinitions.find((entry: any) => entry.id === partId);
     return part.sketches.find((entry: any) => entry.id === sketchId)?.constrained?.relations?.length === 0;
   }, { polling: 100, timeout: 30_000 }, TARGET_SKETCH_ID);
+  await waitForSettlement(page);
   await clickVisible(page, '#bw-sketch-reuse-delete-instance');
   await waitForTargetInstanceCount(page, 0);
   part = await readPart(page);

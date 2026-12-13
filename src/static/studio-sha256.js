@@ -1,13 +1,9 @@
-// Small synchronous SHA-256 primitive shared by schema validation and the
-// runtime document layer. Keeping this module dependency-free avoids pulling
-// the runtime document graph into low-level project validation.
-
 const SHA256_INITIAL_STATE = Object.freeze([
   0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
   0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ]);
 
-const SHA256_ROUND_CONSTANTS = Object.freeze([
+const SHA256_ROUND_CONSTANTS = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
   0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -42,7 +38,7 @@ export function studioSha256BytesHex(source) {
   view.setUint32(paddedLength - 8, Math.floor(bitLength / 0x100000000), false);
   view.setUint32(paddedLength - 4, bitLength >>> 0, false);
 
-  const state = [...SHA256_INITIAL_STATE];
+  const state = new Uint32Array(SHA256_INITIAL_STATE);
   const words = new Uint32Array(64);
   for (let offset = 0; offset < paddedLength; offset += 64) {
     for (let index = 0; index < 16; index++) {
@@ -56,7 +52,8 @@ export function studioSha256BytesHex(source) {
       words[index] = (words[index - 16] + sigma0 + words[index - 7] + sigma1) >>> 0;
     }
 
-    let [a, b, c, d, e, f, g, h] = state;
+    let a = state[0], b = state[1], c = state[2], d = state[3];
+    let e = state[4], f = state[5], g = state[6], h = state[7];
     for (let index = 0; index < 64; index++) {
       const sum1 = rotateRight32(e, 6) ^ rotateRight32(e, 11) ^ rotateRight32(e, 25);
       const choice = (e & f) ^ (~e & g);
@@ -82,7 +79,7 @@ export function studioSha256BytesHex(source) {
     state[6] = (state[6] + g) >>> 0;
     state[7] = (state[7] + h) >>> 0;
   }
-  return state.map((word) => word.toString(16).padStart(8, '0')).join('');
+  return Array.from(state, (word) => word.toString(16).padStart(8, '0')).join('');
 }
 
 export function studioSha256TextHex(source) {

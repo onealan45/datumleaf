@@ -79,10 +79,6 @@ function canonicalReopen(project: JsonRecord, label: string): { saved: string; r
   return { saved, reopened };
 }
 
-// ---------------------------------------------------------------------------
-// Closed-form bend-allowance contract. Every value the module produces must
-// equal an independently computed (R + K * t) * angle-in-radians result.
-// ---------------------------------------------------------------------------
 
 const allowanceCases: Array<[number, number, number, number]> = [
   [2, 0.44, 2, 90],
@@ -118,8 +114,6 @@ check('sheet-metal schema identity drifted', sheetMetal.STUDIO_SHEET_METAL_SCHEM
   && JSON.stringify(sheetMetal.STUDIO_SHEET_METAL_RELIEF_STYLES) === JSON.stringify(['rectangular', 'circular'])
   && sheetMetal.STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES === 90);
 
-// Closed-form corner relief sizing: reliefSize = bendRadius + thickness, with
-// a full-square or exact quarter-disc removed base area.
 for (const [radius, sheet] of [[2, 2], [3, 1.5], [0.5, 0.6]] as Array<[number, number]>) {
   check(`relief size (R=${radius}, t=${sheet}) is not the exact closed form`,
     sheetMetal.studioSheetMetalReliefSize(radius, sheet) === radius + sheet);
@@ -136,9 +130,6 @@ check('Sheet metal flange is not a typed available UI command', sheetMetalContro
   && sheetMetalControl.workspaceId === 'solid'
   && JSON.stringify(sheetMetalControl.operationKinds) === JSON.stringify(['sheetMetal.flange.create', 'sheetMetal.flange.update']));
 
-// ---------------------------------------------------------------------------
-// Typed authoring: base flange plus one up edge flange and one down flange.
-// ---------------------------------------------------------------------------
 
 const thickness = 2;
 const kFactor = 0.44;
@@ -264,9 +255,6 @@ check('down-side flange did not store its own exact closed-form allowance',
   downChecked.recipe.bendAllowance === (3 + 0.3 * thickness) * (Math.PI / 2));
 canonicalReopen(docTwo, 'two flanges');
 
-// ---------------------------------------------------------------------------
-// Typed refusals and fail-closed tampering.
-// ---------------------------------------------------------------------------
 
 expectAtomicFailure('unsupported miter-flange kind', edgeReopened, [{
   kind: 'sheetMetal.flange.create',
@@ -347,14 +335,11 @@ expectTamperRefusal('detached edge-flange inputs', (project) => {
 expectTamperRefusal('tampered bend angle', (project) => {
   const recipe = rootPart(project).features[1].extensions.sheetMetal;
   recipe.bendAngleDegrees = 60;
-}, /90-degree bend/u);
+}, /edge-flange policy evidence/u);
 expectTamperRefusal('tampered compliance wording', (project) => {
   rootPart(project).features[0].extensions.sheetMetal.complianceStatus = 'certified';
 }, /compliance evidence/u);
 
-// ---------------------------------------------------------------------------
-// Typed edits and deletion lifecycles.
-// ---------------------------------------------------------------------------
 
 const docFlangeEdited = apply(edgeReopened, 'edit-flange-length', [{
   kind: 'sheetMetal.flange.update',
@@ -405,12 +390,6 @@ const genericDelete = apply(edgeReopened, 'generic-feature-delete-edge', [{
 check('generic feature.delete did not route through the typed sheet-metal delete',
   rootPart(genericDelete).features.length === 1);
 
-// ---------------------------------------------------------------------------
-// SM002: corner relief at a shared perpendicular base corner. The relief is
-// spliced before every edge flange of its base so the flange sweeps resolve
-// the shortened current edges, and both flanges of a shared corner refuse to
-// coexist without it.
-// ---------------------------------------------------------------------------
 
 const reliefSize = baseBendRadius + thickness;
 const reliefOperations = (style: string): JsonRecord[] => [
@@ -483,9 +462,6 @@ expectReliefTamperRefusal('tampered relief size', (project) => {
   rootPart(project).features[1].extensions.sheetMetal.reliefSize += 0.5;
 }, /closed-form/u);
 expectReliefTamperRefusal('relief reordered after its edge flanges', (project) => {
-  // featureOrder is the history authority; the features array itself may be
-  // stored in any permutation, so the tamper moves the order entry and keeps
-  // the owning body's featureIds consistent with the reordered history.
   const part = rootPart(project);
   const movedId = part.features[1].id;
   const order = part.featureOrder;
@@ -496,8 +472,6 @@ expectReliefTamperRefusal('relief reordered after its edge flanges', (project) =
   }
 }, /follow every corner relief|precede every edge flange/u);
 
-// A base thickness edit recomputes the dependent exact relief size and every
-// dependent bend allowance in the same associative pass.
 const docReliefThicker = apply(reliefReopened, 'edit-relieved-base-thickness', [{
   kind: 'sheetMetal.flange.update', input: { featureId: 'flange-base', patch: { thickness: 2.5 } },
 }]);
@@ -507,12 +481,6 @@ check('base thickness edit did not recompute the dependent exact relief size',
   && (runtime.assertStudioSheetMetalDocument(docReliefThicker, 'flange-edge-top') as JsonRecord)
     .recipe.bendAllowance === (baseBendRadius + kFactor * 2.5) * (Math.PI / 2));
 
-// ---------------------------------------------------------------------------
-// SM003: per-part bend table. With a stored table the table is the only
-// K-factor source: exact (thickness, bendRadius) lookup, refusal of literal
-// K-factors, associative re-resolution on edits, and fail-closed missing
-// rows.
-// ---------------------------------------------------------------------------
 
 const bendTableRows = [
   { thickness: 2.5, bendRadius: 2, kFactor: 0.46 },
@@ -567,8 +535,6 @@ expectAtomicFailure('duplicate bend-table pair', edgeReopened, [{
   input: { rows: [{ thickness: 2, bendRadius: 2, kFactor: 0.44 }, { thickness: 2, bendRadius: 2, kFactor: 0.5 }] },
 }], /strictly sorted/u);
 
-// A thickness edit re-resolves every dependent flange through the table and
-// fails closed when the new pair has no row.
 const docTableThicker = apply(docTable, 'edit-table-thickness', [{
   kind: 'sheetMetal.flange.update', input: { featureId: 'flange-base', patch: { thickness: 2.5 } },
 }]);
@@ -595,7 +561,6 @@ const tableSnapshot = JSON.stringify(docTable);
   check('bend-table tampering mutated the authoritative source', JSON.stringify(docTable) === tableSnapshot);
 }
 
-// Removing the table freezes the resolved values as ordinary literals.
 const docTableRemoved = apply(docTableEdge, 'delete-bend-table', [{ kind: 'sheetMetal.bendTable.delete', input: {} }]);
 check('bend-table removal did not freeze resolved literals',
   rootPart(docTableRemoved).extensions?.sheetMetalBendTable === undefined
@@ -610,9 +575,6 @@ expectAtomicFailure('bend-table delete without a stored table', edgeReopened, [{
   kind: 'sheetMetal.bendTable.delete', input: {},
 }], /no stored bend table/u);
 
-// ---------------------------------------------------------------------------
-// Source-ownership checks.
-// ---------------------------------------------------------------------------
 
 const [moduleSource, runtimeSource, projectSource, workerSource, agentSource, studioSource, pageSource, registrySource, buildSource] = await Promise.all([
   readFile(resolve(root, 'src/static/studio-sheet-metal.js'), 'utf8'),
@@ -652,9 +614,6 @@ check('visible Sheet metal ribbon/dialog is missing', pageSource.includes('id="b
 check('Sheet metal is absent from the UI denominator', registrySource.includes("control('model.sheet-metal-flange'"));
 check('release asset allowlist omits the sheet-metal module', buildSource.includes("'studio-sheet-metal.js'"));
 
-// ---------------------------------------------------------------------------
-// Production-worker exact rebuilds.
-// ---------------------------------------------------------------------------
 
 interface ExactBodyEvidence {
   result: JsonRecord;
@@ -952,7 +911,7 @@ try {
       'missing bend-table rows', 'literal K-factors under a stored table', 'unsorted/tampered bend tables',
     ],
     unsupported: [
-      'miter flange', 'hem', 'jog', 'tab', 'partial-width flanges', 'non-90-degree bends and corners',
+      'miter flange', 'hem', 'jog', 'tab', 'partial-width flanges', 'non-90-degree base corners and chained flanges',
       'closed corners and sketched bends', 'gauge tables', 'per-flange relief sizing overrides',
       'convert-to-sheet-metal, rip, unfold, fold', 'forming tools',
     ],

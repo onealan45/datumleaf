@@ -1,10 +1,14 @@
 # Third-party notices
 
-The PartMode browser application uses the following components:
+Datumleaf is based on the PartMode browser application and uses the following components:
 
 - replicad 0.23.1 and replicad-opencascadejs 0.23.0, MIT License,
   Copyright (c) 2023 QuaroTech Sàrl; authored and maintained by Steve Genoud.
-- Open CASCADE Technology in `replicad_single.wasm`, GNU LGPL version 2.1
+- The shipped glue/WASM is a custom build, with binding additions and native
+  ownership corrections recorded in `vendor-source/occt/adopted-build.json`.
+  The corrections rebuild only 20 reviewed owned binding destructors; the
+  record includes exact sources, linker objects and two independent builds.
+- Open CASCADE Technology 7.6.2 in `replicad_single.wasm`, GNU LGPL version 2.1
   with the Open CASCADE exception. PartMode makes use of and is based on
   facilities provided by Open CASCADE Technology.
 - three.js r178, MIT License, Copyright (c) 2010-2025 three.js authors.

@@ -1,11 +1,3 @@
-// Persistent topology provenance for solid pattern occurrences and fused
-// pattern results.
-//
-// Topology identity in this module is deliberately narrow: exact
-// TopoDS_Shape::IsSame comparisons and the Modified/Generated history owned by
-// the OCCT operation that produced the result. Explorer order, HashCode,
-// geometry, proximity, and display-mesh identifiers are never identity inputs.
-
 export const PATTERN_FEATURE_HISTORY_ERROR_CODES = Object.freeze({
   invalidInput: 'PATTERN_FEATURE_HISTORY_INVALID_INPUT',
   missingProvenance: 'PATTERN_FEATURE_HISTORY_MISSING_PROVENANCE',
@@ -80,10 +72,8 @@ export function createStudioPatternFeatureHistory(rc) {
         let wrapper = null;
         try {
           current = explorer.Current();
-          wrapper = rc.cast(current);
-          if (wrappers.some((candidate) => candidate.wrapped.IsSame(wrapper.wrapped))) {
-            safeDelete(wrapper);
-          } else {
+          if (!wrappers.some((candidate) => candidate.wrapped.IsSame(current))) {
+            wrapper = rc.cast(current);
             wrappers.push(wrapper);
             wrapper = null;
           }
@@ -145,9 +135,12 @@ export function createStudioPatternFeatureHistory(rc) {
           reason: 'invalid-table', topologyKind: kind,
         });
       }
-      const duplicateNames = [...new Set(table.map((entry) => String(entry?.name)))]
-        .filter((name) => table.filter((entry) => String(entry?.name) === name).length !== 1)
-        .sort();
+      const nameCounts = new Map();
+      for (const entry of table) {
+        const name = String(entry?.name);
+        nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+      }
+      const duplicateNames = [...nameCounts.keys()].filter(name => nameCounts.get(name) > 1).sort();
       if (duplicateNames.length) {
         fail(
           PATTERN_FEATURE_HISTORY_ERROR_CODES.ambiguousProvenance,
@@ -155,6 +148,7 @@ export function createStudioPatternFeatureHistory(rc) {
           { reason: 'duplicate-persistent-name', topologyKind: kind, persistentNames: duplicateNames },
         );
       }
+      const owners = new Map();
       for (const entry of table) {
         if (!String(entry?.name || '').length || !entry?.[wrapperKey]?.wrapped) {
           fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'A source topology entry is malformed.', {
@@ -176,9 +170,9 @@ export function createStudioPatternFeatureHistory(rc) {
             },
           );
         }
+        owners.set(matches[0], (owners.get(matches[0]) || 0) + 1);
       }
-      const ownershipCounts = candidates.map((candidate) => table.filter((entry) =>
-        candidate.wrapped.IsSame(entry[wrapperKey].wrapped)).length);
+      const ownershipCounts = candidates.map(candidate => owners.get(candidate) || 0);
       const missingCount = ownershipCounts.filter((count) => count === 0).length;
       const ambiguousCount = ownershipCounts.filter((count) => count > 1).length;
       if (ambiguousCount) {
@@ -398,13 +392,17 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
-  function transformPatternInstance({ sourceShape, sourceTables, featureId, instanceId, transforms = [] }) {
+  function transformPatternInstance(input) {
+    return transformInstance(input, true);
+  }
+
+  function transformInstance({ sourceShape, sourceTables, featureId, instanceId, transforms = [] }, validateSource) {
     if (!String(featureId || '').length || !String(instanceId || '').length || !Array.isArray(transforms)) {
       fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'Pattern occurrence requires stable feature and instance IDs plus a transform list.', {
         reason: 'invalid-instance-input',
       });
     }
-    validateCompleteTables(sourceShape, sourceTables);
+    if (validateSource) validateCompleteTables(sourceShape, sourceTables);
     let currentShape = sourceShape;
     let currentTables = sourceTables;
     let ownsCurrent = false;
@@ -473,13 +471,13 @@ export function createStudioPatternFeatureHistory(rc) {
     const ordered = validateInstances(featureId, instances);
     const outcomes = [];
     try {
-      for (const instance of ordered) outcomes.push(transformPatternInstance({
+      for (const instance of ordered) outcomes.push(transformInstance({
         sourceShape,
         sourceTables,
         featureId,
         instanceId: instance.instanceId,
         transforms: instance.transforms || [],
-      }));
+      }, false));
       return { instances: outcomes, diagnostics: [] };
     } catch (error) {
       for (const outcome of outcomes) {
@@ -490,19 +488,23 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
-  // Takes ownership of the embind list returned by Modified/Generated.
   function drainList(list) {
     const shapes = [];
     if (!list) return shapes;
     const copy = new oc.TopTools_ListOfShape_1();
+    let assigned = null;
     try {
-      copy.Assign(list);
+      assigned = copy.Assign(list);
       while (copy.Size() > 0) {
         shapes.push(copy.First_1());
         copy.RemoveFirst();
       }
       return shapes;
+    } catch (error) {
+      shapes.forEach(safeDelete);
+      throw error;
     } finally {
+      safeDelete(assigned);
       safeDelete(copy);
       safeDelete(list);
     }
@@ -548,7 +550,6 @@ export function createStudioPatternFeatureHistory(rc) {
       validateCompleteTables(right.shape, right.names);
       progress = new oc.Message_ProgressRange_1();
       builder = new oc.BRepAlgoAPI_Fuse_3(left.shape.wrapped, right.shape.wrapped, progress);
-      builder.Build(progress);
       if (!builder.IsDone()) {
         fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.operationFailed, 'OCCT could not fuse pattern occurrences.', {
           reason: 'fuse-builder-not-done',
@@ -590,8 +591,6 @@ export function createStudioPatternFeatureHistory(rc) {
           disposeWrappers(modified);
           disposeWrappers(generated);
         }
-        // Boolean history may omit unchanged topology. Exact IsSame survival
-        // is the only permissible fallback.
         for (const kind of ['face', 'edge', 'vertex']) {
           for (const candidate of candidatesByKind[kind]) {
             if (candidate.wrapped.IsSame(record.wrapper.wrapped)) register(candidate.wrapped, record);
@@ -658,11 +657,50 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
+  function disjointCompound(parts) {
+    if (parts.length < 2) return null;
+    const boxes = [];
+    for (const { shape } of parts) {
+      if (shape.wrapped.ShapeType() !== oc.TopAbs_ShapeEnum.TopAbs_SOLID) return null;
+      const box = new rc.BoundingBox();
+      try {
+        oc.BRepBndLib.Add(shape.wrapped, box.wrapped, false);
+        const [lo, hi] = box.bounds;
+        if (![...lo, ...hi].every(Number.isFinite)) return null;
+        if (boxes.some(([min, max]) => !lo.some((x, i) => x > max[i] + 1e-6 || min[i] > hi[i] + 1e-6))) return null;
+        boxes.push([lo, hi]);
+      } finally { safeDelete(box); }
+    }
+    const builder = new oc.TopoDS_Builder();
+    const compound = new oc.TopoDS_Compound();
+    let shape;
+    try {
+      builder.MakeCompound(compound);
+      for (const part of parts) builder.Add(compound, part.shape.wrapped);
+      shape = rc.cast(compound);
+      const names = {};
+      for (const { tableKey } of Object.values(descriptor)) names[tableKey] = parts.flatMap(part => part.names[tableKey]);
+      validateCompleteTables(shape, names);
+      const analyzer = new oc.BRepCheck_Analyzer(shape.wrapped, true, false);
+      try { if (!analyzer.IsValid_2()) return null; } finally { safeDelete(analyzer); }
+      const result = { shape, names, diagnostics: [] };
+      shape = null;
+      for (const part of parts) part.names = null;
+      return result;
+    } finally {
+      safeDelete(shape);
+      safeDelete(compound);
+      safeDelete(builder);
+    }
+  }
+
   function fusePatternWithHistory({ sourceShape, sourceTables, featureId, instances }) {
     const built = patternInstancesWithHistory({ sourceShape, sourceTables, featureId, instances });
     const remaining = [...built.instances];
     let accumulator = null;
     try {
+      const compound = disjointCompound(remaining);
+      if (compound) return compound;
       accumulator = remaining.shift();
       while (remaining.length) {
         const operand = remaining.shift();

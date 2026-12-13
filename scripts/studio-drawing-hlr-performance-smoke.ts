@@ -358,10 +358,15 @@ check('large request did not prove 2,048 exact visible components and solids',
   && large.performance.placedCompoundEvidence?.solidCount === 2048);
 check('large request did not use three exact part variants and exact body sources',
   large.performance.uniquePartVariantCount === 3 && large.performance.uniqueExactBodySourceCount === 3);
-check('large request did not execute exactly one complete assembly HLR per view',
+const projectionGroups = large.performance.projectionGroups;
+check('large request did not account for every exact projection group',
   large.performance.requestedViewCount === 4
-  && large.performance.assemblyHlrPasses === 4
-  && large.performance.exactHlrPasses === 4);
+  && projectionGroups?.length === 4
+  && projectionGroups.every((entry: JsonRecord) => entry.componentCount === 2048
+    && Number.isInteger(entry.groupCount) && entry.groupCount >= 1 && entry.groupCount <= 2048
+    && entry.method === 'native-placed-tolerance-bounds-camera-projection')
+  && large.performance.assemblyHlrPasses === projectionGroups.reduce((sum: number, entry: JsonRecord) => sum + entry.groupCount, 0)
+  && large.performance.exactHlrPasses === large.performance.assemblyHlrPasses);
 check('large request retained per-occurrence HLR work',
   large.performance.occurrenceHlrPasses === 0
   && large.performance.avoidedOccurrenceHlrPasses === 8192);

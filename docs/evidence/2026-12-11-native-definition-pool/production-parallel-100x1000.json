@@ -1,0 +1,1111 @@
+{
+  "schema": "datumleaf.representative-kernel/v1",
+  "ok": true,
+  "case": "equipment-100x1000",
+  "node": "v24.24.0",
+  "platform": "linux",
+  "hardware": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logicalCpus": 9,
+    "totalMemoryBytes": 10451402752
+  },
+  "sources": [
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "cd83c05afd9c711f858a8fcca8c16f9d798750d686e8a6ca131f17af468044a5"
+    },
+    {
+      "path": "src/static/studio-topo-naming.js",
+      "sha256": "4ea94fe6c078a83311215e904192c65b9bab88f207efba772d2302f318e2ab6c"
+    },
+    {
+      "path": "src/static/studio-imported-topology-registry.js",
+      "sha256": "7ada36bd0d346af30095b5954c82f3d6f28b3b47dad80c1d31770d34f33f2aba"
+    },
+    {
+      "path": "src/static/vendor/replicad.module.js",
+      "sha256": "e409951749d0b73151cd33ee65a35c2c50ec43190c47b61205a09d806c360d4a"
+    },
+    {
+      "path": "tests/fixtures/representative-scale.mjs",
+      "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+    }
+  ],
+  "fixtureSha256": "31018a0f19fc297a52eba2e488313d402103e0688db7b75f5bc677e5d61206e1",
+  "wasmSha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17",
+  "scope": "Exact production worker geometry and analytic volumes. Does not measure browser interaction or satisfy full T16.",
+  "memory": {
+    "scope": "Node process RSS includes the worker; heapUsed covers the main thread only. Sampled high-water, not absolute peak. Sampling starts after fixture generation.",
+    "budgetBytes": 3221225472,
+    "budgetExceeded": false,
+    "samples": [
+      {
+        "elapsedMs": 0.1680430000000115,
+        "rss": 119914496,
+        "heapTotal": 59076608,
+        "heapUsed": 26372528,
+        "external": 17418637,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 500.878599,
+        "rss": 262619136,
+        "heapTotal": 59076608,
+        "heapUsed": 26401216,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 1002.9775279999999,
+        "rss": 355348480,
+        "heapTotal": 59076608,
+        "heapUsed": 26696416,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 1502.363648,
+        "rss": 613351424,
+        "heapTotal": 59076608,
+        "heapUsed": 26745920,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 2002.708929,
+        "rss": 864366592,
+        "heapTotal": 59076608,
+        "heapUsed": 26746936,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 2502.944246,
+        "rss": 995024896,
+        "heapTotal": 59076608,
+        "heapUsed": 26755816,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 3003.717268,
+        "rss": 1098047488,
+        "heapTotal": 59076608,
+        "heapUsed": 26757928,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 3504.158166,
+        "rss": 1127624704,
+        "heapTotal": 59076608,
+        "heapUsed": 26767032,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 4004.949656,
+        "rss": 1145167872,
+        "heapTotal": 59076608,
+        "heapUsed": 26768168,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 4505.819267,
+        "rss": 1151520768,
+        "heapTotal": 59076608,
+        "heapUsed": 26783328,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 5006.662625,
+        "rss": 1156702208,
+        "heapTotal": 59076608,
+        "heapUsed": 26785736,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 5507.378175,
+        "rss": 1167020032,
+        "heapTotal": 59076608,
+        "heapUsed": 26787296,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 6008.095197,
+        "rss": 1231245312,
+        "heapTotal": 59076608,
+        "heapUsed": 26788344,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 6508.975921,
+        "rss": 1313468416,
+        "heapTotal": 59076608,
+        "heapUsed": 26789392,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 7009.735403,
+        "rss": 1382150144,
+        "heapTotal": 59076608,
+        "heapUsed": 26790440,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 7510.54428,
+        "rss": 1437470720,
+        "heapTotal": 59076608,
+        "heapUsed": 26791488,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 8010.3353019999995,
+        "rss": 1444265984,
+        "heapTotal": 59076608,
+        "heapUsed": 26792536,
+        "external": 17418677,
+        "arrayBuffers": 13449302
+      },
+      {
+        "elapsedMs": 8510.62534,
+        "rss": 1386557440,
+        "heapTotal": 16850944,
+        "heapUsed": 13132520,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 9014.518313,
+        "rss": 1389469696,
+        "heapTotal": 16850944,
+        "heapUsed": 13134096,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 9514.264499,
+        "rss": 1374461952,
+        "heapTotal": 16850944,
+        "heapUsed": 13135144,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 10015.143185,
+        "rss": 1381969920,
+        "heapTotal": 16850944,
+        "heapUsed": 13136192,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 10516.338769,
+        "rss": 1379061760,
+        "heapTotal": 16850944,
+        "heapUsed": 13137240,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 11017.071947,
+        "rss": 1386639360,
+        "heapTotal": 16850944,
+        "heapUsed": 13138288,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 11517.049611,
+        "rss": 1397641216,
+        "heapTotal": 16850944,
+        "heapUsed": 13139448,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 12017.791282,
+        "rss": 1400057856,
+        "heapTotal": 16850944,
+        "heapUsed": 13140496,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 12518.645443,
+        "rss": 1409626112,
+        "heapTotal": 16850944,
+        "heapUsed": 13141544,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 13019.383794,
+        "rss": 1418432512,
+        "heapTotal": 16850944,
+        "heapUsed": 13142592,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 13520.095846,
+        "rss": 1429704704,
+        "heapTotal": 16850944,
+        "heapUsed": 13143640,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 14020.866826,
+        "rss": 1434857472,
+        "heapTotal": 16850944,
+        "heapUsed": 13144688,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 14521.573485,
+        "rss": 1456238592,
+        "heapTotal": 16850944,
+        "heapUsed": 13145736,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 15022.32442,
+        "rss": 1458495488,
+        "heapTotal": 16850944,
+        "heapUsed": 13146784,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 15522.570684,
+        "rss": 1295695872,
+        "heapTotal": 16850944,
+        "heapUsed": 13162800,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 16022.322807999999,
+        "rss": 1308409856,
+        "heapTotal": 16850944,
+        "heapUsed": 13163848,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 16522.671454000003,
+        "rss": 1308803072,
+        "heapTotal": 16850944,
+        "heapUsed": 13164896,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 17023.792921,
+        "rss": 1307373568,
+        "heapTotal": 15015936,
+        "heapUsed": 12995856,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 17524.570092,
+        "rss": 1307766784,
+        "heapTotal": 15015936,
+        "heapUsed": 12996904,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 18025.338688999997,
+        "rss": 1308160000,
+        "heapTotal": 15015936,
+        "heapUsed": 12997952,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 18526.209308999998,
+        "rss": 1308553216,
+        "heapTotal": 15015936,
+        "heapUsed": 12999000,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 19026.989363,
+        "rss": 1308946432,
+        "heapTotal": 15015936,
+        "heapUsed": 13000048,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 19527.713968999997,
+        "rss": 1309339648,
+        "heapTotal": 15015936,
+        "heapUsed": 13001096,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 20028.406191000002,
+        "rss": 1309995008,
+        "heapTotal": 15015936,
+        "heapUsed": 13002144,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 20529.163465999998,
+        "rss": 1310650368,
+        "heapTotal": 15015936,
+        "heapUsed": 13003192,
+        "external": 4181778,
+        "arrayBuffers": 212403
+      },
+      {
+        "elapsedMs": 20707.094205,
+        "rss": 1323864064,
+        "heapTotal": 38088704,
+        "heapUsed": 30843744,
+        "external": 14009954,
+        "arrayBuffers": 212403
+      }
+    ]
+  },
+  "kernelReadyMs": 573.620899,
+  "rebuildMs": 20089.906673,
+  "semanticOutputSha256": "e82b65506a36c0384c37fad54b097466c1414631e6be6cad6c5cbbca6907359c",
+  "kernelMemory": {
+    "wasmHeapBytes": 16777216,
+    "retainedShapeEntries": 100,
+    "retainedAssemblySolutions": 2,
+    "retainedHydratedVariants": 0,
+    "retainedHydratedBodies": 0,
+    "activeDefinitionWorkers": 0
+  },
+  "geometry": {
+    "exactBodies": 1000,
+    "sourceDefinitions": 100,
+    "occurrenceFaceCount": 23820,
+    "uniqueSourceFaceCount": 2382,
+    "sourceTriangles": 202688,
+    "sourceMeshBytes": 7341888,
+    "analyticVolumeChecks": 1000,
+    "definitions": [
+      {
+        "partId": "part-r0000",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 214056.0041627494,
+        "expectedVolumeMm3": 214056.00416274942
+      },
+      {
+        "partId": "part-r0001",
+        "family": "linear-rail",
+        "faces": 23,
+        "actualVolumeMm3": 57297.01840301751,
+        "expectedVolumeMm3": 57297.01840301752
+      },
+      {
+        "partId": "part-r0002",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 187910.39771123216,
+        "expectedVolumeMm3": 187910.39771123216
+      },
+      {
+        "partId": "part-r0003",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6014.73660762942,
+        "expectedVolumeMm3": 6014.736607629421
+      },
+      {
+        "partId": "part-r0004",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3525758.3842432285,
+        "expectedVolumeMm3": 3525758.384243204
+      },
+      {
+        "partId": "part-r0005",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 216175.37054059838,
+        "expectedVolumeMm3": 216175.3705405984
+      },
+      {
+        "partId": "part-r0006",
+        "family": "linear-rail",
+        "faces": 23,
+        "actualVolumeMm3": 58170.01840301751,
+        "expectedVolumeMm3": 58170.01840301752
+      },
+      {
+        "partId": "part-r0007",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 189710.39771123204,
+        "expectedVolumeMm3": 189710.39771123216
+      },
+      {
+        "partId": "part-r0008",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6092.493774699338,
+        "expectedVolumeMm3": 6092.493774699338
+      },
+      {
+        "partId": "part-r0009",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3553257.530138257,
+        "expectedVolumeMm3": 3553257.5301382393
+      },
+      {
+        "partId": "part-r0010",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 218294.73691844736,
+        "expectedVolumeMm3": 218294.73691844742
+      },
+      {
+        "partId": "part-r0011",
+        "family": "linear-rail",
+        "faces": 23,
+        "actualVolumeMm3": 59043.01840301751,
+        "expectedVolumeMm3": 59043.01840301752
+      },
+      {
+        "partId": "part-r0012",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 191510.39771123207,
+        "expectedVolumeMm3": 191510.39771123216
+      },
+      {
+        "partId": "part-r0013",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6170.883972688957,
+        "expectedVolumeMm3": 6170.883972688957
+      },
+      {
+        "partId": "part-r0014",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3580855.636201876,
+        "expectedVolumeMm3": 3580855.636201862
+      },
+      {
+        "partId": "part-r0015",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 220414.10329629644,
+        "expectedVolumeMm3": 220414.1032962964
+      },
+      {
+        "partId": "part-r0016",
+        "family": "linear-rail",
+        "faces": 23,
+        "actualVolumeMm3": 59916.01840301751,
+        "expectedVolumeMm3": 59916.01840301752
+      },
+      {
+        "partId": "part-r0017",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 193310.39771123213,
+        "expectedVolumeMm3": 193310.39771123216
+      },
+      {
+        "partId": "part-r0018",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6249.909557792763,
+        "expectedVolumeMm3": 6249.909557792763
+      },
+      {
+        "partId": "part-r0019",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3608552.7024340844,
+        "expectedVolumeMm3": 3608552.7024340727
+      },
+      {
+        "partId": "part-r0020",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 222533.46967414548,
+        "expectedVolumeMm3": 222533.46967414542
+      },
+      {
+        "partId": "part-r0021",
+        "family": "linear-rail",
+        "faces": 23,
+        "actualVolumeMm3": 60789.01840301751,
+        "expectedVolumeMm3": 60789.01840301752
+      },
+      {
+        "partId": "part-r0022",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 195110.39771123216,
+        "expectedVolumeMm3": 195110.39771123216
+      },
+      {
+        "partId": "part-r0023",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6329.5728862052465,
+        "expectedVolumeMm3": 6329.572886205248
+      },
+      {
+        "partId": "part-r0024",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3636348.728834876,
+        "expectedVolumeMm3": 3636348.7288348717
+      },
+      {
+        "partId": "part-r0025",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 224652.83605199447,
+        "expectedVolumeMm3": 224652.83605199444
+      },
+      {
+        "partId": "part-r0026",
+        "family": "linear-rail",
+        "faces": 23,
+        "actualVolumeMm3": 61662.01840301751,
+        "expectedVolumeMm3": 61662.01840301752
+      },
+      {
+        "partId": "part-r0027",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 196910.39771123204,
+        "expectedVolumeMm3": 196910.39771123216
+      },
+      {
+        "partId": "part-r0028",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6409.876314120902,
+        "expectedVolumeMm3": 6409.876314120904
+      },
+      {
+        "partId": "part-r0029",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3664243.7154042725,
+        "expectedVolumeMm3": 3664243.7154042595
+      },
+      {
+        "partId": "part-r0030",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 226772.2024298434,
+        "expectedVolumeMm3": 226772.20242984343
+      },
+      {
+        "partId": "part-r0031",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 61943.024537356694,
+        "expectedVolumeMm3": 61943.024537356694
+      },
+      {
+        "partId": "part-r0032",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 198710.39771123204,
+        "expectedVolumeMm3": 198710.39771123216
+      },
+      {
+        "partId": "part-r0033",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6490.822197734214,
+        "expectedVolumeMm3": 6490.822197734215
+      },
+      {
+        "partId": "part-r0034",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3692237.6621422525,
+        "expectedVolumeMm3": 3692237.662142234
+      },
+      {
+        "partId": "part-r0035",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 228891.56880769247,
+        "expectedVolumeMm3": 228891.56880769244
+      },
+      {
+        "partId": "part-r0036",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 62816.024537356694,
+        "expectedVolumeMm3": 62816.024537356694
+      },
+      {
+        "partId": "part-r0037",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 200510.3977112321,
+        "expectedVolumeMm3": 200510.39771123216
+      },
+      {
+        "partId": "part-r0038",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6572.412893239676,
+        "expectedVolumeMm3": 6572.412893239678
+      },
+      {
+        "partId": "part-r0039",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3720330.569048816,
+        "expectedVolumeMm3": 3720330.5690487972
+      },
+      {
+        "partId": "part-r0040",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 231010.93518554146,
+        "expectedVolumeMm3": 231010.93518554143
+      },
+      {
+        "partId": "part-r0041",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 63689.02453735669,
+        "expectedVolumeMm3": 63689.024537356694
+      },
+      {
+        "partId": "part-r0042",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 202310.39771123213,
+        "expectedVolumeMm3": 202310.39771123216
+      },
+      {
+        "partId": "part-r0043",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6654.650756831776,
+        "expectedVolumeMm3": 6654.6507568317775
+      },
+      {
+        "partId": "part-r0044",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3748522.4361239625,
+        "expectedVolumeMm3": 3748522.436123949
+      },
+      {
+        "partId": "part-r0045",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 233130.3015633904,
+        "expectedVolumeMm3": 233130.30156339044
+      },
+      {
+        "partId": "part-r0046",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 64562.02453735669,
+        "expectedVolumeMm3": 64562.024537356694
+      },
+      {
+        "partId": "part-r0047",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 204110.39771123213,
+        "expectedVolumeMm3": 204110.39771123216
+      },
+      {
+        "partId": "part-r0048",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6737.538144705009,
+        "expectedVolumeMm3": 6737.5381447050095
+      },
+      {
+        "partId": "part-r0049",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3776813.2633677144,
+        "expectedVolumeMm3": 3776813.263367688
+      },
+      {
+        "partId": "part-r0050",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 235249.66794123946,
+        "expectedVolumeMm3": 235249.66794123946
+      },
+      {
+        "partId": "part-r0051",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 65435.02453735669,
+        "expectedVolumeMm3": 65435.024537356694
+      },
+      {
+        "partId": "part-r0052",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 205910.39771123207,
+        "expectedVolumeMm3": 205910.39771123216
+      },
+      {
+        "partId": "part-r0053",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6821.077413053861,
+        "expectedVolumeMm3": 6821.077413053861
+      },
+      {
+        "partId": "part-r0054",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3805203.050780035,
+        "expectedVolumeMm3": 3805203.0507800165
+      },
+      {
+        "partId": "part-r0055",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 237369.03431908847,
+        "expectedVolumeMm3": 237369.03431908845
+      },
+      {
+        "partId": "part-r0056",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 66308.02453735669,
+        "expectedVolumeMm3": 66308.02453735669
+      },
+      {
+        "partId": "part-r0057",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 207710.39771123207,
+        "expectedVolumeMm3": 207710.39771123216
+      },
+      {
+        "partId": "part-r0058",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6905.270918072823,
+        "expectedVolumeMm3": 6905.270918072822
+      },
+      {
+        "partId": "part-r0059",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3833691.7983609354,
+        "expectedVolumeMm3": 3833691.7983609317
+      },
+      {
+        "partId": "part-r0060",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 239488.40069693746,
+        "expectedVolumeMm3": 239488.40069693746
+      },
+      {
+        "partId": "part-r0061",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 67181.02453735669,
+        "expectedVolumeMm3": 67181.02453735669
+      },
+      {
+        "partId": "part-r0062",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 209510.39771123213,
+        "expectedVolumeMm3": 209510.39771123216
+      },
+      {
+        "partId": "part-r0063",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 6990.121015956383,
+        "expectedVolumeMm3": 6990.121015956384
+      },
+      {
+        "partId": "part-r0064",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3862279.5061104456,
+        "expectedVolumeMm3": 3862279.5061104354
+      },
+      {
+        "partId": "part-r0065",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 241607.76707478648,
+        "expectedVolumeMm3": 241607.76707478645
+      },
+      {
+        "partId": "part-r0066",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 68054.02453735669,
+        "expectedVolumeMm3": 68054.02453735669
+      },
+      {
+        "partId": "part-r0067",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 211310.3977112321,
+        "expectedVolumeMm3": 211310.39771123216
+      },
+      {
+        "partId": "part-r0068",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7075.630062899035,
+        "expectedVolumeMm3": 7075.630062899035
+      },
+      {
+        "partId": "part-r0069",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3890966.1740285307,
+        "expectedVolumeMm3": 3890966.1740285275
+      },
+      {
+        "partId": "part-r0070",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 243727.13345263552,
+        "expectedVolumeMm3": 243727.13345263546
+      },
+      {
+        "partId": "part-r0071",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 68927.02453735669,
+        "expectedVolumeMm3": 68927.02453735669
+      },
+      {
+        "partId": "part-r0072",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 213110.39771123213,
+        "expectedVolumeMm3": 213110.39771123216
+      },
+      {
+        "partId": "part-r0073",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7161.8004150952665,
+        "expectedVolumeMm3": 7161.800415095269
+      },
+      {
+        "partId": "part-r0074",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3919751.802115214,
+        "expectedVolumeMm3": 3919751.802115207
+      },
+      {
+        "partId": "part-r0075",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 245846.49983048436,
+        "expectedVolumeMm3": 245846.49983048448
+      },
+      {
+        "partId": "part-r0076",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 69800.02453735669,
+        "expectedVolumeMm3": 69800.02453735669
+      },
+      {
+        "partId": "part-r0077",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 214910.39771123204,
+        "expectedVolumeMm3": 214910.39771123216
+      },
+      {
+        "partId": "part-r0078",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7248.634428739571,
+        "expectedVolumeMm3": 7248.634428739573
+      },
+      {
+        "partId": "part-r0079",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3948636.390370492,
+        "expectedVolumeMm3": 3948636.390370475
+      },
+      {
+        "partId": "part-r0080",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 247965.86620833346,
+        "expectedVolumeMm3": 247965.86620833346
+      },
+      {
+        "partId": "part-r0081",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 70673.02453735669,
+        "expectedVolumeMm3": 70673.02453735669
+      },
+      {
+        "partId": "part-r0082",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 216710.39771123213,
+        "expectedVolumeMm3": 216710.39771123216
+      },
+      {
+        "partId": "part-r0083",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7336.134460026438,
+        "expectedVolumeMm3": 7336.134460026437
+      },
+      {
+        "partId": "part-r0084",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 3977619.938794354,
+        "expectedVolumeMm3": 3977619.938794331
+      },
+      {
+        "partId": "part-r0085",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 250085.23258618248,
+        "expectedVolumeMm3": 250085.23258618248
+      },
+      {
+        "partId": "part-r0086",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 71546.02453735669,
+        "expectedVolumeMm3": 71546.02453735669
+      },
+      {
+        "partId": "part-r0087",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 218510.39771123207,
+        "expectedVolumeMm3": 218510.39771123216
+      },
+      {
+        "partId": "part-r0088",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7424.302865150354,
+        "expectedVolumeMm3": 7424.302865150354
+      },
+      {
+        "partId": "part-r0089",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 4006702.447386779,
+        "expectedVolumeMm3": 4006702.447386775
+      },
+      {
+        "partId": "part-r0090",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 252204.59896403147,
+        "expectedVolumeMm3": 252204.5989640315
+      },
+      {
+        "partId": "part-r0091",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 72419.02453735669,
+        "expectedVolumeMm3": 72419.02453735669
+      },
+      {
+        "partId": "part-r0092",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 220310.39771123213,
+        "expectedVolumeMm3": 220310.39771123216
+      },
+      {
+        "partId": "part-r0093",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7513.142000305807,
+        "expectedVolumeMm3": 7513.142000305808
+      },
+      {
+        "partId": "part-r0094",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 4035883.916147828,
+        "expectedVolumeMm3": 4035883.916147807
+      },
+      {
+        "partId": "part-r0095",
+        "family": "aluminum-extrusion",
+        "faces": 39,
+        "actualVolumeMm3": 254323.96534188048,
+        "expectedVolumeMm3": 254323.96534188048
+      },
+      {
+        "partId": "part-r0096",
+        "family": "linear-rail",
+        "faces": 26,
+        "actualVolumeMm3": 73292.02453735669,
+        "expectedVolumeMm3": 73292.02453735669
+      },
+      {
+        "partId": "part-r0097",
+        "family": "motor",
+        "faces": 18,
+        "actualVolumeMm3": 222110.39771123216,
+        "expectedVolumeMm3": 222110.39771123216
+      },
+      {
+        "partId": "part-r0098",
+        "family": "bearing",
+        "faces": 4,
+        "actualVolumeMm3": 7602.654221687299,
+        "expectedVolumeMm3": 7602.6542216872995
+      },
+      {
+        "partId": "part-r0099",
+        "family": "hollow-chamber",
+        "faces": 33,
+        "actualVolumeMm3": 4065164.3450774346,
+        "expectedVolumeMm3": 4065164.3450774276
+      }
+    ]
+  },
+  "totalMs": 20725.975965999998
+}

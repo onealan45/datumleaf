@@ -1,8 +1,3 @@
-// Exact, document-wide undo/redo storage used by the visible Studio. History
-// entries contain canonical JSON snapshots rather than operation-specific
-// inverse payloads, so every mutation routed through commit() has the same
-// restoration semantics.
-
 export const STUDIO_DOCUMENT_HISTORY_SCHEMA = 'partmode.document-history/v1';
 export const STUDIO_DOCUMENT_HISTORY_LIMITS = Object.freeze({
   maxEntries: 100,
@@ -39,11 +34,19 @@ function parsedSnapshot(value) {
   return parsed;
 }
 
+const validatedSnapshots = new WeakMap();
+
+function validatedEntry(entryLabel, snap) {
+  const result = { label: label(entryLabel), snap };
+  validatedSnapshots.set(result, snap);
+  return result;
+}
+
 function entry(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw historyError('entry must be an object.');
-  const normalized = { label: label(value.label), snap: value.snap };
-  parsedSnapshot(normalized.snap);
-  return normalized;
+  const snap = value.snap;
+  if (typeof snap !== 'string' || validatedSnapshots.get(value) !== snap) parsedSnapshot(snap);
+  return validatedEntry(value.label, snap);
 }
 
 function stacks(undoStack, redoStack) {
@@ -58,12 +61,12 @@ export function snapshotStudioDocument(document) {
   let snapshot;
   try { snapshot = JSON.stringify(document); }
   catch { throw historyError('document cannot be serialized.'); }
-  parsedSnapshot(snapshot);
+  if (snapshot?.[0] !== '{') throw historyError('entry snapshot must contain a document object.');
   return snapshot;
 }
 
 export function createStudioDocumentHistoryEntry(entryLabel, document) {
-  return { label: label(entryLabel), snap: snapshotStudioDocument(document) };
+  return validatedEntry(entryLabel, snapshotStudioDocument(document));
 }
 
 export function studioDocumentHistoryEntryBytes(value) {
@@ -74,8 +77,6 @@ export function studioDocumentHistoryEntryBytes(value) {
 export function trimStudioDocumentHistory(undoStack, redoStack, inputLimits = STUDIO_DOCUMENT_HISTORY_LIMITS) {
   const checked = stacks(undoStack, redoStack);
   const bounded = limits(inputLimits);
-  // Validate before mutating caller-owned arrays. Corrupt persisted history is
-  // discarded by the journal hydrator instead of being partially accepted.
   undoStack.splice(0, undoStack.length, ...checked.undo);
   redoStack.splice(0, redoStack.length, ...checked.redo);
   while (undoStack.length + redoStack.length > bounded.maxEntries) {
@@ -85,7 +86,6 @@ export function trimStudioDocumentHistory(undoStack, redoStack, inputLimits = ST
   let bytes = [...undoStack, ...redoStack]
     .reduce((total, current) => total + studioDocumentHistoryEntryBytes(current), 0);
   while (bytes > bounded.maxBytes && (undoStack.length || redoStack.length)) {
-    // redo.at(-1) is the next redo step; shift removes the farthest future.
     const removed = undoStack.length ? undoStack.shift() : redoStack.shift();
     bytes -= studioDocumentHistoryEntryBytes(removed);
   }
@@ -121,8 +121,6 @@ export function traverseStudioDocumentHistory(
   const current = createStudioDocumentHistoryEntry(target.label, currentDocument);
   const restoredDocument = parsedSnapshot(target.snap);
 
-  // All validation and current-document serialization completed above. Only
-  // now update caller-owned stacks, leaving them untouched on any failure.
   undoStack.splice(0, undoStack.length, ...checked.undo);
   redoStack.splice(0, redoStack.length, ...checked.redo);
   const callerSource = direction === 'undo' ? undoStack : redoStack;

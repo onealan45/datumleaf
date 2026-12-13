@@ -1,8 +1,3 @@
-// Narrow, fail-closed renderer for persisted schema-5 part drawing recipes.
-// Exact projected paths come from OCCT HLR in the worker. The longitudinal
-// section is generated from the same evaluated profile sketch that creates the
-// revolved B-rep, so configuration changes drive both the solid and the sheet.
-
 const esc = (value) => String(value ?? '')
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;')

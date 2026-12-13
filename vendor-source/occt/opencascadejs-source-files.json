@@ -1,0 +1,112 @@
+{
+  "src/.wh..wh..opq": {
+    "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  "src/Common.py": {
+    "gitBlob": "e2d82e02c18addab0833e927c4c3fecd2583f1e3",
+    "sha256": "4510c182d34ef8c3ab8f9752ae9cb395e9f0e98b1a7d7f100d0beea1a9a5ec84",
+    "bytes": 1207
+  },
+  "src/applyPatches.py": {
+    "gitBlob": "6cd1f5455f1be1bd0609acb7744254489c4cdde7",
+    "sha256": "24a4752e74003b18cb3aabefb5f77f31eb3b27e303469d2b4aa15f1c8207ee86",
+    "bytes": 546
+  },
+  "src/bindings.py": {
+    "gitBlob": "72b49c7014f5fd78bb0df65810a7df6dd4e941f4",
+    "sha256": "2a9ccca339e74416d4605f0289bb0603502d1ce189eb370b66423765e81d5aac",
+    "bytes": 27339
+  },
+  "src/buildFromYaml.py": {
+    "gitBlob": "19ede0805771abd833504bd010804276374aa315",
+    "sha256": "79b280afc1e56883a7b351e0d5e6a690ecff0e2f7b3493eab0664e5bd42be697",
+    "bytes": 11941
+  },
+  "src/compileBindings.py": {
+    "gitBlob": "75f9d67517ab8d57ffe98ba1ce201cd756dde3d5",
+    "sha256": "82578f9896c88c7aaf3a81acc6095831dc5dd665a3799210c3f33e720a838160",
+    "bytes": 1950
+  },
+  "src/compileSources.py": {
+    "gitBlob": "5560d52a15d55e6ddd16ca1fc8c29ba026484fe7",
+    "sha256": "55946bace0e8639655b33d4a6c4bbe427b1c96c9dd813d94056058478157e749",
+    "bytes": 3422
+  },
+  "src/createPatch.sh": {
+    "gitBlob": "f5f3fad658e5def7fce378ae38769477533ca831",
+    "sha256": "bbf8ea5aa14b98d063adf836a75e82fa9098af8056b822c16623738ca1e0c06e",
+    "bytes": 342
+  },
+  "src/customBuildSchema.py": {
+    "gitBlob": "68c86ad45bcf18de67d59273c1b729bcdf4c527c",
+    "sha256": "6aac0192be38a7f7955b1a628126e88b84a4e78bd975395e490ecbb4fe3cc15a",
+    "bytes": 2557
+  },
+  "src/filter/__init__.py": {
+    "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  "src/filter/filterClasses.py": {
+    "gitBlob": "a2c161c132dd60d28d4d259351ce1c647c705e81",
+    "sha256": "aecf413fb0eb3e847b654ef797f7abc2c73b76cc9cbe016a446a6d326cf61807",
+    "bytes": 18002
+  },
+  "src/filter/filterEnums.py": {
+    "gitBlob": "02d2a465ca1b4efd259ccaca1d14c46263e1b2ad",
+    "sha256": "e5fdb2095e75e662e20c6146e0797e312267e6bd54f143a19de29d1d2b460b72",
+    "bytes": 100
+  },
+  "src/filter/filterIncludeFiles.py": {
+    "gitBlob": "1700e5534a7fbd3807f8727759f67d0784d4e868",
+    "sha256": "bbe7de039ab713b8b15f7c60a8ce7b3bdf72760ad086f9309ad24fa09c96be3c",
+    "bytes": 2668
+  },
+  "src/filter/filterMethodOrProperties.py": {
+    "gitBlob": "7f151c2363a1e3e9a39442141b46f26ae962cfed",
+    "sha256": "740c02fa99beddd70d5d67a1c8a2b1e838713144caf95f5d2e6da10d3e7427c1",
+    "bytes": 15812
+  },
+  "src/filter/filterPackages.py": {
+    "gitBlob": "ed7958a0239a5aec19e59ae9077b2a2320dc508a",
+    "sha256": "24b6020fd4337d1c066357218259ee7d7675249bf267fca2e58b96074a047c74",
+    "bytes": 1794
+  },
+  "src/filter/filterSourceFiles.py": {
+    "gitBlob": "4c33d03d758a3971291445b3d48e919f7270a967",
+    "sha256": "85b9810a6ea37236f04e109f01a7691c26d4bb829343a8278120f3961ee7c312",
+    "bytes": 255
+  },
+  "src/filter/filterTypedefs.py": {
+    "gitBlob": "75af85d05f3c26a337ab74e31877d56b77de6965",
+    "sha256": "4c4133212a1176cbcb1730948f7498370a094cba26cbf6596d070d6437c03303",
+    "bytes": 6082
+  },
+  "src/generateBindings.py": {
+    "gitBlob": "b28da449f6bee01f104b7d70b0aef86bc24717e8",
+    "sha256": "f92dfd68bb479be5a32dc652d7fe0918dda64e3b8c53bdb34421085881bd1fac",
+    "bytes": 10932
+  },
+  "src/patches/standard_time.patch": {
+    "gitBlob": "0219e161b3170eba41d35f87ab62facb5c5401cc",
+    "sha256": "0f9e4292071507367d8347b5ec15ee69b7a544384e63e7ccd3b74b496b8c7361",
+    "bytes": 1231
+  },
+  "src/patches/using-statements.patch": {
+    "gitBlob": "a717dc08ca0b3964e678f6e329280f36cff9fb7f",
+    "sha256": "9fcff9af1fc155140f98f87715b803a3f34b72781cc977c4fbc17daa163dc8d7",
+    "bytes": 8013
+  },
+  "src/wasmGenerator/Common.py": {
+    "gitBlob": "18208d0de2e8134e6f3119c2cc762a61162d83c6",
+    "sha256": "d2abdeb87dabfbd4a4e63dd4e66872ab1278cf4df9192c839c438d9b195a9da7",
+    "bytes": 6847
+  },
+  "src/wasmGenerator/__init__.py": {
+    "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  }
+}

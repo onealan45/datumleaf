@@ -1,0 +1,19 @@
+{
+  "schema": "datumleaf.representative-baseline-validation/v1",
+  "reportSha256": "afd8dc5813ca5f18ec714673f43277ebd1700d092aec024066df456bd83570bc",
+  "htmlSha256": "153870b6d365176c1c41d17ae91186a2cebaf18b9073790db04f88eb2c7ca088",
+  "baseline": {
+    "accepted": true,
+    "errors": []
+  },
+  "fullT16": {
+    "accepted": false,
+    "errors": [
+      "A baseline run cannot satisfy full T16 evidence.",
+      "The worst-case scene needs 30 minutes of continuous real UI interaction.",
+      "The soak lacks rendered camera-motion evidence.",
+      "Twenty real open/clear/reopen cycles with data, BRep release, and memory checks are required.",
+      "The 30-minute soak needs actual process-memory samples spanning its active duration."
+    ]
+  }
+}

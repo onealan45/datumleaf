@@ -48,7 +48,7 @@ check('A4 SVG lost hidden-line styling', first.includes('stroke-dasharray=') && 
 check('A4 SVG lost BOM or exact balloons', first.includes('class="assembly-bom" data-bom-rows="2"')
   && (first.match(/class="assembly-balloon"/gu) || []).length === 2);
 check('A4 SVG failed to escape its title', first.includes('Assembly &lt;release&gt;') && !first.includes('Assembly <release>'));
-check('A4 SVG date or title block is wrong', first.includes('PartMode | 2026-08-02') && first.includes('Scale 2:1 | millimetres | third angle'));
+check('A4 SVG date or title block is wrong', first.includes('Datumleaf | 2026-08-02') && first.includes('Scale 2:1 | millimetres | third angle'));
 
 expectCode('missing exact evidence', () => svgTools.createStudioDrawingSvg({ ...drawing, manifest: { ...drawing.manifest, exactProjectionEvidence: null } }, 'Part'), 'DRAWING_SVG_EXACT_REQUIRED');
 expectCode('missing standard view', () => svgTools.createStudioDrawingSvg({ ...drawing, views: drawing.views.slice(0, 3) }, 'Part'), 'DRAWING_SVG_VIEW_SET_INVALID');

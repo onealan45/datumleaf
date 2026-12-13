@@ -67,6 +67,24 @@ const FAMILIES = Object.freeze([
       preset('tee-90x60x6', 'T 90 × 60 × 6', { height: 90, width: 60, webThickness: 6, flangeThickness: 6 }),
     ]),
   }),
+  Object.freeze({
+    id: 't-slot-extrusion',
+    name: 'Generic T-slot extrusion — solid center',
+    dimensionKeys: Object.freeze(['width', 'height', 'slotWidth', 'slotDepth', 'cavityWidth', 'cavityDepth']),
+    presets: Object.freeze([
+      preset('t-slot-40x40-solid', 'T-slot 40 × 40 · solid center, no bore', {
+        width: 40, height: 40, slotWidth: 8, slotDepth: 12, cavityWidth: 14, cavityDepth: 5,
+      }),
+    ]),
+  }),
+  Object.freeze({
+    id: 'rectangular-tube',
+    name: 'Rectangular hollow tube — sharp nominal corners',
+    dimensionKeys: Object.freeze(['width', 'height', 'thickness']),
+    presets: Object.freeze([
+      preset('rect-tube-40x40x2', 'RHS 40 × 40 × 2 · hollow', { width: 40, height: 40, thickness: 2 }),
+    ]),
+  }),
 ]);
 
 export const STUDIO_STRUCTURAL_PROFILE_FAMILIES = FAMILIES;
@@ -108,6 +126,11 @@ function profileDimensions(family, dimensions) {
   if (thicknesses.some((value) => value * 2 >= result.width || value * 2 >= result.height)) {
     throw new Error(family.name + ' thickness must remain below half of both overall dimensions.');
   }
+  if (family.id === 't-slot-extrusion' && (result.width !== result.height
+      || result.slotWidth >= result.cavityWidth || result.cavityDepth >= result.slotDepth
+      || 2 * result.slotDepth + result.cavityWidth >= result.width)) {
+    throw new Error('T-slot dimensions must preserve a square section with separated, open slots.');
+  }
   return result;
 }
 
@@ -115,7 +138,7 @@ function rawProfilePoints(familyId, dimensions) {
   const { width: w, height: h } = dimensions;
   const x = w / 2;
   const y = h / 2;
-  if (familyId === 'rectangular-bar') return [[-x, -y], [x, -y], [x, y], [-x, y]];
+  if (familyId === 'rectangular-bar' || familyId === 'rectangular-tube') return [[-x, -y], [x, -y], [x, y], [-x, y]];
   if (familyId === 'equal-angle') {
     const t = dimensions.thickness;
     return [[-x, -y], [x, -y], [x, -y + t], [-x + t, -y + t], [-x + t, y], [-x, y]];
@@ -136,6 +159,12 @@ function rawProfilePoints(familyId, dimensions) {
     const web = dimensions.webThickness / 2;
     const flange = dimensions.flangeThickness;
     return [[-x, y], [x, y], [x, y - flange], [web, y - flange], [web, -y], [-web, -y], [-web, y - flange], [-x, y - flange]];
+  }
+  if (familyId === 't-slot-extrusion') {
+    const { slotWidth: sw, slotDepth: sd, cavityWidth: cw, cavityDepth: cd } = dimensions;
+    const side = [[-x, y], [-sw / 2, y], [-sw / 2, y - sd + cd], [-cw / 2, y - sd + cd],
+      [-cw / 2, y - sd], [cw / 2, y - sd], [cw / 2, y - sd + cd], [sw / 2, y - sd + cd], [sw / 2, y]];
+    return [...side, ...side.map(([u, v]) => [v, -u]), ...side.map(([u, v]) => [-u, -v]), ...side.map(([u, v]) => [-v, u])];
   }
   throw new Error('Structural profile polygon is unavailable.');
 }
@@ -198,9 +227,9 @@ function anchorPoint(bounds, anchor) {
   return [x, y];
 }
 
-function placedPoints(rawPoints, placement) {
-  const xs = rawPoints.map((point) => point[0]);
-  const ys = rawPoints.map((point) => point[1]);
+function placedPoints(rawPoints, placement, anchorPoints = rawPoints) {
+  const xs = anchorPoints.map((point) => point[0]);
+  const ys = anchorPoints.map((point) => point[1]);
   const anchor = anchorPoint([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], placement.anchor);
   const angle = placement.rotationDegrees * Math.PI / 180;
   const cosine = Math.cos(angle);
@@ -219,6 +248,10 @@ export function studioStructuralProfile(familyId, presetId, placementInput = {})
   const placement = placementRecord(placementInput);
   const rawPoints = validatePolygon(rawProfilePoints(family.id, dimensions), selected.designation + ' profile');
   const points = validatePolygon(placedPoints(rawPoints, placement), selected.designation + ' placed profile');
+  const holes = family.id === 'rectangular-tube' ? [placedPoints(rawProfilePoints('rectangular-bar', {
+    width: dimensions.width - 2 * dimensions.thickness,
+    height: dimensions.height - 2 * dimensions.thickness,
+  }).reverse(), placement, rawPoints)] : [];
   return {
     schema: STUDIO_STRUCTURAL_PROFILE_LIBRARY_SCHEMA,
     catalogVersion: STUDIO_STRUCTURAL_PROFILE_CATALOG_VERSION,
@@ -230,8 +263,16 @@ export function studioStructuralProfile(familyId, presetId, placementInput = {})
     dimensions,
     placement,
     points,
-    area: Math.abs(signedArea(points)),
+    ...(holes.length ? { holes } : {}),
+    area: Math.abs(signedArea(points)) - holes.reduce((sum, hole) => sum + Math.abs(signedArea(hole)), 0),
   };
+}
+
+export function studioStructuralProfileEntities(profile, sketchId) {
+  return [profile.points, ...(profile.holes || [])].map((points, index) => ({
+    id: 'entity-' + sketchId + (index ? '-hole-' + index : ''),
+    kind: 'polyline', points: clone(points), closed: true,
+  }));
 }
 
 export function assertStudioStructuralMemberId(id) {
@@ -377,10 +418,11 @@ export function assertStudioStructuralMemberPart(part, feature, path = 'part', e
     throw new Error(path + ' structural-member profile sketch is missing or detached.');
   }
   const expected = studioStructuralProfile(recipe.familyId, recipe.presetId, recipe.placement);
-  if (profileSketch.entities?.length !== 1 || profileSketch.entities[0].id !== 'entity-' + recipe.profileSketchId
-    || profileSketch.entities[0].kind !== 'polyline'
-    || profileSketch.entities[0].closed !== true
-    || JSON.stringify(profileSketch.entities[0].points) !== JSON.stringify(expected.points)) {
+  const expectedEntities = studioStructuralProfileEntities(expected, recipe.profileSketchId);
+  if (profileSketch.entities?.length !== expectedEntities.length || expectedEntities.some((entity, index) =>
+    profileSketch.entities[index].id !== entity.id || profileSketch.entities[index].kind !== 'polyline'
+    || profileSketch.entities[index].closed !== true
+    || JSON.stringify(profileSketch.entities[index].points) !== JSON.stringify(entity.points))) {
     throw new Error(path + ' structural-member profile sketch no longer matches its catalog recipe.');
   }
   const structuralInputs = [

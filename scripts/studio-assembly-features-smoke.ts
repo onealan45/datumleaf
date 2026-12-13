@@ -243,7 +243,7 @@ async function importStep(kernel: HeadlessKernel, exported: JsonRecord): Promise
       && imported.project?.schemaVersion === 5
       && imported.manifest?.bodyCount === 3
       && imported.manifest?.exactGeometry === true
-      && imported.manifest?.importMode === 'flat-solid-fallback');
+      && imported.manifest?.importMode === 'external-xcaf-hierarchy');
   return imported.project;
 }
 
@@ -432,8 +432,6 @@ try {
   check('late target failure leaked a partial first-target cut',
     failedA.exactBrep === baseA.exactBrep);
 
-  // A second fresh worker must derive identical B-reps, topology, and evidence
-  // from reopened document bytes rather than retained shapes or test fixtures.
   await firstKernel.dispose();
   firstKernel = null;
   secondKernel = await createHeadlessKernel();

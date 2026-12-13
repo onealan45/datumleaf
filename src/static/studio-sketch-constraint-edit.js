@@ -4,6 +4,7 @@ import {
   validateConstraintSketch,
 } from './studio-sketch-solver.js';
 import { replaceStudioSketchMembers } from './studio-sketch-instances.js';
+import { extendEntityToBoundary } from './studio-sketch-infer.js';
 
 const field = (key, label, kinds) => Object.freeze({ key, label, kinds: Object.freeze(kinds) });
 const spec = (kind, label, fields, valueLabel = null) => Object.freeze({
@@ -19,12 +20,12 @@ export const SKETCH_CONSTRAINT_EDITOR_SPECS = Object.freeze([
   spec('vertical', 'Vertical', [field('line', 'Line', ['line'])]),
   spec('parallel', 'Parallel', [field('a', 'First line', ['line']), field('b', 'Second line', ['line'])]),
   spec('perpendicular', 'Perpendicular', [field('a', 'First line', ['line']), field('b', 'Second line', ['line'])]),
-  spec('tangent', 'Tangent', [field('a', 'Line or round curve', ['line', 'circle', 'arc']), field('b', 'Circle or arc', ['circle', 'arc'])]),
+  spec('tangent', 'Tangent', [field('a', 'Line or round curve', ['line', 'circle', 'arc']), field('b', 'Circle, arc or ellipse', ['circle', 'arc', 'ellipse'])]),
   spec('equal', 'Equal', [field('a', 'First curve', ['line', 'circle', 'arc']), field('b', 'Second matching curve', ['line', 'circle', 'arc'])]),
-  spec('concentric', 'Concentric', [field('a', 'First circle or arc', ['circle', 'arc']), field('b', 'Second circle or arc', ['circle', 'arc'])]),
+  spec('concentric', 'Concentric', [field('a', 'First centered curve', ['circle', 'arc', 'ellipse']), field('b', 'Second centered curve', ['circle', 'arc', 'ellipse'])]),
   spec('midpoint', 'Midpoint', [field('point', 'Point', ['point']), field('line', 'Line', ['line'])]),
   spec('pointOnLine', 'Point on line', [field('point', 'Point', ['point']), field('line', 'Line', ['line'])]),
-  spec('pointOnCircle', 'Point on circle', [field('point', 'Point', ['point']), field('circle', 'Circle or arc', ['circle', 'arc'])]),
+  spec('pointOnCircle', 'Point on circle or ellipse', [field('point', 'Point', ['point']), field('circle', 'Circle, arc or ellipse', ['circle', 'arc', 'ellipse'])]),
   spec('pierce', 'Pierce', [field('point', 'Point', ['point'])]),
   spec('symmetric', 'Symmetric', [field('a', 'First point', ['point']), field('b', 'Second point', ['point']), field('axis', 'Axis line', ['line'])]),
   spec('distance', 'Distance', [field('a', 'First point', ['point']), field('b', 'Second point', ['point'])], 'Distance'),
@@ -115,6 +116,51 @@ function evaluatedCandidate(candidate, options, requireSolvable) {
     );
   }
   return result;
+}
+
+export function extendSketchEntity(sketch, input, options = {}) {
+  const candidate = preparedSource(sketch);
+  if (candidate.derivedFrom) fail('SKETCH_EXTEND_DERIVED_READONLY', 'Edit the source of a derived sketch before extending it.');
+  const protectedIds = new Set([input?.entityId, input?.pointId]);
+  if ((candidate.relations || []).some((relation) => ['a', 'b', 'line', 'circle', 'point', 'axis'].some((key) => {
+    const reference = relation[key];
+    return protectedIds.has(typeof reference === 'string' ? reference : reference?.entityId);
+  }))) fail('SKETCH_EXTEND_RELATION_CONFLICT', 'This endpoint or curve is used by a reusable-sketch placement relation. Edit that relation before extending.');
+  const before = evaluatedCandidate(candidate, options, true);
+  const solvedEntities = before.entities.map((entity) => entity.kind === 'circle'
+    ? { ...entity, r: entity.solvedR ?? entity.r } : entity);
+  const extension = extendEntityToBoundary({ sketch: { entities: solvedEntities }, ...input });
+  candidate.entities.find((entity) => entity.id === extension.pointId).at = [...extension.at];
+  const attachment = extension.boundaryPointId
+    ? { kind: 'coincident', a: extension.pointId, b: extension.boundaryPointId }
+    : extension.boundaryKind === 'line'
+      ? { kind: 'pointOnLine', point: extension.pointId, line: extension.boundaryId }
+      : { kind: 'pointOnCircle', point: extension.pointId, circle: extension.boundaryId };
+  const existingAttachment = candidate.constraints.find((constraint) => constraint.kind === attachment.kind
+    && Object.entries(attachment).every(([key, value]) => constraint[key] === value));
+  let addedConstraint = null;
+  if (!existingAttachment) {
+    addedConstraint = { id: nextConstraintId(candidate, 'extend-' + attachment.kind), ...attachment };
+    candidate.constraints.push(addedConstraint);
+  }
+  let result;
+  try { result = evaluatedCandidate(candidate, options, true); }
+  catch (error) {
+    fail('SKETCH_EXTEND_CONSTRAINT_CONFLICT', 'Extend conflicts with an existing constraint. No geometry or constraints were changed.', { cause: String(error?.message || error) });
+  }
+  const afterById = new Map(result.entities.map((entity) => [entity.id, entity]));
+  const tolerance = 2e-7;
+  const changedOtherGeometry = before.entities.some((entity) => {
+    const after = afterById.get(entity.id);
+    if (!after || after.kind !== entity.kind) return true;
+    if (entity.kind === 'point') {
+      const expected = entity.id === extension.pointId ? extension.at : entity.at;
+      return Math.hypot(after.at[0] - expected[0], after.at[1] - expected[1]) > tolerance;
+    }
+    return entity.kind === 'circle' && Math.abs((after.solvedR ?? after.r) - (entity.solvedR ?? entity.r)) > tolerance;
+  });
+  if (changedOtherGeometry) fail('SKETCH_EXTEND_CONSTRAINT_CONFLICT', 'Existing constraints would move other geometry or prevent this extension. No geometry or constraints were changed.');
+  return { sketch: candidate, result, extension, addedConstraint };
 }
 
 export function getSketchConstraintEditorSpec(kind) {
@@ -325,9 +371,6 @@ export function deleteSketchConstraint(sketch, selector, options = {}) {
     entities: source.entities,
     constraints: source.constraints.filter((_constraint, constraintIndex) => constraintIndex !== index),
   });
-  // Deletion is a recovery operation. Return the remaining solve state even
-  // when another conflict is still present so users can remove conflicts one
-  // at a time instead of being trapped by the pre-existing sketch state.
   const result = evaluatedCandidate(candidate, options, false);
   return { sketch: candidate, constraint: clone(removed), result };
 }

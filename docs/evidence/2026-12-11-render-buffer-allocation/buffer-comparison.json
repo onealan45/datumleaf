@@ -1,0 +1,94 @@
+{
+  "schema": "datumleaf.render-edge-buffer-comparison/v1",
+  "ok": true,
+  "notReleaseEvidence": true,
+  "scope": "Exact buffer equivalence for 100 real equipment definitions repeated 100 times; no 1000-definition, Windows, GPU, or full T16 performance claim.",
+  "definitions": 100,
+  "occurrences": 10000,
+  "node": "v24.24.0",
+  "platform": "linux",
+  "fixtureSha256": "0c84d1d20d03842be4a0791f9f2e53922d29994a98553208e5839a81916839dd",
+  "verifier": {
+    "path": "scripts/formcad-render-edge-buffers.mjs",
+    "sha256": "589361989dd56b3bc3fdebdd98ae81b394f3ebdf6286b8d72b8bc3e20ed2cc6e"
+  },
+  "sources": [
+    {
+      "path": "src/static/studio.js",
+      "sha256": "f7f44c9794008582ec2e3df705e95f6fa9c75f55f620315cd4f6d5dc31f52835"
+    },
+    {
+      "path": "src/static/formcad-render-batches.js",
+      "sha256": "b096b93eb84f64bdd5698bdc6b9f6ecc849c8bc3c1b2f04ff4419f2dc3c18d20"
+    },
+    {
+      "path": "src/static/studio-kernel.worker.js",
+      "sha256": "793612ff75e01d4f32bcac36af42db8dc7f85763f41e4d8fb13737b2434eca29"
+    },
+    {
+      "path": "src/static/vendor/replicad_single.wasm",
+      "sha256": "f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17"
+    },
+    {
+      "path": "tests/fixtures/representative-scale.mjs",
+      "sha256": "d7c702ac3213bf42baf83a4086697953a569e4eab7439ac632f378fe88339b26"
+    },
+    {
+      "path": "tests/fixtures/render-edge-buffer-baseline.mjs",
+      "sha256": "04eebcdc54cf6c8a25522afd01697230775c0f137b90cb1aecbba1c1e4695550"
+    }
+  ],
+  "checks": {
+    "nativeGeometryAndTemplateBytes": {
+      "exactBodies": 10000,
+      "templates": 100,
+      "analyticVolumeChecks": 10000,
+      "templateVertexCount": 397568
+    },
+    "exactAllocation": {
+      "allocations": [
+        {
+          "length": 119270400,
+          "bytes": 477081600,
+          "numericLength": true
+        },
+        {
+          "length": 119270400,
+          "bytes": 477081600,
+          "numericLength": true
+        }
+      ],
+      "elapsedMs": 3777.132025,
+      "finalTypedBufferBytes": 954163200,
+      "eliminatedJsNumberPayloadLowerBoundBytes": 1908326400,
+      "note": "The eliminated number storage is an arithmetic lower bound, not a measured old-process peak. JS array capacity and allocator overhead are excluded."
+    },
+    "completeBufferBytes": {
+      "comparedChunks": 100,
+      "comparedOccurrences": 10000,
+      "positions": {
+        "bytes": 477081600,
+        "sha256": "e37e6ca6e027159d642d8ce7c078069ac8463a1a208c2e1533d6970e37b80991"
+      },
+      "colors": {
+        "bytes": 477081600,
+        "sha256": "031eabc4ef7ba7aa65e696d825dcf8bcd8ced6ee26832cafb254f32062de75ea"
+      },
+      "oldFullPeakMemoryMeasured": false,
+      "allBytesEqual": true
+    }
+  },
+  "nativeInput": {
+    "path": "reports/render-allocation/native-100x10000.v8",
+    "bytes": 27663964,
+    "sha256": "ae8e4999f959da55230c13551ce7e94ff20029313641631bf0da0ab303fc6c9b",
+    "kind": "previously captured native response"
+  },
+  "expanded": {
+    "faceEntries": 238200,
+    "edgeEntries": 578400,
+    "vertexEntries": 385600,
+    "edgeSegmentVertices": 39756800
+  },
+  "maximumRss": 1311555584
+}

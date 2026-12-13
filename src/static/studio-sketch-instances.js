@@ -14,6 +14,7 @@ const CONSTRAINED_ENTITY_FIELDS = Object.freeze({
   point: ['id', 'kind', 'at', 'fixed'],
   line: ['id', 'kind', 'a', 'b', 'construction'],
   circle: ['id', 'kind', 'center', 'r', 'construction'],
+  ellipse: ['id', 'kind', 'center', 'a', 'b', 'construction'],
   arc: ['id', 'kind', 'center', 'a', 'b', 'ccw', 'construction'],
   spline: ['id', 'kind', 'through', 'construction'],
 });
@@ -55,6 +56,7 @@ const RELATION_OPERAND_VARIANTS = Object.freeze({
 const POINT_RELATION_MEMBER_KINDS = new Set(['point']);
 const LINE_RELATION_MEMBER_KINDS = new Set(['line']);
 const ROUND_RELATION_MEMBER_KINDS = new Set(['circle', 'arc']);
+const CENTERED_RELATION_MEMBER_KINDS = new Set(['circle', 'arc', 'ellipse']);
 const TANGENT_RELATION_MEMBER_KINDS = new Set(['line', 'circle', 'arc']);
 const EQUAL_RELATION_MEMBER_KINDS = new Set(['line', 'circle', 'arc']);
 const RELATION_REFERENCE_KINDS = Object.freeze({
@@ -63,12 +65,12 @@ const RELATION_REFERENCE_KINDS = Object.freeze({
   vertical: { line: LINE_RELATION_MEMBER_KINDS, a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },
   parallel: { a: LINE_RELATION_MEMBER_KINDS, b: LINE_RELATION_MEMBER_KINDS },
   perpendicular: { a: LINE_RELATION_MEMBER_KINDS, b: LINE_RELATION_MEMBER_KINDS },
-  tangent: { a: TANGENT_RELATION_MEMBER_KINDS, b: ROUND_RELATION_MEMBER_KINDS },
+  tangent: { a: TANGENT_RELATION_MEMBER_KINDS, b: CENTERED_RELATION_MEMBER_KINDS },
   equal: { a: EQUAL_RELATION_MEMBER_KINDS, b: EQUAL_RELATION_MEMBER_KINDS },
-  concentric: { a: ROUND_RELATION_MEMBER_KINDS, b: ROUND_RELATION_MEMBER_KINDS },
+  concentric: { a: CENTERED_RELATION_MEMBER_KINDS, b: CENTERED_RELATION_MEMBER_KINDS },
   midpoint: { point: POINT_RELATION_MEMBER_KINDS, line: LINE_RELATION_MEMBER_KINDS },
   pointOnLine: { point: POINT_RELATION_MEMBER_KINDS, line: LINE_RELATION_MEMBER_KINDS },
-  pointOnCircle: { point: POINT_RELATION_MEMBER_KINDS, circle: ROUND_RELATION_MEMBER_KINDS },
+  pointOnCircle: { point: POINT_RELATION_MEMBER_KINDS, circle: CENTERED_RELATION_MEMBER_KINDS },
   symmetric: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS, axis: LINE_RELATION_MEMBER_KINDS },
   distance: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },
   horizontalDistance: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },
@@ -177,10 +179,6 @@ function constrainedSource(sketch, path) {
   return source;
 }
 
-// Member editors own only the authored entity and constraint arrays. Replacing
-// those arrays must not flatten first-class reuse state (instances, placement
-// relations, or a derived link), and neither the source nor the replacement may
-// retain shared mutable references after a transactional edit.
 export function replaceStudioSketchMembers(source, replacement) {
   const current = record(source, 'constrained source');
   rejectUnknownFields(current, CONSTRAINED_SOURCE_FIELDS, 'constrained source');
@@ -537,9 +535,6 @@ function qualifiedOwnerPrefix(prefix, ownerId) {
 }
 
 function qualify(prefix, first, second) {
-  // IDs may themselves contain colons. The owner-length field makes the pair
-  // unambiguous: (owner="a", member="b:c") cannot collide with
-  // (owner="a:b", member="c").
   const value = qualifiedOwnerPrefix(prefix, first) + second;
   if (!ID_PATTERN.test(value)) {
     fail('SKETCH_INSTANCE_ID_OVERFLOW', 'Qualified sketch member ID exceeds the stable-ID contract.', {
@@ -595,9 +590,9 @@ function transformEntities(entities, { prefix, ownerId, origin, transform, fixed
     if (entity.kind === 'circle') {
       return { id: idMap.get(entity.id), kind: 'circle', center: idMap.get(entity.center), r: Number(entity.r) * transform.scale, ...(entity.construction ? { construction: true } : {}) };
     }
-    if (entity.kind === 'arc') {
+    if (entity.kind === 'arc' || entity.kind === 'ellipse') {
       return {
-        id: idMap.get(entity.id), kind: 'arc', center: idMap.get(entity.center), a: idMap.get(entity.a), b: idMap.get(entity.b),
+        id: idMap.get(entity.id), kind: entity.kind, center: idMap.get(entity.center), a: idMap.get(entity.a), b: idMap.get(entity.b),
         ...(entity.ccw === false ? { ccw: false } : {}), ...(entity.construction ? { construction: true } : {}),
       };
     }
@@ -657,16 +652,6 @@ function coincidentPointRepresentatives(points, constraints) {
     .sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
-// A block is a rigid solver participant, not a cache of fixed member points.
-// Minimal distance relations leave its translation and rotation free while
-// preserving the definition's exact shape. One distance defines a stable
-// reference axis; each remaining point is located by one distance and one
-// signed angle to that axis. This is the minimal 2n-3 equation count for a
-// planar rigid participant, while the signed angles prevent the reflected
-// branches that distance-only trilateration permits. Coincident topology is
-// collapsed first because the solver also treats each coincidence cluster as
-// one point variable. Construction rays are solver-only and never become
-// public or exact topology.
 function rigidRelations(entities, ownerId, prefix, connectivityConstraints) {
   const points = coincidentPointRepresentatives(
     entities.filter((entity) => entity.kind === 'point'),
@@ -797,6 +782,10 @@ function exactEntitiesFromLoops(loops) {
   const entities = [];
   let fallback = 0;
   for (const loop of loops) {
+    if (loop.kind === 'ellipse') {
+      entities.push({ id: loop.entityId, kind: 'ellipse', center: [...loop.center], rx: loop.rx, ry: loop.ry, rotation: loop.rotation });
+      continue;
+    }
     if (loop.kind === 'circle') {
       entities.push({
         id: loop.entityId || 'resolved-circle-' + (++fallback),
@@ -863,6 +852,14 @@ export function resolveStudioSketchBlockDefinitions(part, options = {}) {
   ]));
 }
 
+export function assertStudioConstrainedSolidProfile(resolved, feature) {
+  if (!resolved.exactEntities.some(entity => entity.kind === 'spline' || entity.kind === 'ellipse')) return;
+  if (!resolved.loops.length || resolved.profileStatus !== 'ok' || !['extrude', 'cut'].includes(feature?.type) || feature.onFace) {
+    fail('SKETCH_CURVED_PROFILE_SCOPE', 'Curved profiles require closed contours on the sketch plane for Extrude or Cut.');
+  }
+  if (resolved.loops.length > 100) fail('SKETCH_PROFILE_LOOP_LIMIT', 'A curved solid profile can contain at most 100 closed contours.');
+}
+
 export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
   assertStudioSketchInstancesPart(part);
   const evaluate = options.evaluate || ((value) => {
@@ -891,6 +888,7 @@ export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
     if (resolving.has(currentId)) fail('CYCLIC_DERIVED_SKETCH', 'Derived sketch cycle reached "' + currentId + '".');
     const sketch = sketches.get(currentId);
     if (!sketch) fail('MISSING_CONSTRAINED_SKETCH', 'Constrained sketch "' + currentId + '" does not exist.');
+    if (sketch.extensions?.externalProjection) fail('EXTERNAL_REFERENCE_CONTEXT_REQUIRED', 'Resolve this external sketch against its current project and assembly before using its members.');
     resolving.add(currentId);
     const source = sketch.constrained;
     const flattened = { entities: [], constraints: [] };
@@ -917,7 +915,7 @@ export function resolveStudioConstrainedSketch(part, sketchId, options = {}) {
       chiralityWitnesses.push(...rigidity.chiralityWitnesses);
       rigidity.helpers.forEach((entity) => helperIds.add(entity.id));
       transformed.entities.forEach((entity) => {
-        if (entity.kind === 'arc') rigidArcIds.add(entity.id);
+        if (entity.kind === 'arc' || entity.kind === 'ellipse') rigidArcIds.add(entity.id);
       });
       appendEntities([...transformed.entities, ...rigidity.helpers]);
       appendConstraints([
@@ -1047,7 +1045,7 @@ export function materializeStudioSketchMembers(
     };
     if (entity.kind === 'line') return { id: map.get(entity.id), kind: 'line', a: map.get(entity.a), b: map.get(entity.b), ...(entity.construction ? { construction: true } : {}) };
     if (entity.kind === 'circle') return { id: map.get(entity.id), kind: 'circle', center: map.get(entity.center), r: entity.solvedR ?? entity.r, ...(entity.construction ? { construction: true } : {}) };
-    if (entity.kind === 'arc') return { id: map.get(entity.id), kind: 'arc', center: map.get(entity.center), a: map.get(entity.a), b: map.get(entity.b), ...(entity.ccw === false ? { ccw: false } : {}), ...(entity.construction ? { construction: true } : {}) };
+    if (entity.kind === 'arc' || entity.kind === 'ellipse') return { id: map.get(entity.id), kind: entity.kind, center: map.get(entity.center), a: map.get(entity.a), b: map.get(entity.b), ...(entity.ccw === false ? { ccw: false } : {}), ...(entity.construction ? { construction: true } : {}) };
     if (entity.kind === 'spline') return { id: map.get(entity.id), kind: 'spline', through: entity.through.map((entry) => map.get(entry)), ...(entity.construction ? { construction: true } : {}) };
     fail('SKETCH_INSTANCE_ENTITY_UNSUPPORTED', 'Cannot materialize unsupported member kind "' + entity.kind + '".');
   });

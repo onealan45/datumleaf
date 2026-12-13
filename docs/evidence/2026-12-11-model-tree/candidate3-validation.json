@@ -1,0 +1,20 @@
+{
+  "htmlSha256": "153870b6d365176c1c41d17ae91186a2cebaf18b9073790db04f88eb2c7ca088",
+  "accepted": true,
+  "results": [
+    {
+      "gateId": "windows-chrome-offline-model-tree",
+      "status": "verified",
+      "reasons": [],
+      "report": "docs/evidence/2026-12-11-model-tree/candidate3-chrome/report.json",
+      "reportSha256": "2f1fa19feef0556328ebfeb74e6a89564278a011035c416a4e9166d9fa916467"
+    },
+    {
+      "gateId": "windows-edge-offline-model-tree",
+      "status": "verified",
+      "reasons": [],
+      "report": "docs/evidence/2026-12-11-model-tree/candidate3-edge/report.json",
+      "reportSha256": "e5d07f8c57187fb50d7f85a14893c35e64189bd0060a895071da5a36fb006171"
+    }
+  ]
+}

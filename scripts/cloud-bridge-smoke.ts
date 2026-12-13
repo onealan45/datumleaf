@@ -124,10 +124,6 @@ async function approveVisibleAgentDialog(page: Page): Promise<void> {
     check(`${selector} owns activeElement`, focused);
     await page.keyboard.press('Enter');
 
-    // Chrome for Testing 148 in headless mode applies the dialog button's
-    // trusted default action (closed with returnValue=approve) but can omit the
-    // queued close event. Give the natural once-only handler a bounded turn;
-    // dispatch only that omitted event if the dialog is still attached.
     await delay(100);
     const dialogState = await control.evaluate((element) => {
       const dialog = element.closest('dialog');

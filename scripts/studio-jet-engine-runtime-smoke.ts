@@ -45,10 +45,6 @@ const jetModule = await import(pathToFileURL(resolve(root, 'src/static/studio-je
 const projectModule = await import(pathToFileURL(resolve(root, 'src/static/studio-project-v5.js')).href) as JsonRecord;
 const inspectionModule = await import(pathToFileURL(resolve(root, 'src/static/studio-v5-inspection.js')).href) as JsonRecord;
 
-// ---------------------------------------------------------------------------
-// Document contract: mate-solved modules, airfoil blade rows, saved exploded
-// layout, saved section view, and a shipped drawing sheet.
-// ---------------------------------------------------------------------------
 
 const EXPECTED_BODY_COUNT = 394;
 const EXPECTED_EXPLICIT_OCCURRENCES = 57;
@@ -89,8 +85,6 @@ invariant(prepared.metadata.expectedGeneratedBodyPatternMembers === EXPECTED_GEN
   'jet-engine generated-pattern contract changed');
 invariant(prepared.partDefinitions.length === EXPECTED_PART_COUNT, 'jet-engine part-definition contract changed');
 
-// Authored mates place every component; no occurrence anywhere relies on
-// unconstrained fixed placement.
 const allAssemblies = prepared.assemblyDefinitions as JsonRecord[];
 invariant(allAssemblies.every((assembly) => assembly.occurrences.every((entry: JsonRecord) => entry.fixed === false)),
   'jet-engine still contains occurrence-level fixed placement');
@@ -111,7 +105,6 @@ invariant(allMates.every((mate: JsonRecord) => mate.kind === 'fixed'
     && Array.isArray(reference.occurrencePath) && reference.occurrencePath.length > 0)),
 'jet-engine mates must reference authored part datums through occurrence paths');
 
-// Blade rows: distinct stage counts driven by the recorded blade-row plan.
 const bladeRowPlan = prepared.metadata.bladeRowPlan as JsonRecord;
 invariant(bladeRowPlan && Array.isArray(bladeRowPlan.compressorRotors) && Array.isArray(bladeRowPlan.turbineRotors),
   'jet-engine blade-row plan metadata is missing');
@@ -160,7 +153,6 @@ const stageCounts = (values: number[]): boolean => new Set(values).size === valu
 invariant(stageCounts(bladeRowPlan.compressorRotors) && stageCounts(bladeRowPlan.turbineRotors),
   'jet-engine stages must carry distinct blade counts');
 
-// Every blade row is a lofted airfoil with authored twist, not an extruded slab.
 const bladeParts = prepared.partDefinitions.filter((part: JsonRecord) => part.extensions?.airfoil);
 invariant(bladeParts.length === 18, `jet-engine airfoil part count is ${bladeParts.length}`);
 for (const part of bladeParts) {
@@ -182,8 +174,6 @@ invariant(prepared.partDefinitions.every((part: JsonRecord) =>
   part.features.every((feature: JsonRecord) => feature.type === 'loft' || feature.type === 'revolve')),
 'jet-engine parts must contain only exact Loft and Revolve features');
 
-// Saved exploded layout with axial separation, saved section view, and the
-// shipped drawing sheet.
 invariant(rootAssembly.metadata.activeExplodedViewId === 'exploded-jet-engine-service-layout',
   'jet-engine saved exploded view is not active');
 invariant(rootAssembly.explodedViews.length === 1 && rootAssembly.explodedViews[0].steps.length === 6,
@@ -205,10 +195,6 @@ invariant(drawingBook?.schema === 'partmode.drawing-book/v1'
   && drawingBook.sheets[0].views.length >= 3,
 'jet-engine template must ship an initialized drawing sheet');
 
-// ---------------------------------------------------------------------------
-// Exact drawing evidence: the assembly drawing carries a complete BOM and
-// balloon plan from the production kernel.
-// ---------------------------------------------------------------------------
 
 {
   const kernel = await createHeadlessKernel();

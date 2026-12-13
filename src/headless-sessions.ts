@@ -1,14 +1,3 @@
-// Durable server-side CAD sessions.
-//
-// The browser relay path requires a live, signed-in PartMode tab and one
-// visible approval per session. Headless sessions are the deliberate second
-// path: an agent key whose owner explicitly opted in when creating it
-// (headless grant, edit access only, never mutable afterward) may open
-// sessions that execute on the server's shared CAD runtime with no browser
-// anywhere. Consent moves from per-session approval to per-key opt-in; the
-// permission ceilings, session expiry bounds, and commit budgets stay the
-// same as the relay. Committed documents persist in the account store, so
-// projects outlive sessions, processes, and deploys.
 import { randomBytes } from 'node:crypto';
 import type { AccountStore } from './account-store.js';
 import { createHeadlessCadRuntime, type HeadlessCadRuntime } from './headless/agent-host.js';
@@ -68,13 +57,7 @@ interface HeadlessSession {
   remainingCommits: number;
   persistedRevision: number;
   expiresAtMs: number;
-  /** Set when a commit applied in memory but its persist failed. The
-   * durable store is behind the service; further mutation is refused so a
-   * later reopen cannot silently resurrect pre-failure geometry. */
   settlementError: string | null;
-  /** A retained in-flight operation keeps a reference to this object after
-   * the map entry is removed. Marking the reason lets the post-await check
-   * fail closed instead of returning data produced after revocation. */
   closedReason: HeadlessSessionCloseReason | null;
   reservesNewProject: boolean;
 }
@@ -101,8 +84,6 @@ export interface HeadlessSessionLimits {
 export interface HeadlessSessionManagerOptions {
   store: AccountStore;
   staticDir?: string;
-  /** Dependency seams keep the safety policy deterministically testable.
-   * Production uses the exact shared runtime and wall clock defaults. */
   runtimeFactory?: () => Promise<HeadlessCadRuntime>;
   now?: () => number;
   limits?: Partial<HeadlessSessionLimits>;
@@ -272,12 +253,6 @@ export class HeadlessSessionManager {
     }
   }
 
-  /**
-   * A headless session belongs to the exact key that opened it, mirroring
-   * the relay's account-and-key check. Binding to the account alone would
-   * let a sibling key without the headless grant drive a granted key's
-   * session, and would leave sessions alive after their key is revoked.
-   */
   #ownedSession(identity: AgentIdentity, sessionId: string): HeadlessSession {
     this.#expireStale();
     const session = this.#sessions.get(sessionId);
@@ -291,16 +266,12 @@ export class HeadlessSessionManager {
     return session;
   }
 
-  /** Close every live session opened by a revoked key. */
   revokeKey(keyId: string): void {
     for (const session of this.#sessions.values()) {
       if (session.keyId === keyId) this.#closeSession(session, 'KEY_REVOKED');
     }
   }
 
-  /** Close every live session and discard rate state for an account that
-   * signed out or was deleted. In-flight requests retain the marked object
-   * only long enough to fail their post-await authority check. */
   revokeAccount(accountId: string): void {
     for (const session of this.#sessions.values()) {
       if (session.accountId === accountId) this.#closeSession(session, 'ACCOUNT_REVOKED');
@@ -333,9 +304,6 @@ export class HeadlessSessionManager {
       throw new RelayError('PROJECT_BUSY', 'That project already has an active headless session.', { status: 409, retryable: true });
     }
 
-    // Read and reserve the durable-project quota before the first await.
-    // Pending opens count as new projects so concurrent requests cannot all
-    // observe one remaining slot and grow SQLite past the account ceiling.
     const stored = this.#store.getHeadlessDocument(identity.accountId, input.projectId);
     const reservesNewProject = stored === null;
     if (reservesNewProject) {
@@ -375,11 +343,6 @@ export class HeadlessSessionManager {
       ? [...new Set(input.operationKinds.filter((entry): entry is string => typeof entry === 'string'))].slice(0, 100)
       : undefined;
 
-    // Reserve the project and the account slot synchronously, before the
-    // first await. The shared runtime takes seconds to boot the wasm kernel
-    // on the first open after a restart, and concurrent reconnects would
-    // otherwise all pass the checks above and open duplicate sessions on
-    // one project, whose commits then overwrite each other in the store.
     const reservationId = `${SESSION_PREFIX}${randomBytes(18).toString('base64url')}`;
     const reservation: HeadlessSession = {
       sessionId: reservationId,
@@ -415,8 +378,6 @@ export class HeadlessSessionManager {
         name: input.name || stored?.name || input.projectId,
         ...(input.units ? { units: input.units } : {}),
       });
-      // synchronize() with an entry writes a journal record carrying the
-      // canonical document hash, for the restored and the fresh path alike.
       if (stored) {
         let restored: Record<string, unknown>;
         try {
@@ -502,10 +463,6 @@ export class HeadlessSessionManager {
           { status: 409, details: { settlementError: session.settlementError, durableRevision: session.persistedRevision } },
         );
       }
-      // The commit budget is session state. CadCommandService decrements the
-      // permission context it is handed, but createCadAgentRequest deep-clones
-      // that context per request, so the service's own decrement cannot
-      // survive the call. The relay keeps its own counter for the same reason.
       if (tool === 'cad_commit' && session.remainingCommits <= 0) {
         throw new RelayError('COMMIT_BUDGET_EXHAUSTED', 'This headless session has no commits remaining.', { status: 403 });
       }
@@ -537,13 +494,8 @@ export class HeadlessSessionManager {
       });
       const response = await session.service.request(envelope);
 
-      // Revocation, account deletion, disconnect, expiry, or shutdown may
-      // happen while the shared kernel is working. Never return or persist
-      // that result unless the exact key and session are still authoritative.
       this.#assertContinuation(identity, session);
 
-      // Match the browser path: a non-ok envelope is a typed tool failure, not
-      // a successful reply carrying diagnostics.
       if (response?.status !== 'ok') {
         const diagnostic = response?.diagnostics?.[0] || {};
         throw new RelayError(
@@ -558,12 +510,6 @@ export class HeadlessSessionManager {
 
       if (tool === 'cad_commit') session.remainingCommits = Math.max(0, session.remainingCommits - 1);
 
-    // Commit and history mutations advance the service revision; persist
-    // exactly those, using the journal's canonical document hash so the
-    // stored record matches what the service attests. The mutation has
-    // already applied in memory, so a persist failure is reported as an
-    // applied-but-unsettled commit rather than a plain error, and the
-    // session is sealed against further changes.
       if (session.service.revision > session.persistedRevision) {
         const documentHash = this.#journalHash(session.service);
         if (documentHash) {
@@ -597,16 +543,10 @@ export class HeadlessSessionManager {
         }
       }
 
-      // Match the browser tool contract: capabilities returns the bare
-      // manifest, mutations return the result, reads carry their revision.
       if (tool === 'cad_capabilities') return response.result;
       if (tool === 'cad_preview' || tool === 'cad_commit' || tool === 'cad_history') return response.result;
       return { revision: response.revision, result: response.result };
     } catch (error) {
-      // Worker disposal rejects pending RPC promises before the post-await
-      // authority check can run. Preserve the public lifecycle contract when
-      // shutdown or revocation caused that rejection; unrelated kernel errors
-      // still propagate unchanged.
       if (session.closedReason) throw this.#closedSessionError(session.closedReason);
       if (this.#closed) throw this.#closedSessionError('SERVER_RESTARTED');
       throw error;
@@ -637,8 +577,6 @@ export class HeadlessSessionManager {
     }
   }
 
-  /** Stop accepting work immediately, invalidate every session, then tear
-   * down the shared worker if this manager ever started it. */
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
@@ -651,8 +589,6 @@ export class HeadlessSessionManager {
     try {
       runtime = await pendingRuntime;
     } catch {
-      // A runtime that failed during startup has no reliable resources left
-      // to dispose. Sessions were already invalidated synchronously above.
       return;
     }
     await runtime.dispose();

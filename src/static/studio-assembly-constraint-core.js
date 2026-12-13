@@ -1,10 +1,3 @@
-// Simultaneous rigid-body assembly constraint core.
-//
-// This module is deliberately independent of the project schema and OCCT. The
-// project adapter resolves persistent datum/topology references into local
-// frames, then this core solves every active mate together. It never applies a
-// mate as a one-way alignment, so declaration order cannot choose the result.
-
 const EPSILON = 1e-12;
 const SUPPORTED_GEOMETRY_KINDS = new Set(['plane', 'cylinder', 'cone', 'sphere']);
 const CONVENTIONAL_MATE_KINDS = new Set([
@@ -126,10 +119,6 @@ function alignedDirectionRows(anchorDirection, movingDirection, sign, semantic) 
 
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-// Rotation of a world frame about its own axis direction, measured against
-// the deterministic tangent basis of that direction. The stored local frame
-// evaluates to zero at an identity placement, so the coupled gear equation is
-// anchored to the authored axis frames rather than an arbitrary datum.
 function axisRotationAngle(frame) {
   const [tangent, cotangent] = tangentBasis(frame.direction);
   return Math.atan2(dot(frame.xDirection, cotangent), dot(frame.xDirection, tangent));
@@ -156,10 +145,6 @@ function normalizedPolynomial(coefficients) {
   return result.map((value) => value / retainedScale);
 }
 
-// Isolate every real root in [0, 1] by recursively partitioning at the roots
-// of the derivative. Degree-five point-to-cubic stationarity polynomials are
-// therefore evaluated against the exact Bezier span, never a display mesh or
-// sampled polyline.
 function unitIntervalPolynomialRoots(inputCoefficients) {
   const coefficients = normalizedPolynomial(inputCoefficients);
   const degree = coefficients.length - 1;
@@ -326,7 +311,7 @@ function mateRows(mate, transforms) {
         : distance > mate.advanced.maximum
           ? distance - mate.advanced.maximum
           : 0;
-      return [row(residual, 'linear', 'limit-distance')];
+      return [{ ...row(residual, 'linear', 'limit-distance'), limit: { value: distance, ...mate.advanced } }];
     }
     case 'limit-angle': {
       const cosine = Math.max(-1, Math.min(1, dot(targetDirection, moving.direction)));
@@ -334,11 +319,9 @@ function mateRows(mate, transforms) {
       const minimum = mate.advanced.minimum * Math.PI / 180;
       const maximum = mate.advanced.maximum * Math.PI / 180;
       const residual = angle < minimum ? angle - minimum : angle > maximum ? angle - maximum : 0;
-      return [row(residual, 'angular', 'limit-angle')];
+      return [{ ...row(residual, 'angular', 'limit-angle'), limit: { value: angle, minimum, maximum } }];
     }
     case 'gear': {
-      // theta2 = -ratio * theta1 + offset. The gear couples only rotation;
-      // shaft translations remain governed by the other mates on each axis.
       const firstAngle = axisRotationAngle(anchor);
       const secondAngle = axisRotationAngle(moving);
       const offsetRadians = mate.advanced.offset * Math.PI / 180;
@@ -360,7 +343,7 @@ function mateRows(mate, transforms) {
         const minimum = mate.advanced.minimum * Math.PI / 180;
         const maximum = mate.advanced.maximum * Math.PI / 180;
         const residual = twist < minimum ? twist - minimum : twist > maximum ? twist - maximum : 0;
-        rows.push(row(residual, 'angular', 'hinge-limit-angle'));
+        rows.push({ ...row(residual, 'angular', 'hinge-limit-angle'), limit: { value: twist, minimum, maximum } });
       }
       return rows;
     }
@@ -481,13 +464,6 @@ function applyDelta(transform, delta, options) {
   return perturbedTransform(perturbedTransform(perturbedTransform(result, 3, limitedRotation[0]), 4, limitedRotation[1]), 5, limitedRotation[2]);
 }
 
-// Direction alignment and unsigned angular limits have legitimate stationary
-// maxima at exactly 180 degrees, while a lower angular limit has a cusp at
-// exactly 0 degrees. A centered-difference Gauss-Newton step is therefore zero
-// at those feasible starting states. Probe a small, deterministic set of rigid
-// rotations only when the ordinary step is stationary, and accept a probe only
-// when it strictly lowers the complete simultaneous objective. Irreducible
-// systems still reach the unchanged rank/augmented-rank conflict classifier.
 function rotatedAroundLocalPoint(transform, component, amount, localPoint, options) {
   const fixedPoint = transformPoint(transform, localPoint);
   const rotated = perturbedTransform(transform, component, amount);
@@ -543,6 +519,7 @@ function evaluateRows(mates, transforms, characteristicLength) {
       unit: entry.unit,
       rawResidual: entry.value,
       residual: scaledValue(entry, characteristicLength),
+      ...(entry.limit ? { limit: entry.limit } : {}),
       values: new Map(),
     }));
   }
@@ -630,7 +607,7 @@ function solveNormalEquations(rows, variableCount, damping, options) {
   for (let iteration = 0; iteration < options.maxLinearIterations; iteration++) {
     const product = normalProduct(rows, direction, damping);
     const denominator = dotVectors(direction, product);
-    if (!(Math.abs(denominator) > EPSILON)) break;
+    if (!(denominator > 0) || !Number.isFinite(denominator) || !(rz > 0) || !Number.isFinite(rz)) break;
     const alpha = rz / denominator;
     for (let index = 0; index < variableCount; index++) {
       solution[index] += alpha * direction[index];
@@ -640,7 +617,7 @@ function solveNormalEquations(rows, variableCount, damping, options) {
     if (residualNorm <= target) break;
     preconditioned = Float64Array.from(residual, (value, index) => value / Math.max(diagonal[index], EPSILON));
     const nextRz = dotVectors(residual, preconditioned);
-    const beta = nextRz / Math.max(Math.abs(rz), EPSILON);
+    const beta = nextRz / rz;
     for (let index = 0; index < variableCount; index++) direction[index] = preconditioned[index] + beta * direction[index];
     rz = nextRz;
   }
@@ -650,7 +627,10 @@ function solveNormalEquations(rows, variableCount, damping, options) {
 function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeResidual = false) {
   const { basis, pivotColumns } = echelon;
   const augmentedColumn = options.variableCount;
-  for (const source of inputRows) {
+  const strength = (source) => Math.max(0, ...[...source.values]
+    .filter(([column]) => !columnFilter || columnFilter.has(column)).map(([, value]) => Math.abs(value)),
+    includeResidual ? Math.abs(source.residual) : 0);
+  for (const source of [...inputRows].sort((left, right) => strength(right) - strength(left))) {
     const vector = new Map();
     for (const [column, value] of source.values) {
       if ((!columnFilter || columnFilter.has(column)) && Math.abs(value) > options.rankTolerance) vector.set(column, value);
@@ -658,7 +638,7 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     if (includeResidual && Math.abs(source.residual) > options.rankTolerance) vector.set(augmentedColumn, -source.residual);
     const norm = Math.max(0, ...[...vector.values()].map(Math.abs));
     if (!(norm > options.rankTolerance)) continue;
-    for (const [column, value] of [...vector]) vector.set(column, value / norm);
+    for (const [column, value] of [...vector]) vector.set(column, value / Math.max(1, norm));
     for (const pivot of pivotColumns) {
       const factor = vector.get(pivot) || 0;
       if (Math.abs(factor) <= options.rankTolerance) continue;
@@ -668,7 +648,8 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
         else vector.set(column, next);
       }
     }
-    const candidates = [...vector.keys()].filter((column) => Math.abs(vector.get(column)) > options.rankTolerance).sort((left, right) => left - right);
+    const candidates = [...vector.keys()].filter((column) => Math.abs(vector.get(column)) > options.rankTolerance)
+      .sort((left, right) => Math.abs(vector.get(right)) - Math.abs(vector.get(left)) || left - right);
     if (!candidates.length) continue;
     const pivot = candidates[0];
     const pivotValue = vector.get(pivot);
@@ -679,7 +660,6 @@ function extendSparseEchelon(echelon, inputRows, columnFilter, options, includeR
     }
     basis.set(pivot, vector);
     pivotColumns.push(pivot);
-    pivotColumns.sort((left, right) => left - right);
   }
   echelon.rank = basis.size;
   return echelon;
@@ -1000,18 +980,31 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   const finalMaxResidual = maxResidual(finalRows);
   const residuals = mateResidualSummary(finalRows, options.residualTolerance);
   const residualByMate = new Map(residuals.map((entry) => [entry.mateId, entry]));
+  const travelLimitRows = new Set(finalRows.filter((entry) => entry.limit && entry.limit.minimum < entry.limit.maximum));
+  const structuralRows = finalRows.filter((entry) => !travelLimitRows.has(entry));
+  const travelLimitMateIds = new Set([...travelLimitRows].map((entry) => entry.mateId));
+  const activeLimits = [...travelLimitRows].flatMap((entry) => {
+    const tolerance = options.residualTolerance / (entry.unit === 'angular' ? options.characteristicLength : 1);
+    const { value, minimum, maximum } = entry.limit;
+    const bound = value <= minimum + tolerance ? 'minimum' : value >= maximum - tolerance ? 'maximum' : null;
+    return bound ? [{ mateId: entry.mateId, semantic: entry.semantic, unit: entry.unit, bound, value, minimum, maximum }] : [];
+  });
   const components = graphComponents(occurrences.map((entry) => entry.id), mates, fixedIds);
   let globalRank = 0;
   const degreesOfFreedom = new Map();
   for (const occurrence of occurrences) if (fixedIds.has(occurrence.id)) degreesOfFreedom.set(occurrence.id, 0);
   for (const component of components) {
     const componentMateIds = new Set(component.mateIds);
-    const componentRows = finalRows.filter((entry) => componentMateIds.has(entry.mateId));
+    const componentRows = structuralRows.filter((entry) => componentMateIds.has(entry.mateId));
     const componentColumns = new Set(component.occurrenceIds.flatMap((id) => {
       const offset = variableOffsets.get(id);
       return offset == null ? [] : [0, 1, 2, 3, 4, 5].map((axis) => offset + axis);
     }));
     component.rank = rankOf(componentRows, componentColumns, options, false);
+    component.activeLimits = activeLimits.filter((entry) => componentMateIds.has(entry.mateId));
+    component.activeLimitRank = component.activeLimits.length
+      ? Math.max(0, rankOf(finalRows.filter((entry) => componentMateIds.has(entry.mateId)), componentColumns, options, false) - component.rank)
+      : 0;
     component.variableCount = componentColumns.size;
     component.degreesOfFreedom = Math.max(0, component.variableCount - component.rank);
     component.state = component.degreesOfFreedom === 0 ? 'fully-constrained' : 'under-constrained';
@@ -1020,10 +1013,6 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     for (const occurrenceId of component.occurrenceIds) {
       if (fixedIds.has(occurrenceId)) continue;
       if (!component.occurrenceMobilityExact) {
-        // The component rank/nullity above is still exact. Recomputing a
-        // rank-revealing elimination with each six-column occurrence block
-        // removed is intentionally bounded; returning null is safer than a
-        // guessed per-occurrence DOF count on very large graphs.
         degreesOfFreedom.set(occurrenceId, null);
         continue;
       }
@@ -1037,21 +1026,23 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   }
 
   const redundantMateIds = [];
+  const acceptedTravelLimits = new Set();
   const acceptedEchelon = { rank: 0, basis: new Map(), pivotColumns: [] };
   for (const mate of [...mates].sort((left, right) => left.id.localeCompare(right.id))) {
-    const mateRowsForRank = finalRows.filter((entry) => entry.mateId === mate.id);
+    const mateRowsForRank = structuralRows.filter((entry) => entry.mateId === mate.id);
     const previousRank = acceptedEchelon.rank;
     extendSparseEchelon(acceptedEchelon, mateRowsForRank, null, options, false);
-    if (acceptedEchelon.rank === previousRank && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    const hasTravelLimit = travelLimitMateIds.has(mate.id);
+    const travelKey = hasTravelLimit ? JSON.stringify({ kind: mate.kind, frames: mate.frames, value: mate.value, flip: mate.flip, advanced: mate.advanced }) : null;
+    if ((!hasTravelLimit || acceptedTravelLimits.has(travelKey)) && acceptedEchelon.rank === previousRank
+        && residualByMate.get(mate.id)?.satisfied) redundantMateIds.push(mate.id);
+    if (hasTravelLimit) acceptedTravelLimits.add(travelKey);
   }
   const conflicts = conflictSets(finalRows, components, residualByMate, options);
   const nullity = Math.max(0, variableCount - globalRank);
   const state = conflicts.length ? 'over-constrained' : nullity === 0 ? 'fully-constrained' : 'under-constrained';
   const satisfied = finalMaxResidual <= options.residualTolerance;
   const convergenceFailed = !satisfied && conflicts.length === 0;
-  // A capped or conflicting nonlinear iterate is diagnostic evidence, not a
-  // valid assembly placement. Reject it at the solver boundary so callers
-  // receive either the original placement or their own last-valid solution.
   const acceptedTransforms = satisfied ? transforms : inputTransforms;
   return {
     transforms: acceptedTransforms,
@@ -1064,6 +1055,8 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     maxScaledResidual: finalMaxResidual,
     iterations,
     rank: globalRank,
+    activeLimitRank: components.reduce((sum, component) => sum + component.activeLimitRank, 0),
+    activeLimits,
     variableCount,
     degreesOfFreedom,
     components,
@@ -1071,6 +1064,11 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
     redundantMateIds,
     conflicts,
     diagnostics: [
+      ...activeLimits.map((entry) => ({
+        code: 'ASSEMBLY_TRAVEL_LIMIT_ACTIVE',
+        ...entry,
+        message: 'The ' + entry.bound + ' travel limit is active; inward motion remains available unless other mates constrain it.',
+      })),
       ...components.filter((component) => component.degreesOfFreedom > 0).map((component) => ({
         code: 'ASSEMBLY_UNDER_CONSTRAINED_COMPONENT',
         occurrenceIds: component.occurrenceIds,

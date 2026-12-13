@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import puppeteer, { type Page } from 'puppeteer';
 import { startPartModeServer, type RunningPartModeServer } from '../src/server.js';
+import { assertHitTestable, clickVisible, readDocument, replaceValue } from './studio-ui-controls.js';
 
 type JsonRecord = Record<string, any>;
 
@@ -28,10 +29,6 @@ function rootPart(document: JsonRecord): JsonRecord {
     || document.partDefinitions?.[0];
   assert.ok(part, 'browser document has no active part definition');
   return part;
-}
-
-async function readDocument(page: Page): Promise<JsonRecord> {
-  return page.evaluate(() => JSON.parse((window as any).__bwStudio.docJson()));
 }
 
 async function readPart(page: Page): Promise<JsonRecord> {
@@ -60,59 +57,6 @@ async function projectState(page: Page): Promise<JsonRecord> {
       undoLabels: studio.undoLabels(),
     };
   });
-}
-
-async function assertHitTestable(page: Page, selector: string): Promise<void> {
-  const control = await page.$(selector);
-  assert.ok(control, `visible control is missing: ${selector}`);
-  try {
-    await control.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }));
-    const box = await control.boundingBox();
-    assert.ok(box && box.width > 0 && box.height > 0, `control has no hit-test bounds: ${selector}`);
-    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    const state = await control.evaluate((element, location) => {
-      if (!(element instanceof HTMLElement)) return { visible: false, owns: false };
-      const style = getComputedStyle(element);
-      const target = document.elementFromPoint(location.x, location.y);
-      return {
-        visible: !element.hidden && style.display !== 'none' && style.visibility !== 'hidden',
-        owns: Boolean(target && (target === element || element.contains(target))),
-      };
-    }, point);
-    assert.equal(state.visible, true, `control is hidden: ${selector}`);
-    assert.equal(state.owns, true, `control does not own its center hit target: ${selector}`);
-  } finally {
-    await control.dispose();
-  }
-}
-
-async function clickVisible(page: Page, selector: string): Promise<void> {
-  await assertHitTestable(page, selector);
-  const disabled = await page.$eval(selector, (element) =>
-    (element instanceof HTMLButtonElement || element instanceof HTMLInputElement || element instanceof HTMLSelectElement)
-      && element.disabled);
-  assert.equal(disabled, false, `control is disabled: ${selector}`);
-  const control = await page.$(selector);
-  assert.ok(control, `click target disappeared: ${selector}`);
-  try {
-    const box = await control.boundingBox();
-    assert.ok(box, `click target lost its bounds: ${selector}`);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  } finally {
-    await control.dispose();
-  }
-}
-
-async function replaceValue(page: Page, selector: string, value: string): Promise<void> {
-  await assertHitTestable(page, selector);
-  await page.$eval(selector, (element, nextValue) => {
-    if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
-      throw new Error(`expected editable input: ${element.id}`);
-    }
-    element.value = nextValue;
-    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: nextValue }));
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-  }, value);
 }
 
 async function selectValue(page: Page, selector: string, value: string): Promise<void> {
@@ -477,7 +421,6 @@ try {
   assert.deepEqual(await projectState(page), beforeCancel,
     'Cancel changed treatment document bytes, hash, revision, or undo/redo history');
 
-  // Trim -> extend, preserving member/body/end association identity.
   let beforeApply = await projectState(page);
   await openCreateDialog(page, 'trim-extend');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', HTML_LIKE_TREATMENT_NAME);
@@ -538,7 +481,6 @@ try {
   assert.equal(afterTrimDelete.exact.bodies.find((entry: JsonRecord) => entry.bodyId === MEMBER_A_BODY_ID)?.exactBrep,
     baselineBodyA.exactBrep, 'visible typed trim delete did not restore the source BREP bytes');
 
-  // Miter -> cope, preserving both exact member/body/end associations.
   beforeApply = await projectState(page);
   await openCreateDialog(page, 'corner');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', 'Visible miter corner');
@@ -583,7 +525,6 @@ try {
     'visible Cope did not remove exact overlapping member material');
   await deleteTreatment(page, cornerId, 'visible typed corner history delete', 'history');
 
-  // Gusset dimensions remain editable while both member/end associations stay locked.
   beforeApply = await projectState(page);
   await openCreateDialog(page, 'gusset');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', 'Visible gusset');
@@ -635,7 +576,6 @@ try {
   assert.ok(!part.bodies.some((entry: JsonRecord) => entry.id === gussetBody.id),
     'visible typed gusset delete left its owned body');
 
-  // End-cap thickness edit, durable save/reload, then typed cleanup.
   beforeApply = await projectState(page);
   await openCreateDialog(page, 'end-cap');
   await replaceValue(page, '#bw-structural-treatment-form [name="name"]', 'Visible end cap');

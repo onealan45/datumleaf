@@ -1,9 +1,3 @@
-// ISO 10303-21 FILE_NAME timestamps describe serialization time, not design
-// intent. OCCT writes the current wall clock on every export, so normalize that
-// one volatile field before STEP bytes leave the kernel worker. A fixed valid
-// timestamp removes wall-clock variance without rewriting user-authored
-// filename, author, organization, system, or authorization metadata. OCCT may
-// still choose different entity ordering for some multi-shape exports.
 export const PARTMODE_STEP_CANONICAL_TIMESTAMP = '2000-01-01T00:00:00';
 
 const STEP_QUOTED_STRING = "'(?:[^']|'')*'";

@@ -1,0 +1,19 @@
+{
+  "accepted": true,
+  "results": [
+    {
+      "gateId": "windows-chrome-offline-subassembly-edit",
+      "status": "verified",
+      "reasons": [],
+      "report": "docs/evidence/2026-12-11-shared-subassembly/completion-candidate4-subassembly-r2-chrome/report.json",
+      "reportSha256": "45048f5a01414ffa899c886e186a10d99a2241fae0a779bb8f4af7a7a4223773"
+    },
+    {
+      "gateId": "windows-edge-offline-subassembly-edit",
+      "status": "verified",
+      "reasons": [],
+      "report": "docs/evidence/2026-12-11-shared-subassembly/completion-candidate4-subassembly-r2-msedge/report.json",
+      "reportSha256": "f258cf08450ebdb7fb8a078dec6a990bbf4853ad9b2fff08aba126700371cda4"
+    }
+  ]
+}

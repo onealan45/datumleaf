@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -41,7 +42,6 @@ const registryModule = await import(
 ) as any;
 const source = readFileSync(resolve(root, 'src/static/studio-imported-topology-registry.js'), 'utf8');
 
-check('implementation never uses a topology hash', !source.includes('.HashCode') && !source.includes('.hashCode'));
 check('implementation never uses geometric or proximity identity',
   !source.includes('.boundingBox')
   && !source.includes('.pointAt(')
@@ -63,6 +63,8 @@ check('irreducible OCCT frame cycles use a deterministic exact representative',
 
 const oc = await ocFactory.default({ locateFile: () => resolve(vendorDirectory, 'replicad_single.wasm') });
 rc.setOC(oc);
+const originalHashCode = oc.TopoDS_Shape.prototype.HashCode;
+oc.TopoDS_Shape.prototype.HashCode = () => 7;
 const importedRegistry = registryModule.createStudioImportedTopologyRegistry(rc);
 
 const shapeEnum = {
@@ -648,6 +650,9 @@ try {
   check('restore has complete face coverage', first.names.faces.length === 6);
   check('restore has complete edge coverage', first.names.edges.length === 12);
   check('restore has complete vertex coverage', first.names.vertices.length === 8);
+  check('all distinct exact restored faces share the injected hash',
+    first.names.faces.every((entry: any) => entry.face.wrapped.HashCode(2147483647) === 7)
+    && !first.names.faces[0]!.face.wrapped.IsSame(first.names.faces[1]!.face.wrapped));
 
   const suppliedNames = {
     faces: first.names.faces.map((entry, index) => ({ name: `semantic-face-${index}`, face: entry.face })),
@@ -666,6 +671,37 @@ try {
     registry: namedCaptured.registry,
     expectedRegistryRef: namedCaptured.featureReference,
   }) as RestoreOutcome;
+  const compact = importedRegistry.captureNamed({
+    shape: first.shape, registryId: 'feature-checkpoint-internal', names: suppliedNames,
+  }, { compact: true });
+  assert.equal(compact.sourceBrep, namedCaptured.sourceBrep);
+  assert(compact.registry.carrierBrep.length < namedCaptured.registry.carrierBrep.length);
+  const input = { sourceBrep: compact.sourceBrep, registry: structuredClone(compact.registry),
+    expectedRegistryRef: compact.featureReference };
+  input.registry.entries.reverse();
+  assert.throws(() => importedRegistry.restore(input), /Internal checkpoints/);
+  const recovered = importedRegistry.restore(input, { checkpoint: true }) as RestoreOutcome;
+  try {
+    const addresses = (outcome: RestoreOutcome) => [
+      ...outcome.names.faces.map(({ name, face }) => [name, face.serialize()]),
+      ...outcome.names.edges.map(({ name, edge }) => [name, edge.serialize()]),
+      ...outcome.names.vertices.map(({ name, vertex }) => [name, vertex.serialize()]),
+    ].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    assert.deepEqual(addresses(recovered), addresses(namedRestored));
+  } finally {
+    importedRegistry.disposeOutcome(recovered);
+  }
+  const altered = structuredClone(input);
+  altered.registry.entries[0].slot = 65535;
+  altered.registry.entries[0].opaqueToken = (65535).toString(36).padStart(4, '0');
+  assert.throws(() => importedRegistry.restore(altered, { checkpoint: true }), /binding changed/);
+  const swapped = structuredClone(input);
+  const faces = swapped.registry.entries.filter((item: { kind: string }) => item.kind === 'face');
+  [faces[0].name, faces[1].name] = [faces[1].name, faces[0].name];
+  assert.throws(() => importedRegistry.restore(swapped, { checkpoint: true }), /binding changed/);
+  const modified = structuredClone(input);
+  modified.registry.carrierBrep += '\n';
+  assert.throws(() => importedRegistry.restore(modified, { checkpoint: true }), /binding changed/);
   for (const tableKey of ['faces', 'edges', 'vertices'] as const) {
     check(`named carrier restores arbitrary ${tableKey} exactly`,
       JSON.stringify(namedRestored.names[tableKey].map((entry) => entry.name).sort())
@@ -742,8 +778,6 @@ try {
     }
   }
 
-  // This is the failure mode the carrier solves: identical independently read
-  // BREP text does not preserve TopoDS_TShape identity.
   independentBody = rc.deserializeShape(captured.sourceBrep);
   check('a separately deserialized body is not IsSame', !independentBody.wrapped.IsSame(reopened.shape.wrapped));
   const independentFaces = importedRegistry.exactFaces(independentBody);
@@ -870,8 +904,9 @@ try {
       aboveGridDirection: 'preserved',
     },
     independentlyDeserializedIsSame: false,
+    nativeHashCollision: { allHashes: 7, entirePersistenceCorpus: true },
     identityInputs: ['shared-carrier IsSame', 'persisted structural slot', 'full canonical source BREP equality'],
-    rejectedFallbacks: ['geometry', 'proximity', 'HashCode', 'explorer-order remapping', 'separately-deserialized IsSame'],
+    rejectedFallbacks: ['geometry', 'proximity', 'HashCode identity', 'explorer-order remapping', 'separately-deserialized IsSame'],
     failClosedDiagnostics: [
       registryModule.IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidRegistry,
       registryModule.IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.sourceMismatch,
@@ -881,6 +916,7 @@ try {
     ],
   }));
 } finally {
+  oc.TopoDS_Shape.prototype.HashCode = originalHashCode;
   safeDelete(independentFace);
   safeDelete(independentBody);
   safeDelete(tinyTiltBox);

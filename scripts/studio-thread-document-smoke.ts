@@ -128,7 +128,6 @@ featureTypes.assertStudioV5FeatureStructure(feature, 'thread-v2');
 assert.equal(featureTypes.assertStudioV5FeatureContract(feature),
   featureTypes.STUDIO_V5_FEATURE_CONTRACTS.thread);
 assert.deepEqual(threads.studioThreadOperationInput(feature).extensions, feature.extensions);
-// Typed transaction and canonical stored reopen retain the exact v2 recipe.
 const base = runtime.createStudioV5RuntimePartProject({
   projectId: 'project-thread-v2-document',
   name: 'Thread v2 document contract',
@@ -246,8 +245,6 @@ const deleted = agent.applyCadTransaction(edited, {
 assert.equal(deleted.partDefinitions[0].features.some((entry: JsonRecord) => entry.id === editedFeature.id), false);
 assert.equal(deleted.partDefinitions[0].bodies.some((entry: JsonRecord) => entry.id === bodyId), true);
 
-// Every stored derived field and every canonical association fails closed when
-// changed independently. Property order alone remains semantically irrelevant.
 for (const [label, mutate] of [
   ['profile', (candidate: JsonRecord) => { candidate.extensions.thread.profile.crest.truncationHeight += 0.01; }],
   ['tolerance', (candidate: JsonRecord) => { candidate.extensions.thread.tolerance.allowanceMm += 0.001; }],

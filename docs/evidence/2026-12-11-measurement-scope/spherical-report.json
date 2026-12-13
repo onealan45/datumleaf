@@ -1,0 +1,42 @@
+{
+  "schema": "datumleaf.spherical-measurement/v1",
+  "ok": true,
+  "radiusMm": 12.3456789,
+  "fixture": {
+    "path": "tests/fixtures/measurement-sphere.brep",
+    "sha256": "426c8110d9ff7327ea0c65a1c69f0396dde23db9f6cf02c51dc078a7f4eea19c"
+  },
+  "verifier": {
+    "path": "scripts/formcad-spherical-measurement.mjs",
+    "sha256": "e883c4aa83d2eaa50567158ca0cd816795ccfde9624706351461ecb175ba144f"
+  },
+  "kernelSha256": "edf8cc7a07bdbe711b89c353fd7940b46c78ab5d69c683fb2fb442adb368b413",
+  "checks": {
+    "part": {
+      "bodyId": "body-brep-1",
+      "faceName": "FI15:resource-brep-1:opaque:4:0001",
+      "exactVolumeMm3": 7881.947554728406,
+      "values": {
+        "radius": 12.3456789,
+        "diameter": 24.6913578
+      },
+      "forgedSignatureIgnored": true
+    },
+    "freshPart": {
+      "fileSha256": "254fae8d5e4d4b8ce288777c79544b51718cc5c884e8f47ee76a551d215ef4cd",
+      "values": {
+        "radius": 12.3456789,
+        "diameter": 24.6913578
+      }
+    },
+    "placedAssembly": {
+      "bodyId": "sphere-occurrence:body-brep-1",
+      "faceName": "FI15:resource-brep-1:opaque:4:0001",
+      "values": {
+        "radius": 12.3456789,
+        "diameter": 24.6913578
+      },
+      "forgedSignatureIgnored": true
+    }
+  }
+}
