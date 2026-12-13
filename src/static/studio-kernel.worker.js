@@ -9888,27 +9888,6 @@ function createTopologyDisplayLookup(topologies, topologyKind, options) {
   };
 }
 
-function indexDisplayTopology(items, displayId, topologyKind, diagnostics) {
-  const groups = new Map();
-  for (const item of items) {
-    const hash = displayId(item);
-    if (!groups.has(hash)) groups.set(hash, []);
-    groups.get(hash).push(item);
-  }
-  for (const [hashId, matches] of groups) {
-    if (matches.length < 2) continue;
-    diagnostics.push({
-      severity: 'error',
-      code: 'TOPOLOGY_DISPLAY_HASH_AMBIGUOUS',
-      reason: 'distinct-exact-' + topologyKind + 's-share-display-hash',
-      topologyKind,
-      hashId,
-      exactMatchCount: matches.length,
-    });
-  }
-  return groups;
-}
-
 function serializeShape(shape, nameTable = null, options = {}) {
   if (!shape) return { mesh: null, transfer: [], exactBrep: null };
   const prepared = preparedDefinitionMeshes.get(shape);
@@ -9953,7 +9932,27 @@ function serializeShape(shape, nameTable = null, options = {}) {
       faceId: group.faceId,
     }));
     const topologyDiagnostics = [...(wireNames.diagnostics || [])];
-    const faceByDisplayHash = indexDisplayTopology(shapeFaces, faceDisplayId, 'face', topologyDiagnostics);
+    function indexDisplayTopology(items, displayId, topologyKind) {
+      const groups = new Map();
+      for (const item of items) {
+        const hash = displayId(item);
+        if (!groups.has(hash)) groups.set(hash, []);
+        groups.get(hash).push(item);
+      }
+      for (const [hashId, matches] of groups) {
+        if (matches.length < 2) continue;
+        topologyDiagnostics.push({
+          severity: 'error',
+          code: 'TOPOLOGY_DISPLAY_HASH_AMBIGUOUS',
+          reason: 'distinct-exact-' + topologyKind + 's-share-display-hash',
+          topologyKind,
+          hashId,
+          exactMatchCount: matches.length,
+        });
+      }
+      return groups;
+    }
+    const faceByDisplayHash = indexDisplayTopology(shapeFaces, faceDisplayId, 'face');
     const planarFaces = [];
     const topologyFaces = [];
     for (const face of shapeFaces) {
@@ -9969,7 +9968,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
     const edges = [];
     const edgeMesh = shape.meshEdges({ getEdgeId: edgeDisplayId });
     const edgePoints = Float32Array.from(edgeMesh.lines);
-    const byHash = indexDisplayTopology(shapeEdges, edgeDisplayId, 'edge', topologyDiagnostics);
+    const byHash = indexDisplayTopology(shapeEdges, edgeDisplayId, 'edge');
     for (const group of edgeMesh.edgeGroups || []) {
       const matches = byHash.get(group.edgeId);
       if (matches?.length !== 1) continue;
