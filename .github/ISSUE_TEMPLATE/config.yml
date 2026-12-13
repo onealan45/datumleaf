@@ -1,5 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: Report a security vulnerability privately
-    url: https://github.com/onealan45/datumleaf/blob/main/SECURITY.md
-    about: Do not disclose security-sensitive information in a public issue.
