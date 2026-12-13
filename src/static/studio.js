@@ -21,6 +21,7 @@
   };
   const appEl = document.querySelector('.cadstudio-app');
   const projectFileStatus = { projectId: null, currentHash: null, savedHash: null, receipt: null };
+  let linkedWorkspace = null;
   let statusConstraintTrace = null, statusConstraintSummary = null;
   const helpDialog = $('bw-help');
   const { createStudioCommandSearch } = await import('/static/studio-command-search.js');
@@ -1211,13 +1212,17 @@
       renderFooterKernelStatus();
       return;
     }
-    const progress = operation.progress;
+    $('bw-kernel-operation-status').textContent = describeKernelProgress(operation.progress);
+    renderFooterKernelStatus(operation);
+  }
+
+  function describeKernelProgress(progress) {
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const labels = chinese
       ? { preparing: '準備精確模型', features: '計算特徵', definitions: '計算零件', placements: '解算組立', meshes: '建立顯示模型', views: '產生工程圖', 'projection-groups': '計算工程圖線條', inspection: '計算實體性質', interference: '檢查零件干涉與間隙', export: '匯出模型' }
       : { preparing: 'Preparing exact model', features: 'Building features', definitions: 'Building parts', placements: 'Solving assembly', meshes: 'Preparing display model', views: 'Generating drawing', 'projection-groups': 'Projecting drawing edges', inspection: 'Computing solid properties', interference: 'Checking interference and clearance', export: 'Exporting model' };
-    $('bw-kernel-operation-status').textContent = (labels[progress?.phase] || labels.preparing)
+    return (labels[progress?.phase] || labels.preparing)
       + (progress && progress.phase !== 'preparing' ? ` · ${progress.completed} / ${progress.total}` : '…');
-    renderFooterKernelStatus(operation);
   }
 
   function trackKernelOperation(request, cancel, liveTarget = null) {
@@ -1371,17 +1376,17 @@
     }
   }
 
-  function loadKernel() {
+  function loadKernel(preparedWorker = null) {
     if (kernelReady) return kernelReady;
     const loadingMessage = offlineEdition
       ? (document.documentElement.lang !== 'en' ? '正在初始化內嵌幾何核心…' : 'Initializing the embedded CAD kernel…')
       : 'Loading the CAD kernel (one-time ~11 MB download, then cached)…';
-    say(loadingMessage, true);
+    if (!preparedWorker) say(loadingMessage, true);
     kernelReady = new Promise((resolve, reject) => {
-      const worker = new Worker('/static/studio-kernel.worker.js', { type: 'module' });
+      const worker = preparedWorker || new Worker('/static/studio-kernel.worker.js', { type: 'module' });
       kernelWorker = worker;
       kernelGeneration++;
-      const loadTimer = setTimeout(() => {
+      const loadTimer = preparedWorker ? null : setTimeout(() => {
         const error = new Error('The CAD kernel could not load within 90 seconds. Retry when ready.');
         reject(error);
         handleKernelFailure(worker, error, false);
@@ -1432,6 +1437,7 @@
         reject(error);
         handleKernelFailure(worker, error);
       });
+      if (preparedWorker) resolve(worker);
     });
     return kernelReady;
   }
@@ -1473,18 +1479,25 @@
   function isolatedKernelCall(kind, revision, options = {}) {
     const liveTarget = liveKernelDocumentTarget();
     const request = makeKernelRequest(kind, revision, options);
+    if (options.stageOpen) request.projectId = request.document.projectId;
     const terminalDelayMs = nextIsolatedKernelReplyDelay || request.delayMs || 0;
     nextIsolatedKernelReplyDelay = 0;
     delete request.delayMs;
     return new Promise((resolve, reject) => {
       const worker = new Worker('/static/studio-kernel.worker.js', { type: 'module' });
+      const listeners = new AbortController();
       isolatedKernelPendingCount++;
       let posted = false;
       let settled = false;
       let terminalTimer = null;
       let terminalReceived = false;
       const operation = trackKernelOperation(request, (error = kernelCancellationError()) => finish(reject, error), liveTarget);
-      const watch = watchKernelRequest(request, (error) => finish(reject, error), { onProgress: operation.progress });
+      const watch = watchKernelRequest(request, (error) => finish(reject, error), {
+        onProgress(message) {
+          operation.progress(message);
+          if (options.stageOpen) linkedWorkspace.progress(describeKernelProgress(message));
+        },
+      });
       const finish = (callback, value) => {
         if (settled) return;
         settled = true;
@@ -1492,8 +1505,13 @@
         isolatedKernelPendingCount = Math.max(0, isolatedKernelPendingCount - 1);
         watch.finish();
         operation.finish();
-        try { worker.terminate(); } catch {}
-        callback(value);
+        listeners.abort();
+        if (callback === resolve && options.stageOpen) {
+          resolve({ worker, response: value });
+        } else {
+          try { worker.terminate(); } catch {}
+          callback(value);
+        }
       };
       worker.addEventListener('message', (event) => {
         if (settled || terminalReceived) return;
@@ -1525,10 +1543,12 @@
         };
         if (terminalDelayMs) terminalTimer = setTimeout(deliver, terminalDelayMs);
         else deliver();
-      });
+      }, { signal: listeners.signal });
       worker.addEventListener('error', (event) => {
         finish(reject, new Error(event.message || 'The isolated CAD worker stopped.'));
-      });
+      }, { signal: listeners.signal });
+      options.signal?.addEventListener('abort', () => finish(reject, new DOMException('Cancelled', 'AbortError')),
+        { once: true, signal: listeners.signal });
     });
   }
 
@@ -2116,6 +2136,7 @@
   }
 
   function resetAgentForProjectChange(reason, options = {}) {
+    linkedWorkspace?.reset();
     sharedDefinitionReturn = null;
     if (options.keepRevision !== true) commandRevision = 0;
     liveAgentService = null;
@@ -9844,7 +9865,7 @@
     return commitHumanOperations(label, operations);
   }
 
-  function afterDocumentChange(recoveryLabel = null, { preview = null } = {}) {
+  function afterDocumentChange(recoveryLabel = null, { preview = null, stagedOpen = null } = {}) {
     cancelScheduledKernelRestart();
     if (preview) beginLightweightProject(preview);
     else clearLightweightProject();
@@ -9938,7 +9959,7 @@
     renderContext();
     syncHistoryActions();
     studioBomUi?.refresh();
-    const kernelPromise = preview ? null : rebuild({ treePreRendered: true, strict: true, target });
+    const kernelPromise = preview ? null : rebuild({ treePreRendered: true, strict: true, target, stagedOpen });
     target.kernelRevision = documentRevision;
     const mutation = {
       target,
@@ -13946,6 +13967,17 @@
       }
       if (command.startsWith('assembly-')) {
         const assemblyCommand = command.slice('assembly-'.length);
+        if (assemblyCommand === 'create' && linkedWorkspace?.isLinkedPart()) {
+          const settings = {
+            name: form.elements.namedItem('name').value.trim(),
+            occurrenceName: form.elements.namedItem('occurrenceName').value.trim(),
+            fixed: form.elements.namedItem('fixed').checked,
+          };
+          if (!settings.name || !settings.occurrenceName) throw new Error('請填寫組合件和零件實例名稱。');
+          closeV5Command();
+          await linkedWorkspace.createFromPart(settings);
+          return;
+        }
         const previousOccurrenceIds = new Set(
           doc.rootDocument?.kind === 'assembly'
             ? v5RuntimeTools.studioV5RootAssembly(doc).occurrences.map((entry) => entry.id)
@@ -14751,13 +14783,25 @@
     }
     let response;
     try {
-      if (v5RuntimeTools.isStudioV5Project(doc)
-        && successfulV5Rebuilds >= KERNEL_COMPACTION_REBUILD_INTERVAL) compactIdleKernel();
-      response = await kernelCall('rebuild', revision, {
-        knownRenderSourceKeys: [...bodyTemplateCache.keys()],
-        localExactReceipt: options.localExactReceipt,
-        knownRenderCacheRevision: latestProjectionTarget?.kernelRevision ?? -1,
-      });
+      const staged = options.stagedOpen;
+      if (staged && staged.hash === target.documentHash && staged.response.projectId === projectId
+        && staged.response.revision === revision) {
+        kernelWorker?.terminate();
+        rejectKernelPending(staleIsolatedKernelError());
+        kernelReady = null;
+        kernelWorkerProjectId = projectId;
+        successfulV5Rebuilds = 0;
+        await loadKernel(staged.worker);
+        response = staged.response;
+      } else {
+        if (v5RuntimeTools.isStudioV5Project(doc)
+          && successfulV5Rebuilds >= KERNEL_COMPACTION_REBUILD_INTERVAL) compactIdleKernel();
+        response = await kernelCall('rebuild', revision, {
+          knownRenderSourceKeys: [...bodyTemplateCache.keys()],
+          localExactReceipt: options.localExactReceipt,
+          knownRenderCacheRevision: latestProjectionTarget?.kernelRevision ?? -1,
+        });
+      }
     } catch (error) {
       if (revision === latestRequestedRevision) {
         lastKernelErrors = [{
@@ -16861,14 +16905,9 @@
     if ($('bw-document-suffix')) $('bw-document-suffix').textContent = isAssembly ? '— Assembly Design' : editContext ? '— In-context Part Design' : '— Part Design';
     if ($('bw-tree-document-kind')) $('bw-tree-document-kind').textContent = isAssembly ? 'Solved component structure' : editContext ? 'Parametric body · assembly context' : 'Parametric body';
     const editContextBanner = $('bw-edit-context-banner');
-    const sharedTarget = sharedDefinitionReturn?.definition;
-    const sharedDefinition = sharedDefinitionReturn?.projectId === doc.projectId
-      && sharedTarget?.kind === doc.rootDocument?.kind
-      && (sharedTarget.kind === 'part' ? doc.rootDocument.partId === sharedTarget.partId
-        : doc.rootDocument.assemblyId === sharedTarget.assemblyId)
-      && doc.assemblyDefinitions?.some(assembly => assembly.id === sharedDefinitionReturn.assemblyId);
-    if ($('bw-shared-definition-banner')) $('bw-shared-definition-banner').hidden = !sharedDefinition;
-    if ($('bw-shared-definition-name')) $('bw-shared-definition-name').textContent = sharedDefinition
+    const sharedTarget = activeSharedDefinition();
+    if ($('bw-shared-definition-banner')) $('bw-shared-definition-banner').hidden = !sharedTarget;
+    if ($('bw-shared-definition-name')) $('bw-shared-definition-name').textContent = sharedTarget
       ? (sharedTarget.kind === 'part' ? doc.partDefinitions.find(part => part.id === sharedTarget.partId)?.name || sharedTarget.partId
         : doc.assemblyDefinitions.find(assembly => assembly.id === sharedTarget.assemblyId)?.name || sharedTarget.assemblyId) : '';
     if (editContextBanner) editContextBanner.hidden = !editContext;
@@ -18897,7 +18936,9 @@
     if (offlineEdition) say(chinese ? '已建立專案下載。請確認 .mcad 檔已存入你的設備專案資料夾。' : 'Check your project folder for the downloaded .mcad file.');
     return true;
   }
-  $('bw-save-file').addEventListener('click', () => downloadProject(offlineEdition ? projectFileStem() + '.mcad' : 'project.bomcad.json'));
+  $('bw-save-file').addEventListener('click', () => {
+    if (!linkedWorkspace?.saveActive()) downloadProject(offlineEdition ? projectFileStem() + '.mcad' : 'project.bomcad.json');
+  });
   const copyDialog = $('bw-copy-dialog');
   const copyName = $('bw-copy-name');
   $('bw-save-copy').addEventListener('click', () => {
@@ -19082,8 +19123,9 @@
     setFlag(SEEDED);
     setFlag(WELCOME);
     hideWelcome();
-    const mutation = afterDocumentChange('Opened ' + filename, { preview });
-    if (!imported.manifest) recordProjectFileReceipt(mutation.target.documentHash, 'opened');
+    const mutation = afterDocumentChange('Opened ' + filename, { preview, stagedOpen: imported.stagedOpen });
+    if (imported.needsSave) recordProjectFileReceipt(null, null);
+    else if (!imported.manifest) recordProjectFileReceipt(mutation.target.documentHash, 'opened');
     const restoredOrientation = restoreSavedViewStateRuntime();
     if (preview && !restoredOrientation) setView('fit');
     if (!preview && !restoredOrientation) fitExactDocumentOnce(mutation);
@@ -19155,10 +19197,15 @@
 
   let pendingFileOpenController = null;
   $('bw-open-file').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
+    const file = files[0];
     if (!file) return;
     e.target.value = '';
     pendingFileOpenController?.abort(new Error('An earlier import was superseded by a newer file selection.'));
+    if (linkedWorkspace && (files.length > 1 || /\.(dpart|dasm|zip)$/i.test(file.name))) {
+      linkedWorkspace.openFiles(files);
+      return;
+    }
     const controller = new AbortController();
     pendingFileOpenController = controller;
     const selectedTarget = currentLiveImportTarget();
@@ -25834,6 +25881,15 @@
     applySelectionCandidate(nearest.candidate, event.shiftKey || event.metaKey || event.ctrlKey);
   });
 
+  function activeSharedDefinition() {
+    const target = sharedDefinitionReturn?.definition;
+    const root = doc.rootDocument;
+    if (!target || sharedDefinitionReturn.projectId !== doc.projectId || target.kind !== root?.kind) return null;
+    const key = target.kind === 'part' ? 'partId' : 'assemblyId';
+    if (target[key] !== root[key]) return null;
+    return doc.assemblyDefinitions.some(assembly => assembly.id === sharedDefinitionReturn.assemblyId) ? target : null;
+  }
+
   function openSharedDefinition(definition, selectedChildId = null) {
     if (mode.kind !== 'idle' || v5Dialog?.open || doc.rootDocument?.kind !== 'assembly') {
       return say('Finish or cancel the current operation before editing a shared definition.');
@@ -26163,7 +26219,7 @@
     const query = String($('bw-template-search')?.value || '').trim().toLowerCase();
     const filtered = templateLibrary.filter((template) => {
       const inCategory = templateCategory === 'All parts' || template.category === templateCategory;
-      const haystack = [template.name, template.category, template.description, ...template.tags].join(' ').toLowerCase();
+      const haystack = [template.name, globalThis.__datumleafTemplateName?.(template.name), template.category, template.description, ...template.tags].join(' ').toLowerCase();
       return inCategory && (!query || haystack.includes(query));
     });
     const list = $('bw-template-list');
@@ -27488,6 +27544,76 @@
       event.preventDefault(); commandSearchUi.open();
     }
   });
+  if (offlineEdition) {
+    const { mountLinkedWorkspace } = await import('/static/studio-linked-workspace.js');
+    function requireHealthyModel(result) {
+      const failure = result.errors?.[0] || result.bodies?.find(body => body.error)?.error;
+      if (failure || result.bodies?.some(body => body.lastValid || body.geometry?.valid === false)) {
+        throw new Error(failure?.message || '精確重建失敗，請檢查零件與配合。');
+      }
+    }
+    async function settleLinkedModel(mutation) {
+      if (!mutation?.kernelPromise) throw new Error(mutation?.message || '請先結束目前的編輯。');
+      const result = await mutation.kernelPromise;
+      if (mutation !== latestDocumentMutation || !result?.exactGeometry || latestAppliedRevision !== documentRevision) {
+        throw staleIsolatedKernelError();
+      }
+      requireHealthyModel({ errors: lastKernelErrors, bodies: lastBodyResults });
+      if (result.bodyCount && latestProjectionTarget?.kernelRevision !== documentRevision) {
+        throw new Error('顯示模型失敗，請重新載入。');
+      }
+    }
+    linkedWorkspace = mountLinkedWorkspace({
+      current: () => ({
+        doc, revision: documentRevision, ready: studioReadyForProjects && mode.kind === 'idle' && !v5Dialog?.open && !kernelOperations.size,
+        exact: !lightweightProject && !lastKernelErrors.length && latestAppliedRevision === documentRevision,
+        stem: projectFileStem(), hash: projectFileStatus.currentHash, shared: Boolean(activeSharedDefinition()),
+      }),
+      suggestedOffset() {
+        let right = -Infinity;
+        let width = 0;
+        for (const body of lastBodyResults) {
+          const bounds = body.geometry?.bounds;
+          if (!bounds || body.suppressed) continue;
+          right = Math.max(right, bounds[1][0]);
+          width = Math.max(width, bounds[1][0] - bounds[0][0]);
+        }
+        return Number.isFinite(right) ? Math.ceil(right + width / 2 + 10) : 0;
+      },
+      async open(candidate, filename, needsSave, signal) {
+        const expectedTarget = currentLiveImportTarget();
+        const prepared = normalizeDoc(candidate);
+        const hash = v5RuntimeTools.studioV5CanonicalHash(prepared);
+        const stagedOpen = await isolatedKernelCall('rebuild', documentRevision + 1, { document: prepared, stageOpen: true, signal });
+        try {
+          requireHealthyModel(stagedOpen.response);
+          stagedOpen.hash = hash;
+          await activateImportedProject({ document: prepared, manifest: null, needsSave, stagedOpen }, filename, { expectedTarget, signal });
+          await settleLinkedModel(latestDocumentMutation);
+        } finally {
+          if (stagedOpen.worker !== kernelWorker) stagedOpen.worker.terminate();
+        }
+      },
+      async change(candidate, label, signal) {
+        const target = currentLiveImportTarget();
+        const validation = await kernelCall('validate-v5', documentRevision, { document: candidate });
+        signal.throwIfAborted();
+        assertLiveImportTarget(target, 'linked-update');
+        requireHealthyModel(validation);
+        const result = commit(label, candidate);
+        fitExactDocumentOnce(result);
+        await settleLinkedModel(result);
+      },
+      edit: partId => openSharedDefinition({ kind: 'part', partId }),
+      returnToAssembly: () => {
+        if (doc.metadata?.editContext) document.querySelector('[data-assembly-command="exit-context"]')?.click();
+        else $('bw-shared-definition-return').click();
+      },
+      snapshot: () => downloadProject(projectFileStem() + '.mcad'),
+      receipt: (hash, status) => recordProjectFileReceipt(hash, status),
+      notify: say,
+    });
+  }
   await load();
   restoreSavedViewStateRuntime();
   studioReadyForProjects = true;
