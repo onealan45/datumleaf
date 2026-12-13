@@ -14675,6 +14675,26 @@
     kernelRestartCount++;
   }
 
+  async function finishAssemblyClear(worker, revision, release) {
+    const gl = renderer.getContext();
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    try {
+      await release;
+      if (worker === kernelWorker && revision === latestRequestedRevision) compactIdleKernel();
+      const deadline = performance.now() + KERNEL_IDLE_TIMEOUT_MS;
+      while (fence && revision === latestRequestedRevision && !gl.isContextLost()) {
+        const state = gl.clientWaitSync(fence, 0, 0);
+        if (state === gl.CONDITION_SATISFIED || state === gl.ALREADY_SIGNALED) return;
+        if (state === gl.WAIT_FAILED || performance.now() >= deadline) break;
+        await waitForV6PresentationFrame();
+      }
+      if (revision === latestRequestedRevision && !gl.isContextLost()) gl.finish();
+    } finally {
+      if (fence) gl.deleteSync(fence);
+    }
+  }
+
   async function rebuild(options = {}) {
     kernelRetryAvailable = false;
     renderKernelOperationStatus();
@@ -14690,7 +14710,9 @@
     latestRequestedRevision = revision;
     if (mode.kind === 'idle' || mode.kind === 'rebuilding') setMode({ kind: 'rebuilding' });
     if (!partFeatures().length && !(v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly')) {
-      if (lastBodyResults.some(body => body.occurrenceInstance)) compactIdleKernel();
+      const retiringWorker = kernelWorker && kernelWorkerProjectId === projectId
+        && lastBodyResults.some(body => body.occurrenceInstance) ? kernelWorker : null;
+      const release = retiringWorker ? kernelCall('release', revision).catch(() => null) : null;
       setMeshData(null);
       lastBodyResults = [];
       lastEvaluationTrace = null;
@@ -14700,9 +14722,13 @@
       buildNotices.clear();
       lastKernelErrors = [];
       lastKernelWarnings = [];
+      if (retiringWorker) {
+        await finishAssemblyClear(retiringWorker, revision, release);
+        if (revision !== latestRequestedRevision) return null;
+        requestSceneRender();
+      } else if (kernelWorker) kernelCall('release', revision).catch(() => {});
       latestAppliedRevision = revision;
       if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics();
-      if (kernelWorker) kernelCall('release', revision).catch(() => {});
       renderHistory();
       const emptyError = $('bw-cmd-err');
       if (emptyError) emptyError.textContent = '';

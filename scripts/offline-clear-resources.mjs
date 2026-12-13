@@ -18,7 +18,42 @@ try {
   page.on('pageerror', error => errors.push(String(error)));
   await page.addInitScript(() => {
     const counts = window.liveWebGlHandles = {};
+    const released = window.clearReleases = { native: 0, retired: 0, fences: 0, signalled: 0, deleted: 0 };
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(...args) {
+        super(...args);
+        let acknowledged = false;
+        this.addEventListener('message', ({ data }) => {
+          if (data?.kind !== 'release-result') return;
+          acknowledged = true;
+          released.native++;
+        });
+        this.terminate = () => {
+          if (acknowledged) released.retired++;
+          super.terminate();
+        };
+      }
+    };
     const proto = WebGL2RenderingContext.prototype;
+    const { fenceSync, clientWaitSync, deleteSync } = proto;
+    const pending = new WeakSet();
+    proto.fenceSync = function (...args) {
+      const sync = fenceSync.apply(this, args);
+      if (sync) { pending.add(sync); released.fences++; }
+      return sync;
+    };
+    proto.clientWaitSync = function (sync, ...args) {
+      const state = clientWaitSync.call(this, sync, ...args);
+      if (state === this.ALREADY_SIGNALED || state === this.CONDITION_SATISFIED) {
+        if (pending.delete(sync)) released.signalled++;
+      }
+      return state;
+    };
+    proto.deleteSync = function (sync) {
+      released.deleted++;
+      return deleteSync.call(this, sync);
+    };
     for (const kind of ['Buffer', 'Program', 'Texture', 'VertexArray', 'Renderbuffer', 'Framebuffer']) {
       const live = new WeakSet();
       counts[kind] = 0;
@@ -58,10 +93,13 @@ try {
   assert(opened.worker && opened.triangles > 0 && opened.handles.Buffer > baseline.handles.Buffer);
   assert.equal(opened.interactiveBodies, opened.software ? 10 : 0);
   for (let cycle = 0; cycle < 2; cycle++) {
+    const before = await page.evaluate(() => ({ ...window.clearReleases }));
     await page.locator('#bw-clear').click();
     await page.locator('#bw-clear-confirm').click();
     await settled(0);
     const cleared = await snapshot();
+    const after = await page.evaluate(() => ({ ...window.clearReleases }));
+    for (const key of Object.keys(before)) assert(after[key] > before[key], 'No completion for ' + key);
     assert.equal(cleared.worker, false);
     assert.deepEqual(cleared, { ...baseline, worker: false });
     await page.locator('#bw-undo').click();
