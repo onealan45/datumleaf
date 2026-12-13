@@ -8,7 +8,7 @@ import {
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderPartModeAboutHtml } from '../src/about.js';
 import { buildPartModeHelpManifest, renderPartModeHelpHtml } from '../src/help.js';
 
@@ -229,7 +229,8 @@ const privacyBanner = `
       </div>
     </aside>`;
 
-let html = readFileSync(resolve(sourceRoot, 'page.html'), 'utf8')
+const { renderPage } = await import(pathToFileURL(resolve(sourceRoot, 'page.mjs')).href);
+let html = renderPage(readFileSync(resolve(sourceRoot, 'page.html'), 'utf8'))
   .replaceAll('/static/', `/assets/${assetVersion}/`)
   .replace(/\?v=[0-9a-f]+/g, '');
 html = html.replace(

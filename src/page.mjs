@@ -1,0 +1,97 @@
+const glyphs = {
+  'addins': '<path d="M8 3.5v4M16 3.5v4M6 7.5h12v4a6 6 0 0 1-12 0zM12 17.5v3"/><path d="M9.5 11h5"/>',
+  'align': '<path d="M4 6h16M7 10h10M5 14h14M9 18h6"/><path d="M12 3v18"/>',
+  'arc': '<path d="M4 18a14 14 0 0 1 16-12"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="6" r="1.3" fill="currentColor" stroke="none"/>',
+  'assembly-cut': '<path d="m4 8.5 8-4 8 4-8 4z"/><path d="M4 8.5v8l8 4 8-4v-8M12 12.5v8"/><circle cx="12" cy="11" r="2.2"/><path d="M12 3v5.8"/>',
+  'chamfer': '<path d="M5 19v-7l7-7h7"/><path d="M8.5 19v-5.5l5-5H19"/>',
+  'change-radius': '<circle cx="12" cy="12" r="8"/><path d="m12 12 5.7-5.7m-4.2 0h4.2v4.2"/>',
+  'circle': '<circle cx="12" cy="12" r="7.5"/>',
+  'clear': '<path d="M6 5h12M9 5V3.5h6V5M7.5 8v11.5h9V8"/><path d="m10 11 4 4m0-4-4 4"/>',
+  'configurations': '<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M3.5 9h17M9 4.5v15M15 4.5v15"/>',
+  'construction-line': '<path d="m4 19 16-14" stroke-dasharray="3 3"/><circle cx="4" cy="19" r="1.3"/><circle cx="20" cy="5" r="1.3"/>',
+  'coordinates': '<circle cx="7" cy="17" r="1.5"/><path d="M7 17V5m0 12h12m-12 0 8-8"/><path d="m7 5-2 3m2-3 2 3m10 9-3-2m3 2-3 2m-1-10-1 4m1-4-4 1"/>',
+  'cube': '<path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>',
+  'curve-point': '<path d="M3 17c4-11 9 2 18-10"/><circle cx="12" cy="12" r="2.2"/>',
+  'cut': '<path d="m4 8.5 8-4 8 4-8 4z"/><path d="M4 8.5v8l8 4 8-4v-8M12 12.5v8"/><path d="M12 4.5v8m0 0-2.2-2.2m2.2 2.2 2.2-2.2"/>',
+  'cut-list': '<rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M3.5 9h17M3.5 14.5h17M9 4v16M15 4v16"/>',
+  'delete-face': '<path d="M6 7h12l-1 13H7zM4 7h16M9 7V4h6v3"/><path d="m9.5 11 5 5m0-5-5 5"/>',
+  'design-check': '<circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M7.5 10l1.7 1.7L12.8 8"/>',
+  'direct-push-pull': '<path d="M5 8h14v9H5z"/><path d="M12 3v10m0-10L9.5 5.5M12 3l2.5 2.5"/>',
+  'drawing': '<rect x="3.5" y="4" width="17" height="16" rx="1"/><rect x="6.5" y="7" width="4.5" height="4.5"/><rect x="6.5" y="14" width="4.5" height="3"/><path d="M14 8h4M14 10h4M14 15h4"/>',
+  'dxf': '<rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M6.5 16.5v-9l5 4.5 5-4.5v9"/>',
+  'extend': '<path d="M19 4v16M3 16h7M10 16h9"/><path d="m14 12 5 4-5 4"/>',
+  'extrude': '<path d="M4 13.5h10v6H4z"/><path d="m4 13.5 4-3h10v6l-4 3"/><path d="M14 13.5v6M8 10.5V4m0 0L5.8 6.2M8 4l2.2 2.2"/>',
+  'fastener': '<path d="M9 3h6l1 4-2 2v10H10V9L8 7z"/><path d="M7 7h10M9.5 12h5m-5 3h5"/>',
+  'fillet': '<path d="M5 19v-7a7 7 0 0 1 7-7h7"/><path d="M8.5 19v-6.5a4 4 0 0 1 4-4H19"/>',
+  'finish-open': '<path d="M4 18V8h9M13 16l3 3 5-7"/>',
+  'fit': '<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4"/><path d="m8 10 4-2 4 2-4 2zM8 10v4l4 2 4-2v-4M12 12v4"/>',
+  'front': '<path d="m3.5 8 8.5 4.5v8L3.5 16z" fill="currentColor" opacity=".22"/><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/>',
+  'fullscreen': '<path d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/>',
+  'gear': '<circle cx="9" cy="9" r="4.2"/><circle cx="17.5" cy="16.5" r="3"/><path d="M9 2.6v2M9 13.4v2M2.6 9h2M13.4 9h2M4.5 4.5l1.4 1.4M12.1 12.1l1.4 1.4M13.5 4.5l-1.4 1.4M4.5 13.5l1.4-1.4"/>',
+  'help': '<circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.35 2.35 0 0 1 4.5 1c0 1.7-2.3 2-2.3 3.7"/><path d="M12 17.2h.01"/>',
+  'hinge': '<path d="M12 4v16"/><path d="M8 5h-4v14h4z"/><path d="M16 5h4v14h-4z"/><circle cx="12" cy="8" r="1"/><circle cx="12" cy="16" r="1"/>',
+  'hole-wizard': '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  'iso': '<path d="m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/><circle cx="12" cy="12.5" r="1" fill="currentColor" stroke="none"/>',
+  'key': '<circle cx="8" cy="12" r="4"/><path d="M12 12h8M17 12v3M20 12v2"/>',
+  'library': '<path d="M4 5.5h6v6H4zM14 5.5h6v6h-6zM4 15.5h6v4H4zM14 15.5h6v4h-6z"/><path d="M7 8.5h.01M17 8.5h.01M7 17.5h.01M17 17.5h.01"/>',
+  'limit-angle': '<path d="M5 18V6m0 12h12"/><path d="M9 16a7 7 0 0 1 7-7"/><path d="m14 6 2 3-3 2"/>',
+  'limit-distance': '<path d="M5 5v14M19 5v14M8 12h8m-8 0 2-2m-2 2 2 2m6-2-2-2m2 2-2 2"/>',
+  'line': '<path d="m4 18 6-11 10 7"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="10" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="14" r="1.3" fill="currentColor" stroke="none"/>',
+  'linear-coupler': '<path d="M4 8h16M4 16h16M8 5v6m8 2v6"/><path d="m10 12 4-4m-4 8 4-4"/>',
+  'loft': '<path d="M5 18c3 2 11 2 14 0M7 12c2 1 8 1 10 0M9 6c1 .6 5 .6 6 0"/><path d="m5 18 4-12M19 18 15 6"/>',
+  'mirror': '<path d="M12 3v18" stroke-dasharray="2 2"/><path d="m4 7 5-3v16l-5-3zM20 7l-5-3v16l5-3z"/>',
+  'move': '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5"/>',
+  'offset': '<path d="M4 19V8a3 3 0 0 1 3-3h13"/><path d="M9.5 19v-8a1.5 1.5 0 0 1 1.5-1.5h9"/>',
+  'open': '<path d="M3.5 7.5h6l2-2h9v12.8H3.5z"/><path d="M3.5 10h17M12 12v5m0-5-2 2m2-2 2 2"/>',
+  'pan': '<path d="M8.2 11V6.8a1.35 1.35 0 0 1 2.7 0V10m0-4.9a1.35 1.35 0 0 1 2.7 0V10m0-3.9a1.35 1.35 0 0 1 2.7 0v5m0-2.5a1.35 1.35 0 0 1 2.7 0v4.1c0 4.3-2.5 7.3-6.6 7.3h-.7c-2.1 0-3.3-.8-4.7-2.5L4.6 15a1.45 1.45 0 0 1 2.1-2z"/>',
+  'path3d': '<path d="M4 18c2-10 7-3 9-10s5-4 7-2"/><circle cx="4" cy="18" r="1.4"/><circle cx="13" cy="8" r="1.4"/><circle cx="20" cy="6" r="1.4"/>',
+  'pattern3d': '<circle cx="12" cy="12" r="2.4"/><circle cx="12" cy="4.5" r="1.5"/><circle cx="18.5" cy="8.3" r="1.5"/><circle cx="18.5" cy="15.7" r="1.5"/><circle cx="12" cy="19.5" r="1.5"/><circle cx="5.5" cy="15.7" r="1.5"/><circle cx="5.5" cy="8.3" r="1.5"/><path d="M12 7V5.8M16.2 9.5l1-.6M16.2 14.5l1 .6M12 17v1.2M7.8 14.5l-1 .6M7.8 9.5l-1-.6"/>',
+  'pdf': '<path d="M6 3.5h8l4 4V20H6zM14 3.5V8h4"/><path d="M8.5 16v-4h1.2a1.2 1.2 0 0 1 0 2.4H8.5m4.2 1.6v-4h1a2 2 0 0 1 0 4zm4.2 0v-4h2.6m-2.6 1.7h2"/>',
+  'pdm': '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6.2 15.5 6.8M7.3 8.2l3.6 7.5m5.8-6.5-3.6 6.6"/>',
+  'plane': '<path d="m3 14 11-8 7 4-11 8z"/><path d="M7 6v12M4.5 8.5 7 6l2.5 1.5"/>',
+  'polygon': '<path d="m12 3.8 8 6.2-3 9.2H7L4 10z"/>',
+  'profile': '<path d="M4 15c3-8 7-10 16-5-4 1-6 4-8 8-3-1-5-2-8-3z"/><circle cx="4" cy="15" r="1"/><circle cx="12" cy="18" r="1"/><circle cx="20" cy="10" r="1"/>',
+  'projectEdges': '<path d="m4 9 8-4.5L20 9l-8 4.5z"/><path d="M4 14v5.5M12 18v2.5M20 14v5.5" stroke-dasharray="2.4 2"/>',
+  'recover': '<path d="M5 6v5h5"/><path d="M6.3 10.2A7 7 0 1 1 5.7 16"/><path d="M12 8v4l2.8 1.8"/>',
+  'rect': '<rect x="4" y="6" width="16" height="12" rx="1"/>',
+  'redo': '<path d="m15 7 4 4-4 4"/><path d="M18.5 11H10a5 5 0 0 0-5 5v2"/>',
+  'reference-curve': '<path d="M4 18c4-12 8 0 16-12"/><path d="m14 5 6 1-1 6"/><path d="M5 5v5h5"/>',
+  'replace-face': '<path d="M4 7h7v10H4zM13 7h7v10h-7z"/><path d="m8 4 3 3-3 3m8 10-3-3 3-3"/>',
+  'revolve': '<path d="M11 4v16"/><path d="M9 7H6v10h3"/><path d="M14.5 6.2c3.1.8 5 2.8 5 5.8 0 2.5-1.4 4.4-3.8 5.4"/><path d="m15.4 14.7.3 2.7 2.6-.8"/>',
+  'right': '<path d="m12 12.5 8.5-4.5v8L12 20.5z" fill="currentColor" opacity=".22"/><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/>',
+  'rotate3d': '<path d="M5 8a8 8 0 1 1-1 7"/><path d="M5 3v5h5"/><path d="m9 11 3-2 3 2v4l-3 2-3-2z"/>',
+  'save': '<path d="M6 3.5h9l3 3V20H6z"/><path d="M9 3.5v5h6v-4M12 11v6m0 0-2.3-2.3M12 17l2.3-2.3"/>',
+  'scale3d': '<path d="M5 19 19 5M11 5h8v8M5 11v8h8"/>',
+  'select': '<path d="m5.5 3.5 11.2 9.8-5.3.8-2.8 5z"/><path d="m12.1 14 3 5.2"/>',
+  'sheet-metal': '<path d="M3 17h11"/><path d="M3 20h11a4 4 0 0 0 4-4V6"/><path d="M14 17a1 1 0 0 0 1-1V6h3"/>',
+  'shell': '<path d="M5 5v11l7 4 7-4V5"/><path d="M8.5 7v7l3.5 2 3.5-2V7"/><path d="m5 5 7 4 7-4M8.5 7l3.5 2 3.5-2"/>',
+  'sketch-reuse': '<path d="M5 17V7h10v10z"/><path d="M9 13V3h10v10"/><path d="m15 16 3 3m0 0 3-3m-3 3v-7"/>',
+  'spline': '<path d="M4 18c5-9 7 4 10-3 1.8-4.2 4-6 6-6.5"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.3" cy="13.2" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="8.5" r="1.3" fill="currentColor" stroke="none"/>',
+  'step': '<path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/><path d="M17 12v5m0 0-2-2m2 2 2-2"/>',
+  'stl': '<path d="m4 18 8-14 8 14z"/><path d="m8 11 8 7m0-7-8 7M12 4v14"/><path d="M19 4v5m0 0-2-2m2 2 2-2"/>',
+  'structural-member': '<path d="M5 3h14v4h-5v10h5v4H5v-4h5V7H5z"/><path d="M3 21 21 3"/>',
+  'structural-treatment': '<path d="M4 19 19 4M4 12l7 7M12 4l7 7"/><path d="m13.5 13.5 5 5M16 16l3-3"/>',
+  'sweep3d': '<path d="M5 18c2-9 6-3 8-10 1-3 4-4 6-2"/><path d="m2.5 16 5 4M10.5 6l5 4"/>',
+  'symmetry': '<path d="m3 14 11-8 7 4-11 8z"/><path d="M12 4v16M7 8l-3 4 3 4m10-8 3 4-3 4"/>',
+  'thread': '<path d="M7 3v18M17 3v18"/><path d="m7 5 10 3-10 3 10 3-10 3 10 3"/>',
+  'top': '<path d="m3.5 8 8.5-4.5L20.5 8 12 12.5z" fill="currentColor" opacity=".22"/><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/>',
+  'trim': '<path d="m7.8 8.5 9.2 11"/><path d="m16.2 8.5-9.2 11"/><circle cx="6" cy="5.5" r="2.1"/><circle cx="18" cy="5.5" r="2.1"/>',
+  'undo': '<path d="M9 7 5 11l4 4"/><path d="M5.5 11H14a5 5 0 0 1 5 5v2"/>',
+  'weld-bead': '<path d="M4 5v15h15"/><path d="M4 20 14 10v10z"/><path d="M8 5h12M10 3v4m4-4v4m4-4v4"/>',
+};
+
+export function renderPage(source) {
+  const controls = /<(button|span)\b([^>]*) data-icon="([\w-]+)"(?: data-glyph="([\w-]+)")?>([^<]*)<\/\1>/g;
+  const page = source.replace(controls, (_, tag, attributes, icon, glyph = icon, label) => {
+    if (!Object.hasOwn(glyphs, glyph)) throw new Error(`Unknown page icon: ${glyph}`);
+    const svg = `<svg class="ws-icon" data-icon="${icon}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false">${glyphs[glyph]}</svg>`;
+    if (tag === 'span') {
+      if (label) throw new Error(`Expected an empty icon span: ${icon}`);
+      return `<span${attributes}>${svg}</span>`;
+    }
+    return `<button${attributes}><span class="wsr-i" aria-hidden="true">${svg}</span><span class="wsr-label">${label}</span></button>`;
+  });
+  const invalid = page.match(/<(?:button|span)\b[^>]*\sdata-(?:icon|glyph)=[^>]*>/);
+  if (invalid) throw new Error(`Invalid page icon: ${invalid[0]}`);
+  return page;
+}
