@@ -1,6 +1,6 @@
 # Datumleaf 功能與格式限制
 
-適用於 `0.1.0-engineering.4`。操作步驟見[使用指南](user-guide.md)，測試範圍見[驗收矩陣](../tests/formcad-acceptance.json)。
+適用於 `0.1.0-engineering.5`。操作步驟見[使用指南](user-guide.md)，測試範圍見[驗收矩陣](../tests/formcad-acceptance.json)。
 
 ## 1. 精確模型與畫面
 

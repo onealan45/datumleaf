@@ -14,6 +14,6 @@
 
 ## 幾何核心與重新連結
 
-[核心來源包](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.4/Datumleaf-OCCT-source.tar.gz)含 OCCT、OpenCascade.js、RapidJSON、FreeType、建置設定、修補檔與授權文字。[應用程式原始碼](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.4/Datumleaf-source.zip)含打包程式與 [Replicad 記憶體管理修正](VENDOR-NATIVE-LIFETIME.md)。
+[核心來源包](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.5/Datumleaf-OCCT-source.tar.gz)含 OCCT、OpenCascade.js、RapidJSON、FreeType、建置設定、修補檔與授權文字。[應用程式原始碼](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.5/Datumleaf-source.zip)含打包程式與 [Replicad 記憶體管理修正](VENDOR-NATIVE-LIFETIME.md)。
 
 依[重建與替換步驟](OCCT-BUILD-PROVENANCE.md)產生相容的 `replicad-oc.module.js` 和 `replicad_single.wasm`，再執行 `npm run build:offline` 與幾何測試。打包器會將這兩份檔案嵌入 HTML。

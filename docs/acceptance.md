@@ -1,17 +1,20 @@
 # Datumleaf 測試與驗收
 
-## engineering.4 驗證範圍
+## engineering.5 驗證範圍
 
 [驗收矩陣](../tests/formcad-acceptance.json)列出通用 CAD 回歸範圍。零件和組合件分檔另有下列可重跑測試。
 
 | 指令 | 核對內容 |
 | --- | --- |
 | `npm run test:linked` | 識別碼、材料、匯入資源、共用定義、投影和檔案衝突 |
+| `node --test scripts/offline-compression.test.mjs scripts/offline-kernel-bootstrap.test.mjs` | 單檔內嵌資源解壓、完整性及核心啟動 |
+| `node scripts/offline-file-workflows.mjs chrome` | 拖放、批次插入與復原、雙語搜尋、換檔保護、參數與鈑金編輯 |
+| `node scripts/template-rebuild.mjs` | 建置後重建內建範例，對七種外殼和孔陣列另驗體積與拓樸名稱 |
 | `node scripts/offline-linked-documents.mjs chrome` | 在本機 HTML 插入、重開、重新指定、更新、復原與下載備份 |
 | `node scripts/offline-linked-folder.mjs chrome` | 使用隔離瀏覽器檔案系統測試兩份組合件共用一個零件。測試取代資料夾選擇器，不操作作業系統的權限視窗。 |
 | `node scripts/offline-linked-scale.mjs chrome` | 將 1,000 份零件放置 10,000 次，逐件驗證體積、顯示與重新封裝 |
 
-以 `msedge` 取代 `chrome` 可執行 Edge 測試。檢查的 HTML SHA-256 為 `c9f31c9126643ed3bbd59ec4b88b9920ffc478b38b629a1f3933da83acd27952`。請依實際執行的報告判讀，分檔測試不涵蓋完整的硬體長測或全部外部驗收。
+以 `msedge` 取代 `chrome` 可執行 Edge 測試。檢查的 HTML SHA-256 為 `9b43a335a4e96e20c7bad575571ee7ba7ce553acb6469cb46e1fc0c1fc920a24`。請依實際執行的報告判讀，分檔測試不涵蓋完整的硬體長測或全部外部驗收。
 
 幾何核心另有[來源封存檔的時間戳差異](OCCT-BUILD-PROVENANCE.md)。
 

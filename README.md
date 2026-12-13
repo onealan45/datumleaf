@@ -2,7 +2,7 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.4/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.4 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.4)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.5/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.5 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.5)
 
 ## 第一次使用
 
@@ -11,6 +11,8 @@
 3. 按「儲存專案」，確認下載資料夾有 `.mcad` 檔。按「開啟」讀回檔案，確認板寬為 100 mm。
 
 需要共用零件時，按 **分檔**。每種零件保存為一份 `.dpart`，組合件用 `.dasm` 記錄放置位置和配合。可下載 ZIP 一起搬移，或儲存一份獨立的 `.mcad` 快照。清除瀏覽器資料前，先確認專案已存到磁碟。
+
+按 **Ctrl+O** 開檔，**Ctrl+K** 搜尋中英文指令，**F8** 收起或還原側欄。多選零件檔後可依 X 間距整批插入，按一次 **Ctrl+Z** 即可復原。
 
 ## 功能與限制
 
