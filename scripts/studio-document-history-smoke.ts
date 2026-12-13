@@ -9,6 +9,7 @@ function check(label: string, condition: unknown): asserts condition {
 const root = process.cwd();
 const moduleAt = async (path: string): Promise<any> => import(pathToFileURL(resolve(root, path)).href);
 const history = await moduleAt('src/static/studio-document-history.js');
+const service = await moduleAt('src/static/studio-agent-service.js');
 const runtime = await moduleAt('src/static/studio-v5-runtime-document.js');
 const viewStates = await moduleAt('src/static/studio-view-states.js');
 const scenes = await moduleAt('src/static/studio-scene-settings.js');
@@ -121,6 +122,24 @@ const retainedBytes = byteUndo.reduce((total: number, item: StackEntry) => total
 check('UTF-8 byte ceiling was not enforced', retainedBytes <= 1500 && byteUndo.length >= 1 && byteUndo.length < 6);
 
 const guardedUndo = clone(assembly.undo);
+const prior = snapshot(assembly.current);
+const cleared = runtime.prepareStudioV5RuntimeProject(service.clearedStudioProject(assembly.current));
+const transaction = service.applyCadTransaction(assembly.current, {
+  transactionId: 'history-clear-test', label: 'Clear part', expectedRevision: 0, atomic: true,
+  operations: [{ kind: 'project.clear', input: {} }],
+});
+check('clearing through the UI differs from the command result', snapshot(cleared) === snapshot(transaction.project));
+check('clear mutated the original assembly', snapshot(assembly.current) === prior);
+const clearStack: StackEntry[] = [];
+history.recordStudioDocumentCommit(clearStack, [], history.createStudioDocumentHistoryEntry('Clear', assembly.current));
+const savedClear = history.encodeStudioDocumentHistory(clearStack, [], cleared);
+const loadedClear = history.decodeStudioDocumentHistory(savedClear);
+check('clear lost its undo document on disk', history.traverseStudioDocumentHistory(loadedClear.undoStack, [], cleared, 'undo').snapshot === prior);
+clearStack[0]!.snap = '{';
+let rejectedEdit = false;
+try { history.encodeStudioDocumentHistory(clearStack, [], cleared); }
+catch { rejectedEdit = true; }
+check('previously validated history accepted a mutated snapshot', rejectedEdit);
 const guardedRedo = clone(assembly.redo);
 const guardedBefore = JSON.stringify({ guardedUndo, guardedRedo });
 const circular: any = { schemaVersion: 5 };
@@ -146,7 +165,8 @@ const buildSource = await readFile(resolve(root, 'scripts/build.ts'), 'utf8');
 check('production does not import the document-wide history boundary', studioSource.includes("import('/static/studio-document-history.js')"));
 check('production commit does not snapshot before mutation', studioSource.indexOf('createStudioDocumentHistoryEntry(label, doc)') < studioSource.indexOf('replacement = mutate()'));
 check('production records history before successful mutation settlement', studioSource.indexOf('recordStudioDocumentCommit(undoStack, redoStack, historyEntry)') > studioSource.indexOf('doc = normalizeDoc(replacement || doc)'));
-check('typed agent transactions do not share the central commit boundary', /function commitHumanOperations[\s\S]*?commit\(label, \(\) => applied\.project/.test(studioSource));
+check('typed agent transactions do not share the central commit boundary', /function commitHumanOperations[\s\S]*?commit\(label, applied\.project,/.test(studioSource));
+check('clear does not share the central commit boundary', studioSource.includes("commit('Clear part', agentTools.clearedStudioProject(doc)"));
 check('monolithic runtime still mutates undo stack directly', !/undoStack\.(push|pop|shift|unshift)\(/.test(studioSource));
 check('monolithic runtime still mutates redo stack directly', !/redoStack\.(push|pop|shift|unshift)\(/.test(studioSource));
 check('visible undo/redo controls are missing', pageSource.includes('id="bw-undo"') && pageSource.includes('id="bw-redo"'));

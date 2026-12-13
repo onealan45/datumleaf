@@ -49,6 +49,13 @@ export function createMergedEdgeBuffers(THREE, lines, signatureKey) {
   return { positions, colors, vertexCount };
 }
 
+function batchAttribute(THREE, source) {
+  if (source.constructor !== THREE.BufferAttribute || source.usage !== THREE.StaticDrawUsage) return source.clone();
+  const attribute = new THREE.BufferAttribute(source.array, source.itemSize, source.normalized);
+  attribute.gpuType = source.gpuType;
+  return attribute;
+}
+
 export function createSharedEdgeBatches(THREE, lines) {
   const groups = new Map();
   const uniqueLines = [];
@@ -75,7 +82,7 @@ export function createSharedEdgeBatches(THREE, lines) {
       continue;
     }
     const geometry = new THREE.InstancedBufferGeometry();
-    geometry.setAttribute('position', sourceGeometry.getAttribute('position').clone());
+    geometry.setAttribute('position', batchAttribute(THREE, sourceGeometry.getAttribute('position')));
     const matrices = new Float32Array(group.length * 16);
     const colors = new Float32Array(group.length * 3);
     const color = new THREE.Color();
@@ -111,6 +118,20 @@ export function createSharedEdgeBatches(THREE, lines) {
   return { objects, uniqueLines };
 }
 
+function solidBatchGeometry(THREE, source) {
+  if (source.constructor !== THREE.BufferGeometry || Object.keys(source.morphAttributes).length) {
+    return source.clone().deleteAttribute('color');
+  }
+  const geometry = new THREE.BufferGeometry();
+  if (source.index) geometry.setIndex(batchAttribute(THREE, source.index));
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    if (name !== 'color') geometry.setAttribute(name, batchAttribute(THREE, attribute));
+  }
+  for (const group of source.groups) geometry.addGroup(group.start, group.count, group.materialIndex);
+  geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
+  return geometry;
+}
+
 export function createSharedSolidBatches(THREE, meshes, { castShadow = false } = {}) {
   const groups = new Map();
   const uniqueMeshes = [];
@@ -130,8 +151,7 @@ export function createSharedSolidBatches(THREE, meshes, { castShadow = false } =
       uniqueMeshes.push(...group);
       continue;
     }
-    const geometry = sourceGeometry.clone();
-    geometry.deleteAttribute('color');
+    const geometry = solidBatchGeometry(THREE, sourceGeometry);
     const material = group[0].material.clone();
     material.color.set(0xffffff);
     material.emissive?.setHex(0);

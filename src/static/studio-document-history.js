@@ -34,11 +34,19 @@ function parsedSnapshot(value) {
   return parsed;
 }
 
+const validatedSnapshots = new WeakMap();
+
+function validatedEntry(entryLabel, snap) {
+  const result = { label: label(entryLabel), snap };
+  validatedSnapshots.set(result, snap);
+  return result;
+}
+
 function entry(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw historyError('entry must be an object.');
-  const normalized = { label: label(value.label), snap: value.snap };
-  parsedSnapshot(normalized.snap);
-  return normalized;
+  const snap = value.snap;
+  if (typeof snap !== 'string' || validatedSnapshots.get(value) !== snap) parsedSnapshot(snap);
+  return validatedEntry(value.label, snap);
 }
 
 function stacks(undoStack, redoStack) {
@@ -53,12 +61,12 @@ export function snapshotStudioDocument(document) {
   let snapshot;
   try { snapshot = JSON.stringify(document); }
   catch { throw historyError('document cannot be serialized.'); }
-  parsedSnapshot(snapshot);
+  if (snapshot?.[0] !== '{') throw historyError('entry snapshot must contain a document object.');
   return snapshot;
 }
 
 export function createStudioDocumentHistoryEntry(entryLabel, document) {
-  return { label: label(entryLabel), snap: snapshotStudioDocument(document) };
+  return validatedEntry(entryLabel, snapshotStudioDocument(document));
 }
 
 export function studioDocumentHistoryEntryBytes(value) {

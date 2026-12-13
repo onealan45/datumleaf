@@ -9954,6 +9954,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
     }
     const edges = [];
     const edgeMesh = shape.meshEdges({ getEdgeId: edgeDisplayId });
+    const edgePoints = Float32Array.from(edgeMesh.lines);
     const byHash = new Map();
     for (const edge of shapeEdges) {
       const hash = edgeDisplayId(edge);
@@ -9992,7 +9993,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
       const edge = matches[0];
       const name = wireNames.getEdgeName(edge);
       edges.push({
-        points: Float32Array.from(edgeMesh.lines.slice(group.start * 3, (group.start + group.count) * 3)),
+        points: edgePoints.subarray(group.start * 3, (group.start + group.count) * 3),
         sig: edgeSignature(edge),
         ...(name ? { name } : {}),
       });
@@ -10066,7 +10067,8 @@ function serializeShape(shape, nameTable = null, options = {}) {
     }
     boundingBox = shape.boundingBox;
     const bounds = boundingBox?.bounds ?? null;
-    const transfer = [vertices.buffer, triangles.buffer, ...edges.map((edge) => edge.points.buffer)];
+    const transfer = [vertices.buffer, triangles.buffer];
+    if (edges.length) transfer.push(edgePoints.buffer);
     if (normals) transfer.push(normals.buffer);
     return {
       mesh: {

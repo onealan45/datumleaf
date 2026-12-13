@@ -3872,6 +3872,23 @@
     return entry?._runtimeBodyId || entry?.owner?.id;
   }
 
+  function v6TopologyFace(face, bodyId, publicBodyId) {
+    const signature = { kind: 'face', ...deepCopy(face.sig) };
+    return {
+      owner: { kind: 'body', id: publicBodyId },
+      stableId: v6InteractionTools.cadUiTopologyStableId(face.name, 'face:' + String(face.faceId)),
+      topologySignature: signature,
+      expectedGeometry: face.geomType === 'PLANE' ? 'plane'
+        : (face.geomType === 'CYLINDRE' || face.geomType === 'CYLINDER') ? 'cylinder'
+          : face.geomType === 'CONE' ? 'cone'
+            : face.geomType === 'SPHERE' ? 'sphere'
+              : 'other',
+      _topologyName: topologyNameOf(face),
+      _runtimeBodyId: bodyId,
+      _faceId: face.faceId,
+    };
+  }
+
   function v6TopologyInventory(bodyScope = null) {
     if (v6TopologyCache) return bodyScope ? v6TopologyCache.filter(entry => bodyScope.has(entry.owner.id)) : v6TopologyCache;
     const items = [];
@@ -3882,20 +3899,7 @@
         : bodyId;
       if (bodyScope && !bodyScope.has(publicBodyId)) continue;
       for (const face of mesh.userData.topologyFaces || []) {
-        const signature = { kind: 'face', ...deepCopy(face.sig) };
-        items.push({
-          owner: { kind: 'body', id: publicBodyId },
-          stableId: v6InteractionTools.cadUiTopologyStableId(face.name, 'face:' + String(face.faceId)),
-          topologySignature: signature,
-          expectedGeometry: face.geomType === 'PLANE' ? 'plane'
-            : (face.geomType === 'CYLINDRE' || face.geomType === 'CYLINDER') ? 'cylinder'
-              : face.geomType === 'CONE' ? 'cone'
-                : face.geomType === 'SPHERE' ? 'sphere'
-                  : 'other',
-          _topologyName: topologyNameOf(face),
-          _runtimeBodyId: bodyId,
-          _faceId: face.faceId,
-        });
+        items.push(v6TopologyFace(face, bodyId, publicBodyId));
       }
     }
     for (const line of edgeLines) {
@@ -5013,7 +5017,7 @@
       found = true;
     };
     const addFace = (match) => {
-      const range = faceRanges.find((entry) => entry.bodyId === v6TopologyRuntimeBodyId(match) && entry.faceId === match._faceId);
+      const range = rangeForFace(v6TopologyRuntimeBodyId(match), match._faceId);
       const mesh = range?.mesh;
       const position = mesh?.geometry?.getAttribute?.('position');
       const index = mesh?.geometry?.getIndex?.();
@@ -5033,7 +5037,8 @@
         addPoint([position.getX(vertexIndex), position.getY(vertexIndex), position.getZ(vertexIndex)], line);
       }
     };
-    const topology = v6TopologyInventory();
+    const owners = new Set(selection.map((ref) => ref.owner?.id).filter(Boolean));
+    const topology = owners.size ? v6TopologyInventory(owners) : [];
     for (const ref of selection) {
       if (ref.owner) {
         const match = topology.find((candidate) => v6TopologySelectionMatches(candidate, ref));
@@ -9045,9 +9050,8 @@
       const query = args.query;
       const topologyKind = query.topologyKind;
       const bodyId = query.bodyId;
-      const candidates = v6PublicTopologyInventory().filter((entry) =>
-        (!topologyKind || entry.topologySignature.kind === topologyKind) &&
-        (!bodyId || entry.owner.id === bodyId));
+      const candidates = v6PublicTopologyInventory(bodyId ? new Set([bodyId]) : null)
+        .filter((entry) => !topologyKind || entry.topologySignature.kind === topologyKind);
       const offset = Math.max(0, Number.isInteger(query.offset) ? query.offset : 0);
       const limit = Math.max(1, Math.min(1000, Number.isInteger(query.limit) ? query.limit : 250));
       return {
@@ -9429,8 +9433,12 @@
     const previous = doc;
     let replacement;
     try {
-      doc = normalizeDoc(JSON.parse(snap));
-      replacement = mutate();
+      if (typeof mutate === 'function') {
+        doc = normalizeDoc(JSON.parse(snap));
+        replacement = mutate();
+      } else {
+        replacement = mutate;
+      }
       doc = normalizeDoc(replacement || doc);
     } catch (err) {
       doc = previous;
@@ -9508,7 +9516,7 @@
       operations,
       metadata: { actor: 'human', clientLabel: 'Studio UI' },
     });
-    commit(label, () => applied.project, { actor: 'human', transactionId });
+    commit(label, applied.project, { actor: 'human', transactionId });
     return applied;
   }
 
@@ -12239,9 +12247,7 @@
   function bodyTopologyChoices(bodyId, kind, stored = []) {
     const runtimeBodyId = v6RuntimeBodyIdForDocumentBody(bodyId);
     const current = kind === 'face'
-      ? [...faceByHash.values()]
-          .filter((entry) => entry.bodyId === runtimeBodyId)
-          .map(topologyReferenceForLive)
+      ? Array.from(displayFaces(bodyMeshes.get(runtimeBodyId))?.planarFaces.values() || [], topologyReferenceForLive)
           .filter(Boolean)
       : edgeLines
           .filter((line) => line.userData.bodyId === runtimeBodyId)
@@ -12609,7 +12615,7 @@
     mateReferenceHighlight = null;
     const option = v5Dialog.__assemblyReferences?.find((entry) => entry.id === value);
     if (!option?.preview) return;
-    const range = faceRanges.find((entry) => entry.bodyId === option.preview.bodyId && entry.faceId === option.preview.faceId);
+    const range = rangeForFace(option.preview.bodyId, option.preview.faceId);
     mateReferenceHighlight = buildFaceHighlight(range, 0x3ca8f0, 0.72);
     if (mateReferenceHighlight && range?.mesh) {
       mateReferenceHighlight.matrix.copy(range.mesh.matrix);
@@ -14241,8 +14247,7 @@
       entry.owner?.kind === 'body' && entry.owner.id === bodyId &&
       entry.topologySignature?.kind === 'face' && entry.expectedGeometry === 'plane' &&
       entry._topologyName === topologyNameOf(reference));
-    const range = live && faceRanges.find((entry) =>
-      entry.bodyId === v6TopologyRuntimeBodyId(live) && entry.faceId === live._faceId);
+    const range = live && rangeForFace(v6TopologyRuntimeBodyId(live), live._faceId);
     if (!range) return false;
     const signature = topologySigOf(reference);
     const center = new THREE.Vector3(...signature.p);
@@ -14962,10 +14967,9 @@
   let edgeLines = [];
   let cosmeticThreadLines = [];
   let solidMesh = null;
-  let faceRanges = [];
-  let faceByHash = new Map();
   let bodyMeshes = new Map();
   let bodyTemplateCache = new Map();
+  const facesByGeometry = new WeakMap();
   let sectionCapObjects = [];
   let sectionCapFingerprint = null;
   let sceneBatchFingerprint = null;
@@ -15395,6 +15399,18 @@
     }
   }
 
+  function displayGeometry(mesh) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(mesh.vertices, 3));
+    if (mesh.normals) geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+    geometry.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
+    if (!mesh.normals) geometry.computeVertexNormals();
+    const planarFaces = new Map();
+    for (const face of mesh.planarFaces || []) planarFaces.set(face.faceId, face);
+    facesByGeometry.set(geometry, { faceGroups: mesh.faceGroups || [], planarFaces });
+    return geometry;
+  }
+
   function setMeshData(mesh) {
     v6TopologyCache = null;
     clearV6SelectionOverlays();
@@ -15414,8 +15430,6 @@
     edgeLines = [];
     solidMesh = null;
     bodyMeshes = new Map();
-    faceRanges = [];
-    faceByHash = new Map();
     for (const template of bodyTemplateCache.values()) {
       geometries.add(template.geometry);
       if (template.edgeGeometry) geometries.add(template.edgeGeometry);
@@ -15428,17 +15442,8 @@
       for (const preview of draftPreviews) partGroup.add(preview);
       return;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(mesh.vertices, 3));
-    if (mesh.normals) geo.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
-    geo.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
-    if (!mesh.normals) geo.computeVertexNormals();
-    solidMesh = new THREE.Mesh(geo, MAT);
+    solidMesh = new THREE.Mesh(displayGeometry(mesh), MAT);
     partGroup.add(solidMesh);
-    for (const g of mesh.faceGroups || []) {
-      faceRanges.push({ t0: g.start / 3, t1: (g.start + g.count) / 3, faceId: g.faceId });
-    }
-    for (const face of mesh.planarFaces || []) faceByHash.set(face.faceId, face);
     const edges = edgeBatch(mesh.edges || []);
     if (edges.entries.length) {
       const line = new THREE.LineSegments(edges.geometry, EDGE_MAT.clone());
@@ -15689,13 +15694,13 @@
       requestSceneRender();
       return;
     }
-    const topology = v6TopologyInventory();
+    const topology = v6TopologyInventory(new Set(selectedTopology.map((ref) => ref.owner.id)));
     for (const ref of selectedTopology) {
       const match = topology.find((entry) => v6TopologySelectionMatches(entry, ref));
       if (!match) continue;
       const runtimeBodyId = v6TopologyRuntimeBodyId(match);
       if (match.topologySignature.kind === 'face') {
-        const range = faceRanges.find((entry) => entry.bodyId === runtimeBodyId && entry.faceId === match._faceId);
+        const range = rangeForFace(runtimeBodyId, match._faceId);
         const overlay = buildFaceHighlight(range, 0x2ea8ff, 0.62);
         if (overlay && range?.mesh) {
           overlay.material.clippingPlanes = v6SelectionClippingPlanes(runtimeBodyId);
@@ -15953,16 +15958,10 @@
     const nextLines = [];
     solidMesh = null;
     const nextMeshes = new Map();
-    faceRanges = [];
-    faceByHash = new Map();
     for (const bodyResult of bodies.filter((entry) => entry.mesh)) {
       const mesh = bodyResult.mesh;
       const sourceKey = bodyResult.renderSourceKey || bodyResult.sourceKey || bodyResult.sourceBodyId || bodyResult.bodyId;
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(mesh.vertices, 3));
-      if (mesh.normals) geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new THREE.BufferAttribute(mesh.triangles, 1));
-      if (!mesh.normals) geometry.computeVertexNormals();
+      const geometry = displayGeometry(mesh);
       const edges = edgeBatch(mesh.edges || []);
       const previous = bodyTemplateCache.get(sourceKey);
       if (previous) {
@@ -15970,7 +15969,7 @@
         previous.edgeGeometry?.dispose();
       }
       bodyTemplateCache.set(sourceKey, {
-        geometry, faceGroups: mesh.faceGroups || [], planarFaces: mesh.planarFaces || [],
+        geometry,
         topologyFaces: mesh.topologyFaces || [], edgeGeometry: edges.geometry, edgeEntries: edges.entries,
         topologyVertices: mesh.topologyVertices || [],
       });
@@ -15997,12 +15996,6 @@
       shaded.matrixAutoUpdate = false;
       if (shaded.parent !== partGroup) partGroup.add(shaded);
       nextMeshes.set(bodyResult.bodyId, shaded);
-      for (const group of template.faceGroups) {
-        faceRanges.push({ t0: group.start / 3, t1: (group.start + group.count) / 3, faceId: group.faceId, bodyId: bodyResult.bodyId, mesh: shaded });
-      }
-      for (const face of template.planarFaces) {
-        faceByHash.set(bodyResult.bodyId + ':' + face.faceId, { ...face, bodyId: bodyResult.bodyId });
-      }
       if (template.edgeEntries.length) {
         const line = previousLinesByBody.get(bodyResult.bodyId) || new THREE.LineSegments(template.edgeGeometry, EDGE_MAT.clone());
         line.geometry = template.edgeGeometry;
@@ -16038,10 +16031,43 @@
     for (const preview of draftPreviews) if (preview.parent !== partGroup) partGroup.add(preview);
   }
 
-  const faceForRange = (range) => range && faceByHash.get(range.bodyId ? range.bodyId + ':' + range.faceId : range.faceId);
-  const rangeForHit = (hit) => hit && faceRanges.find((range) =>
-    (!range.mesh || range.mesh === hit.object) && hit.faceIndex >= range.t0 && hit.faceIndex < range.t1,
-  );
+  const displayFaces = (mesh) => facesByGeometry.get(mesh?.geometry);
+
+  function faceRange(mesh, group) {
+    return group && { mesh, bodyId: mesh.userData.bodyId, faceId: group.faceId,
+      t0: group.start / 3, t1: (group.start + group.count) / 3 };
+  }
+
+  function rangeForFace(bodyId, faceId) {
+    const mesh = bodyMeshes.get(bodyId);
+    return faceRange(mesh, displayFaces(mesh)?.faceGroups.find((group) => group.faceId === faceId));
+  }
+
+  function rangeForHit(hit) {
+    if (!hit) return;
+    const mesh = hit.object;
+    const offset = hit.faceIndex * 3;
+    return faceRange(mesh, displayFaces(mesh)?.faceGroups.find((group) =>
+      offset >= group.start && offset < group.start + group.count));
+  }
+
+  const faceForRange = (range) => range && displayFaces(range.mesh).planarFaces.get(range.faceId);
+
+  function planarRangesForMesh(mesh) {
+    if (!mesh) return [];
+    const { faceGroups, planarFaces } = displayFaces(mesh);
+    return faceGroups.filter((group) => planarFaces.has(group.faceId)).map((group) => faceRange(mesh, group));
+  }
+
+  function displayMeshes() {
+    return bodyMeshes.size ? bodyMeshes.values() : solidMesh ? [solidMesh] : [];
+  }
+
+  function planarFaceCount() {
+    let total = 0;
+    for (const mesh of displayMeshes()) total += displayFaces(mesh).planarFaces.size;
+    return total;
+  }
 
   function renderDatums() {
     const tree = $('bw-datum-tree');
@@ -21589,7 +21615,7 @@
       }
       const ref = entities[0];
       const match = v6TopologyInventory().find((entry) => v6TopologySelectionMatches(entry, ref));
-      const range = match && faceRanges.find((entry) => entry.bodyId === v6TopologyRuntimeBodyId(match) && entry.faceId === match._faceId);
+      const range = match && rangeForFace(v6TopologyRuntimeBodyId(match), match._faceId);
       const face = faceForRange(range);
       if (!face) return false;
       feature.onFace = v6StoredTopologyReference(ref);
@@ -24546,14 +24572,14 @@
       exactBodyMeshes: bodyMeshes.size, exactEdgeLines: edgeLines.length }),
     topologyBodyIds: () => ({
       edges: [...new Set(edgeLines.map((line) => line.userData.bodyId).filter(Boolean))],
-      faces: [...new Set([...faceByHash.values()].map((face) => face.bodyId).filter(Boolean))],
+      faces: [...bodyMeshes.values()].filter((mesh) => displayFaces(mesh).planarFaces.size).map((mesh) => mesh.userData.bodyId),
     }),
     triCount: () => {
-      const meshes = bodyMeshes.size ? [...bodyMeshes.values()] : solidMesh ? [solidMesh] : [];
-      return meshes.reduce((total, mesh) => {
-        const geometry = mesh.geometry;
-        return total + (geometry.getIndex() ? geometry.getIndex().count / 3 : geometry.getAttribute('position').count / 3);
-      }, 0);
+      let total = 0;
+      for (const { geometry } of displayMeshes()) {
+        total += geometry.getIndex() ? geometry.getIndex().count / 3 : geometry.getAttribute('position').count / 3;
+      }
+      return total;
     },
     pressPullPreviewTriangles: () => sketch.previewTriangles(),
     pickAt: (fx, fy) => {
@@ -24568,7 +24594,7 @@
     pickCycleState: () => picker.cycleStateForTest(),
     pickedEdgeSignatures: () => edgeLines.flatMap((line) =>
       edgeSignaturesForLine(line).filter((signature) => line.userData.pickedSignatures?.has(edgeSignatureKey(signature)))),
-    faces: () => faceByHash.size,
+    faces: planarFaceCount,
     ndcOfOrigin: () => {
       const v = new THREE.Vector3(0, 5, 0).project(camera);
       return [v.x, v.y];
@@ -24580,8 +24606,15 @@
       return hit ? { faceIndex: hit.faceIndex, dist: Math.round(hit.distance) } : null;
     },
     pickFace: (i) => {
-      const face = [...faceByHash.values()][i];
-      return face ? faceSig(face) : null;
+      for (const mesh of displayMeshes()) {
+        const faces = displayFaces(mesh).planarFaces;
+        if (i < faces.size) {
+          for (const face of faces.values()) if (i-- === 0) return faceSig(face);
+          return null;
+        }
+        i -= faces.size;
+      }
+      return null;
     },
     pickSigs: (n) => {
       const out = [];
@@ -24651,11 +24684,12 @@
     const picked = new Map();
 
     const targetBodyId = () => feature?.resultPolicy?.targetBodyIds?.[0] || selectedBodyId || null;
-    const planarRanges = () => faceRanges.filter((range) =>
-      (!targetBodyId() || range.bodyId === targetBodyId()) && faceForRange(range));
+    const planarRanges = () => targetBodyId()
+      ? planarRangesForMesh(bodyMeshes.get(targetBodyId()))
+      : [...bodyMeshes.values()].flatMap(planarRangesForMesh);
 
     function open(f) {
-      if (!bodyMeshes.size || !faceByHash.size) return say('Build something first — Shell hollows an existing part.');
+      if (!bodyMeshes.size || !planarFaceCount()) return say('Build something first — Shell hollows an existing part.');
       openerEl = document.activeElement;
       currentOpType = 'shell';
       touched = false;
@@ -24795,8 +24829,7 @@
         const match = v6TopologyInventory().find((entry) =>
           entry.topologySignature?.kind === 'face' &&
           v6TopologySelectionMatches(entry, ref));
-        const range = match && faceRanges.find((entry) =>
-          entry.bodyId === v6TopologyRuntimeBodyId(match) && entry.faceId === match._faceId);
+        const range = match && rangeForFace(v6TopologyRuntimeBodyId(match), match._faceId);
         if (!range || !faceForRange(range)) return false;
         matches.push(range);
       }
@@ -24940,7 +24973,7 @@
     $('bw-face-base').addEventListener('click', useBasePlane);
     $('bw-face-cancel').addEventListener('click', () => close(false));
 
-    const planarRanges = () => faceRanges.filter((range) => (!range.mesh || range.mesh === solidMesh) && faceForRange(range));
+    const planarRanges = () => planarRangesForMesh(solidMesh);
     function clearHighlight() {
       dropHighlight(highlight);
       highlight = null;
@@ -25499,8 +25532,9 @@
       if (occurrenceId) ref = { kind: 'occurrence', id: occurrenceId };
     } else if (selectionFilter === 'face') {
       const range = rangeForHit(hit);
-      ref = range && v6TopologyInventory().find((entry) =>
-        entry.topologySignature.kind === 'face' && entry._runtimeBodyId === runtimeBodyId && entry._faceId === range.faceId);
+      const face = range && hit.object.userData.topologyFaces.find((entry) => entry.faceId === range.faceId);
+      const owner = hit.object.userData.editContextRole === 'active' ? result?.sourceBodyId || runtimeBodyId : runtimeBodyId;
+      if (face) ref = v6TopologyFace(face, runtimeBodyId, owner);
     } else if (selectionFilter === 'edge') {
       const signature = edgeSignatureForHit(hit);
       ref = signature && v6TopologyInventory().find((entry) =>
@@ -25582,7 +25616,7 @@
     const candidates = [];
     if (selectionFilter === 'face') {
       for (const entry of v6TopologyInventory().filter((item) => item.topologySignature.kind === 'face')) {
-        const range = faceRanges.find((item) => item.bodyId === entry._runtimeBodyId && item.faceId === entry._faceId);
+        const range = rangeForFace(entry._runtimeBodyId, entry._faceId);
         const bounds = screenBoundsForRange(range);
         if (bounds) candidates.push({ key: v6SelectionRefKey(entry), ref: publicSelectionRef(entry), bounds });
       }
@@ -25969,7 +26003,9 @@
   $('bw-clear-cancel')?.addEventListener('click', closeClearDecision);
   $('bw-clear-confirm')?.addEventListener('click', () => {
     closeDecision(clearDecision);
-    commitHumanOperations('Clear part', [{ kind: 'project.clear', input: {} }]);
+    commit('Clear part', agentTools.clearedStudioProject(doc), {
+      actor: 'human', transactionId: 'human-' + (crypto.randomUUID?.() || newId() + '-' + Date.now()),
+    });
     requestAnimationFrame(focusActiveWorkspace);
   });
   clearDecision?.addEventListener('cancel', (event) => {
@@ -27362,7 +27398,7 @@
       : null;
     if (support) {
       const match = v6TopologyInventory().find((entry) => v6TopologySelectionMatches(entry, support));
-      const range = match && faceRanges.find((entry) => entry.bodyId === v6TopologyRuntimeBodyId(match) && entry.faceId === match._faceId);
+      const range = match && rangeForFace(v6TopologyRuntimeBodyId(match), match._faceId);
       const face = faceForRange(range);
       if (face) {
         draft.onFace = v6StoredTopologyReference(support);
@@ -27376,7 +27412,7 @@
         return;
       }
     }
-    if (!forceNewBody && (type === 'extrude' || type === 'cut') && solidMesh && faceByHash.size) facePick.open(draft);
+    if (!forceNewBody && (type === 'extrude' || type === 'cut') && solidMesh && planarFaceCount()) facePick.open(draft);
     else sketch.open(draft);
   }
 

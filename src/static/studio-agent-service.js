@@ -2136,6 +2136,16 @@ function assertNoDerivedDrawingViewsForAssemblyRoot(project) {
   }
 }
 
+export function clearedStudioProject(project) {
+  const cleared = createEmptyStudioV5PartProject({
+    projectId: project.projectId, name: project.name, units: project.units,
+  });
+  cleared.materials = clone(project.materials || []);
+  cleared.resources = clone(project.resources || []);
+  if (project.extensions) cleared.extensions = clone(project.extensions);
+  return cleared;
+}
+
 function applyOperation(project, operation, aliases, effects) {
   const op = assertRecord(operation, 'operation');
   const kind = assertText(op.kind, 'operation.kind');
@@ -2290,15 +2300,7 @@ function applyOperation(project, operation, aliases, effects) {
     if (input.units !== 'mm' && input.units !== 'in') fail('INVALID_UNITS', 'Project units must be "mm" or "in".');
     candidate.units = input.units;
   } else if (kind === 'project.clear') {
-    const cleared = createEmptyStudioV5PartProject({
-      projectId: candidate.projectId,
-      name: candidate.name,
-      units: candidate.units,
-    });
-    cleared.materials = clone(candidate.materials || []);
-    cleared.resources = clone(candidate.resources || []);
-    if (candidate.extensions) cleared.extensions = clone(candidate.extensions);
-    candidate = cleared;
+    candidate = clearedStudioProject(candidate);
   } else if (kind === 'parameter.create') {
     const owner = parameterOwner(candidate, input.partId && resolveReference(input.partId, aliases, 'operation.input.partId'));
     const parameter = {

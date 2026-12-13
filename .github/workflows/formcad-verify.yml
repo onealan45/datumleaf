@@ -210,6 +210,9 @@ jobs:
           FORMCAD_CHANNEL: ${{ matrix.channel }}
         run: |
           $env:CHROME_PATH = $env:FORMCAD_BROWSER_PATH
+          $env:FORMCAD_CHROMIUM = $env:FORMCAD_BROWSER_PATH
+          node --test scripts/static-batch-ownership.test.mjs scripts/offline-shared-faces.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-clear-resources.mjs --channel $env:FORMCAD_CHANNEL --software
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/offline-local-exact-cache.mjs
