@@ -25,7 +25,11 @@ async function launch(userDataDir = profile) {
   page.setDefaultTimeout(45000);
   page.on('pageerror', error => failures.push(String(error)));
   await page.goto(pathToFileURL(html).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle');
+  await page.waitForFunction(() => {
+    const studio = window.__bwStudio;
+    return Number.isFinite(window.__bwStudioShell?.welcomeReadyAt) && studio?.mode().kind === 'idle'
+      && studio.documentRevision() > 0 && studio.appliedRevision() === studio.documentRevision();
+  });
 }
 
 async function clear() {
@@ -38,7 +42,8 @@ async function clear() {
 async function open(input, select = false) {
   const revision = await page.evaluate(() => window.__bwStudio.documentRevision());
   await page.locator('#bw-open-file').setInputFiles({ name: 'same-name.mcad', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(input)) });
-  await page.waitForFunction(revision => window.__bwStudio.documentRevision() > revision, revision);
+  await page.waitForFunction(({ revision, id }) => window.__bwStudio.documentRevision() > revision
+    && window.__bwStudio.projectId() === id, { revision, id: (input.document || input).projectId });
   if (input.preview) {
     await page.waitForFunction(() => window.__bwStudio.geometryReadiness().mode === 'lightweight');
     assert.equal(await page.evaluate(() => window.__bwStudio.kernelWorkerActive()), false);
