@@ -145,6 +145,34 @@ try {
   assert(await blocked.locator('#bw-undo').isEnabled());
   await blocked.close();
   report.checks.push('preserve unsaved edits when recovery is unavailable');
+  const controls = await browser.newPage({offline:true, viewport:{width:1366,height:768}});
+  controls.on('pageerror', error => report.errors.push(error.message));
+  await controls.goto(url);
+  await controls.waitForFunction(() => window.__bwStudio?.appliedRevision() > 0 && window.__bwStudio.mode().kind === 'idle');
+  await controls.locator('#bw-param-add').click();
+  const name = controls.locator('[data-pname="0"]');
+  await name.fill('height');
+  await name.press('Tab');
+  await controls.keyboard.type('8');
+  await controls.keyboard.press('Tab');
+  await controls.waitForFunction(() => JSON.parse(window.__bwStudio.docJson()).parameters.some(p => p.name === 'height' && p.value === 8));
+  await controls.locator('#bw-open-file').setInputFiles(resolve('examples/sheet-metal-enclosure.mcad'));
+  const edit = controls.locator('#bw-history button[data-edit]');
+  await controls.waitForFunction(() => window.__bwStudio.renderBodyCount() > 0 && window.__bwStudio.mode().kind === 'idle');
+  for (const [index,kind] of [[1,'corner-relief'],[0,'base-flange'],[5,'edge-flange']]) {
+    await edit.nth(index).click();
+    assert.equal(await controls.locator('#bw-sheet-metal-kind').inputValue(),kind);
+    assert.equal(await controls.locator('[data-sheet-metal-fields]:visible').count(),index === 1 ? 0 : 1);
+    if (index === 1) {
+      await controls.locator('#bw-sheet-metal [name="name"]').fill('避讓 1');
+      await controls.locator('#bw-sheet-metal-apply').click();
+      await controls.locator('#bw-sheet-metal').waitFor({state:'hidden'});
+      await controls.waitForFunction(() => JSON.parse(window.__bwStudio.docJson()).partDefinitions[0].features[1].name === '避讓 1');
+    } else await controls.keyboard.press('Escape');
+  }
+  assert.doesNotMatch(await controls.locator('#bw-history').innerText(),/undefined mm/);
+  await controls.close();
+  report.checks.push('parameter focus and derived sheet feature editing');
   assert.deepEqual(report.errors,[]);
   report.ok=true;
 } catch(error) {

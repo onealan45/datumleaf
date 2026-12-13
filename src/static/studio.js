@@ -1766,7 +1766,9 @@
   function renderFooterSelectionAndConstraints() {
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const count = v6SemanticSelection.length || Number(Boolean(primaryV6EntitySelection()));
-    const selection = setFooterText('bw-status-selection', chinese ? '已選取 ' + count + ' 項' : count + ' selected');
+    const checked = exportBodyIds.size;
+    const selection = setFooterText('bw-status-selection', (chinese ? '已選取 ' + count + ' 項' : count + ' selected')
+      + (checked ? (chinese ? ' · 比對／匯出 ' : ' · Compare/export ') + checked : ''));
     if (selection) selection.dataset.count = String(count);
     const pill = $('bw-sk-dof'), element = $('bw-status-constraints');
     if (!element) return;
@@ -7567,6 +7569,7 @@
     renderBodies();
     renderBodyPatterns();
     renderAssemblyTree();
+    renderFooterSelectionAndConstraints();
     return {
       selected,
       bodyIds: [...bodyIds].sort(),
@@ -10160,11 +10163,22 @@
     return WELDMENT_TREATMENT_LABELS[recipe?.kind] || 'Structural treatment';
   }
 
+  const sheetLabels = { 'base-flange': 'Base flange', 'edge-flange': 'Edge flange', 'corner-relief': 'Corner relief', 'flat-pattern': 'Flat pattern' };
+
+  function sheetDimensions(recipe) {
+    switch (recipe.kind) {
+      case 'base-flange': return recipe.thickness + ' mm · R' + recipe.bendRadius + ' · K ' + recipe.kFactor;
+      case 'edge-flange': return recipe.flangeLength + ' mm · ' + recipe.bendAngleDegrees + '° · R' + recipe.bendRadius;
+      case 'corner-relief': return recipe.reliefSize + ' mm · ' + (offlineEdition && document.documentElement.lang !== 'en' ? '角落 ' : 'Corner ') + (recipe.cornerIndex + 1);
+      default: return offlineEdition && document.documentElement.lang !== 'en' ? '依基板與折彎展開' : 'Developed from base and bends';
+    }
+  }
+
   function featureDisplayLabel(feature) {
     if (feature?.extensions?.weldBead) return 'Fillet weld bead';
     if (feature?.extensions?.weldmentTreatment) return weldmentTreatmentLabel(feature.extensions.weldmentTreatment);
     if (feature?.extensions?.structuralMember) return 'Structural member';
-    if (feature?.extensions?.sheetMetal) return feature.extensions.sheetMetal.kind === 'edge-flange' ? 'Edge flange' : 'Base flange';
+    if (feature?.extensions?.sheetMetal) return sheetLabels[feature.extensions.sheetMetal.kind] || 'Sheet metal';
     if (feature?.extensions?.holeWizard) return 'Hole Wizard';
     if (feature?.extensions?.thread) return 'Thread';
     if (feature?.type === 'direct-edit') return DIRECT_EDIT_LABELS[feature.operation] || 'Direct edit';
@@ -10348,7 +10362,7 @@
   }
 
   function renderSheetMetalKind() {
-    const kind = sheetMetalKind?.value === 'edge-flange' ? 'edge-flange' : 'base-flange';
+    const kind = sheetMetalKind?.value;
     for (const fieldset of sheetMetalForm?.querySelectorAll('[data-sheet-metal-fields]') || []) {
       const active = fieldset.dataset.sheetMetalFields === kind;
       fieldset.hidden = !active;
@@ -10400,11 +10414,13 @@
         } else {
           $('bw-sheet-metal-summary').textContent = '';
         }
-      } else {
+      } else if (sheetMetalKind?.value === 'base-flange') {
         const thickness = Number(sheetMetalForm.elements.namedItem('thickness')?.value);
         $('bw-sheet-metal-summary').textContent = Number.isFinite(thickness) && thickness > 0
           ? 'Flat sheet · one exact prism of the closed profile · thickness ' + thickness + ' mm'
           : '';
+      } else {
+        $('bw-sheet-metal-summary').textContent = 'Derived geometry. Only the feature name is editable.';
       }
       sheetMetalError.textContent = '';
     } catch (error) {
@@ -10441,6 +10457,14 @@
       }
       sheetMetalDialog.dataset.featureId = existing?.id || '';
       sheetMetalForm.elements.namedItem('name').value = existing?.name || 'Base flange';
+      sheetMetalKind.querySelector('option[disabled]')?.remove();
+      const derived = recipe?.kind === 'corner-relief' || recipe?.kind === 'flat-pattern';
+      if (derived) {
+        const option = new Option(sheetLabels[recipe.kind], recipe.kind);
+        option.disabled = true;
+        sheetMetalKind.add(option);
+      }
+      $('bw-sheet-metal-summary').nextElementSibling.hidden = derived;
       sheetMetalKind.value = recipe?.kind || 'base-flange';
       sheetMetalKind.disabled = Boolean(existing);
       if (recipe?.kind === 'edge-flange') {
@@ -10464,8 +10488,8 @@
         const element = sheetMetalForm.elements.namedItem(name);
         if (element) element.disabled = Boolean(existing);
       }
-      $('bw-sheet-metal-title').textContent = existing ? 'Edit sheet metal flange' : 'Sheet metal flange';
-      $('bw-sheet-metal-apply').textContent = existing ? 'Update flange' : 'Create flange';
+      $('bw-sheet-metal-title').textContent = derived ? sheetLabels[recipe.kind] : existing ? 'Edit sheet metal flange' : 'Sheet metal flange';
+      $('bw-sheet-metal-apply').textContent = derived ? 'Update name' : existing ? 'Update flange' : 'Create flange';
       renderSheetMetalKind();
       if (typeof sheetMetalDialog.showModal === 'function') sheetMetalDialog.showModal();
       else sheetMetalDialog.setAttribute('open', '');
@@ -10496,7 +10520,7 @@
     event.preventDefault();
     try {
       const existingId = sheetMetalDialog.dataset.featureId || null;
-      const kind = sheetMetalKind.value === 'edge-flange' ? 'edge-flange' : 'base-flange';
+      const kind = sheetMetalKind.value;
       const name = sheetMetalForm.elements.namedItem('name').value;
       const literal = (fieldName) => {
         const value = Number(sheetMetalForm.elements.namedItem(fieldName).value);
@@ -10507,7 +10531,8 @@
       if (existingId) {
         const patch = kind === 'edge-flange'
           ? { name, bendRadius: literal('edgeBendRadius'), kFactor: literal('edgeKFactor'), flangeLength: literal('flangeLength'), bendAngleDegrees: literal('bendAngleDegrees') }
-          : { name, thickness: literal('thickness'), kFactor: literal('kFactor'), bendRadius: literal('bendRadius') };
+          : kind === 'base-flange' ? { name, thickness: literal('thickness'), kFactor: literal('kFactor'), bendRadius: literal('bendRadius') }
+          : { name };
         operation = { kind: 'sheetMetal.flange.update', input: { featureId: existingId, patch } };
       } else if (kind === 'edge-flange') {
         operation = {
@@ -13435,8 +13460,8 @@
     return mateId ? v5RuntimeTools.updateStudioV5AssemblyMate(candidate, mateId, mateInput) : v5RuntimeTools.createStudioV5AssemblyMate(candidate, mateInput);
   }
 
-  function inspectionResultsForSelection() {
-    if (exportBodyIds.size) return lastBodyResults.filter((entry) => exportBodyIds.has(entry.bodyId));
+  function inspectionResultsForSelection(includeChecked = true) {
+    if (includeChecked && exportBodyIds.size) return lastBodyResults.filter((entry) => exportBodyIds.has(entry.bodyId));
     if (v6SemanticSelection.length) {
       try {
         const scope = resolveArtifactBodyScope({ entities: currentV6Selections().map((entry) => entry.owner || entry) });
@@ -13576,13 +13601,22 @@
       renderMeasurementReferences();
     } else if (command === 'material') {
       candidate = v5InspectionTools.ensureStudioV5GenericMaterials(candidate);
-      const result = inspectionResultsForSelection()[0] || (lastBodyResults.length === 1 ? lastBodyResults[0] : null);
+      const targets = inspectionResultsForSelection(false);
+      if (!targets.length && exportBodyIds.size === 1) targets.push(...inspectionResultsForSelection());
+      if (!targets.length && lastBodyResults.length === 1) targets.push(lastBodyResults[0]);
+      if (targets.length !== 1) return say(offlineEdition && document.documentElement.lang !== 'en'
+        ? '請先單選要套用材質的實體。' : 'Select one body to assign its material.');
+      const result = targets[0];
       const partId = result?.occurrenceInstance?.definition?.partId || (candidate.rootDocument?.kind === 'part' ? candidate.rootDocument.partId : null);
       const sourceBodyId = result?.sourceBodyId || result?.bodyId;
       if (!partId || !sourceBodyId) return say('Select a component body before assigning a material.');
       v5Dialog.dataset.partId = partId;
       v5Dialog.dataset.sourceBodyId = sourceBodyId;
-      v5Fields.innerHTML = selectField('Generic editable material', 'materialId', candidate.materials, candidate.materials[0]?.id, true) +
+      const targetInstance = result.occurrenceInstance?.occurrenceId;
+      v5Dialog.dataset.occurrenceId = assembly?.occurrences.some(entry => entry.id === targetInstance) ? targetInstance : '';
+      const targetLabel = offlineEdition && document.documentElement.lang !== 'en' ? '套用材質至共用實體' : 'Apply material to body definition';
+      v5Fields.innerHTML = '<p class="is-wide">' + targetLabel + ' · ' + escapeHtml(result.bodyName || result.name || sourceBodyId) + '</p>' +
+        selectField('Generic editable material', 'materialId', candidate.materials, candidate.materials[0]?.id, true) +
         '<p class="is-wide">Density drives exact mass properties. Generic values remain explicitly editable placeholders.</p>';
     }
     v5Dialog.__candidate = candidate;
@@ -13846,6 +13880,9 @@
     }
   });
   v5Dialog?.addEventListener('cancel', (event) => { event.preventDefault(); closeV5Command(); });
+  v5Fields.addEventListener('input', () => {
+    if (v5Dialog.dataset.command === 'insert' || v5Dialog.dataset.command === 'replace') v5Error.textContent = '';
+  });
   $('bw-v5-command-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     v5Error.textContent = '';
@@ -14502,7 +14539,9 @@
   async function executeV5Inspection(inspectionMode) {
     if (!v5RuntimeTools.isStudioV5Project(doc)) throw new Error('Engineering inspection requires a schema-5 project.');
     const selected = inspectionMode === 'measurements' ? [] : inspectionResultsForSelection().map((entry) => entry.bodyId);
-    if (inspectionMode === 'clearance' && selected.length !== 2) throw new Error('Select exactly two bodies or one two-body subassembly for clearance.');
+    if (inspectionMode === 'clearance' && selected.length !== 2) throw new Error(offlineEdition && document.documentElement.lang !== 'en'
+      ? '請在模型樹勾選兩個實體，或選取含兩個實體的子組合件，再量測間隙。'
+      : 'Check two bodies in the model tree or select one two-body subassembly for clearance.');
     const sourceRevision = documentRevision;
     const sourceHash = v5RuntimeTools.studioV5CanonicalHash(doc);
     const options = {
@@ -14514,6 +14553,7 @@
     if (sourceRevision !== documentRevision || sourceHash !== v5RuntimeTools.studioV5CanonicalHash(doc)) {
       throw new Error('Inspection became stale after the project changed. Run it again.');
     }
+    if (inspectionMode === 'clearance' && !sameClearanceSelection(selected)) throw new Error('Selection changed. Check clearance again.');
     if (!response.inspection) throw new Error(response.errors?.[0]?.message || 'No inspection result was produced.');
     lastInspection = { ...response.inspection, errors: response.errors || [] };
     renderContext();
@@ -14529,7 +14569,7 @@
       const contactCount = result.pairs.filter((pair) => pair.state === 'contact').length;
       say(inspectionMode === 'interference' ? interferenceCount + ' interfering, ' + contactCount + ' touching.' : inspectionMode === 'clearance' ? 'Exact minimum clearance calculated.' : inspectionMode === 'measurements' ? result.measurementResults.length + ' saved measurement' + (result.measurementResults.length === 1 ? '' : 's') + ' evaluated.' : 'Mass and health updated for ' + count + ' bod' + (count === 1 ? 'y.' : 'ies.'));
     } catch (error) {
-      say('Inspection failed: ' + String(error?.message || error));
+      say((offlineEdition && document.documentElement.lang !== 'en' ? '檢查失敗 · ' : 'Inspection failed: ') + String(error?.message || error));
     }
   }
 
@@ -16563,9 +16603,9 @@
         const button = document.createElement('button');
         button.type = 'button'; button.dataset.patternInstanceAction = 'select'; button.textContent = result.bodyName;
         const exportLabel = document.createElement('label');
-        exportLabel.title = 'Select ' + result.bodyName + ' for export';
         const exportBox = document.createElement('input');
         exportBox.type = 'checkbox'; exportBox.dataset.bodyExport = result.bodyId; exportBox.checked = exportBodyIds.has(result.bodyId);
+        describeBodyCheck(exportBox, result.bodyName);
         exportLabel.appendChild(exportBox);
         const skip = document.createElement('button');
         skip.type = 'button'; skip.dataset.patternInstanceAction = 'skip'; skip.textContent = 'Skip';
@@ -16628,10 +16668,10 @@
       const button = document.createElement('button');
       button.type = 'button'; button.dataset.runtimeOccurrenceAction = 'select';
       button.textContent = results[0].bodyName.split(' / ').slice(0, -1).join(' / ') || results[0].bodyName;
-      const label = document.createElement('label'); label.title = 'Select component solids for export';
+      const label = document.createElement('label');
       const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.dataset.occurrenceExport = model.id;
       checkbox.checked = results.every(entry => exportBodyIds.has(entry.bodyId));
-      checkbox.setAttribute('aria-label', 'Select ' + (results[0].bodyName || model.id) + ' solids for export');
+      describeBodyCheck(checkbox, results[0].bodyName || model.id);
       label.appendChild(checkbox); row.append(button, label);
     } else if (model.kind === 'pattern') {
       row.className = 'assembly-pattern-row'; row.dataset.occurrencePatternId = model.id;
@@ -16997,12 +17037,11 @@
       action('rename', 'N', 'Rename body');
       action('suppress', body.suppressed ? 'R' : 'S', body.suppressed ? 'Restore body' : 'Suppress body');
       const exportLabel = document.createElement('label');
-      exportLabel.title = 'Include ' + body.name + ' in selected-body export';
       const exportBox = document.createElement('input');
       exportBox.type = 'checkbox';
       exportBox.dataset.bodyExport = body.id;
       exportBox.checked = exportBodyIds.has(body.id);
-      exportBox.setAttribute('aria-label', 'Select ' + body.name + ' for export');
+      describeBodyCheck(exportBox, body.name);
       exportLabel.appendChild(exportBox);
       actions.appendChild(exportLabel);
       action('delete', '×', 'Delete body and dependent features');
@@ -17116,12 +17155,30 @@
     noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
-  $('bw-bodies')?.addEventListener('change', (event) => {
+  function sameClearanceSelection(ids) {
+    const current = inspectionResultsForSelection();
+    return current.length === 2 && current.every(body => ids.includes(body.bodyId));
+  }
+
+  function refreshBodyChecks() {
+    if (lastInspection?.mode === 'clearance') lastInspection = null;
+    renderContext();
+  }
+
+  function describeBodyCheck(input, name) {
+    input.dataset.selectionName = name;
+    input.title = (offlineEdition && document.documentElement.lang !== 'en' ? '勾選以比對間隙或匯出 · ' : 'Check for clearance or export · ') + name;
+    input.setAttribute('aria-label', input.title);
+  }
+
+  function updateBodyCheck(event) {
     const checkbox = event.target.closest('[data-body-export]');
     if (!checkbox) return;
     if (checkbox.checked) exportBodyIds.add(checkbox.dataset.bodyExport);
     else exportBodyIds.delete(checkbox.dataset.bodyExport);
-  });
+    refreshBodyChecks();
+  }
+  $('bw-bodies')?.addEventListener('change', updateBodyCheck);
 
   $('bw-bodies')?.addEventListener('click', (event) => {
     const row = event.target.closest('[data-body-id]');
@@ -17439,10 +17496,7 @@
   });
 
   $('bw-pattern-tree')?.addEventListener('change', (event) => {
-    const checkbox = event.target.closest('[data-body-export]');
-    if (!checkbox) return;
-    if (checkbox.checked) exportBodyIds.add(checkbox.dataset.bodyExport);
-    else exportBodyIds.delete(checkbox.dataset.bodyExport);
+    updateBodyCheck(event);
   });
 
   async function materializePatternOccurrences(pattern, bodyIds, dissolve) {
@@ -17565,6 +17619,7 @@
       if (checkbox.checked) exportBodyIds.add(result.bodyId);
       else exportBodyIds.delete(result.bodyId);
     }
+    refreshBodyChecks();
   });
 
   $('bw-assembly-tree')?.addEventListener('dblclick', event => {
@@ -17771,8 +17826,9 @@
       const profileSummary = f.sketchId
         ? 'linked sketch · ' + (linkedSketch?.name || f.sketchId)
         : inlineShapeCount + ' shape' + (inlineShapeCount === 1 ? '' : 's');
-      const dims =
-        weldBead
+      const dims = f.extensions?.sheetMetal
+        ? sheetDimensions(f.extensions.sheetMetal)
+        : weldBead
           ? weldBead.sizeMm + ' mm equal-leg fillet · '
             + weldBead.supports.map((support) => structuralTreatmentMemberName(historyPart, support.memberId)).join(' ↔ ')
             + ' · ' + weldBead.process
@@ -18043,7 +18099,13 @@
       row.setAttribute('aria-label',
         `Preview parameter ${input.name ?? parameter.name} = ${input.value ?? parameter.value}`);
     }
-    wrap.querySelectorAll('[data-pname]').forEach((inp) =>
+    wrap.querySelectorAll('[data-pname]').forEach((inp) => {
+      inp.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        inp.blur();
+        wrap.querySelector('[data-pval="' + inp.dataset.pname + '"]')?.select();
+      });
       inp.addEventListener('change', () => {
         const name = inp.value.trim();
         const i = Number(inp.dataset.pname);
@@ -18061,8 +18123,8 @@
           kind: 'parameter.update',
           input: { ...parameterRowInput(rows[i]), name },
         }]);
-      }),
-    );
+      });
+    });
     wrap.querySelectorAll('[data-pval]').forEach((inp) =>
       inp.addEventListener('change', () => {
         const i = Number(inp.dataset.pval);
@@ -19202,6 +19264,15 @@
   $('bw-export-3mf')?.addEventListener('click', () => exportBlob('3mf'));
   $('bw-export-drawing')?.addEventListener('click', () => exportDrawing());
   $('bw-export-dxf')?.addEventListener('click', () => exportDrawingDxf());
+  function focusDrawingTable() {
+    requestAnimationFrame(() => {
+      if (!$('bw-drawing-pdf')?.open) return;
+      const ready = Boolean(currentDrawingBook());
+      $(ready ? 'bw-drawing-table-fieldset' : 'bw-drawing-book-initialize')?.scrollIntoView({ block: 'start' });
+      $(ready ? 'bw-drawing-table' : 'bw-drawing-book-initialize')?.focus({ preventScroll: true });
+    });
+  }
+
   function openDrawingPdfOutput({ focusCutList = false } = {}) {
     renderStudioDrawingBook();
     setDrawingPdfOutputState({ busy: false, status: '', error: '' });
@@ -19210,12 +19281,8 @@
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
     }
-    if (!focusCutList) return;
-    requestAnimationFrame(() => {
-      $('bw-drawing-table-fieldset')?.scrollIntoView({ block: 'start' });
-      const focusTarget = currentDrawingBook() ? $('bw-drawing-table') : $('bw-drawing-book-initialize');
-      focusTarget?.focus({ preventScroll: true });
-    });
+    dialog.toggleAttribute('data-start-cut-list', focusCutList && !currentDrawingBook());
+    if (focusCutList) focusDrawingTable();
   }
   $('bw-export-pdf-open')?.addEventListener('click', () => openDrawingPdfOutput());
   $('bw-drawing-workspace-open')?.addEventListener('click', () => openDrawingPdfOutput());
@@ -19238,10 +19305,15 @@
   $('bw-drawing-preview-refresh')?.addEventListener('click', async () => {
     invalidateDrawingPreview('Generating exact hidden-line geometry…');
     const generation = drawingPreviewGeneration;
+    const isCurrentPreview = () => generation === drawingPreviewGeneration && $('bw-drawing-pdf')?.open;
     setDrawingPdfOutputState({ busy: true, error: '' });
     try {
-      const generated = await generateDrawingPdf({ print: !currentDrawingBook(), format: 'svg' });
-      if (!generated || generation !== drawingPreviewGeneration || !$('bw-drawing-pdf')?.open) return;
+      const generated = await generateDrawingPdf({ print: !currentDrawingBook(), format: 'svg', isCurrentPreview });
+      if (!isCurrentPreview()) return;
+      if (!generated) {
+        $('bw-drawing-preview-status').textContent = $('bw-drawing-pdf-output-error')?.textContent || 'Drawing preview failed.';
+        return;
+      }
       const svg = generated.svg || new DOMParser().parseFromString(generated.printDocument || '', 'text/html').querySelector('svg')?.outerHTML;
       if (!svg) throw new Error('The exact drawing has no preview sheet.');
       drawingPreviewUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -19250,9 +19322,9 @@
       preview.dataset.sourceRevision = String(generated.sourceRevision);
       $('bw-drawing-preview-status').textContent = (generated.manifest.sheet?.name || generated.manifest.sheet?.size) + ' · exact active sheet · preview fits the screen; exports retain the specified scale';
     } catch (error) {
-      $('bw-drawing-preview-status').textContent = String(error?.message || error);
+      if (isCurrentPreview()) $('bw-drawing-preview-status').textContent = String(error?.message || error);
     } finally {
-      setDrawingPdfOutputState({ busy: false });
+      if (isCurrentPreview()) setDrawingPdfOutputState({ busy: false });
     }
   });
 
@@ -19275,19 +19347,20 @@
     }
   }
 
-  function reportDrawingFailure(message, { pdfOutput = false } = {}) {
+  function reportDrawingFailure(message, { pdfOutput = false, isCurrentPreview } = {}) {
+    if (isCurrentPreview && !isCurrentPreview()) return null;
     const text = String(message || 'Drawing failed.');
     say(text, true);
     if (pdfOutput) setDrawingPdfOutputState({ busy: false, status: '', error: text });
     return null;
   }
 
-  async function generateDrawingResult(views = null, { pdfOutput = false } = {}) {
+  async function generateDrawingResult(views = null, failureOptions = {}) {
     const hasBodies = v5RuntimeTools.isStudioV5Project(doc)
       ? lastBodyResults.some((body) => body.visible !== false && !body.suppressed)
       : Boolean(partFeatures().length);
     if (!hasBodies) {
-      return reportDrawingFailure('Add a feature or visible body first — the drawing needs geometry.', { pdfOutput });
+      return reportDrawingFailure('Add a feature or visible body first — the drawing needs geometry.', failureOptions);
     }
     const target = liveKernelDocumentTarget();
     let response;
@@ -19295,10 +19368,10 @@
       response = await kernelCall('drawing-v5', documentRevision, views?.length ? { views } : {});
       assertLiveKernelDocumentTarget(target);
     } catch (error) {
-      return reportDrawingFailure('Drawing failed: ' + String(error?.message || error), { pdfOutput });
+      return reportDrawingFailure('Drawing failed: ' + String(error?.message || error), failureOptions);
     }
     if (!response.views || response.errors?.length) {
-      return reportDrawingFailure(response.errors?.[0]?.message || 'Drawing failed.', { pdfOutput });
+      return reportDrawingFailure(response.errors?.[0]?.message || 'Drawing failed.', failureOptions);
     }
     const partName = response.manifest?.names?.length === 1 ? response.manifest.names[0] : (doc.name || 'Part');
     return { response, partName };
@@ -20435,9 +20508,15 @@
       });
     } catch (error) { say('Derived drawing view failed: ' + String(error?.message || error), true); }
   });
-  $('bw-drawing-book-initialize')?.addEventListener('click', () => drawingBookCommit('Initialize drawing set', {
-    kind: 'drawing.book.initialize', input: drawingBookInput(),
-  }));
+  $('bw-drawing-book-initialize')?.addEventListener('click', () => {
+    drawingBookCommit('Initialize drawing set', { kind: 'drawing.book.initialize', input: drawingBookInput() });
+    const dialog = $('bw-drawing-pdf');
+    if (!dialog.hasAttribute('data-start-cut-list') || !currentDrawingBook()) return;
+    dialog.removeAttribute('data-start-cut-list');
+    const width = $('bw-drawing-table-width');
+    if (width.value === '240' && $('bw-drawing-sheet-template').value === 'iso-a4-landscape') width.value = '190';
+    focusDrawingTable();
+  });
   $('bw-drawing-sheet')?.addEventListener('change', () => drawingBookCommit('Activate drawing sheet', {
     kind: 'drawing.sheet.activate', input: { sheetId: $('bw-drawing-sheet').value },
   }));
@@ -20647,7 +20726,8 @@
   };
   $('bw-drawing-sheet-up')?.addEventListener('click', () => reorderDrawingSheet(-1));
   $('bw-drawing-sheet-down')?.addEventListener('click', () => reorderDrawingSheet(1));
-  async function generateDrawingPdf({ print = false, format = 'pdf' } = {}) {
+  async function generateDrawingPdf({ print = false, format = 'pdf', isCurrentPreview } = {}) {
+    const failureOptions = { pdfOutput: true, isCurrentPreview };
     const revision = documentRevision;
     const snapshot = structuredClone(doc);
     try {
@@ -20655,7 +20735,7 @@
       const draft = book ? null : drawingBookTools.draftStudioDrawingBook(snapshot, drawingBookInput()).sheets[0];
       const viewIds = book ? drawingBookTools.requiredStudioDrawingBookViews(snapshot) : draft.views;
       const viewRequests = drawingViewTools.resolveStudioDrawingViewRequests(snapshot, viewIds);
-      const generated = await generateDrawingResult(viewRequests, { pdfOutput: true });
+      const generated = await generateDrawingResult(viewRequests, failureOptions);
       if (!generated) return null;
       if (documentRevision !== revision) throw new Error('The model changed during drawing generation. Generate the drawing again.');
       const bookOutput = format === 'dxf' ? drawingSheetDxfTools.createStudioDrawingBookDxf
@@ -20673,7 +20753,7 @@
         response: generated.response,
       };
     } catch (error) {
-      return reportDrawingFailure(format.toUpperCase() + ' drawing failed: ' + String(error?.message || error), { pdfOutput: true });
+      return reportDrawingFailure(format.toUpperCase() + ' drawing failed: ' + String(error?.message || error), failureOptions);
     }
   }
   $('bw-drawing-pdf-download')?.addEventListener('click', async () => {
@@ -26699,12 +26779,13 @@
           (occurrence.definition.kind === 'part' ? '<button type="button" data-occurrence-context="edit">Edit in context</button><button type="button" data-occurrence-context="variant">Component variant</button><button type="button" data-occurrence-context="independent">Make independent</button>' : '') +
           '<button type="button" data-occurrence-context="transform">Drag with mates</button>' +
           '<button type="button" data-occurrence-context="linked">Linked duplicate</button><button type="button" class="is-danger" data-occurrence-context="delete">Delete component</button></div>' : '') +
-        '<div class="ctx-body-actions"><button type="button" data-occurrence-context="export">Select component for export</button></div>';
+        '<div class="ctx-body-actions"><button type="button" data-occurrence-context="export">Check for clearance or export</button></div>';
       holder.hidden = false;
       panel.querySelectorAll('[data-occurrence-context]').forEach((button) => button.addEventListener('click', () => {
         const action = button.dataset.occurrenceContext;
         if (action === 'export') {
           for (const body of selectedOccurrenceResults) exportBodyIds.add(body.bodyId);
+          refreshBodyChecks();
           renderHistory(); return;
         }
         if (action === 'open-assembly' && editableAssembly) {
@@ -26826,7 +26907,9 @@
       '<label>' + label + ' <input type="text" inputmode="decimal" data-cx="' + key + '" value="' + escAttr(val) + '" /><span class="err-msg" hidden></span></label>';
     const stat = (label, val) => '<p class="ctx-stat">' + label + ': ' + escAttr(val) + '</p>';
     let fields = '';
-    if (weldBead) {
+    if (f.extensions?.sheetMetal) {
+      fields += stat(featureDisplayLabel(f), sheetDimensions(f.extensions.sheetMetal));
+    } else if (weldBead) {
       const part = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'part'
         ? v5RuntimeTools.studioV5RootPart(doc)
         : null;
@@ -27568,6 +27651,7 @@
   }
   markWelcomeReady();
   new MutationObserver(() => {
+    for (const check of document.querySelectorAll('input[data-selection-name]')) describeBodyCheck(check, check.dataset.selectionName);
     renderProjectFileStatus();
     renderFooterSelectionAndConstraints();
     renderKernelOperationStatus();

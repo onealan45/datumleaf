@@ -550,6 +550,14 @@
 }
 .formcad-offline .ws-template-detail #bw-template-use:enabled:hover { background: #86f1e3; }
 .formcad-offline #bw-command-search-results button { font-size: 14px; }
+.formcad-offline .ws-v5-command-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.formcad-offline .ws-v5-command-fields :is(label,fieldset,input,select,textarea) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.formcad-offline .ws-v5-command-fields :is(label,p) { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.formcad-offline :is(.ws-v5-command,#bw-command-search) h2 { font-family: inherit; }
+.formcad-offline #bw-command-search :is(header,footer) { padding: 10px 16px; }
+@media (max-width: 560px) {
+  .formcad-offline .ws-v5-command-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .formcad-offline #bw-command-search-results button:hover { background: #224249; outline-color: var(--dl-accent); }
 .formcad-offline #bw-command-search-results small { color: var(--dl-muted); font-size: 12px; }
 #formcad-about { width: min(740px, calc(100vw - 38px)); max-height: calc(100dvh - 48px); padding: 0; }

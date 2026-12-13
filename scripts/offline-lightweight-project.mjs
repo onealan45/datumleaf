@@ -40,7 +40,8 @@ async function freshPage() {
   page = await context.newPage(); page.setDefaultTimeout(60_000);
   page.on('pageerror', error => report.errors.push(String(error)));
   await page.goto(pathToFileURL(html).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle');
+  await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle'
+    && window.__bwStudio.appliedRevision() === window.__bwStudio.documentRevision());
   return page;
 }
 async function exact() {
