@@ -301,6 +301,7 @@ try {
     () => assembly.locator('#dl-folder-list').getByRole('button', { name: secondName, exact: true }).click(),
     '#dl-status[data-tone="error"]', /檔名相同但零件識別碼不同|識別碼與組合件不符|different part identity|identity.*match/i);
   await shot(assembly, 'part-identity-conflict');
+  assert(await assembly.locator('#dl-locate').isVisible());
   await closePanel(assembly);
   report.checks.partIdentityConflict = { unchangedProject: true };
 

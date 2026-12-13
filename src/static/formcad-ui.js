@@ -15,8 +15,26 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   byId('bw-help-title').textContent = 'Datumleaf';
   const statusBrand = document.querySelector('.ws-status-right > a');
   if (statusBrand) statusBrand.textContent = 'Datumleaf';
-  const documentMenu = document.querySelector('.ws-doc-menu');
-  if (documentMenu) documentMenu.setAttribute('aria-label', 'Datumleaf 離線說明');
+  const focus = document.createElement('button');
+  focus.id = 'dl-focus';
+  focus.type = 'button';
+  focus.title = 'Toggle the model tree and inspector (F8)';
+  focus.setAttribute('aria-pressed', 'false');
+  focus.setAttribute('aria-controls', 'bw-tree bw-side');
+  focus.setAttribute('aria-keyshortcuts', 'F8');
+  focus.innerHTML = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3" width="17" height="14" rx="1"/><path d="M6 3v14m8-14v14"/></svg> Focus <kbd>F8</kbd>';
+  document.querySelector('.ws-doc-menu').replaceWith(focus);
+  focus.addEventListener('click', () => focus.setAttribute('aria-pressed', String(focus.getAttribute('aria-pressed') !== 'true')));
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'F8' || event.repeat || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !focus.offsetWidth ||
+        document.querySelector('dialog[open]') || document.activeElement.isContentEditable || document.activeElement.matches('input,textarea,select')) return;
+    event.preventDefault();
+    focus.click();
+  });
+  byId('bw-command-search-open').before(document.querySelector('.ws-selection-tools'));
+  byId('bw-cmd-mode').after(byId('bw-studio-msg'));
+  document.querySelector('.ws-cmd').append(byId('bw-transition-toast'));
   const aboutLink = byId('bw-help-about');
   if (aboutLink) aboutLink.textContent = 'About Datumleaf';
   byId('bw-save-copy').hidden = false;
@@ -50,6 +68,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Move face':'移動面', 'Offset face':'偏移面', 'Delete face':'刪面修補', 'Replace face':'取代面',
     'Split body':'分割實體', 'Direct edit':'直接建模', 'Structural member':'結構構件',
     'Sheet metal':'鈑金', 'Base flange':'基板', 'Edge flange':'邊緣翻邊', 'Flat pattern':'展開',
+    'Flat / relief':'展開／避讓', 'Surfaces':'曲面',
     'Weld bead':'焊道', 'Cut list':'切割清單', 'Trim / Extend':'修剪／延伸',
     'Rectangle':'矩形', 'Rect':'矩形', 'Circle':'圓', 'Line':'直線', 'Arc':'圓弧',
     'Ellipse':'橢圓', 'Spline':'樣條', 'Polygon':'多邊形', 'Polyline':'折線', 'Point':'點',
@@ -163,7 +182,15 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Keep editing':'繼續編輯', 'Discard draft':'捨棄草稿', 'Apply and continue':'套用並繼續', 'Ready to edit.':'現在可以編輯模型。',
     'Your previous part was saved to Recover.':'前一份零件已存入復原記錄。', 'Local recovery is unavailable — use Undo now.':'本機復原功能無法使用，請立即按「復原」。',
     'Start designing':'開始設計', 'New sketch':'新增草圖', 'Draw a profile on the base plane':'在基準面繪製封閉輪廓',
-    'Open a file':'開啟檔案', 'Parts and assemblies':'零件與組合件', 'Link part files to an assembly':'將獨立零件檔連結至組合件',
+    'Open a file':'開啟檔案', 'Ctrl+O or drop files here':'按 Ctrl+O 或拖入檔案',
+    'Focus':'專注模式', 'Toggle the model tree and inspector (F8)':'收合或顯示模型樹與屬性欄 (F8)',
+    'Dismiss notification':'關閉通知', 'Previous part restored':'已還原先前的零件',
+    'Click overlapping geometry before using Select other':'先點選重疊的幾何物件，再按「選取其他」',
+    'No other selectable item is under the last click':'上次點選的位置沒有其他可選物件',
+    'Box select: drag left-to-right for Window, or right-to-left for Crossing.':'框選時，向右拖曳選取完全框住的物件，向左拖曳也會選取與框線相交的物件。',
+    'Component occurrence':'零組件實例', 'Generated occurrence':'產生的實例', 'Delete component':'刪除零組件',
+    'Select component for export':'選取此零組件以匯出', 'Solver: fully constrained':'求解結果 · 完全約束',
+    'Parts and assemblies':'零件與組合件', 'Link part files to an assembly':'將獨立零件檔連結至組合件',
     'Editable examples':'可編輯範例', 'All templates':'全部範例', 'Help and shortcuts':'說明與快捷鍵',
     'Exploded turbofan':'渦扇引擎爆炸圖', 'Mounting plate':'四孔安裝板', '6 mated modules · 394 exact bodies':'6 個模組 · 394 個實體',
     'Preparing Studio tools…':'正在準備建模工具…', 'PARTS CABINET':'範例分類', 'Editable by design':'修改尺寸',
@@ -215,6 +242,13 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }));
   let language = 'zh-Hant';
   globalThis.__datumleafTemplateName = name => translations.get(name) || name;
+  const commandNames = new Map();
+  for (const [en, zh] of translations) {
+    if (en === zh) continue;
+    commandNames.set(en, [zh]);
+    commandNames.set(zh, [...(commandNames.get(zh) || []), en]);
+  }
+  globalThis.__datumleafCommandNames = label => commandNames.get(label) || [];
 
   byId('bw-sk-project').querySelector('.wsr-label').textContent = 'Project edges';
   document.querySelector('#bw-help .cs-help h3').textContent = 'Quick reference';
@@ -257,7 +291,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   };
   for (const [button, icon, name, detail] of [
     [byId('bw-welcome-start'), 'sketch', 'New sketch', 'Draw a profile on the base plane'],
-    [byId('bw-welcome-open'), 'open', 'Open a file', '.mcad · STEP · IGES · BREP · DXF'],
+    [byId('bw-welcome-open'), 'open', 'Open a file', 'Ctrl+O or drop files here'],
     [files, 'parts', 'Parts and assemblies', 'Link part files to an assembly'],
   ]) {
     button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">' +
@@ -307,7 +341,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   paging.addEventListener('click', event => {
     const current = panel();
     if (!current || !event.target.matches('button')) return;
-    current.scrollLeft += current.clientWidth * (event.target.id === 'dl-ribbon-left' ? -.82 : .82);
+    const step = Math.max(current.clientWidth / 2, current.clientWidth - 144);
+    current.scrollLeft += event.target.id === 'dl-ribbon-left' ? -step : step;
   });
   const ribbonSize = new ResizeObserver(refreshPaging);
   for (const row of ribbon.querySelectorAll('[data-workspace-panel]')) {
@@ -329,9 +364,17 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     if (operation && translations.has(operation[2])) return operation[1] + translations.get(operation[2]);
     if (/^\d/.test(text)) {
       return text.replace(/(\d+) (assembly feature|feature|reference|sketch|block|pattern|component|occurrence|mate|saved|parameter|template|opening|picked)(?:es|s)?\b/g, (_, n, label) => n + ' ' + countLabels[label])
+        .replace(/ · under-constrained$/, ' · 未完全約束').replace(/ · fully-constrained$/, ' · 完全約束')
         .replace(/^(\d+) exact solid · /, '$1 個實體 · ');
     }
     return text
+      .replace(/^Selected feature: (.*) · (.+)\.$/, (_, name, kind) => '已選取特徵「' + name + '」 · ' + (translations.get(kind) || kind))
+      .replace(/^Selected body: (.*)\.$/, '已選取實體「$1」')
+      .replace(/^Selected component occurrence: (.*) · exact body\.$/, '已選取零組件「$1」 · 精確實體')
+      .replace(/^Selection filter: (\w+)\.$/, (_, kind) => '選取篩選 · ' + (translations.get(kind) || kind))
+      .replace(/^Select other (\d+) of (\d+)\.$/, '已選取第 $1 個重疊物件，共 $2 個')
+      .replace(/^Occurrence path: /, '實例路徑 · ').replace(/^Solver: (\d+) DOF$/, '求解結果 · $1 自由度')
+      .replace(/^Exact bodies: /, '精確實體 · ').replace(/^Delete affects: (\d+) mate\(s\), (\d+) pattern\(s\)$/, '刪除將影響 $1 個配合、$2 個陣列')
       .replace(/^Sketch · ([a-z]+) — click to place, type exact numbers below$/, (_, tool) => {
         const name = tool === 'poly' ? 'Polygon' : tool[0].toUpperCase() + tool.slice(1);
         return '草圖 · ' + (translations.get(name) || name) + ' · 點選定位，或輸入精確尺寸';
@@ -347,6 +390,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       .replace(/^(Extrude|Cut|Revolve) · click a flat face, or use the base plane$/, (_, op) => translations.get(op) + ' · 選取平面或使用基準面')
       .replace(/^New (extrude|cut|revolve)$/, (_, op) => '新增' + translations.get(op[0].toUpperCase() + op.slice(1)))
       .replace(/^Opened “(.+)”$/, (_, name) => '已開啟「' + name + '」')
+      .replace(/^“(.+)” remains available in Recover\.$/, '仍可在復原記錄開啟「$1」。')
       .replace(/^Created by: /, '建立特徵 · ').replace(/^Owned features: /, '所屬特徵 · ').replace(/^Exact solids: /, '精確實體 · ')
       .replace(/^State: (visible|hidden|suppressed)( · active)?$/, (_, status, active) => '狀態 · ' + ({visible:'顯示',hidden:'隱藏',suppressed:'抑制'})[status] + (active ? ' · 作用中' : ''));
   }
@@ -355,7 +399,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     const current = node.nodeValue.trim();
     if (!current) return;
     const known = originals.get(node);
-    const original = known && current === known.zh ? known.en : current;
+    let original = known && current === known.zh ? known.en : current;
+    if (node.parentElement.matches('.wsr-label') && !translations.has(original)) original = commandNames.get(original)?.[0] || original;
     const zh = translatedText(original);
     if (zh === original) return;
     originals.set(node, {en:original, zh});
@@ -385,7 +430,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     '#bw-project-rename header > *', '#bw-project-rename label', '#bw-copy-title', '#bw-copy-dialog label', '#bw-copy-dialog form > p:first-of-type',
     '.ws-project-units', '#bw-project-input-units', '#bw-drawing-workspace-open', '.ws-drawing-workspace-tabs button', '#bw-drawing-preview-refresh',
     '#bw-shared-definition-banner > span > b', '#bw-shared-definition-scope', '#bw-shared-definition-return', '#bw-edit-context-banner button',
-    '.ws-doc-start', '.ws-doc-new', '.ws-projection-control span', '.ws-projection-control option', '.ws-mtabs button', '.ws-panel-cap > *',
+    '#dl-focus', '.ws-doc-start', '.ws-doc-new', '.ws-projection-control span', '.ws-projection-control option', '.ws-mtabs button', '.ws-panel-cap > *',
     '.ws-origin > summary > *', '#bw-tree-base', '#bw-tree-base span', '#bw-tree-search', '.wsp-head b', '.wsp-head small', '.wsp-head button',
     '#bw-hist-empty', '#bw-inspector-empty > *', '.dl-empty-params', '.ws-selection-live', '.ws-selection-tools :is(button,label,option,select)',
     '.ws-nav-rail :is(button,span)', '.ws-viewcube button', '.ws-status > span', '.ws-status-right > *', '.ws-cmd-actions button', '.ws-welcome :is(h1,b,p,button,small)',
@@ -397,7 +442,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   const liveLabels = [
     'bw-sk-hint','bw-configurations-reason','bw-document-suffix','bw-workspace-name','bw-workspace-hint','bw-tree-summary','bw-tree-document-kind','bw-datum-summary',
     'bw-pattern-summary','bw-sketch-summary','bw-assembly-summary','bw-mate-summary','bw-inspection-summary','bw-active-body-label',
-    'bw-bodies-empty','bw-status-mode','bw-status-feat','bw-command-help','bw-mode','bw-cmd-mode','bw-face-title','bw-sk-title',
+    'bw-bodies-empty','bw-status-mode','bw-status-feat','bw-command-help','bw-mode','bw-cmd-mode','bw-studio-msg','bw-face-title','bw-sk-title',
     'bw-shell-count','bw-pick-count','bw-inspector-kind','bw-transition-title','bw-transition-detail','bw-sk-options',
     'bw-template-category','bw-template-name','bw-template-description','bw-template-level','bw-template-size','bw-template-count',
   ].map(byId);
@@ -426,6 +471,9 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     if (element.id === 'bw-context' && element.querySelector('[data-cx],[data-cxthrough]')) {
       element.querySelectorAll('.ctx-t,.ctx-sub,.ctx-stat').forEach(translateControl);
     }
+    if (element.id === 'bw-context' && element.querySelector('[data-occurrence-context]')) {
+      element.querySelectorAll('.ctx-stat').forEach(translateControl);
+    }
     if (element.id === 'bw-bodies') {
       for (const button of element.querySelectorAll('.body-actions button')) {
         const name = button.closest('.body-row').querySelector('.body-select').firstChild?.nodeValue;
@@ -439,13 +487,15 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }
   const observer = new MutationObserver(records => {
     for (const element of new Set(records.map(record => record.target))) {
-      if (lists.has(element.id)) updateList(element);
+      if (element.id === 'bw-tab-project-name') element.title = element.textContent;
+      else if (lists.has(element.id)) updateList(element);
       else translateControl(element);
     }
   });
   for (const label of liveLabels) observer.observe(label, {childList:true});
+  observer.observe(byId('bw-tab-project-name'), {childList:true});
   for (const id of lists.keys()) observer.observe(byId(id), {childList:true});
-  for (const button of document.querySelectorAll('[data-workspace="sketch"],#bw-configurations-open,[data-command-target="bw-configurations-open"],#bw-fullscreen')) {
+  for (const button of document.querySelectorAll('[data-workspace="sketch"],#bw-configurations-open,[data-command-target="bw-configurations-open"],#bw-fullscreen,#bw-select-other')) {
     observer.observe(button, {attributes:true, attributeFilter:['title']});
   }
   const guides = [...document.querySelectorAll('#bw-help .cs-cols p')];
@@ -483,6 +533,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       <h3>開始設計</h3>
       <ol>
         <li>選「新增草圖」建立零件，或從「零件庫」開啟可編輯的範例。</li>
+        <li>已有檔案時，按 <kbd>Ctrl+O</kbd> 或拖入檔案。可開啟 .mcad、分檔專案、STEP、IGES、BREP 或 DXF。</li>
         <li>畫草圖、標註尺寸，再用伸長、除料或旋轉建立特徵。要修改尺寸，可回到特徵歷程編輯。</li>
         <li>在組合件中插入零組件，設定固定件與配合，再檢查自由度、行程、間隙及干涉。</li>
         <li>按 <kbd>Ctrl+K</kbd> 搜尋指令。要匯出 STEP、網格或工程圖，請選「輸出」。</li>
@@ -511,7 +562,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       <p>曲面可建立平面、邊界面、放樣與掃掠，也可縫合、偏移、加厚或封閉成實體。修剪與延伸限於平面或圓柱面的矩形參數區域。修改曲面後，若程式提示面或邊線參照失效，請重新選取。直接參照曲面本體的操作會保留參數關聯。</p>
       <p>鈑金支援基板直邊 1° 到 179° 翻邊、折彎補償與展開。連續翻邊、一般自由曲面修剪及其他專有 CAD 格式仍有限制。</p>
       <h3>操作提示</h3>
-      <p>拖曳滑鼠旋轉或平移，捲動滾輪縮放。按 <kbd>F</kbd> 顯示完整模型，按 <kbd>Esc</kbd> 取消指令，按 <kbd>Ctrl Z</kbd> 復原。選取面或邊線後按右鍵可開啟情境工具。到主說明可查看及自訂快捷鍵。</p>
+      <p>拖曳滑鼠旋轉或平移，捲動滾輪縮放。按 <kbd>F</kbd> 顯示完整模型。桌面版可按 <kbd>F8</kbd> 收合兩側面板，再按一次顯示。按 <kbd>Esc</kbd> 取消指令，按 <kbd>Ctrl+Z</kbd> 復原。選取面或邊線後按右鍵可開啟情境工具。到主說明可查看及自訂快捷鍵。</p>
       <h3>來源與授權</h3><p>以 <a href="https://github.com/BOMWiki/partmode" target="_blank" rel="noopener noreferrer">PartMode</a> 為基礎（Sphinx／BOMWiki，AGPL-3.0-only），保留原始授權。使用 OpenCascade、Replicad 與 Three.js；以下授權文字直接內嵌於 HTML。</p>
       <details><summary>第三方授權與聲明</summary><div id="formcad-licenses"></div></details>
     </div>`;
@@ -522,7 +573,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   };
   brand?.addEventListener('click', openAbout);
   byId('formcad-about-open').addEventListener('click', openAbout);
-  for (const link of [statusBrand, documentMenu, byId('bw-help-full'), aboutLink]) {
+  for (const link of [statusBrand, byId('bw-help-full'), aboutLink]) {
     if (!link) continue;
     link.href = '#';
     link.addEventListener('click', openAbout);

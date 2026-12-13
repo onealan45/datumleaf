@@ -5479,143 +5479,73 @@
     };
   }
 
+  function advancedMateContract(rows, inputs = [], options = {}) {
+    const references = rows.map(([fieldId, occurrenceFieldId, role]) =>
+      Object.freeze({ fieldId, occurrenceFieldId, role }));
+    const occurrenceIds = new Set(references.map((ref) => ref.occurrenceFieldId));
+    const occurrences = Array.from(occurrenceIds, (fieldId) =>
+      Object.freeze({ fieldId, controlName: fieldId + 'Id' }));
+    return Object.freeze({
+      occurrences: Object.freeze(occurrences),
+      references: Object.freeze(references),
+      inputs: Object.freeze(inputs),
+      ...options,
+    });
+  }
+
+  function limitMateContract() {
+    return advancedMateContract([
+      ['anchorReference', 'anchorOccurrence', 'anchor'],
+      ['movingReference', 'movingOccurrence', 'moving'],
+    ], ['minimum', 'maximum']);
+  }
+
   const ADVANCED_ASSEMBLY_MATE_CONTRACTS = Object.freeze({
-    width: Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'widthOccurrence', controlName: 'widthOccurrenceId' }),
-        Object.freeze({ fieldId: 'tabOccurrence', controlName: 'tabOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'widthFirstReference', occurrenceFieldId: 'widthOccurrence', role: 'width-first' }),
-        Object.freeze({ fieldId: 'widthSecondReference', occurrenceFieldId: 'widthOccurrence', role: 'width-second' }),
-        Object.freeze({ fieldId: 'tabFirstReference', occurrenceFieldId: 'tabOccurrence', role: 'tab-first' }),
-        Object.freeze({ fieldId: 'tabSecondReference', occurrenceFieldId: 'tabOccurrence', role: 'tab-second' }),
-      ]),
-      inputs: Object.freeze([]),
-    }),
-    symmetry: Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'symmetryFirstOccurrence', controlName: 'symmetryFirstOccurrenceId' }),
-        Object.freeze({ fieldId: 'symmetrySecondOccurrence', controlName: 'symmetrySecondOccurrenceId' }),
-        Object.freeze({ fieldId: 'symmetryPlaneOccurrence', controlName: 'symmetryPlaneOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'symmetryFirstReference', occurrenceFieldId: 'symmetryFirstOccurrence', role: 'symmetric-first' }),
-        Object.freeze({ fieldId: 'symmetrySecondReference', occurrenceFieldId: 'symmetrySecondOccurrence', role: 'symmetric-second' }),
-        Object.freeze({ fieldId: 'symmetryPlaneReference', occurrenceFieldId: 'symmetryPlaneOccurrence', role: 'symmetry-plane' }),
-      ]),
-      inputs: Object.freeze([]),
-    }),
-    path: Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'pathOccurrence', controlName: 'pathOccurrenceId' }),
-        Object.freeze({ fieldId: 'followerOccurrence', controlName: 'followerOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'pathReference', occurrenceFieldId: 'pathOccurrence', role: 'path' }),
-        Object.freeze({ fieldId: 'followerReference', occurrenceFieldId: 'followerOccurrence', role: 'follower' }),
-      ]),
-      inputs: Object.freeze([]),
-    }),
-    'linear-coupler': Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'firstOccurrence', controlName: 'firstOccurrenceId' }),
-        Object.freeze({ fieldId: 'secondOccurrence', controlName: 'secondOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'firstReference', occurrenceFieldId: 'firstOccurrence', role: 'first-axis' }),
-        Object.freeze({ fieldId: 'secondReference', occurrenceFieldId: 'secondOccurrence', role: 'second-axis' }),
-      ]),
-      inputs: Object.freeze(['ratio', 'offset']),
-    }),
-    'limit-distance': Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'anchorOccurrence', controlName: 'anchorOccurrenceId' }),
-        Object.freeze({ fieldId: 'movingOccurrence', controlName: 'movingOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'anchorReference', occurrenceFieldId: 'anchorOccurrence', role: 'anchor' }),
-        Object.freeze({ fieldId: 'movingReference', occurrenceFieldId: 'movingOccurrence', role: 'moving' }),
-      ]),
-      inputs: Object.freeze(['minimum', 'maximum']),
-    }),
-    'limit-angle': Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'anchorOccurrence', controlName: 'anchorOccurrenceId' }),
-        Object.freeze({ fieldId: 'movingOccurrence', controlName: 'movingOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'anchorReference', occurrenceFieldId: 'anchorOccurrence', role: 'anchor' }),
-        Object.freeze({ fieldId: 'movingReference', occurrenceFieldId: 'movingOccurrence', role: 'moving' }),
-      ]),
-      inputs: Object.freeze(['minimum', 'maximum']),
-    }),
-    gear: Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'gearFirstOccurrence', controlName: 'gearFirstOccurrenceId' }),
-        Object.freeze({ fieldId: 'gearSecondOccurrence', controlName: 'gearSecondOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'gearFirstReference', occurrenceFieldId: 'gearFirstOccurrence', role: 'gear-first-axis' }),
-        Object.freeze({ fieldId: 'gearSecondReference', occurrenceFieldId: 'gearSecondOccurrence', role: 'gear-second-axis' }),
-      ]),
-      inputs: Object.freeze(['ratio', 'offset']),
+    width: advancedMateContract([
+      ['widthFirstReference', 'widthOccurrence', 'width-first'],
+      ['widthSecondReference', 'widthOccurrence', 'width-second'],
+      ['tabFirstReference', 'tabOccurrence', 'tab-first'],
+      ['tabSecondReference', 'tabOccurrence', 'tab-second'],
+    ]),
+    symmetry: advancedMateContract([
+      ['symmetryFirstReference', 'symmetryFirstOccurrence', 'symmetric-first'],
+      ['symmetrySecondReference', 'symmetrySecondOccurrence', 'symmetric-second'],
+      ['symmetryPlaneReference', 'symmetryPlaneOccurrence', 'symmetry-plane'],
+    ]),
+    path: advancedMateContract([
+      ['pathReference', 'pathOccurrence', 'path'],
+      ['followerReference', 'followerOccurrence', 'follower'],
+    ]),
+    'linear-coupler': advancedMateContract([
+      ['firstReference', 'firstOccurrence', 'first-axis'],
+      ['secondReference', 'secondOccurrence', 'second-axis'],
+    ], ['ratio', 'offset']),
+    'limit-distance': limitMateContract(),
+    'limit-angle': limitMateContract(),
+    gear: advancedMateContract([
+      ['gearFirstReference', 'gearFirstOccurrence', 'gear-first-axis'],
+      ['gearSecondReference', 'gearSecondOccurrence', 'gear-second-axis'],
+    ], ['ratio', 'offset'], {
       extensionKey: 'mechanicalMate',
       extensionSchema: 'partmode.mechanical-mate/v1',
     }),
-    hinge: Object.freeze({
-      occurrences: Object.freeze([
-        Object.freeze({ fieldId: 'hingeFirstOccurrence', controlName: 'hingeFirstOccurrenceId' }),
-        Object.freeze({ fieldId: 'hingeSecondOccurrence', controlName: 'hingeSecondOccurrenceId' }),
-      ]),
-      references: Object.freeze([
-        Object.freeze({ fieldId: 'hingeFirstReference', occurrenceFieldId: 'hingeFirstOccurrence', role: 'hinge-first-axis' }),
-        Object.freeze({ fieldId: 'hingeSecondReference', occurrenceFieldId: 'hingeSecondOccurrence', role: 'hinge-second-axis' }),
-      ]),
-      inputs: Object.freeze(['minimum', 'maximum']),
+    hinge: advancedMateContract([
+      ['hingeFirstReference', 'hingeFirstOccurrence', 'hinge-first-axis'],
+      ['hingeSecondReference', 'hingeSecondOccurrence', 'hinge-second-axis'],
+    ], ['minimum', 'maximum'], {
       nullableInputs: true,
       extensionKey: 'mechanicalMate',
       extensionSchema: 'partmode.mechanical-mate/v1',
     }),
   });
 
-  const ASSEMBLY_MATE_OCCURRENCE_CONTROLS = Object.freeze({
-    anchorOccurrence: 'anchorOccurrenceId',
-    movingOccurrence: 'movingOccurrenceId',
-    widthOccurrence: 'widthOccurrenceId',
-    tabOccurrence: 'tabOccurrenceId',
-    symmetryFirstOccurrence: 'symmetryFirstOccurrenceId',
-    symmetrySecondOccurrence: 'symmetrySecondOccurrenceId',
-    symmetryPlaneOccurrence: 'symmetryPlaneOccurrenceId',
-    pathOccurrence: 'pathOccurrenceId',
-    followerOccurrence: 'followerOccurrenceId',
-    firstOccurrence: 'firstOccurrenceId',
-    secondOccurrence: 'secondOccurrenceId',
-    gearFirstOccurrence: 'gearFirstOccurrenceId',
-    gearSecondOccurrence: 'gearSecondOccurrenceId',
-    hingeFirstOccurrence: 'hingeFirstOccurrenceId',
-    hingeSecondOccurrence: 'hingeSecondOccurrenceId',
-  });
-
-  const ASSEMBLY_MATE_REFERENCE_OCCURRENCE_FIELDS = Object.freeze({
-    anchorReference: 'anchorOccurrence',
-    movingReference: 'movingOccurrence',
-    widthFirstReference: 'widthOccurrence',
-    widthSecondReference: 'widthOccurrence',
-    tabFirstReference: 'tabOccurrence',
-    tabSecondReference: 'tabOccurrence',
-    symmetryFirstReference: 'symmetryFirstOccurrence',
-    symmetrySecondReference: 'symmetrySecondOccurrence',
-    symmetryPlaneReference: 'symmetryPlaneOccurrence',
-    pathReference: 'pathOccurrence',
-    followerReference: 'followerOccurrence',
-    firstReference: 'firstOccurrence',
-    secondReference: 'secondOccurrence',
-    gearFirstReference: 'gearFirstOccurrence',
-    gearSecondReference: 'gearSecondOccurrence',
-    hingeFirstReference: 'hingeFirstOccurrence',
-    hingeSecondReference: 'hingeSecondOccurrence',
-  });
+  const mateContracts = Object.values(ADVANCED_ASSEMBLY_MATE_CONTRACTS);
+  const ASSEMBLY_MATE_OCCURRENCE_CONTROLS = Object.freeze(Object.fromEntries(
+    mateContracts.flatMap(({ occurrences }) => occurrences.map(({ fieldId, controlName }) => [fieldId, controlName])),
+  ));
+  const ASSEMBLY_MATE_REFERENCE_OCCURRENCE_FIELDS = Object.freeze(Object.fromEntries(
+    mateContracts.flatMap(({ references }) => references.map(({ fieldId, occurrenceFieldId }) => [fieldId, occurrenceFieldId])),
+  ));
 
   function v6InspectionCommandRoute(commandId) {
     return { command: commandId.slice('inspection.'.length) };
@@ -6952,6 +6882,21 @@
     return { fieldId, cleared: true };
   }
 
+  function v6DraftFingerprint(draft) {
+    return v6CanonicalKey({
+      draftId: draft.draftId,
+      baseRevision: draft.baseRevision,
+      inputValues: draft.inputValues,
+      boundSelections: draft.boundSelections,
+      generatedIds: draft.generatedIds,
+      editEntity: draft.editEntity,
+      bootstrapOperations: draft.bootstrapOperations,
+      materialContext: draft.materialContext,
+      assemblyFeatureTargets: draft.assemblyFeatureTargets,
+      assemblyFeatureTargetBodyIds: draft.assemblyFeatureTargetBodyIds,
+    });
+  }
+
   async function previewV6AgentCommand(context) {
     if (!v6AgentCommandDraft) throw new v6InteractionTools.CadUiError('COMMAND_NOT_OPEN', 'Open an advertised command before requesting preview.');
     if (v6AgentCommandDraft.baseRevision !== commandRevision) {
@@ -6992,18 +6937,7 @@
         transactionId: v6AgentCommandDraft.transactionId,
         actor: context?.actor === 'human' ? 'human' : 'agent',
       });
-      const draftFingerprint = v6CanonicalKey({
-        draftId: v6AgentCommandDraft.draftId,
-        baseRevision: v6AgentCommandDraft.baseRevision,
-        inputValues: v6AgentCommandDraft.inputValues,
-        boundSelections: v6AgentCommandDraft.boundSelections,
-        generatedIds: v6AgentCommandDraft.generatedIds,
-        editEntity: v6AgentCommandDraft.editEntity,
-        bootstrapOperations: v6AgentCommandDraft.bootstrapOperations,
-        materialContext: v6AgentCommandDraft.materialContext,
-        assemblyFeatureTargets: v6AgentCommandDraft.assemblyFeatureTargets,
-        assemblyFeatureTargetBodyIds: v6AgentCommandDraft.assemblyFeatureTargetBodyIds,
-      });
+      const draftFingerprint = v6DraftFingerprint(v6AgentCommandDraft);
       const service = await ensureLiveAgentService();
       const humanInitiated = context?.actor === 'human';
       if (!humanInitiated && !activeAgentConnection) {
@@ -7017,18 +6951,7 @@
         : activeAgentConnection.permissionContext;
       const preview = await service.preview(built.transaction, permissionContext);
       const currentDraftFingerprint = v6AgentCommandDraft
-        ? v6CanonicalKey({
-            draftId: v6AgentCommandDraft.draftId,
-            baseRevision: v6AgentCommandDraft.baseRevision,
-            inputValues: v6AgentCommandDraft.inputValues,
-            boundSelections: v6AgentCommandDraft.boundSelections,
-            generatedIds: v6AgentCommandDraft.generatedIds,
-            editEntity: v6AgentCommandDraft.editEntity,
-            bootstrapOperations: v6AgentCommandDraft.bootstrapOperations,
-            materialContext: v6AgentCommandDraft.materialContext,
-            assemblyFeatureTargets: v6AgentCommandDraft.assemblyFeatureTargets,
-            assemblyFeatureTargetBodyIds: v6AgentCommandDraft.assemblyFeatureTargetBodyIds,
-          })
+        ? v6DraftFingerprint(v6AgentCommandDraft)
         : null;
       if (currentDraftFingerprint !== draftFingerprint || commandRevision !== preview.baseRevision) {
         service.cancelPreview(preview.previewId);
@@ -7056,18 +6979,7 @@
           );
         }
         const postRenderFingerprint = v6AgentCommandDraft
-          ? v6CanonicalKey({
-              draftId: v6AgentCommandDraft.draftId,
-              baseRevision: v6AgentCommandDraft.baseRevision,
-              inputValues: v6AgentCommandDraft.inputValues,
-              boundSelections: v6AgentCommandDraft.boundSelections,
-              generatedIds: v6AgentCommandDraft.generatedIds,
-              editEntity: v6AgentCommandDraft.editEntity,
-              bootstrapOperations: v6AgentCommandDraft.bootstrapOperations,
-              materialContext: v6AgentCommandDraft.materialContext,
-              assemblyFeatureTargets: v6AgentCommandDraft.assemblyFeatureTargets,
-              assemblyFeatureTargetBodyIds: v6AgentCommandDraft.assemblyFeatureTargetBodyIds,
-            })
+          ? v6DraftFingerprint(v6AgentCommandDraft)
           : null;
         if (postRenderFingerprint !== draftFingerprint || commandRevision !== preview.baseRevision) {
           cancelV6PreviewServiceRecord(preview.previewId);
@@ -19101,17 +19013,7 @@
     const importedDocument = normalizeDoc(imported.document);
     const preview = imported.preview?.documentHash === v5RuntimeTools.studioV5CanonicalHash(importedDocument) ? imported.preview : null;
     const previewRejected = Boolean(imported.preview && !preview) || Boolean(imported.warnings?.length);
-    if (!rejectedActiveProjectLoad) {
-      await (preserveAgent
-        ? saveForSettlement('Before opening ' + filename, expectedTarget
-          ? {
-              projectId: expectedTarget.projectId,
-              commandRevision: expectedTarget.revision,
-              documentHash: expectedTarget.documentHash,
-            }
-          : null)
-        : saveBestEffort('Before opening ' + filename));
-    }
+    if (!rejectedActiveProjectLoad) await preserveBeforeOpen(filename, preserveAgent, expectedTarget);
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'after-pre-open-save');
     releaseRejectedActiveProjectProtection();
@@ -19196,11 +19098,14 @@
   }
 
   let pendingFileOpenController = null;
-  $('bw-open-file').addEventListener('change', async (e) => {
+  $('bw-open-file').addEventListener('change', (e) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    openProjectFiles(files);
+  });
+  async function openProjectFiles(files) {
     const file = files[0];
     if (!file) return;
-    e.target.value = '';
     pendingFileOpenController?.abort(new Error('An earlier import was superseded by a newer file selection.'));
     if (linkedWorkspace && (files.length > 1 || /\.(dpart|dasm|zip)$/i.test(file.name))) {
       linkedWorkspace.openFiles(files);
@@ -19237,7 +19142,7 @@
     } catch (error) {
       say((format !== 'project' ? 'Could not import ' + format.toUpperCase() + ': ' : 'Could not open project: ') + String(error?.message || error));
     }
-  });
+  }
 
   function selectedExportBodyIds() {
     if (!v5RuntimeTools.isStudioV5Project(doc)) return [];
@@ -26332,6 +26237,22 @@
     }
     return false;
   }
+  async function preserveBeforeOpen(filename, preserveAgent, target) {
+    const current = target && { projectId: target.projectId, commandRevision: target.revision, documentHash: target.documentHash };
+    const unsaved = !projectFileStatus.savedHash || projectFileStatus.savedHash !== currentDocumentHash();
+    try {
+      await saveForSettlement('Before opening ' + filename, current);
+      return true;
+    } catch (error) {
+      if (preserveAgent) throw error;
+      if (offlineEdition && unsaved && (documentHasContent() || undoStack.length)) {
+        throw new Error(document.documentElement.lang === 'en'
+          ? 'Recovery is unavailable. Save the current design to disk before opening another file.'
+          : '無法建立復原副本。已保留目前設計，請先儲存到磁碟，再開啟其他檔案。');
+      }
+      return false;
+    }
+  }
   async function restoreTemplateTransition(previous, openedTitle, { preserveAgent = false } = {}) {
     await (preserveAgent
       ? saveForSettlement('Before restoring ' + previous.title)
@@ -26354,13 +26275,11 @@
   }
   async function openTemplateNow(template, { preserveAgent = false } = {}) {
     const previous = documentHasContent() ? projectTransitionSnapshot() : null;
-    const journal = previous ? await journalReady : null;
     let previousSavedToRecovery = false;
     if (previous && !rejectedActiveProjectLoad) {
-      await (preserveAgent
-        ? saveForSettlement('Before opening ' + template.name)
-        : saveBestEffort('Before opening ' + template.name));
-      previousSavedToRecovery = Boolean(journal && storageStateEl?.dataset.state === 'saved');
+      const current = currentLiveImportTarget();
+      previousSavedToRecovery = await preserveBeforeOpen(template.name, preserveAgent, current);
+      assertLiveImportTarget(current, 'template-open');
     }
     releaseRejectedActiveProjectProtection();
     projectId = makeProjectId();
@@ -27564,6 +27483,7 @@
       }
     }
     linkedWorkspace = mountLinkedWorkspace({
+      openFiles: openProjectFiles,
       current: () => ({
         doc, revision: documentRevision, ready: studioReadyForProjects && mode.kind === 'idle' && !v5Dialog?.open && !kernelOperations.size,
         exact: !lightweightProject && !lastKernelErrors.length && latestAppliedRevision === documentRevision,

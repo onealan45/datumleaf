@@ -1,5 +1,6 @@
 export function createStudioCommandSearch({ root, dialog, input, results, count, showWorkspace, canOpen, notify }) {
-  const resultLimit = 60;
+  const normalize = text => text.normalize('NFKC').trim().toLowerCase();
+  const chinese = () => document.documentElement.lang.startsWith('zh');
   let entries = [];
   const actionAttributes = ['data-command-target', 'data-command-feat', 'data-feat', 'data-v5-command',
     'data-assembly-command', 'data-assembly-mate', 'data-inspection-command', 'data-display-mode', 'data-view', 'data-command-view'];
@@ -20,16 +21,18 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
         const key = action ? family + ':' + button.getAttribute(action) : button.id ? 'control:' + button.id : '';
         if (!key || seen.has(key)) return [];
         seen.add(key);
-        const label = button.id === 'bw-project-name' ? 'Rename project' : button.querySelector('.wsr-label')?.textContent.trim()
+        const label = button.id === 'bw-project-name' ? (chinese() ? '重新命名專案' : 'Rename project') : button.querySelector('.wsr-label')?.textContent.trim()
           || button.getAttribute('aria-label') || button.textContent.trim() || button.title;
         if (!label) return [];
         const workspace = button.closest('[data-workspace-panel]')?.dataset.workspacePanel;
-        const group = workspace ? root.querySelector('[data-workspace="' + workspace + '"]')?.textContent.trim() : 'Project';
+        const group = workspace ? root.querySelector('[data-workspace="' + workspace + '"]')?.textContent.trim() : chinese() ? '專案' : 'Project';
         const described = button.getAttribute('aria-describedby')?.split(/\s+/).map(id => document.getElementById(id)?.textContent || '').join(' ');
         const reason = button.disabled || button.getAttribute('aria-disabled') === 'true'
           ? described || button.title || 'Unavailable for the current selection' : '';
-        return [{ key, button, label, workspace, group, reason,
-          search: (label + ' ' + (button.title || '') + ' ' + key + ' ' + (group || '')).toLocaleLowerCase() }];
+        const aliases = button.id === 'bw-project-name' ? ['Rename project', '重新命名專案'] : globalThis.__datumleafCommandNames?.(label) || [];
+        const names = [label, ...aliases].map(normalize);
+        return [{ key, button, label, workspace, group, reason, names,
+          search: normalize([...names, button.title, key, group].join(' ')) }];
       });
   }
   function invoke(entry) {
@@ -39,14 +42,19 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
     entry.button.click();
   }
   function render() {
-    const terms = input.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const query = normalize(input.value);
+    const terms = query.split(/\s+/);
     const matches = entries.filter(entry => terms.every(term => entry.search.includes(term)));
+    if (query) {
+      const rank = entry => entry.names.includes(query) ? 0 : entry.names.some(name => name.startsWith(query)) ? 1 : 2;
+      matches.sort((a, b) => rank(a) - rank(b));
+    }
     results.replaceChildren();
-    const limited = matches.length > resultLimit;
-    count.textContent = document.documentElement.lang.startsWith('zh')
-      ? matches.length + ' 個指令' + (limited ? '，僅顯示前 ' + resultLimit + ' 個。請輸入關鍵字縮小範圍。' : '')
-      : matches.length + (matches.length === 1 ? ' command' : ' commands') + (limited ? ' · First ' + resultLimit + ' shown. Type to narrow the list.' : '');
-    for (const entry of matches.slice(0, resultLimit)) {
+    results.scrollTop = 0;
+    count.textContent = chinese()
+      ? matches.length + ' 個指令' + (matches.length ? ' · ↑ ↓ 選擇，Enter 執行' : ' · 試試其他關鍵字')
+      : matches.length + (matches.length === 1 ? ' command' : ' commands') + (matches.length ? ' · ↑ ↓ Select, Enter Run' : ' · Try another keyword');
+    for (const entry of matches) {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button'; button.dataset.commandSearchKey = entry.key;
@@ -67,6 +75,7 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
   input.addEventListener('input', render);
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
+    if (event.isComposing) return;
     if (event.key === 'Escape') { event.preventDefault(); dialog.close(); return; }
     if (event.key === 'Enter' && document.activeElement === input) {
       event.preventDefault();
@@ -78,7 +87,8 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
     const buttons = [...results.querySelectorAll('button:not(:disabled)')];
     if (!buttons.length) return;
     const index = buttons.indexOf(document.activeElement);
-    const next = event.key === 'ArrowDown' ? index + 1 : Math.max(0, index) - 1;
+    if (index === 0 && event.key === 'ArrowUp') return input.focus();
+    const next = event.key === 'ArrowDown' ? index + 1 : index === -1 ? -1 : index - 1;
     buttons.at(next % buttons.length).focus();
   });
   return { open, close: () => dialog.close(), setQuery(value) { input.value = String(value); render(); } };
