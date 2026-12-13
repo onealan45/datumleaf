@@ -10,7 +10,7 @@ Datumleaf 使用自訂的 OCCT 7.6.2 核心。[兩次獨立建置](https://githu
 | --- | ---: | --- |
 | `src/static/vendor/replicad-oc.module.js` | 136,141 | `874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b` |
 | `src/static/vendor/replicad_single.wasm` | 11,811,748 | `f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17` |
-| [Datumleaf-OCCT-source.tar.gz](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.3/Datumleaf-OCCT-source.tar.gz) | 55,199,628 | `c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde` |
+| [Datumleaf-OCCT-source.tar.gz](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.4/Datumleaf-OCCT-source.tar.gz) | 55,199,628 | `c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde` |
 
 建置時產生的 `occt-source-inputs.tar.gz` 包含 OCCT、OpenCascade.js、RapidJSON、FreeType、原生繫結、修補檔、編譯設定及授權文字。
 

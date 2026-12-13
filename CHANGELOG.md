@@ -1,7 +1,6 @@
-# Datumleaf 0.1.0-engineering.3
+# Datumleaf 0.1.0-engineering.4
 
-- Reuse one compiled WebAssembly module across offline workers. Each worker keeps its own memory. Release graphics buffers on Clear and rebuild the model on Undo.
-- Checkpoint independent parts with exact shared topology. Keep full intermediate checkpoints when parameter precision or downstream references require them.
-- Save a browser-local cache of exact parts with the preview option. A different browser or an invalid entry triggers a rebuild from the project file.
-- Edit constrained ellipses, cut patterned spline profiles, insert equipment components, and inspect interference at sampled travel positions.
-- Place projected views according to the selected first-angle or third-angle convention. Check actual PDF, SVG, and DXF output for scale, tolerances, and section views.
+- Save reusable part definitions as `.dpart` files and reference them from a `.dasm` assembly. Keep nested assemblies, positions, mates, materials, and configurations.
+- Check external edits before writing. Refresh all placements of a shared part, undo the change, or locate a moved file by its identity.
+- Download a ZIP for transfer or a self-contained `.mcad` snapshot.
+- Start sketches, open assemblies, search templates in Traditional Chinese, and navigate the tool ribbon on smaller screens.

@@ -2,7 +2,7 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.3/Datumleaf.html)**　[操作指南](docs/user-guide.md)　[engineering.3 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.3)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.4/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.4 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.4)
 
 ## 第一次使用
 
@@ -10,7 +10,7 @@
 2. 在「零件庫」選四孔安裝板 **Four-hole mounting plate**，把 `width` 改成 `100`。等畫面顯示「就緒」。
 3. 按「儲存專案」，確認下載資料夾有 `.mcad` 檔。按「開啟」讀回檔案，確認板寬為 100 mm。
 
-每台設備各存一份 `.mcad`。清除瀏覽器資料前，先確認專案已存到磁碟。
+需要共用零件時，按 **分檔**。每種零件保存為一份 `.dpart`，組合件用 `.dasm` 記錄放置位置和配合。可下載 ZIP 一起搬移，或儲存一份獨立的 `.mcad` 快照。清除瀏覽器資料前，先確認專案已存到磁碟。
 
 ## 功能與限制
 
@@ -27,7 +27,7 @@
 
 大型專案可選「儲存含預覽專案」，下次先檢視設備，再載入個別零件。完整量測、編輯與輸出需要完整精確模型。
 
-在 [Windows 實機測試](docs/assembly-scale.md)中，全新 Chrome 開啟 1,000 種零件、10,000 個固定實例的設備，從啟動到可操作共 48.52 秒。速度依硬體和幾何複雜度而異。
+[大型組合件測試](docs/assembly-scale.md)涵蓋 1,000 份獨立零件、10,000 個固定實例的開啟與重新儲存。
 
 ## 從原始碼建置
 
