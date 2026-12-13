@@ -12,7 +12,7 @@ import {
 } from '../src/static/studio-v5-inspection.js';
 import { createStudioV5AssemblyFromPart, studioV5CanonicalHash } from '../src/static/studio-v5-runtime-document.js';
 import {
-  attachPart, createAssembly, partFileId, readAssembly, readPart, resolveAssembly, splitAssembly, writePart,
+  attachPart, attachParts, createAssembly, partFileId, readAssembly, readPart, resolveAssembly, splitAssembly, writePart,
 } from '../src/static/studio-linked-documents.js';
 
 const example = name => prepareStudioV5Project(JSON.parse(readFileSync(new URL('../examples/' + name + '.mcad', import.meta.url))));
@@ -282,6 +282,56 @@ test('empty projects receive the inserted component at the specified position wi
   assert.deepEqual(first.document.assemblyDefinitions[0].occurrences[0].baseTransform.slice(12, 15), [5, 10, 15]);
   const second = writePart(plate());
   assert.throws(() => attachPart(first.document, first.manifest, second.bytes, '第一片.DPART'), { code: 'DUPLICATE_LINK' });
+});
+
+test('batch insertion keeps distinct plate files independent, reuses aliases and preserves placement order', () => {
+  const source = withMaterial(plate(), 0, 'steel');
+  const [a, b, c] = Array.from({ length: 3 }, () => writePart(source));
+  const batch = new Map([['z.dpart', a.bytes], ['b.dpart', b.bytes], ['a.dpart', a.bytes], ['c.dpart', c.bytes]]);
+  const empty = createEmptyStudioV5PartProject();
+  const original = structuredClone(empty);
+  const { document, manifest, partIds } = attachParts(empty, null, batch, [5, 10, 15], -20);
+  assert.deepEqual(empty, original);
+  const placed = document.assemblyDefinitions[0].occurrences;
+  const parts = document.partDefinitions;
+  assert.equal(parts.length, 3);
+  assert.equal(new Set(parts.map(part => part.bodies[0].materialId)).size, 3);
+  assert.deepEqual(partIds, [parts[0].id, parts[1].id, parts[0].id, parts[2].id]);
+  assert.deepEqual(placed.map(item => item.definition.partId), partIds);
+  assert.deepEqual(placed.map(item => item.fixed), [true, false, false, false]);
+  assert.deepEqual(placed.map(item => item.baseTransform.slice(12, 15)), [[5, 10, 15], [-15, 10, 15], [-35, 10, 15], [-55, 10, 15]]);
+  const split = splitAssembly(document, manifest);
+  assert.deepEqual(files(split), new Map([a, b, c].map(file => [file.fileId, file.bytes])));
+  assert.deepEqual(reopen(split).document, document);
+});
+
+test('a batch keeps the original part at the origin and appends to an existing assembly without mutation', () => {
+  const batch = new Map([['one.dpart', writePart(plate()).bytes], ['two.dpart', writePart(plate()).bytes]]);
+  const first = attachParts(plate(), null, batch, [42, 0, 0]);
+  const original = structuredClone(first);
+  const again = attachParts(first.document, first.manifest, batch, [12, 0, 0], 0);
+  assert.deepEqual(first, original);
+  assert.deepEqual(again.partIds, first.partIds);
+  assert.equal(again.document.partDefinitions.length, 3);
+  assert.deepEqual(again.document.assemblyDefinitions[0].occurrences.map(item => item.baseTransform[12]), [0, 42, 142, 12, 12]);
+});
+
+test('invalid or oversized batches fail as a whole before replacing any links', () => {
+  const base = createAssembly(plate());
+  const original = structuredClone(base);
+  const a = writePart(plate());
+  const reject = (batch, code, pitch) => assert.throws(() => attachParts(base.document, base.manifest, batch, undefined, pitch), { code });
+  const pair = (bytes, name = 'b.dpart') => new Map([['a.dpart', a.bytes], [name, bytes]]);
+  reject(new Map(), 'INVALID_FILE');
+  reject(pair(new Uint8Array([0xff])), 'INVALID_JSON');
+  reject(pair(writePart(plate()).bytes, 'A.DPART'), 'DUPLICATE_LINK');
+  reject(pair(writePart(example('sheet-metal-enclosure'), a.fileId).bytes), 'LINK_CONFLICT');
+  reject(pair(a.bytes), 'BAD_ASSEMBLY', Infinity);
+  const large = new Uint8Array(1024 * 1024);
+  reject(new Map(Array.from({ length: 257 }, (_, i) => [i + '.dpart', large])), 'LIMIT_FILE_BYTES');
+  reject(new Map(Array.from({ length: 10000 }, (_, i) => [i + '.dpart', a.bytes])), 'LIMIT_OCCURRENCES');
+  assert.deepEqual(base, original);
+  assert.deepEqual(reopen(splitAssembly(base.document, base.manifest)).document, base.document);
 });
 
 test('sheet metal from a duplicate template preserves its edge references through independent edits', () => {

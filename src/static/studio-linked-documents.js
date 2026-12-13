@@ -3,8 +3,8 @@ import {
   collectImportedAppearanceIds,
   collectImportedOwnedIds,
   createStudioV5AssemblyFromPart,
-  createStudioV5ComponentOccurrence,
   remapImportedIds,
+  studioV5RootAssembly,
 } from './studio-v5-runtime-document.js';
 import { studioV5IdentityMatrix } from './studio-v5-assembly.js';
 import { studioSha256BytesHex, studioSha256TextHex } from './studio-sha256.js';
@@ -36,9 +36,14 @@ function encode(value) {
   return bytes;
 }
 
-function decode(bytes) {
+function checkedSize(bytes) {
   if (!(bytes instanceof Uint8Array)) fail('INVALID_FILE', '請選擇有效的零件或組合件檔。');
   checkBytes(bytes.byteLength);
+  return bytes.byteLength;
+}
+
+function decode(bytes) {
+  checkedSize(bytes);
   try {
     return JSON.parse(decoder.decode(bytes));
   } catch {
@@ -360,12 +365,16 @@ function makeManifest(document, split, links) {
   return validateManifest({ format: ASSEMBLY, document: split.header, keys: Object.keys(document), order: split.order, links });
 }
 
-export function splitAssembly(document, previousManifest = null) {
-  const project = prepareStudioV5Project(document);
+function previousLinks(project, previousManifest) {
   if (project.rootDocument.kind !== 'assembly') fail('BAD_ASSEMBLY', '請先建立組合件。');
   if (previousManifest?.document && previousManifest.document.projectId !== project.projectId) fail('LINK_CONFLICT', '零件連結屬於其他組合件。');
   if (previousManifest) validateLinks(previousManifest.links);
-  return encodeAssembly(project, previousManifest?.links ?? []);
+  return previousManifest?.links ?? [];
+}
+
+export function splitAssembly(document, previousManifest = null) {
+  const project = prepareStudioV5Project(document);
+  return encodeAssembly(project, previousLinks(project, previousManifest));
 }
 
 function encodeAssembly(project, previousLinks) {
@@ -494,12 +503,12 @@ export function resolveAssembly(manifest, files) {
   return { document, changedPartIds, manifest: { ...manifest, links } };
 }
 
-function linkedBundle(document, source, fileId, fileName, bytes) {
+function linkedBundle(used, source, fileId, fileName, bytes) {
   const raw = localBundle(source);
-  const used = document ? collectImportedAppearanceIds(document, collectImportedOwnedIds(document)) : new Set();
   const ids = new Map();
   for (const key of bundleIds(raw)) ids.set(key, used.has(key) ? unique('id-') : key);
   const bundle = remapBundle(raw, ids);
+  collectImportedAppearanceIds(bundle, collectImportedOwnedIds(bundle, used));
   const hash = studioSha256BytesHex(bytes);
   const link = {
     fileId, partId: bundle.part.id, sourcePartId: raw.part.id, scope: 'part',
@@ -510,7 +519,7 @@ function linkedBundle(document, source, fileId, fileName, bytes) {
 }
 
 function firstOccurrence(source, fileId, fileName, bytes, position) {
-  const { bundle, link } = linkedBundle(null, source, fileId, fileName, bytes);
+  const { bundle, link } = linkedBundle(new Set(), source, fileId, fileName, bytes);
   const base = partDocument(bundle, { units: source.units, parameters: [] }, unique('project-'));
   const project = createStudioV5AssemblyFromPart(base, {
     id: unique('assembly-'), occurrenceId: unique('occurrence-'), name: bundle.part.name.slice(0, 196) + ' 組合件',
@@ -525,50 +534,88 @@ export function createAssembly(document, partFileId, partFileName) {
   return firstOccurrence(source, fileId, fileName, bytes);
 }
 
-export function attachPart(document, previousManifest, bytes, fileName, position = [0, 0, 0]) {
-  if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) {
-    fail('BAD_ASSEMBLY', '請提供有效的 X、Y、Z 座標。');
+export function attachParts(document, previousManifest, files, position = [0, 0, 0], pitch = 100) {
+  if (!(files instanceof Map) || !files.size) fail('INVALID_FILE', '請選擇至少一個零件檔。');
+  if (!Array.isArray(position) || position.length !== 3 || ![...position, pitch].every(Number.isFinite)
+      || !Number.isFinite(position[0] + pitch * (files.size - 1))) {
+    fail('BAD_ASSEMBLY', '請提供有效的 X、Y、Z 座標與間距。');
   }
-  const { fileId, document: source } = readPart(bytes);
-  const key = fileNameKey(fileName);
+  let total = 0;
+  for (const bytes of files.values()) total += checkedSize(bytes);
+  checkBytes(total, MAX_TOTAL_BYTES);
+  const pending = files.entries();
+  const partIds = [];
   if (document.rootDocument.kind === 'part') {
     const root = document.partDefinitions[0];
     if (document.partDefinitions.length === 1 && !document.assemblyDefinitions.length
         && !root.features.length && !root.sketches.length && !root.referenceGeometry.length && !root.parameters.length
         && !document.parameters.length && !document.resources.length && !document.materials.length) {
-      const initial = firstOccurrence(source, fileId, fileName, bytes, position);
-      return { ...initial, partId: initial.manifest.links[0].partId };
+      const [fileName, bytes] = pending.next().value;
+      const { fileId, document: source } = readPart(bytes);
+      ({ document, manifest: previousManifest } = firstOccurrence(source, fileId, fileName, bytes, position));
+      partIds.push(previousManifest.links[0].partId);
+    } else {
+      ({ document, manifest: previousManifest } = createAssembly(document));
     }
-    ({ document, manifest: previousManifest } = createAssembly(document));
   }
-  const previous = previousManifest ?? splitAssembly(document).manifest;
-  const links = previous.links.slice();
-  let link = links.find(entry => entry.fileId === fileId);
-  if (link) {
-    if (link.hash !== studioSha256BytesHex(bytes)) fail('LINK_CONFLICT', '這份零件已變更，請先更新組合件中的連結。');
-  } else {
-    if (links.some(entry => fileNameKey(entry.fileName) === key)) fail('DUPLICATE_LINK', '已連結同名的另一個零件，請先替其中一個檔案更名。');
-    const imported = linkedBundle(document, source, fileId, fileName, bytes);
-    const { bundle } = imported;
-    link = imported.link;
-    links.push(link);
-    document = {
-      ...document,
-      partDefinitions: [...document.partDefinitions, bundle.part],
-      materials: [...document.materials, ...bundle.materials],
-      resources: [...document.resources, ...bundle.resources],
-      partConfigurationSets: [...(document.partConfigurationSets || []), ...(bundle.configurationSet ? [bundle.configurationSet] : [])],
-    };
+  const count = document.assemblyDefinitions.reduce((n, assembly) => n + assembly.occurrences.length, 0);
+  if (count + files.size - partIds.length > limits.occurrences) fail('LIMIT_OCCURRENCES', '元件實例數量超過上限。');
+  const links = previousManifest ? previousLinks(document, previousManifest) : splitAssembly(document).manifest.links;
+  const byFile = new Map(links.map(link => [link.fileId, link]));
+  const names = new Map(links.map(link => [fileNameKey(link.fileName), link.fileId]));
+  const parts = indexById(document.partDefinitions);
+  const used = collectImportedAppearanceIds(document, collectImportedOwnedIds(document));
+  const additions = [], placements = [];
+  for (const [fileName, bytes] of pending) {
+    const key = fileNameKey(fileName);
+    const { fileId, document: source } = readPart(bytes);
+    if (names.has(key) && names.get(key) !== fileId) fail('DUPLICATE_LINK', '已連結同名的另一個零件，請先替其中一個檔案更名。');
+    names.set(key, fileId);
+    let link = byFile.get(fileId);
+    if (link) {
+      if (link.sourcePartId !== source.rootDocument.partId || !parts.has(link.partId) || link.hash !== studioSha256BytesHex(bytes)) {
+        fail('LINK_CONFLICT', '這份零件已變更，請先更新組合件中的連結。');
+      }
+    } else {
+      if (parts.size >= limits.partDefinitions) fail('LIMIT_PARTS', '零件數量超過上限。');
+      const imported = linkedBundle(used, source, fileId, fileName, bytes);
+      link = imported.link;
+      additions.push(imported.bundle);
+      parts.set(link.partId, imported.bundle.part);
+      byFile.set(fileId, link);
+    }
+    const baseTransform = studioV5IdentityMatrix();
+    baseTransform.splice(12, 3, position[0] + pitch * partIds.length, position[1], position[2]);
+    const partId = link.partId;
+    const id = unique('occurrence-');
+    if (used.has(id) || document.projectId === id) fail('LINK_CONFLICT', '元件實例識別碼重複。');
+    used.add(id);
+    placements.push({
+      id, name: parts.get(partId).name.trim(), definition: { kind: 'part', partId }, baseTransform,
+      fixed: false, suppressed: false, visible: true,
+    });
+    partIds.push(partId);
   }
-  const baseTransform = studioV5IdentityMatrix();
-  baseTransform.splice(12, 3, ...position);
-  const project = createStudioV5ComponentOccurrence(document, {
-    id: unique('occurrence-'), definition: { kind: 'part', partId: link.partId }, baseTransform,
+  const root = studioV5RootAssembly(document);
+  const project = prepareStudioV5Project({
+    ...document,
+    partDefinitions: [...document.partDefinitions, ...additions.map(bundle => bundle.part)],
+    materials: [...document.materials, ...additions.flatMap(bundle => bundle.materials)],
+    resources: [...document.resources, ...additions.flatMap(bundle => bundle.resources)],
+    partConfigurationSets: [...(document.partConfigurationSets ?? []), ...additions.map(bundle => bundle.configurationSet).filter(Boolean)],
+    assemblyDefinitions: document.assemblyDefinitions.map(entry => entry === root ? { ...root, occurrences: [...root.occurrences, ...placements] } : entry),
   });
-  const byPart = new Map(links.map(entry => [entry.partId, entry]));
+  const byPart = new Map([...byFile.values()].map(entry => [entry.partId, entry]));
   const ordered = project.partDefinitions.map(part => byPart.get(part.id));
   const manifest = ordered.every(Boolean)
     ? makeManifest(project, partition(project), ordered)
-    : encodeAssembly(project, links).manifest;
-  return { document: project, manifest, partId: link.partId };
+    : encodeAssembly(project, [...byFile.values()]).manifest;
+  const size = manifest.links.reduce((n, link) => n + (storedParts.get(link)?.bytes.byteLength ?? 0), encode(manifest).byteLength);
+  checkBytes(size, MAX_TOTAL_BYTES);
+  return { document: project, manifest, partIds };
+}
+
+export function attachPart(document, previousManifest, bytes, fileName, position) {
+  const { partIds, ...result } = attachParts(document, previousManifest, new Map([[fileName, bytes]]), position);
+  return { ...result, partId: partIds[0] };
 }
