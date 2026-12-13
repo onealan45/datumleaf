@@ -136,6 +136,11 @@ const cookies = readFileSync(resolve(distRoot, 'cookies.html'), 'utf8');
 const server = readFileSync(resolve(distRoot, 'server.js'), 'utf8');
 const privacyScript = readFileSync(resolve(assetRoot, 'privacy.js'), 'utf8');
 const expectedPrefix = `/assets/${release.assetVersion}/`;
+for (const [, url] of index.matchAll(/(?:href|src)="(\/assets\/[^"?#]+)[^"]*"/g)) {
+  if (!url?.startsWith(expectedPrefix) || !expectedFiles.includes(url.slice(expectedPrefix.length))) {
+    throw new Error(`Unlisted index asset: ${url}`);
+  }
+}
 if (index.includes('/static/')) throw new Error('index still references the legacy /static asset namespace');
 if (account.includes('/static/')) throw new Error('account page still references /static assets');
 if (help.includes('/static/')) throw new Error('help page still references the legacy /static asset namespace');
