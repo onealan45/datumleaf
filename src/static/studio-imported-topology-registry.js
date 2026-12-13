@@ -1,3 +1,5 @@
+import { studioSha256TextHex } from './studio-sha256.js';
+
 export const IMPORTED_TOPOLOGY_REGISTRY_SCHEMA = 'partmode.imported-topology-registry/v1';
 export const IMPORTED_TOPOLOGY_REGISTRY_VERSION = 1;
 
@@ -33,6 +35,7 @@ const descriptor = Object.freeze({
 const SLOT_BASE = 16;
 const SLOT_DIGIT_COUNT = 4;
 const MAX_SLOT = SLOT_BASE ** SLOT_DIGIT_COUNT - 1;
+const CHECKPOINT_REFERENCES = 'occt-brep-checkpoint-references-v1';
 const MAX_CANONICAL_BREP_REOPEN_PASSES = 32;
 const CANONICAL_ANALYTIC_FRAME_GRID = 1e-12;
 const BREP_NUMBER_TOKEN = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[Ee][-+]?\d+)?$/;
@@ -138,6 +141,13 @@ const encoded = (value) => {
 };
 
 const opaqueTokenForSlot = (slot) => Number(slot).toString(36).padStart(4, '0');
+
+function checkpointDigest(registry, sourceBrep) {
+  const references = [...registry.entries].sort((a, b) => a.slot - b.slot)
+    .map(({ slot, kind, name }) => [slot, kind, name]);
+  const header = JSON.stringify([registry.registryId, registry.sourceRootKind, registry.carrierFormat, references]);
+  return studioSha256TextHex(header + encoded(sourceBrep) + registry.carrierBrep);
+}
 
 export function importedTopologyPersistentName(registryId, topologyKind, opaqueToken) {
   const info = descriptor[topologyKind];
@@ -538,12 +548,60 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
     return typeof value === 'string' && value.length >= 1 && value.length <= 160;
   }
 
+  function writeCheckpointReference(builder, carrier, shape, slot) {
+    while (slot > 0) {
+      const reference = shape.Oriented(slotOrientations[slot & 3]);
+      try { builder.Add(carrier, reference); }
+      finally { safeDelete(reference); }
+      slot >>>= 2;
+    }
+  }
+
+  function checkpointReferences(carrier, entries) {
+    const references = [];
+    try {
+      for (const [kind, avoid] of [['face', 'shell'], ['edge', 'face'], ['vertex', 'edge']]) {
+        const explorer = new oc.TopExp_Explorer_2(carrier.wrapped, shapeEnum[kind], shapeEnum[avoid]);
+        let current = null;
+        let digit = 0;
+        try {
+          while (explorer.More()) {
+            const raw = explorer.Current();
+            try {
+              if (!current || !current.marker.wrapped.IsSame(raw)) {
+                if (references.length === entries.length) {
+                  fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.incompleteCoverage, 'Excess checkpoint references.');
+                }
+                current = { kind, slot: 0, marker: rc.cast(raw) };
+                references.push(current);
+                digit = 0;
+              }
+              const bits = slotOrientations.indexOf(raw.Orientation_1());
+              if (bits < 0 || digit >= 8) fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidCarrier, 'Invalid checkpoint reference.');
+              current.slot |= bits << (2 * digit++);
+              current.digits = digit;
+            } finally { safeDelete(raw); }
+            explorer.Next();
+          }
+        } finally { safeDelete(explorer); }
+      }
+      if (references.some(ref => !ref.slot || ref.slot < 4 ** (ref.digits - 1))) {
+        fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidCarrier, 'Noncanonical checkpoint reference.');
+      }
+      return references.sort((a, b) => a.slot - b.slot);
+    } catch (error) {
+      disposeMarkers(references);
+      throw error;
+    }
+  }
+
   function validateRegistry(registry) {
     if (!registry || typeof registry !== 'object'
       || registry.schema !== IMPORTED_TOPOLOGY_REGISTRY_SCHEMA
       || registry.version !== IMPORTED_TOPOLOGY_REGISTRY_VERSION
       || !validRegistryId(registry.registryId)
-      || registry.carrierFormat !== 'occt-brep-shared-identity-carrier-v1'
+      || !(registry.carrierFormat === 'occt-brep-shared-identity-carrier-v1'
+        || (registry.carrierFormat === CHECKPOINT_REFERENCES && registry.nameMode === 'provided-persistent-names-v1'))
       || typeof registry.carrierBrep !== 'string'
       || !registry.carrierBrep.length
       || !Array.isArray(registry.entries)
@@ -727,7 +785,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
     }
   }
 
-  function captureNamed({ shape, registryId, names }, { geometry, validateOnly = false } = {}) {
+  function captureNamed({ shape, registryId, names }, { geometry, validateOnly = false, compact = false } = {}) {
     if (!validRegistryId(registryId) || !names || typeof names !== 'object') {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -906,7 +964,8 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
           }
           slot++;
           const opaqueToken = opaqueTokenForSlot(slot);
-          createMarker(builder, rawCarrier, kind, matches[0], slot);
+          if (compact) writeCheckpointReference(builder, rawCarrier, matches[0].wrapped, slot);
+          else createMarker(builder, rawCarrier, kind, matches[0], slot);
           entries.push({ slot, kind, opaqueToken, name: entry.name });
           allNames.add(entry.name);
         }
@@ -941,7 +1000,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
         registryId,
         nameMode: 'provided-persistent-names-v1',
         sourceRootKind,
-        carrierFormat: 'occt-brep-shared-identity-carrier-v1',
+        carrierFormat: compact ? CHECKPOINT_REFERENCES : 'occt-brep-shared-identity-carrier-v1',
         carrierBrep: carrier.serialize(),
         topologyCounts: {
           faces: sourceTables.faces.length,
@@ -951,11 +1010,14 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
         entries,
       };
       validateRegistry(registry);
-      freshlyCaptured.set(registry, sourceBrep);
+      const featureReference = importedTopologyFeatureReference(registry);
+      if (!compact) freshlyCaptured.set(registry, sourceBrep);
       return {
         sourceBrep,
         registry,
-        featureReference: importedTopologyFeatureReference(registry),
+        featureReference: compact
+          ? Object.freeze({ ...featureReference, checkpointSha256: checkpointDigest(registry, sourceBrep) })
+          : featureReference,
       };
     } finally {
       for (const kind of Object.keys(descriptor)) {
@@ -1059,7 +1121,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
     for (const entry of markers || []) safeDelete(entry?.marker);
   }
 
-  function restore({ sourceBrep, registry, expectedRegistryRef = null }) {
+  function restore({ sourceBrep, registry, expectedRegistryRef = null }, { checkpoint = false } = {}) {
     if (typeof sourceBrep !== 'string' || !sourceBrep.length) {
       fail(
         IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidInput,
@@ -1069,6 +1131,13 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
     }
     validateRegistry(registry);
     validateExpectedReference(registry, expectedRegistryRef);
+    const compact = registry.carrierFormat === CHECKPOINT_REFERENCES;
+    if (compact && !checkpoint) {
+      fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.invalidRegistry, 'Internal checkpoints cannot be used as imported topology.');
+    }
+    if (compact && expectedRegistryRef?.checkpointSha256 !== checkpointDigest(registry, sourceBrep)) {
+      fail(IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.registryMismatch, 'Checkpoint shape or name binding changed.');
+    }
     let carrier = null;
     let body = null;
     let markers = [];
@@ -1081,7 +1150,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
       body = bodyFromCarrier(carrier, registry);
       if ((registry.nameMode || 'opaque-import-v1') === 'opaque-import-v1') validateSolid(body, 'restore');
       else validateOneSolidRoot(body, 'restore');
-      const restoredEvidence = canonicalBrep(body, freshlyCaptured.get(registry));
+      const restoredEvidence = canonicalBrep(body, compact ? sourceBrep : freshlyCaptured.get(registry));
       freshlyCaptured.delete(registry);
       if (restoredEvidence !== sourceBrep) {
         const firstDifference = firstBrepDifference(sourceBrep, restoredEvidence);
@@ -1120,7 +1189,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
 
       const recordBySlot = new Map(registry.entries.map((entry) => [entry.slot, entry]));
       const mappedSlots = new Set();
-      markers = discoverMarkers(carrier);
+      markers = compact ? checkpointReferences(carrier, registry.entries) : discoverMarkers(carrier);
       if (markers.length !== registry.entries.length) {
         fail(
           IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.incompleteCoverage,
@@ -1147,7 +1216,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
         }
         const info = descriptor[record.kind];
         const expectedEnvelopeKind = record.kind === 'face' ? 'shell' : 'wire';
-        if (envelopeKind !== expectedEnvelopeKind) {
+        if (compact ? markerEntry.kind !== record.kind : envelopeKind !== expectedEnvelopeKind) {
           fail(
             IMPORTED_TOPOLOGY_REGISTRY_ERROR_CODES.missingProvenance,
             'Imported topology marker envelope does not match its persisted topology kind.',
@@ -1159,9 +1228,9 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
             },
           );
         }
-        const markerSubshapes = exactSubshapes(marker, record.kind);
+        const markerSubshapes = compact ? [marker] : exactSubshapes(marker, record.kind);
         try {
-          if (record.kind === 'vertex') {
+          if (!compact && record.kind === 'vertex') {
             const markerEdges = exactSubshapes(marker, 'edge');
             try {
               const sourceEdgeCount = new Set(markerEdges.flatMap((marked) =>
@@ -1197,7 +1266,7 @@ export function createStudioImportedTopologyRegistry(rc, checkedFeatures = new W
           ownershipCounts.set(matches[0], (ownershipCounts.get(matches[0]) || 0) + 1);
           mappedSlots.add(slot);
         } finally {
-          disposeWrappers(markerSubshapes);
+          if (!compact) disposeWrappers(markerSubshapes);
         }
       }
 

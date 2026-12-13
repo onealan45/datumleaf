@@ -114,6 +114,7 @@ function previewHeader(document, preview) {
       || preview.documentHash !== studioV5CanonicalHash(document)) fail('STALE_DISPLAY_PREVIEW', 'The saved preview does not match this document or display format.');
   if (!Array.isArray(preview.templates) || !preview.templates.length || preview.templates.length > STUDIO_DISPLAY_PREVIEW_LIMITS.templates) fail('DISPLAY_PREVIEW_LIMIT', 'Preview template count is outside its bounded range.');
   return { schema: STUDIO_DISPLAY_PREVIEW_SCHEMA, coordinateSpace: 'cad-mm-column-major', documentHash: preview.documentHash,
+    ...(typeof preview.localExactReceipt === 'string' && /^[a-f0-9]{64}$/.test(preview.localExactReceipt) ? { localExactReceipt: preview.localExactReceipt } : {}),
     producer: typeof preview.producer === 'string' ? preview.producer.slice(0, 200) : 'Datumleaf', authoritative: false };
 }
 
@@ -160,7 +161,7 @@ export async function decodeStudioDisplayPreview(document, preview) {
   return { ...header, decodedBytes: budget.bytes, templates, bodies: normalizeBodies(document, preview.bodies, keys) };
 }
 
-export async function encodeStudioProjectFile(project, { preview = null } = {}) {
+export async function encodeStudioProjectFile(project, { preview = null, saveLocalExact = null } = {}) {
   const document = canonicalStudioV5Project(project);
   const warnings = [];
   let encoded = null;
@@ -168,13 +169,24 @@ export async function encodeStudioProjectFile(project, { preview = null } = {}) 
     try { encoded = await encodeStudioDisplayPreview(document, preview); }
     catch (error) { warnings.push({ code: error.code || 'INVALID_DISPLAY_PREVIEW', message: String(error.message || error) }); }
   }
-  let bytes = encoder.encode(JSON.stringify(encoded ? { format: STUDIO_PROJECT_FILE_FORMAT, document, preview: encoded } : document));
+  const serialize = () => encoder.encode(JSON.stringify(encoded ? { format: STUDIO_PROJECT_FILE_FORMAT, document, preview: encoded } : document));
+  let bytes = serialize();
   if (bytes.byteLength > STUDIO_V5_PROJECT_LIMITS.fileBytes && encoded) {
     warnings.push({ code: 'DISPLAY_PREVIEW_LIMIT', message: 'The project was saved without its optional preview to keep the file within the 160 MiB limit.' });
     encoded = null;
     bytes = encoder.encode(JSON.stringify(document));
   }
   if (bytes.byteLength > STUDIO_V5_PROJECT_LIMITS.fileBytes) fail('LIMIT_FILE_BYTES', 'Project file exceeds the 160 MiB limit.');
+  if (encoded && saveLocalExact) {
+    const receiptBytes = ',"localExactReceipt":""'.length + 64;
+    if (bytes.byteLength + receiptBytes <= STUDIO_V5_PROJECT_LIMITS.fileBytes) {
+      const receipt = await saveLocalExact();
+      if (typeof receipt === 'string' && /^[a-f0-9]{64}$/.test(receipt)) {
+        encoded.localExactReceipt = receipt;
+        bytes = serialize();
+      }
+    }
+  }
   return { bytes, previewIncluded: Boolean(encoded), documentHash: studioV5CanonicalHash(document), warnings };
 }
 

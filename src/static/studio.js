@@ -1027,7 +1027,9 @@
     panel.hidden = !lightweightProject;
     $('bw-save-lightweight-label').textContent = chinese ? '儲存含預覽專案' : 'Save with preview';
     $('bw-save-lightweight').setAttribute('aria-label', $('bw-save-lightweight-label').textContent);
-    $('bw-save-lightweight').title = chinese ? '儲存完整可編輯專案，並附上可快速開啟的顯示預覽' : 'Save the editable project with a lightweight display preview';
+    $('bw-save-lightweight').title = offlineEdition
+      ? (chinese ? '儲存可編輯專案與預覽。此瀏覽器可快取最近一次儲存的精確零件。' : 'Save the editable project with a preview. This browser can cache exact parts from the latest save.')
+      : 'Save the editable project with a lightweight display preview';
     if (!lightweightProject) return;
     const selected = lightweightProject.selectedBodyId && lightweightRenderer.body(lightweightProject.selectedBodyId);
     const scope = selectedHydratedScope();
@@ -1111,7 +1113,7 @@
     state.loading = true;
     mutation.lightweight = false;
     renderLightweightStatus();
-    mutation.kernelPromise = rebuild({ strict: true, target: mutation.target });
+    mutation.kernelPromise = rebuild({ strict: true, target: mutation.target, localExactReceipt: state.preview.localExactReceipt });
     mutation.target.kernelRevision = documentRevision;
     mutation.kernelPromise.catch(() => {
       if (lightweightProject !== state) return;
@@ -1138,6 +1140,7 @@
       try {
         const result = await kernelCall('hydrate-part-v5', target.revision, {
           selection: { partId: body.partId, sourceBodyId: body.sourceBodyId, occurrencePath: body.occurrencePath },
+          localExactReceipt: state.preview.localExactReceipt,
           documentHash: target.documentHash,
         });
         assertLiveKernelDocumentTarget(target);
@@ -1455,6 +1458,7 @@
     if (options.travel) request.travel = deepCopy(options.travel);
     if (options.selection) request.selection = deepCopy(options.selection);
     if (options.documentHash) request.documentHash = String(options.documentHash);
+    if (offlineEdition && options.localExactReceipt) request.localExactReceipt = options.localExactReceipt;
     if (options.targetOccurrenceId) request.targetOccurrenceId = String(options.targetOccurrenceId);
     if (options.freezePrefix) request.freezePrefix = String(options.freezePrefix);
     if (options.tolerance != null) request.tolerance = Number(options.tolerance);
@@ -14720,6 +14724,7 @@
         && successfulV5Rebuilds >= KERNEL_COMPACTION_REBUILD_INTERVAL) compactIdleKernel();
       response = await kernelCall('rebuild', revision, {
         knownRenderSourceKeys: [...bodyTemplateCache.keys()],
+        localExactReceipt: options.localExactReceipt,
         knownRenderCacheRevision: latestProjectionTarget?.kernelRevision ?? -1,
       });
     } catch (error) {
@@ -15332,7 +15337,7 @@
         batch.userData.sceneSolidBatch = true;
         partGroup.add(batch); sceneBatchObjects.push(batch);
       }
-      buildInteractiveSolidBatch(meshes);
+      if (softwareWebgl) buildInteractiveSolidBatch(meshes);
     }
     const edgeBuckets = new Map();
     for (const line of visibleLines) {
@@ -15372,10 +15377,12 @@
     const draftPreviews = partGroup.children.filter((child) => child.userData?.pressPullPreview);
     clearCosmeticThreadLines();
     clearSceneBatches();
+    for (const line of edgeLines) clearEdgeSelectionOverlay(line);
+    const geometries = new Set();
     for (const c of [...partGroup.children]) {
       partGroup.remove(c);
       if (draftPreviews.includes(c)) continue;
-      c.geometry?.dispose();
+      if (c.geometry) geometries.add(c.geometry);
       if (c.material && c.material !== MAT) c.material.dispose?.();
     }
     edgeLines = [];
@@ -15384,12 +15391,14 @@
     faceRanges = [];
     faceByHash = new Map();
     for (const template of bodyTemplateCache.values()) {
-      template.geometry.dispose();
-      template.edgeGeometry?.dispose();
+      geometries.add(template.geometry);
+      if (template.edgeGeometry) geometries.add(template.edgeGeometry);
     }
+    for (const geometry of geometries) geometry.dispose();
     bodyTemplateCache = new Map();
     meshBounds = mesh?.bounds ?? null;
     if (!mesh) {
+      renderer.renderLists.dispose();
       for (const preview of draftPreviews) partGroup.add(preview);
       return;
     }
@@ -18894,11 +18903,23 @@
     const button = $('bw-save-lightweight');
     button.disabled = true;
     try {
+      const target = liveKernelDocumentTarget();
       const snapshot = v5RuntimeTools.canonicalStudioV5Project(doc);
       const preview = currentLightweightPreview();
-      const result = await projectFileTools.encodeStudioProjectFile(snapshot, { preview });
+      const saveLocalExact = offlineEdition && !lightweightProject ? async () => {
+        if (!kernelDocumentTargetMatches(target)) return null;
+        try {
+          const saved = await kernelCall('save-local-exact', documentRevision, { document: snapshot });
+          return saved.receipt;
+        } catch (error) {
+          if (error?.code === 'KERNEL_CANCELLED') throw error;
+          return null;
+        }
+      } : null;
+      const result = await projectFileTools.encodeStudioProjectFile(snapshot, { preview, saveLocalExact });
+      if (!kernelDocumentTargetMatches(target)) return;
       const blob = new Blob([result.bytes], { type: 'application/json' });
-      downloadProjectFile(projectFileStem(snapshot) + '.mcad', blob, v5RuntimeTools.studioV5CanonicalHash(snapshot));
+      downloadProjectFile(projectFileStem(snapshot) + '.mcad', blob, result.documentHash);
       const chinese = offlineEdition && document.documentElement.lang !== 'en';
       say(result.previewIncluded
         ? (chinese ? '已下載完整專案與輕量預覽；下次開啟可先瀏覽，再載入精確模型。' : 'Downloaded the editable project with a lightweight preview. Exact geometry loads on request.')
@@ -24210,6 +24231,7 @@
       selectedOccurrencePath: lightweightProject?.selectedBodyId ? [...(lightweightRenderer.body(lightweightProject.selectedBodyId)?.occurrencePath || [])] : null,
       selectedScope: selectedHydratedScope() ? deepCopy(selectedHydratedScope()) : null,
       evaluatedPartIds: [...(lightweightProject?.hydration?.evaluation?.evaluatedPartIds || [])],
+      reusedBodyIds: [...(lightweightProject?.hydration?.evaluation?.reusedBodyIds || [])],
       retainedVariantCount: lightweightProject?.hydration ? 1 : 0,
       hydrating: lightweightProject?.hydrating === true,
       preview: lightweightProject ? lightweightRenderer.stats() : null,

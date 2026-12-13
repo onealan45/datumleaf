@@ -204,6 +204,16 @@ jobs:
         run: |
           node scripts/offline-kernel-lifecycle.mjs --executable $env:FORMCAD_BROWSER_PATH --report "reports/kernel-lifecycle-$env:FORMCAD_CHANNEL/report.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify resource disposal and versioned exact part reuse offline
+        shell: pwsh
+        env:
+          FORMCAD_CHANNEL: ${{ matrix.channel }}
+        run: |
+          $env:CHROME_PATH = $env:FORMCAD_BROWSER_PATH
+          node scripts/offline-clear-resources.mjs --channel $env:FORMCAD_CHANNEL --software
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/offline-local-exact-cache.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify native import cancellation and late reply refusal offline
         shell: pwsh
         env:

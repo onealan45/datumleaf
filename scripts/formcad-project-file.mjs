@@ -49,6 +49,16 @@ try {
   assert.equal(studioV5CanonicalHash(legacy.document), preview.documentHash);
   assert.equal(legacy.preview, null);
   const encoded = await encodeStudioProjectFile(project, { preview });
+  let localSaves = 0;
+  const saveLocalExact = async () => { localSaves++; return 'f'.repeat(64); };
+  const staleSave = await encodeStudioProjectFile(project, {
+    preview: { ...preview, documentHash: '0'.repeat(64) }, saveLocalExact,
+  });
+  assert.equal(staleSave.previewIncluded, false);
+  assert.equal(localSaves, 0);
+  const confirmed = await encodeStudioProjectFile(project, { preview, saveLocalExact });
+  assert.equal(localSaves, 1);
+  assert.equal((await decodeStudioProjectFile(confirmed.bytes)).preview.localExactReceipt, 'f'.repeat(64));
   assert.equal(encoded.previewIncluded, true);
   assert.deepEqual(encoded.warnings, []);
   const reopened = await decodeStudioProjectFile(encoded.bytes);

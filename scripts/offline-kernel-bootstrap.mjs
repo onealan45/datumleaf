@@ -1,4 +1,16 @@
 function formcadOfflineKernel() {
+  let assets;
+  globalThis.__FORMCAD_KERNEL_MODULE__ = new Promise((resolve, reject) => {
+    function receive(event) {
+      if (event.data?.kind !== 'kernel-module') return;
+      event.stopImmediatePropagation();
+      self.removeEventListener('message', receive);
+      assets = event.data;
+      if (assets.error) reject(new Error(assets.error));
+      else resolve(assets.module);
+    }
+    self.addEventListener('message', receive);
+  });
   let sourceUrl = null;
   let references = 0;
   const releaseUnusedSource = () => {
@@ -9,11 +21,17 @@ function formcadOfflineKernel() {
   };
   globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ = () => {
     if (!sourceUrl) {
-      sourceUrl = URL.createObjectURL(new Blob(['(' + formcadOfflineKernel.toString() + ')();'], { type: 'text/javascript' }));
+      sourceUrl = URL.createObjectURL(assets.source);
     }
     let child;
-    try { child = new Worker(sourceUrl); }
-    catch (error) { releaseUnusedSource(); throw error; }
+    try {
+      child = new Worker(sourceUrl);
+      child.postMessage(assets);
+    } catch (error) {
+      try { child?.terminate(); }
+      finally { releaseUnusedSource(); }
+      throw error;
+    }
     references++;
     const terminate = child.terminate.bind(child);
     let terminated = false;

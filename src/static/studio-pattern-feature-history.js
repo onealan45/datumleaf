@@ -72,10 +72,8 @@ export function createStudioPatternFeatureHistory(rc) {
         let wrapper = null;
         try {
           current = explorer.Current();
-          wrapper = rc.cast(current);
-          if (wrappers.some((candidate) => candidate.wrapped.IsSame(wrapper.wrapped))) {
-            safeDelete(wrapper);
-          } else {
+          if (!wrappers.some((candidate) => candidate.wrapped.IsSame(current))) {
+            wrapper = rc.cast(current);
             wrappers.push(wrapper);
             wrapper = null;
           }
@@ -137,9 +135,12 @@ export function createStudioPatternFeatureHistory(rc) {
           reason: 'invalid-table', topologyKind: kind,
         });
       }
-      const duplicateNames = [...new Set(table.map((entry) => String(entry?.name)))]
-        .filter((name) => table.filter((entry) => String(entry?.name) === name).length !== 1)
-        .sort();
+      const nameCounts = new Map();
+      for (const entry of table) {
+        const name = String(entry?.name);
+        nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+      }
+      const duplicateNames = [...nameCounts.keys()].filter(name => nameCounts.get(name) > 1).sort();
       if (duplicateNames.length) {
         fail(
           PATTERN_FEATURE_HISTORY_ERROR_CODES.ambiguousProvenance,
@@ -147,6 +148,7 @@ export function createStudioPatternFeatureHistory(rc) {
           { reason: 'duplicate-persistent-name', topologyKind: kind, persistentNames: duplicateNames },
         );
       }
+      const owners = new Map();
       for (const entry of table) {
         if (!String(entry?.name || '').length || !entry?.[wrapperKey]?.wrapped) {
           fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'A source topology entry is malformed.', {
@@ -168,9 +170,9 @@ export function createStudioPatternFeatureHistory(rc) {
             },
           );
         }
+        owners.set(matches[0], (owners.get(matches[0]) || 0) + 1);
       }
-      const ownershipCounts = candidates.map((candidate) => table.filter((entry) =>
-        candidate.wrapped.IsSame(entry[wrapperKey].wrapped)).length);
+      const ownershipCounts = candidates.map(candidate => owners.get(candidate) || 0);
       const missingCount = ownershipCounts.filter((count) => count === 0).length;
       const ambiguousCount = ownershipCounts.filter((count) => count > 1).length;
       if (ambiguousCount) {
@@ -390,13 +392,17 @@ export function createStudioPatternFeatureHistory(rc) {
     }
   }
 
-  function transformPatternInstance({ sourceShape, sourceTables, featureId, instanceId, transforms = [] }) {
+  function transformPatternInstance(input) {
+    return transformInstance(input, true);
+  }
+
+  function transformInstance({ sourceShape, sourceTables, featureId, instanceId, transforms = [] }, validateSource) {
     if (!String(featureId || '').length || !String(instanceId || '').length || !Array.isArray(transforms)) {
       fail(PATTERN_FEATURE_HISTORY_ERROR_CODES.invalidInput, 'Pattern occurrence requires stable feature and instance IDs plus a transform list.', {
         reason: 'invalid-instance-input',
       });
     }
-    validateCompleteTables(sourceShape, sourceTables);
+    if (validateSource) validateCompleteTables(sourceShape, sourceTables);
     let currentShape = sourceShape;
     let currentTables = sourceTables;
     let ownsCurrent = false;
@@ -465,13 +471,13 @@ export function createStudioPatternFeatureHistory(rc) {
     const ordered = validateInstances(featureId, instances);
     const outcomes = [];
     try {
-      for (const instance of ordered) outcomes.push(transformPatternInstance({
+      for (const instance of ordered) outcomes.push(transformInstance({
         sourceShape,
         sourceTables,
         featureId,
         instanceId: instance.instanceId,
         transforms: instance.transforms || [],
-      }));
+      }, false));
       return { instances: outcomes, diagnostics: [] };
     } catch (error) {
       for (const outcome of outcomes) {

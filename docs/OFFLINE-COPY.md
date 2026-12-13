@@ -4,6 +4,10 @@
 
 ## 1. 選一個版本，開啟純文字
 
+在 [GitHub 發布頁](https://github.com/onealan45/datumleaf/releases)找 `v0.1.0-engineering.3`。若該版已發布，請使用該版的 `Datumleaf.txt` 或 `Datumleaf.html`。兩個檔案內容相同，只需一份。若公司使用內部文字頁，請先核對來源檔的 SHA-256。
+
+以下連結保留給需要核對舊檔的人。早期候選版與精確快取版的內容不同。
+
 | 原始碼 | 適合用途 | 原檔大小 |
 | --- | --- | ---: |
 | [engineering.3 設計樹與備份版](https://raw.githubusercontent.com/onealan45/datumleaf/dd317316ed5cd3202599f999d9938f651f9002a1/Datumleaf.html) | 管理 → 另存備份，設計樹選取加速 | 20,506,053 位元組 |
@@ -37,6 +41,7 @@
 
 | 版本 | 原檔 SHA-256 |
 | --- | --- |
+| engineering.3 精確快取版，20,539,831 位元組 | `49ac8a3839636f870eb422d0c840b75133fb27ec8c7a87dfbadbd1fac8be11cc` |
 | [engineering.3 設計樹與備份版](https://github.com/onealan45/datumleaf/tree/e2c16fb57c788a4fec0952b8083549fec4bbcd02) | `dd7459b7fcabfd910232224066864ba23e8d76720fc3c9af9518173abea2ee6c` |
 | [engineering.2 發布檔](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.2) | `f15a47afa4078ece192706e8a00428600c0d0d25762c4c6bb6b4f5c60462e81f` |
 | [engineering.3 組合件記憶體修正版](https://github.com/onealan45/datumleaf/tree/293dd1bce65836b96ee36bb43799d65c02bcc50a) | `30b1a68364d0d1af5cda7d1a13d60fb78e7d54c317a44b0c018afe6442974c5a` |

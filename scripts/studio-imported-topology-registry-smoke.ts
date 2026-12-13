@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -670,6 +671,37 @@ try {
     registry: namedCaptured.registry,
     expectedRegistryRef: namedCaptured.featureReference,
   }) as RestoreOutcome;
+  const compact = importedRegistry.captureNamed({
+    shape: first.shape, registryId: 'feature-checkpoint-internal', names: suppliedNames,
+  }, { compact: true });
+  assert.equal(compact.sourceBrep, namedCaptured.sourceBrep);
+  assert(compact.registry.carrierBrep.length < namedCaptured.registry.carrierBrep.length);
+  const input = { sourceBrep: compact.sourceBrep, registry: structuredClone(compact.registry),
+    expectedRegistryRef: compact.featureReference };
+  input.registry.entries.reverse();
+  assert.throws(() => importedRegistry.restore(input), /Internal checkpoints/);
+  const recovered = importedRegistry.restore(input, { checkpoint: true }) as RestoreOutcome;
+  try {
+    const addresses = (outcome: RestoreOutcome) => [
+      ...outcome.names.faces.map(({ name, face }) => [name, face.serialize()]),
+      ...outcome.names.edges.map(({ name, edge }) => [name, edge.serialize()]),
+      ...outcome.names.vertices.map(({ name, vertex }) => [name, vertex.serialize()]),
+    ].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    assert.deepEqual(addresses(recovered), addresses(namedRestored));
+  } finally {
+    importedRegistry.disposeOutcome(recovered);
+  }
+  const altered = structuredClone(input);
+  altered.registry.entries[0].slot = 65535;
+  altered.registry.entries[0].opaqueToken = (65535).toString(36).padStart(4, '0');
+  assert.throws(() => importedRegistry.restore(altered, { checkpoint: true }), /binding changed/);
+  const swapped = structuredClone(input);
+  const faces = swapped.registry.entries.filter((item: { kind: string }) => item.kind === 'face');
+  [faces[0].name, faces[1].name] = [faces[1].name, faces[0].name];
+  assert.throws(() => importedRegistry.restore(swapped, { checkpoint: true }), /binding changed/);
+  const modified = structuredClone(input);
+  modified.registry.carrierBrep += '\n';
+  assert.throws(() => importedRegistry.restore(modified, { checkpoint: true }), /binding changed/);
   for (const tableKey of ['faces', 'edges', 'vertices'] as const) {
     check(`named carrier restores arbitrary ${tableKey} exactly`,
       JSON.stringify(namedRestored.names[tableKey].map((entry) => entry.name).sort())

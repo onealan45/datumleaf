@@ -89,6 +89,7 @@ const STATIC_FILES = Object.freeze([
   'studio-project-v5.js',
   'studio-project-bundle.js',
   'studio-project-file.js',
+  'studio-local-exact-cache.js',
   'studio-lightweight-preview.js',
   'studio-camera.js',
   'studio-selection-tools.js',

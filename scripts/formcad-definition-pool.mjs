@@ -49,7 +49,12 @@ if (!isMainThread && (workerData?.definitionTerminationDelayMs || workerData?.fa
         child.addEventListener('message',({data})=>{
           if(data.kind!=='definition-snapshot-result')return;
           const entry=data.snapshot.results[0][1];
-          if(++replies===2)entry.geometry.volume+=1;
+          if(++replies===2){
+            if(workerData.failSecondRestore==='topology'){
+              const explicit=entry.featureCheckpoints.at(-1).topologyCarrier.explicitTopologyNames;
+              explicit.vertices=explicit.vertices?.length===0?null:[];
+            } else entry.geometry.volume+=1;
+          }
           if(replies!==1)return;
           const set=WeakMap.prototype.set;
           WeakMap.prototype.set=function(shape,value) {
@@ -161,6 +166,13 @@ try {
   exactEvidence(await rebuild(client,small.project,2));
   report.checks.streamingRestoreFailure={...ownership,workersAfterFailure:0,retainedShapeEntries:0};
 
+  client = await fresh({failSecondRestore: 'topology'});
+  await assert.rejects(rebuild(client,large.project,1), /changed exact physical properties|checkpoint explicit-topology/);
+  const afterTopologyFailure = (await memory(client)).memory;
+  assert.equal(afterTopologyFailure.activeDefinitionWorkers, 0);
+  assert.equal(afterTopologyFailure.retainedShapeEntries, 0);
+  report.checks.topologyTransferRejection = { workersAfterFailure: 0, retainedShapeEntries: 0 };
+
   const referenceSource='v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';let referenceId=0;
   const withReference=appendProjectReferenceMeshes(large.project,{
     format:'obj',units:'mm',upAxis:'z',sourceByteLength:Buffer.byteLength(referenceSource),sourceSha256:digest(referenceSource),
@@ -263,11 +275,13 @@ try {
 
   const many=createRepresentativeScaleProject(300,300);
   const dense=createRepresentativeScaleProject(400,400);
+  const complex=createRepresentativeScaleProject(600,600);
   report.checks.poolLimits=[];
   for (const [fixture,cpus,memoryGiB,expected] of [
     [large,16,8,4], [many,16,undefined,4], [many,16,4,4],
     [many,12,8,6], [many,14,8,7], [many,16,8,7], [many,32,8,7],
     [dense,16,8,10], [dense,32,8,10], [dense,16,4,4],
+    [complex,16,8,14], [complex,32,8,14], [complex,16,undefined,4],
   ]) {
     client=await fresh({cpus,memoryGiB});
     const pending=rebuild(client,fixture.project,1);

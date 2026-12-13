@@ -10,6 +10,7 @@ let kernelRobustness = null;
 let stepImportQueue = Promise.resolve();
 let kernelReady = null;
 let currentBodyCache = new Map();
+let currentExactSourceHash = null;
 let currentAssemblySolutions = new Map();
 let currentAssemblySolutionKey = null;
 let currentRevision = -1;
@@ -37,6 +38,7 @@ import {
 } from '/static/studio-v5-assembly.js';
 import { previewStudioAssemblyDrag, studioTravelPlan } from '/static/studio-assembly-drag.js';
 import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js';
+import { loadLocalExactDefinitions, storeLocalExactDefinitions } from '/static/studio-local-exact-cache.js';
 import { applyStudioPartConfiguration, studioEffectivePartDefinition } from '/static/studio-part-configurations.js';
 import { prepareStudioV5Project, STUDIO_V5_PROJECT_LIMITS } from '/static/studio-project-v5.js';
 import { resolveStudioExternalSketchPart } from '/static/studio-external-sketch.js';
@@ -897,24 +899,31 @@ function faceOutline(face) {
   try {
     faceEdges = face.edges;
     for (const edge of faceEdges) {
-      const points = [];
-      for (let i = 0; i <= 8; i++) {
-        let point = null;
-        let local = null;
-        try {
-          point = edge.pointAt(i / 8);
-          local = plane.toLocalCoords(point);
-          points.push([local.x ?? local[0], local.y ?? local[1]]);
-        } finally {
-          safeDelete(local);
-          safeDelete(point);
+      const curve = edge.curve;
+      try {
+        const first = curve.wrapped.FirstParameter();
+        const span = curve.wrapped.LastParameter() - first;
+        const points = [];
+        for (let i = 0; i <= 8; i++) {
+          const point = curve.wrapped.Value(first + span * (i / 8));
+          let local = null;
+          try {
+            local = point.Transformed(plane.globalToLocal.wrapped);
+            points.push([local.X(), local.Y()]);
+          } finally {
+            safeDelete(local);
+            safeDelete(point);
+          }
         }
+        polygons.push(points);
+      } finally {
+        safeDelete(curve);
       }
-      polygons.push(points);
     }
   } catch {}
   finally {
     for (const edge of faceEdges) safeDelete(edge);
+    safeDelete(plane.globalToLocal);
     safeDelete(plane);
   }
   return polygons;
@@ -1677,7 +1686,7 @@ function createFeatureCheckpoint(
         edges: serializedNames.edgeTable,
         vertices: vertexTable,
       },
-    }, { geometry, validateOnly });
+    }, { geometry, validateOnly, compact: true });
     if (validateOnly) return;
     const explicitTopologyNames = {
       edges: Object.prototype.hasOwnProperty.call(names || [], 'explicitEdgeTable')
@@ -1749,7 +1758,7 @@ function restoreFeatureCheckpoint(checkpoint) {
     sourceBrep: carrier.sourceBrep,
     registry: carrier.registry,
     expectedRegistryRef: carrier.featureReference,
-  });
+  }, { checkpoint: true });
   try {
     const explicitNames = carrier.explicitTopologyNames;
     for (const key of ['edges', 'vertices']) {
@@ -2057,7 +2066,7 @@ function shapePhysicalProperties(shape, { includeInertia = false } = {}) {
   }
 }
 
-function solidValidity(shape, solids, volume, checkedShape = null) {
+function brepValidity(shape, checkedShape = null) {
   let brepValid = false;
   let brepError = null;
   try {
@@ -2067,10 +2076,14 @@ function solidValidity(shape, solids, volume, checkedShape = null) {
       try { brepValid = analyzer.IsValid_2(); } finally { analyzer.delete(); }
     }
   } catch (error) { brepError = String(error?.message || error); }
+  return { brepValid, ...(brepError ? { brepError } : {}) };
+}
+
+function solidValidity(shape, solids, volume, checkedShape = null) {
+  const result = brepValidity(shape, checkedShape);
   return {
-    brepValid,
-    ...(brepError ? { brepError } : {}),
-    valid: solids === 1 && brepValid && Number.isFinite(volume) && volume > 1e-8,
+    ...result,
+    valid: solids === 1 && result.brepValid && Number.isFinite(volume) && volume > 1e-8,
   };
 }
 
@@ -6920,9 +6933,10 @@ async function buildV5Document(document, options = {}) {
     const body = bodyById.get(bodyId);
     if (!body) throw new Error('missing body "' + bodyId + '"');
     const signature = signatureFor(bodyId);
-    const cached = cache.get(bodyId);
+    const retained = cache.get(bodyId);
+    const cached = retained ?? restoreLocalBody(options.localCheckpoints?.get(bodyId), signature);
     if (cached?.signature === signature && cached.shape) {
-      const result = { ...cached, body, reused: true, lastValid: false };
+      const result = { ...cached, body, reused: cached === retained, lastValid: false };
       results.set(bodyId, result);
       reusedBodyIds.push(bodyId);
       reusedFeatureIds.push(...body.featureIds.filter((featureId) => {
@@ -6973,6 +6987,7 @@ async function buildV5Document(document, options = {}) {
         return Number.isFinite(value) && Number(value.toPrecision(15)) === value;
       });
     let previousSolid = null;
+    let finalGeometry = null;
     const finishFeature = (feature, descriptor, checkedResult = null) => {
       if (!shape) throw new Error('the feature produced no geometry');
       const geometry = checkedResult?.shape === shape
@@ -7295,20 +7310,47 @@ async function buildV5Document(document, options = {}) {
           disposeNameTable(toolNames);
           const beforeVolume = policy.kind !== 'subtract' ? null
             : previousSolid?.shape === shape ? previousSolid.volume : featureVolume(shape);
-          const after = checkFeatureSolid(next);
-          checkedResult = { shape: next, geometry: after };
-          const rejectBoolean = (message) => {
+          const invalidResult = 'the ' + policy.kind + ' result is not exactly one valid solid';
+          const validateBoolean = (after) => {
+            if (!after.valid) throw new Error(invalidResult);
+            if (policy.kind === 'add' && after.solidCount !== 1) throw new Error('disconnected additive geometry must use New body');
+            if (policy.kind === 'subtract' && beforeVolume - after.volume <= Math.max(1e-7, beforeVolume * 1e-9)) {
+              throw new Error(subtractFailureMessage(tool));
+            }
+          };
+          try {
+            if (deferIntermediateStorage && feature === activeFeatures.at(-1)) {
+              const boundary = brepValidity(next);
+              if (solidCount(next) !== 1 || !boundary.brepValid) throw new Error(invalidResult);
+              checkedFeatures.set(boundary, next);
+              let canonical;
+              try {
+                const checkpoint = createFeatureCheckpoint(feature.id, descriptor.signature, next, nextNames, boundary);
+                canonical = restoreFeatureCheckpoint(checkpoint);
+                featureCheckpoints.push(checkpoint);
+              } catch (error) {
+                validateBoolean(checkFeatureSolid(next));
+                throw error;
+              }
+              safeDelete(next);
+              disposeNameTable(nextNames);
+              next = canonical.shape;
+              nextNames = canonical.names;
+              restoredSolid = next;
+              finalGeometry = bodyGeometry(next, body.kind, restoredSolid);
+              validateBoolean(finalGeometry);
+            } else {
+              const after = checkFeatureSolid(next);
+              validateBoolean(after);
+              checkedResult = { shape: next, geometry: after };
+            }
+          } catch (error) {
             safeDelete(next);
             disposeNameTable(nextNames);
+            throw error;
+          } finally {
             safeDelete(tool);
-            throw new Error(message);
-          };
-          if (!after.valid) rejectBoolean('the ' + policy.kind + ' result is not exactly one valid solid');
-          if (policy.kind === 'add' && after.solidCount !== 1) rejectBoolean('disconnected additive geometry must use New body');
-          if (policy.kind === 'subtract' && beforeVolume - after.volume <= Math.max(1e-7, beforeVolume * 1e-9)) {
-            rejectBoolean(subtractFailureMessage(tool));
           }
-          safeDelete(tool);
           if (policy.kind === 'subtract' && feature.pattern && !feature.onFace) {
             const { missed, count } = patternInstanceMisses(feature, optimalShapeBounds(shape, 'Body'), N, NS);
             if (missed > 0) {
@@ -7327,7 +7369,7 @@ async function buildV5Document(document, options = {}) {
           shape = next;
           names = nextNames;
         }
-        finishFeature(feature, descriptor, checkedResult);
+        if (!finalGeometry) finishFeature(feature, descriptor, checkedResult);
       }
       if (!shape) throw new Error('body history produced no solid');
     } catch (error) {
@@ -7364,7 +7406,7 @@ async function buildV5Document(document, options = {}) {
     const entry = {
       signature,
       shape,
-      geometry: bodyGeometry(shape, body.kind, restoredSolid),
+      geometry: finalGeometry ?? bodyGeometry(shape, body.kind, restoredSolid),
       body,
       error: null,
       reused: false,
@@ -8508,9 +8550,9 @@ const DEFINITION_BATCH_SIZE = 32;
 function definitionWorkerCount(taskCount) {
   if (taskCount < DEFINITION_BATCH_SIZE) return 0;
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
-  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 10 : 4;
+  const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 14 : 4;
   const usefulWorkers = Math.max(4, Math.floor(taskCount / 40));
-  const cpuBudget = capacity >= 16 ? capacity - 4 : Math.floor(capacity / 2);
+  const cpuBudget = capacity >= 16 ? capacity - 2 : Math.floor(capacity / 2);
   return Math.min(maxWorkers, usefulWorkers, cpuBudget);
 }
 
@@ -8575,7 +8617,7 @@ function definitionSnapshotRequest(worker, request, signal) {
   });
 }
 
-async function buildParallelDefinitions(document, tasks, options, effectiveDocumentHash, totalWork, builds) {
+async function buildParallelDefinitions(document, tasks, options, effectiveDocumentHash, totalWork, builds, saved) {
   if (!tasks.length) return;
   const controller = new AbortController();
   let finishPool;
@@ -8609,6 +8651,7 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
         parentRequestId: options.requestId, parentDocumentHash: effectiveDocumentHash,
         definitionHash: studioV5CanonicalHash(definitionDocument),
         document: definitionDocument, partId: task.partId,
+        localCheckpoints: saved?.get(task.variantKey),
       }, controller.signal);
       return { task, reply };
     }
@@ -8642,7 +8685,9 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
 
 function definitionGeometryDigest(partId, id, entry) {
   const checkpoint = entry.featureCheckpoints.at(-1);
-  return studioV5Sha256Hex(stableSource([partId, id, checkpoint.signature, entry.geometry]) + '\n' + checkpoint.topologyCarrier.sourceBrep);
+  const { featureReference, explicitTopologyNames } = checkpoint.topologyCarrier;
+  return studioV5Sha256Hex(stableSource([partId, id, entry.signature, checkpoint.featureId, checkpoint.signature,
+    entry.geometry, featureReference.checkpointSha256, explicitTopologyNames]));
 }
 
 async function snapshotIndependentDefinition(request) {
@@ -8657,7 +8702,9 @@ async function snapshotIndependentDefinition(request) {
   let built = null;
   const transfer = [];
   try {
-    built = await buildV5Document(document, { partId: part.id, independentSnapshot: true });
+    built = await buildV5Document(document, {
+      partId: part.id, independentSnapshot: true, localCheckpoints: request.localCheckpoints,
+    });
     const results = [...built.results].map(([id, entry]) => {
       let serialized = null;
       let serializationError = null;
@@ -8726,27 +8773,14 @@ function restoreDefinitionSnapshot(task, snapshot) {
   } catch (error) { disposeUncachedV5Build(built); throw error; }
 }
 
-async function buildV5Assembly(document, options = {}) {
-  await loadKernel();
-  options.assertCurrent?.();
-  if (document.rootDocument?.kind !== 'assembly') throw new Error('This worker request requires a schema-5 assembly document.');
-  assertStudioSmartFastenersProject(document);
-  assertStudioAssemblyFeaturesProject(document);
-  const effectiveDocumentHash = studioV5CanonicalHash(document);
+function assemblyDefinitionTasks(document) {
   const provisionalSolution = assignAssemblyVariantIdentity(solveStudioV5Assembly(
     document,
     document.rootDocument.assemblyId,
     { enumerateOnly: true, previousByAssembly: new Map() },
   ));
-  const partBuilds = new Map();
   const variantTasks = new Map();
   const publicVariantSources = new Map();
-  const cacheView = (cache, variantKey) => {
-    const view = new Map();
-    const prefix = variantKey + ':';
-    for (const [key, value] of cache || []) if (String(key).startsWith(prefix)) view.set(String(key).slice(prefix.length), value);
-    return view;
-  };
   for (const occurrence of provisionalSolution.leafOccurrences) {
     const partId = occurrence.definition.partId;
     const parameterOverrides = occurrence.parameterOverrides || {};
@@ -8767,6 +8801,87 @@ async function buildV5Assembly(document, options = {}) {
     };
     variantTasks.set(variantKey, { partId, part: variantPart, variantKey, variantId, parameterOverrides, document: variantDocument });
   }
+  return { provisionalSolution, variantTasks };
+}
+
+function localDefinitionKey(part, variantKey) {
+  return studioV5Sha256Hex(stableSource([variantKey, part]));
+}
+
+function* localDefinitionEntries(document) {
+  const assembly = document.rootDocument.kind === 'assembly';
+  const tasks = assembly ? assemblyDefinitionTasks(document).variantTasks.values()
+    : [{ part: document.partDefinitions.find(part => part.id === document.rootDocument.partId), variantKey: null }];
+  for (const { part, variantKey } of tasks) {
+    if (!independentDefinition(part)) continue;
+    const checkpoints = [];
+    for (const body of part.bodies) {
+      const result = currentBodyCache.get(assembly ? variantKey + ':' + body.id : body.id);
+      const checkpoint = result?.featureCheckpoints?.at(-1);
+      if (!result?.shape || result.error || result.lastValid || !result.geometry?.valid || !result.geometry.brepValid
+          || !checkpoint?.topologyCarrier || checkpoint.signature !== result.signature) break;
+      checkpoints.push([body.id, checkpoint]);
+    }
+    if (checkpoints.length === part.bodies.length) yield [localDefinitionKey(part, variantKey), checkpoints];
+  }
+}
+
+async function saveLocalExact(request) {
+  let receipt = null;
+  if (globalThis.__FORMCAD_EXACT_KERNEL_SHA256__ && request.revision === currentRevision && currentExactSourceHash) {
+    try {
+      const { effectiveDocument, effectiveDocumentHash } = effectiveConfiguredRootDocument(request.document);
+      if (request.projectId === effectiveDocument.projectId && effectiveDocumentHash === currentExactSourceHash && !effectiveDocument.metadata?.editContext) {
+        receipt = await storeLocalExactDefinitions(effectiveDocument, localDefinitionEntries(effectiveDocument));
+      }
+    } catch {}
+  }
+  self.postMessage({ kind: 'save-local-exact-result', requestId: request.requestId, projectId: request.projectId, revision: request.revision, receipt });
+}
+
+async function localDefinitionCheckpoints(document, tasks, receipt) {
+  const saved = new Map();
+  if (!globalThis.__FORMCAD_EXACT_KERNEL_SHA256__ || document.metadata?.editContext) return saved;
+  const keys = new Map();
+  for (const { part, variantKey } of tasks) {
+    if (independentDefinition(part)) keys.set(localDefinitionKey(part, variantKey), variantKey);
+  }
+  const loaded = await loadLocalExactDefinitions(document, keys, receipt);
+  for (const [key, checkpoints] of loaded) saved.set(keys.get(key), checkpoints);
+  return saved;
+}
+
+function restoreLocalBody(checkpoint, signature) {
+  if (!checkpoint?.topologyCarrier || checkpoint.signature !== signature) return null;
+  let restored;
+  try {
+    restored = restoreFeatureCheckpoint(checkpoint);
+    const geometry = bodyGeometry(restored.shape);
+    if (geometry.valid && geometry.brepValid && geometry.solidCount === 1) {
+      return { ...restored, signature, geometry, featureCheckpoints: [checkpoint], error: null };
+    }
+  } catch {}
+  if (restored) { safeDelete(restored.shape); disposeNameTable(restored.names); }
+  return null;
+}
+
+async function buildV5Assembly(document, options = {}) {
+  await loadKernel();
+  options.assertCurrent?.();
+  if (document.rootDocument?.kind !== 'assembly') throw new Error('This worker request requires a schema-5 assembly document.');
+  assertStudioSmartFastenersProject(document);
+  assertStudioAssemblyFeaturesProject(document);
+  const effectiveDocumentHash = studioV5CanonicalHash(document);
+  const { provisionalSolution, variantTasks } = assemblyDefinitionTasks(document);
+  const partBuilds = new Map();
+  const cacheView = (cache, variantKey) => {
+    const view = new Map();
+    const prefix = variantKey + ':';
+    for (const [key, value] of cache || []) if (String(key).startsWith(prefix)) view.set(String(key).slice(prefix.length), value);
+    return view;
+  };
+  const saved = options.localExactReceipt ? await localDefinitionCheckpoints(document, variantTasks.values(), options.localExactReceipt) : null;
+  if (saved) options.assertCurrent?.();
   const canCreateWorker = typeof globalThis.__FORMCAD_CREATE_DEFINITION_WORKER__ === 'function'
     || typeof Worker === 'function';
   let parallelTasks = options.parallelDefinitions === true && canCreateWorker
@@ -8777,13 +8892,14 @@ async function buildV5Assembly(document, options = {}) {
   options.onProgress?.('definitions', 0, totalDefinitionWork);
   const parallelBuilds = new Map();
   try {
-    await buildParallelDefinitions(document, parallelTasks, options, effectiveDocumentHash, totalDefinitionWork, parallelBuilds);
+    await buildParallelDefinitions(document, parallelTasks, options, effectiveDocumentHash, totalDefinitionWork, parallelBuilds, saved);
     let completed = 2 * parallelBuilds.size;
     for (const task of variantTasks.values()) {
       const parallelBuild = parallelBuilds.get(task.variantKey);
       const built = parallelBuild ?? await buildV5Document(task.document, {
         ...options, partId: task.partId,
         cache: cacheView(options.cache, task.variantKey),
+        localCheckpoints: saved?.get(task.variantKey),
       });
       built.variantKey = task.variantKey;
       built.variantId = task.variantId;
@@ -9676,17 +9792,20 @@ function exactVertexHandles(topologyShape) {
     oc.TopAbs_ShapeEnum.TopAbs_SHAPE,
   );
   const vertices = [];
+  const buckets = new Map();
   try {
     while (explorer.More()) {
       let current = null;
       let vertex = null;
       try {
         current = explorer.Current();
-        vertex = oc.TopoDS.Vertex_1(current);
-        if (vertices.some((candidate) => candidate.IsSame(vertex))) {
-          safeDelete(vertex);
-        } else {
+        const key = current.HashCode(2147483647);
+        const bucket = buckets.get(key) || [];
+        if (!bucket.some(candidate => candidate.IsSame(current))) {
+          vertex = oc.TopoDS.Vertex_1(current);
           vertices.push(vertex);
+          bucket.push(vertex);
+          buckets.set(key, bucket);
           vertex = null;
         }
       } finally {
@@ -10120,7 +10239,12 @@ async function hydratePartV5(request) {
   let retained = false;
   try {
     request.onProgress?.('definitions', 0, 1);
-    built = await buildV5Document(plan.document, { partId: plan.partId, onProgress: request.onProgress, assertCurrent: request.assertCurrent });
+    const key = plan.document.rootDocument.kind === 'assembly' ? variantKey : null;
+    const part = plan.document.partDefinitions.find(part => part.id === plan.partId);
+    const saved = request.localExactReceipt ? await localDefinitionCheckpoints(plan.document, [{ part, variantKey: key }], request.localExactReceipt) : null;
+    if (saved) request.assertCurrent?.();
+    built = await buildV5Document(plan.document, { partId: plan.partId, localCheckpoints: saved?.get(key),
+      onProgress: request.onProgress, assertCurrent: request.assertCurrent });
     if (built.errors.length) throw codedFeatureError('PART_HYDRATION_FAILED', built.errors[0].message, { diagnostics: built.errors });
     const localResults = [
       ...built.part.bodies.map(body => ({ body, result: built.results.get(body.id) })),
@@ -10184,7 +10308,11 @@ async function rebuildV5(request) {
     });
   }
   const previousCache = currentBodyCache;
-  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, onProgress: request.onProgress, assertCurrent: request.assertCurrent });
+  const part = context.effectiveDocument.partDefinitions.find(part => part.id === context.effectiveDocument.rootDocument.partId);
+  const saved = request.localExactReceipt ? await localDefinitionCheckpoints(context.effectiveDocument, [{ part, variantKey: null }], request.localExactReceipt) : null;
+  if (saved) request.assertCurrent?.();
+  const built = await buildV5Document(context.effectiveDocument, { cache: previousCache, localCheckpoints: saved?.get(null),
+    onProgress: request.onProgress, assertCurrent: request.assertCurrent });
   const nextCache = new Map();
   const rejectedBuildResults = [];
   const serializationFailuresByBodyId = new Map();
@@ -10311,6 +10439,7 @@ async function rebuildV5(request) {
     }
   }
   currentBodyCache = nextCache;
+  currentExactSourceHash = built.errors.length || built.warnings?.length ? null : context.effectiveDocumentHash;
   currentRevision = request.revision;
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
   request.assertCurrent?.();
@@ -10333,7 +10462,7 @@ async function rebuildV5Assembly(request) {
   const previousCache = currentBodyCache;
   const solutionKey = assemblySolutionCacheKey(request.document);
   const built = await buildV5Assembly(request.document, {
-    parallelDefinitions: true, requestId: request.requestId, revision: request.revision,
+    parallelDefinitions: true, requestId: request.requestId, revision: request.revision, localExactReceipt: request.localExactReceipt,
     assertCurrent: request.assertCurrent,
     onProgress: request.onProgress,
     cache: previousCache,
@@ -10420,6 +10549,8 @@ async function rebuildV5Assembly(request) {
   }
   for (const [bodyId, entry] of previousCache) if (nextCache.get(bodyId)?.shape !== entry.shape) { safeDelete(entry.shape); disposeCachedNameData(entry); }
   currentBodyCache = nextCache;
+  currentExactSourceHash = built.errors.length || built.trace.usedLastValid || [...built.partBuilds.values()].some(part => part.warnings?.length)
+    ? null : built.trace.effectiveDocumentHash;
   if (!built.solution.errors.length) {
     currentAssemblySolutions = collectAssemblySolutions(built.solution);
     currentAssemblySolutionKey = solutionKey;
@@ -10660,9 +10791,13 @@ function evaluateSavedMeasurement(measurement, placedByBodyId) {
 function disposeV5Build(built) {
   disposeAssemblyFeatureOverlays(built);
   const disposed = new Set();
+  const disposedNames = new Set();
   const builds = built.partBuilds ? [...built.partBuilds.values()] : [built];
   for (const partBuild of builds) for (const result of [...partBuild.results.values(), ...partBuild.patternResults.values()]) {
-    if (result.shape && !result.reused && !result.lastValid && !disposed.has(result.shape)) { disposed.add(result.shape); safeDelete(result.shape); }
+    if (result.reused || result.lastValid) continue;
+    if (result.shape && !disposed.has(result.shape)) { disposed.add(result.shape); safeDelete(result.shape); }
+    const names = result.patternTables || result.names;
+    if (names && !disposedNames.has(names)) { disposedNames.add(names); disposeCachedNameData(result); }
   }
 }
 
@@ -14543,6 +14678,7 @@ async function releaseShape(request) {
   disposePartHydration();
   for (const entry of currentBodyCache.values()) { safeDelete(entry.shape); disposeCachedNameData(entry); }
   currentBodyCache = new Map();
+  currentExactSourceHash = null;
   currentAssemblySolutions = new Map();
   currentAssemblySolutionKey = null;
   currentRevision = request.revision;
@@ -14609,6 +14745,8 @@ self.addEventListener('message', (event) => {
     assertCurrent();
     return request.kind === 'rebuild'
     ? rebuild(request)
+    : request.kind === 'save-local-exact'
+      ? saveLocalExact(request)
     : request.kind === 'definition-snapshot-v5'
       ? snapshotIndependentDefinition(request)
     : request.kind === 'validate-v5'
