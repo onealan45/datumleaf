@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,9 +25,7 @@ const report = {schema: 'datumleaf.definition-pool/v1', ok: false, platform: pro
   sources: await Promise.all(sources.map(async path => ({path,sha256:digest(await readFile(resolve(root,path)))}))), checks: {}};
 const scratch = await mkdtemp(resolve(tmpdir(), 'datumleaf-definition-lifetime-'));
 const instrumentation = resolve(scratch, 'heartbeat.mjs');
-await writeFile(instrumentation, `import {isMainThread,threadId,workerData,parentPort} from 'node:worker_threads';
-import {writeFileSync,renameSync} from 'node:fs';
-import {join} from 'node:path';
+await writeFile(instrumentation, `import {isMainThread,threadId,workerData,parentPort,getEnvironmentData,setEnvironmentData} from 'node:worker_threads';
 if (!isMainThread && workerData?.staticDir) {
   Object.defineProperty(globalThis.navigator,'hardwareConcurrency',{value:workerData.cpus,configurable:true});
   Object.defineProperty(globalThis.navigator,'deviceMemory',{value:workerData.memoryGiB,configurable:true});
@@ -74,22 +72,24 @@ if (!isMainThread && (workerData?.definitionTerminationDelayMs || workerData?.fa
     };},
   });
 }
-if (!isMainThread && workerData?.staticDir && process.env.DATUMLEAF_DEFINITION_HEARTBEATS) {
-  const path=join(process.env.DATUMLEAF_DEFINITION_HEARTBEATS,'thread-'+threadId+'.json'); let ticks=0;
-  const write=()=>{writeFileSync(path+'.tmp',JSON.stringify({threadId,ticks:++ticks}));renameSync(path+'.tmp',path);};
-  write(); setInterval(write,25).unref();
+if (workerData?.heartbeatBuffer) setEnvironmentData('datumleaf.definitionHeartbeats',workerData.heartbeatBuffer);
+const buffer=getEnvironmentData('datumleaf.definitionHeartbeats');
+if (!isMainThread && workerData?.staticDir && buffer) {
+  const counters=new Int32Array(buffer);
+  const slot=1+2*Atomics.add(counters,0,1);
+  Atomics.store(counters,slot,threadId);
+  const tick=()=>Atomics.add(counters,slot+1,1);
+  tick(); setInterval(tick,25).unref();
 }
 `);
 let active;
 let sequence = 0;
 const requestTimeoutMs = 60000;
-async function fresh({heartbeats = false, terminationDelayMs = 0, failSecondRestore = false, cpus = 8, memoryGiB} = {}) {
+async function fresh({heartbeatBuffer, terminationDelayMs = 0, failSecondRestore = false, cpus = 8, memoryGiB} = {}) {
   await active?.close();
   const worker = new Worker(new URL('../.build/src/headless/kernel-thread.js', import.meta.url), {
-    workerData: {staticDir: resolve(root,'src/static'), definitionTerminationDelayMs: terminationDelayMs, failSecondRestore, cpus, memoryGiB},
+    workerData: {staticDir: resolve(root,'src/static'), definitionTerminationDelayMs: terminationDelayMs, failSecondRestore, cpus, memoryGiB, heartbeatBuffer},
     execArgv: ['--import',pathToFileURL(instrumentation).href],
-    ...(heartbeats ? {
-      env: {...process.env, DATUMLEAF_DEFINITION_HEARTBEATS:scratch}} : {}),
   });
   const pending = new Map(), messages = [];
   let readyResolve, readyReject, closing = false;
@@ -325,16 +325,24 @@ try {
       ...(replacement==='rebuild'?{exactBodies:5,canonicalHash:result.effectiveDocumentHash}:{})};
   }
 
-  client=await fresh({heartbeats:true});
+  const expectedThreads=5;
+  const counters=new Int32Array(new SharedArrayBuffer((1+2*expectedThreads)*Int32Array.BYTES_PER_ELEMENT));
+  client=await fresh({heartbeatBuffer:counters.buffer});
   const terminated=rebuild(client,large.project,1,{requestId:'terminate-parent'});terminated.catch(()=>{});
   await until(async()=>{const result=await memory(client);return result.memory.activeDefinitionWorkers===4;});
-  const heartbeats=async()=>{const names=(await readdir(scratch)).filter(name=>/^thread-\d+\.json$/.test(name));return Promise.all(names.map(async name=>JSON.parse(await readFile(resolve(scratch,name),'utf8'))));};
-  await until(async()=>{const values=await heartbeats();return values.length>=5;});
-  const before=await heartbeats(); const parentThreadId=client.worker.threadId;
+  const heartbeats=()=>Array.from({length:expectedThreads},(_,i)=>({
+    threadId:Atomics.load(counters,1+2*i),ticks:Atomics.load(counters,2+2*i),
+  }));
+  await until(()=>heartbeats().every(value=>value.ticks>=2) && client.messages.some(message=>
+    message.kind==='kernel-progress' && message.phase==='definitions' && message.completed>0));
+  assert.equal((await memory(client)).memory.activeDefinitionWorkers,4);
+  const before=heartbeats(); const parentThreadId=client.worker.threadId;
+  assert.equal(new Set(before.map(value=>value.threadId)).size,expectedThreads);
   assert.equal(before.filter(value=>value.threadId!==parentThreadId).length,4);
   await client.close();await assert.rejects(terminated,/terminated/);
-  const stopped=await heartbeats();await delay(1500);const later=await heartbeats();
-  assert.deepEqual(later.sort((a,b)=>a.threadId-b.threadId),stopped.sort((a,b)=>a.threadId-b.threadId),'All actual nested worker heartbeats must stop when their parent terminates.');
+  const stopped=heartbeats();await delay(1500);const later=heartbeats();
+  assert.equal(Atomics.load(counters,0),expectedThreads);
+  assert.deepEqual(later,stopped,'All actual nested worker heartbeats must stop when their parent terminates.');
   report.checks.parentTermination={parentThreadId,childThreads:before.filter(value=>value.threadId!==parentThreadId).map(value=>value.threadId),observedStopMs:1500,allNestedHeartbeatsStopped:true};
   client=await fresh();const restarted=await rebuild(client,small.project,1);exactEvidence(restarted);assert.equal(restarted.bodies.length,5);
   report.checks.restartAfterTermination={exactBodies:5,workersAfterReply:(await memory(client)).memory.activeDefinitionWorkers};

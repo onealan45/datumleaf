@@ -8546,12 +8546,14 @@ function independentDefinition(part) {
 }
 
 const DEFINITION_BATCH_SIZE = 32;
+const DEFINITIONS_PER_WORKER = 40;
+const DEFINITION_DRAIN_WORKERS = 6;
 
 function definitionWorkerCount(taskCount) {
   if (taskCount < DEFINITION_BATCH_SIZE) return 0;
   const capacity = Number(globalThis.navigator?.hardwareConcurrency || 2);
   const maxWorkers = globalThis.navigator?.deviceMemory >= 8 ? 14 : 4;
-  const usefulWorkers = Math.max(4, Math.floor(taskCount / 40));
+  const usefulWorkers = Math.max(4, Math.floor(taskCount / DEFINITIONS_PER_WORKER));
   const cpuBudget = capacity >= 16 ? capacity - 2 : Math.floor(capacity / 2);
   return Math.min(maxWorkers, usefulWorkers, cpuBudget);
 }
@@ -8644,7 +8646,7 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
     }
     function dispatch(worker) {
       if (controller.signal.aborted) throw codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was cancelled.');
-      if (tasks.length - nextTask <= (workers.size - 4) * 8) return;
+      if (tasks.length - nextTask <= (workers.size - DEFINITION_DRAIN_WORKERS) * DEFINITIONS_PER_WORKER) return;
       const index = nextTask++;
       const task = tasks[index];
       if (!task) return;
