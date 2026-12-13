@@ -99,11 +99,19 @@ async function processMemory(attempt = 0) {
   }
   const current = await measurementDeadline(browserCdp.send('SystemInfo.getProcessInfo'), 5000, 'Live browser process list');
   const liveIds = current.processInfo.map(entry => Number(entry.id));
-  const missingPids = liveIds.filter(id => !processes.some(entry => entry.id === id && !entry.error));
-  if (missingPids.length && attempt === 0) return processMemory(1);
+  const measured = entry => !entry.error && Number.isFinite(entry.privateBytes) && entry.privateBytes >= 0
+    && Number.isFinite(entry.workingSetBytes) && entry.workingSetBytes >= 0;
+  const missingPids = liveIds.filter(id => !processes.some(entry => entry.id === id && measured(entry)));
+  const incomplete = processes.filter(entry => !measured(entry));
+  if ((missingPids.length || incomplete.length) && attempt === 0) {
+    const measuredBytes = processes.filter(measured).reduce((sum, entry) => sum + entry.privateBytes, 0);
+    assert(measuredBytes <= memoryBudgetBytes, 'Partial process measurement already exceeds the browser memory budget.');
+    (activeCase.memory.retries ||= []).push({ elapsedMs: performance.now() - activeCase.started, missingPids, incomplete, measuredBytes });
+    return processMemory(1);
+  }
   assert.equal(missingPids.length, 0, 'A live browser process has no measured memory row.');
+  assert.equal(incomplete.length, 0, 'A browser process still has invalid memory counters after retry.');
   assert(processes.some((entry) => entry.type === 'browser' && entry.privateBytes > 0) && processes.some((entry) => entry.type === 'renderer' && entry.privateBytes > 0), 'Memory sample lost the browser or every renderer process.');
-  processes = processes.filter(entry => !entry.error);
   return { processes, missingPids, privateBytes: processes.reduce((sum, entry) => sum + entry.privateBytes, 0), workingSetBytes: processes.reduce((sum, entry) => sum + entry.workingSetBytes, 0) };
 }
 

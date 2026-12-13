@@ -8622,19 +8622,29 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
   const controller = new AbortController();
   let finishPool;
   controller.finished = new Promise((resolve) => { finishPool = resolve; });
-  const workers = [];
+  const workers = new Set();
+  const shutdowns = [];
   const poolId = ++definitionPoolSequence;
   let nextTask = 0;
+  function retire(worker) {
+    if (!workers.delete(worker)) return;
+    shutdowns.push((async () => {
+      try { await worker.terminate(); }
+      catch {}
+      finally { activeDefinitionWorkers.delete(worker); }
+    })());
+  }
   activeDefinitionPools.add(controller);
   try {
     const count = definitionWorkerCount(tasks.length);
     for (let index = 0; index < count; index++) {
       const worker = createDefinitionWorker();
-      workers.push(worker);
+      workers.add(worker);
       activeDefinitionWorkers.add(worker);
     }
     function dispatch(worker) {
       if (controller.signal.aborted) throw codedFeatureError('KERNEL_REQUEST_CANCELLED', 'The exact rebuild was cancelled.');
+      if (tasks.length - nextTask <= (workers.size - 4) * 8) return;
       const index = nextTask++;
       const task = tasks[index];
       if (!task) return;
@@ -8655,13 +8665,14 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
       }, controller.signal);
       return { task, reply };
     }
-    await Promise.all(workers.map(async (worker) => {
+    await Promise.all(Array.from(workers, async (worker) => {
       let pending = dispatch(worker);
       while (pending) {
         const { task, reply } = pending;
         const snapshot = await reply;
         options.assertCurrent?.();
         pending = dispatch(worker);
+        if (!pending) retire(worker);
         try {
           builds.set(task.variantKey, restoreDefinitionSnapshot(task, snapshot));
           options.onProgress?.('definitions', 2 * builds.size, totalWork);
@@ -8673,10 +8684,8 @@ async function buildParallelDefinitions(document, tasks, options, effectiveDocum
     }));
   } finally {
     controller.abort();
-    await Promise.allSettled(workers.map(async (worker) => {
-      try { await worker.terminate(); } catch {}
-      activeDefinitionWorkers.delete(worker);
-    }));
+    for (const worker of workers) retire(worker);
+    await Promise.allSettled(shutdowns);
     activeDefinitionPools.delete(controller);
     finishPool();
     options.assertCurrent?.();
