@@ -18,7 +18,7 @@
 
 - 單檔 SHA-256 為 `96e9518ca96135758e566a929d7e9808edf6531509ba30f38bc95b0af304c82b`。
 - 實機原始報告 SHA-256 為 `0c7199f66b342f37a3bb28649a9166985e27384f4cb7da2ab76dd7ace78d7a95`。
-- [驗收條件與重算方式](release-evidence-checks.md)說明如何核對原始紀錄和審查結果。[驗收摘要](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.3/Datumleaf-Verification.json) 提供去識別化摘要及各項雜湊。
+- [驗收條件與重算方式](release-evidence-checks.md)說明如何核對原始紀錄和審查結果。
 
 ## 重跑實機測試
 

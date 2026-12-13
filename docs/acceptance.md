@@ -10,7 +10,7 @@
 | 外部驗證 | 86 項通過，含兩套設備流程、跨機器重開、檔案回讀與實機效能 |
 | 程式 SHA-256 | `96e9518ca96135758e566a929d7e9808edf6531509ba30f38bc95b0af304c82b` |
 
-[下載驗收摘要](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.3/Datumleaf-Verification.json)可查閱逐項結果、雜湊及量測限制。幾何核心另有[來源封存檔的時間戳差異](OCCT-BUILD-PROVENANCE.md)，該項重建比對未通過。
+幾何核心另有[來源封存檔的時間戳差異](OCCT-BUILD-PROVENANCE.md)，該項重建比對未通過。
 
 ## 建置與測試
 
