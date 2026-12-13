@@ -1,8 +1,8 @@
 {
   "name": "datumleaf-offline",
-  "version": "0.1.0-engineering.3",
+  "version": "0.1.0-engineering.4",
   "private": true,
-  "description": "Offline single-file mechanical CAD based on PartMode; full MCAD PRD acceptance is in progress",
+  "description": "Single-file offline mechanical CAD with editable parts and linked assemblies",
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/onealan45/datumleaf",
   "repository": {
@@ -153,7 +153,9 @@
     "test:instancing": "node scripts/formcad-render-batches.mjs",
     "test:prd": "node scripts/formcad-ci.mjs --suite all --require-stable --require-complete-prd",
     "release:check": "node scripts/formcad-release-evidence.mjs",
-    "test:release-evidence": "node --test scripts/formcad-release-evidence.test.mjs scripts/representative-scale-report.test.mjs scripts/g7-workflow-report.test.mjs scripts/studio-sha256.test.mjs"
+    "test:release-evidence": "node --test scripts/formcad-release-evidence.test.mjs scripts/representative-scale-report.test.mjs scripts/g7-workflow-report.test.mjs scripts/studio-sha256.test.mjs",
+    "test:linked": "node --test scripts/studio-linked-documents.test.mjs scripts/studio-linked-storage.test.mjs",
+    "test:linked:browser": "node scripts/offline-linked-documents.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

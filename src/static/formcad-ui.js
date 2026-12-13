@@ -9,7 +9,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     brand.setAttribute('aria-label', 'Datumleaf 離線說明');
     brand.querySelector('.ws-brand-mark').textContent = 'DL';
     brand.querySelector('b').textContent = 'Datumleaf';
-    brand.querySelector('small').textContent = '離線機械設計 · PartMode 核心';
+    brand.querySelector('small').textContent = '離線機械設計';
   }
   document.querySelector('.ws-document-kind').textContent = 'MCAD';
   byId('bw-help-title').textContent = 'Datumleaf';
@@ -19,10 +19,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   if (documentMenu) documentMenu.setAttribute('aria-label', 'Datumleaf 離線說明');
   const aboutLink = byId('bw-help-about');
   if (aboutLink) aboutLink.textContent = 'About Datumleaf';
-  byId('bw-open-file').accept = '.mcad,.json,.step,.stp,.brep,.iges,.igs,.dxf';
   byId('bw-save-copy').hidden = false;
-  byId('bw-save-file').title = '儲存 .mcad 專案檔，包含設計資料與匯入的資源';
-  byId('bw-open-btn').title = '開啟設備專案、STEP / BREP / IGES 精確幾何或 DXF 草圖';
   for (const selector of ['#pm-agent-access', '[data-help-audience="agent"]', '#bw-help-agent']) {
     document.querySelectorAll(selector).forEach((element) => { element.hidden = true; });
   }
@@ -98,72 +95,408 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Reference curve':'參考曲線', 'Sketch reuse':'草圖重用', 'Align':'對齊', 'Profile':'輪廓', 'Path':'路徑',
     'Partial revolve':'部分旋轉', 'Thicken':'加厚', 'Variable fillet':'變半徑圓角', 'Face fillet':'面圓角',
     'Modeling':'建模', 'Solid editing':'實體編輯', 'Advanced shape':'進階形狀', 'Reference':'基準',
-    'Start':'開始', 'Filter':'過濾', 'Auto':'自動', 'Select other':'選取其他', 'Box select':'框選',
+    'Start':'開始', 'Filter':'篩選', 'Auto':'自動', 'Select other':'選取其他', 'Box select':'框選',
+    'TOP':'上視', 'FRONT':'前視', 'RIGHT':'右視', 'ISO':'等角', 'Quick reference':'操作要點',
+    'Project':'專案', 'Create':'建立', 'Modify':'修改', 'Transform':'變換', 'Move':'移動', 'Copy':'複製', 'Rotate':'旋轉',
+    'Navigation':'視角', 'Fit model':'顯示全圖', 'PDF / Print':'PDF／列印', 'Save measure':'儲存量測', 'Measurements':'量測記錄',
+    'Mass & health':'質量與幾何檢查', 'Draw and constrain':'繪製與約束', 'Structure':'組合結構', 'Create assembly':'建立組合件',
+    'Smart Fastener':'智慧扣件', 'Assembly Cut / Hole':'組合除料／孔', 'Linked duplicate':'連結複製', 'Make independent':'設為獨立',
+    'Replace':'置換', 'Component variant':'零組件變體', 'Drag with mates':'依配合拖曳', 'Rigid mates':'基本配合',
+    'Revolute':'旋轉接頭', 'Slider':'滑動接頭', 'Advanced mates':'進階配合', 'Symmetry':'對稱', 'Linear coupler':'線性耦合',
+    'Limit distance':'距離限制', 'Limit angle':'角度限制', 'Mechanical mates':'機械配合', 'Gear':'齒輪', 'Hinge':'鉸鏈',
+    'Context':'關聯編輯', 'Edit component':'編輯零組件', 'Component pattern':'零組件陣列', 'Explode':'爆炸檢視',
+    'Axial stages':'軸向分組', 'Shaded + edges':'著色與邊線', 'Hidden line':'隱藏線', 'Ghost':'半透明',
+    'Fit assembly':'顯示完整組合件', 'Assembly STEP':'組合件 STEP', 'Named views':'標準視角', 'Saved view state':'儲存檢視',
+    'Save orientation':'儲存視角', 'Save display':'儲存顯示狀態', 'Orientations':'視角', 'Display states':'顯示狀態',
+    'Scene and lighting':'場景與光源', 'Preset':'預設', 'Exposure':'曝光', 'RealView-style':'擬真材質', 'Contact shadows':'接觸陰影',
+    'Apply scene':'套用場景', 'CAD studio':'工作室', 'Softbox':'柔光', 'Daylight':'日光', 'Dark room':'暗房',
+    'Viewport':'視窗', 'Full screen':'全螢幕', 'Exit full screen':'離開全螢幕', 'Navigation help':'操作說明',
+    'Add-ins':'增益集', 'Design check':'設計檢查', 'Export model':'匯出模型',
+    '— Part Design':'零件設計', '— Assembly Design':'組合件設計', '— In-context Part Design':'組合件內編輯',
+    'PART DESIGN':'零件設計', 'ASSEMBLY DESIGN':'組合件設計', '3D modeling':'實體建模',
+    'Common modeling and project commands':'常用建模與檔案工具', 'Draw and edit a closed profile':'繪製或修改封閉輪廓',
+    'Create and refine solid bodies':'建立實體、編輯特徵與設定基準', 'Insert reusable components and solve explicit mates':'插入零組件，設定配合並檢查干涉',
+    'Orient, frame, and inspect the part':'調整視角、顯示方式與光源', 'Project files, recovery, and history':'管理專案檔、復原記錄與組態',
+    'Export manufacturing and project files':'匯出模型、網格與工程圖',
+    'Search model tree':'搜尋模型樹', 'MODEL':'模型樹', 'Parametric body':'參數化零件', 'Solved component structure':'組合結構',
+    'Parametric body · assembly context':'組合件內的參數化零件', 'Origin':'原點', 'Reference geometry':'參考幾何', 'Base plane':'基準面',
+    'Datums':'基準', 'Sketches':'草圖', 'Body patterns':'實體陣列', 'Components':'零組件', 'Views & stages':'檢視與分組',
+    'Bodies':'實體', 'No active body':'尚無作用中實體', 'Feature history':'特徵歷程', 'Current document state · current':'目前版本',
+    'The first solid feature creates a body.':'用「伸長」從草圖建立實體。', 'No features yet. Start with Extrude.':'用「伸長」建立第一個特徵。',
+    'INSPECTOR':'屬性', 'Selection properties':'目前選取項目', 'No feature or body selected':'尚未選取物件',
+    'Choose a body or feature in the model tree to inspect ownership, dimensions, and rebuild state.':'在模型樹選取實體或特徵，就能查看屬性與編輯選項。',
+    'Feature properties':'特徵屬性', 'Body properties':'實體屬性', 'Reusable dimensions':'可重複使用的尺寸',
+    'LIVE':'即時', 'EXACT':'精確', 'solid body':'實體', 'surface body':'曲面', 'Make active':'設為作用中',
+    'Restore':'還原', 'Delete body':'刪除實體', 'Subtract from active':'自作用中實體減去', 'Intersect with active':'取交集', 'Union with active':'取聯集',
+    'Ready':'就緒', 'Ready — pick a feature to start':'選取模型或使用上方工具開始建模', 'Rebuilding…':'正在重建…',
+    'Ready — select a component or mate, or insert a component':'選取零組件或配合，也可以插入零組件',
+    'A feature is failing — edit or delete it in History':'特徵重建失敗，請在特徵歷程中修改或移除該特徵。',
+    'Assembly needs repair — inspect its component definitions and mate diagnostics':'組合件需要修復，請檢查零組件定義與配合診斷。',
+    'Enter to apply · Esc to cancel':'Enter 套用 · Esc 取消', 'Select a component or mate · Enter to apply · Esc to cancel':'選取零組件或配合 · Enter 套用 · Esc 取消',
+    'Grid 1 mm · Angle 15°':'格線 1 mm · 角度 15°', 'Local kernel':'本機核心', 'Faces':'面', 'Vertices':'頂點', 'Orbit':'環繞',
+    'Next face':'下一面', '✓ Use this face':'✓ 使用此面', 'Use the base plane':'使用基準面', 'Click a flat face of the part, or step through them':'點選零件的平面，或逐面選取',
+    'Click the faces to open up (or step through them)':'點選要移除的面，或逐面選取', 'Toggle this face':'切換此面', 'Walls':'壁厚', '✓ Apply':'✓ 套用',
+    'Click edges on the part to pick them':'點選零件邊線', 'Propagate exact tangent chain':'延伸至相切邊線', 'through all':'完全貫穿',
+    'More options':'更多選項', 'Fewer options':'收合選項', 'none':'無', 'linear':'線性', 'circular':'環狀', 'new body':'新實體',
+    'add':'合併', 'subtract':'相減', 'intersect':'相交', 'Result':'結果', 'Target':'目標', 'Closed profile recognised':'已辨識封閉輪廓',
+    'Finish solid':'完成實體', 'Back to sketch':'返回草圖', 'Undo (Ctrl+Z)':'復原 (Ctrl+Z)', 'Redo (Ctrl+Shift+Z)':'重做 (Ctrl+Shift+Z)',
+    'Open the Template library':'開啟零件庫與範例', 'Manage part configurations and design table':'管理零件組態與設計表',
+    'Download project file':'儲存專案 (Ctrl+S)', 'Open project file':'開啟 .mcad、.dpart、.dasm 與零件、分檔 ZIP、相容 JSON、STEP、BREP、IGES 或 DXF 草圖',
+    'Save the editable project with a lightweight display preview':'儲存含輕量預覽的專案，方便下次快速檢視',
+    'Recover a local project state':'從本機記錄復原專案', 'Clear part':'清空零件', 'Save with preview':'儲存含預覽專案',
+    'Search commands (Ctrl+K)':'搜尋指令 (Ctrl+K)', 'Look normal to the base plane':'正視基準面', 'Create a body with Extrude':'用伸長建立實體',
+    'Orbit with left drag':'按住左鍵拖曳以旋轉視角', 'Pan with left drag':'按住左鍵拖曳以平移', 'Fit part (F)':'顯示完整模型 (F)',
+    'Selection filter (F6)':'選取篩選條件 (F6)', 'Add parameter':'新增參數', 'Open Drawing workspace':'開啟工程圖工作區',
+    'Extrude a closed profile':'將封閉草圖沿垂直方向伸長，建立實體', 'Remove material with a profile':'以草圖輪廓和指定深度移除材料',
+    'Revolve a profile around its axis':'將草圖輪廓繞軸旋轉，建立迴轉體', 'Create or cut an exact parametric ellipse':'用橢圓建立實體或除料',
+    'Create a standards-aware clearance, tapped, counterbore, or countersink hole':'依規格建立間隙孔、螺紋孔、沉頭孔或埋頭孔',
+    'Create an internal or external cosmetic or exact modeled metric reference thread':'建立公制內外螺紋，可選用註記或實體建模',
+    'Sweep a catalog structural profile along one exact straight Path segment':'沿直線路徑掃掠型材斷面', 'Trim, join, reinforce, or cap catalog structural members':'修整、接合或補強構件，也可加入端蓋',
+    'Model an exact continuous fillet weld on two structural-member supports':'在兩個支撐構件之間建立連續角焊道',
+    'Create a sheet-metal base flange or a 1–179-degree edge flange with K-factor bend allowance':'建立鈑金基板或 1° 到 179° 翻邊，以 K 因子計算折彎裕量',
+    'Move one persistent planar face by an exact signed distance':'輸入正負距離以移動平面', 'Change the exact radius of a complete cylindrical hole between planar ends':'修改完整圓柱孔的半徑',
+    'Replace one persistent planar face with a parallel face from another body':'用另一個實體的平行面取代所選面', 'Delete one persistent planar face and patch to a parallel face on the same body':'移除平面並修補至同一實體的平行面',
+    'Promote, reuse, and derive constraint-native sketches':'建立可重複使用的草圖、圖塊與衍生草圖',
+    'Sketch tools':'草圖工具', 'Start a sketch on the base plane':'在基準面繪製草圖', 'Open or create a part document before starting a sketch.':'請先開啟或建立零件，才能繪製草圖。',
+    'Undo changes':'復原變更', 'Clear this part?':'清空這個零件？', 'The feature history and parameters will be removed. Undo can restore the cleared part.':'即將移除特徵歷程與參數。清空後可按「復原」還原零件。',
+    'Unfinished edit':'編輯尚未完成', 'Finish this edit?':'要完成這次編輯嗎？', 'Apply the unfinished edit before continuing, discard only the draft, or keep editing.':'可選擇套用目前變更、捨棄這份草稿，或繼續編輯。',
+    'Keep editing':'繼續編輯', 'Discard draft':'捨棄草稿', 'Apply and continue':'套用並繼續', 'Ready to edit.':'現在可以編輯模型。',
+    'Your previous part was saved to Recover.':'前一份零件已存入復原記錄。', 'Local recovery is unavailable — use Undo now.':'本機復原功能無法使用，請立即按「復原」。',
+    'Start designing':'開始設計', 'New sketch':'新增草圖', 'Draw a profile on the base plane':'在基準面繪製封閉輪廓',
+    'Open a file':'開啟檔案', 'Parts and assemblies':'零件與組合件', 'Link part files to an assembly':'將獨立零件檔連結至組合件',
+    'Editable examples':'可編輯範例', 'All templates':'全部範例', 'Help and shortcuts':'說明與快捷鍵',
+    'Exploded turbofan':'渦扇引擎爆炸圖', 'Mounting plate':'四孔安裝板', '6 mated modules · 394 exact bodies':'6 個模組 · 394 個實體',
+    'Preparing Studio tools…':'正在準備建模工具…', 'PARTS CABINET':'範例分類', 'Editable by design':'修改尺寸',
+    'Each part opens with named dimensions and a normal feature history.':'開啟零件後，可在右側參數欄或特徵歷程調整尺寸。',
+    'Search components':'搜尋範例', 'Click a card to inspect its recipe':'點選預覽，按兩下開啟', 'Envelope':'外形尺寸', 'Level':'難易度',
+    'FEATURE RECIPE':'設計步驟', 'Open editable template':'開啟範例', 'Beginner':'入門', 'Intermediate':'進階', 'Advanced':'高階',
+    'Base sketch':'繪製基板草圖', 'Cut 4 holes through':'切出 4 個通孔', 'Outer block':'建立外部方塊', 'Pocket 11 deep':'挖深 11 mm',
+    'A dimension-driven square plate with a through hole. The clearest place to learn the feature tree.':'方板中央有一個通孔。可在特徵歷程中分別修改板厚和孔徑。',
+    'A rectangular mounting plate with four corner holes controlled by spacing parameters.':'矩形板四角各有一個安裝孔。可修改長、寬、厚度與孔徑。',
+    'Open-top rectangular tray made from an outer solid and one pocket cut.':'先建立長方體，再從上方挖除內部，留下底板與側壁。',
+    'Previous tools':'顯示前面的工具', 'More tools':'顯示後面的工具', 'Offline':'離線', 'Guide':'說明', 'Template':'範例',
+    'Active body':'作用中實體', 'Activate body':'設為作用中實體', 'Hide body':'隱藏實體', 'Show body':'顯示實體',
+    'Restore all bodies':'顯示所有實體', 'Isolate body':'只顯示此實體', 'Rename body':'重新命名實體', 'Restore body':'解除抑制', 'Suppress body':'抑制實體',
+    'Delete body and dependent features':'刪除實體與相依特徵', 'Project parameter':'專案參數', 'Part parameter':'零件參數',
+    'Starter plate':'單孔方板', 'Flat washer':'平墊圈', 'Round spacer':'圓形間隔套', 'Plain shim':'平墊片', 'Shaft collar blank':'軸環毛坯',
+    'Machine knob blank':'旋鈕毛坯', 'Four-hole mounting plate':'四孔安裝板', 'Motor flange':'馬達法蘭', 'Camera mounting plate':'相機安裝板',
+    'Cable-tie base':'束帶底座', 'Servo horn disk':'伺服機圓盤搖臂', 'Wall bracket foot':'壁掛支架底座', 'Pulley blank':'皮帶輪毛坯',
+    'Plain bushing':'軸套', 'Wheel hub':'輪轂', 'Bearing seat plate':'軸承座板', 'Stepped pin':'階梯銷', 'Drill guide':'鑽孔導板',
+    'Electronics tray':'電子元件托盤', 'Project-box lid':'外殼上蓋', 'Sensor case':'感測器外殼', 'Battery tray':'電池托盤',
+    'Panel nameplate':'面板銘牌', 'Phone stand profile':'手機架側板', 'Utility hook':'掛鉤', 'Router drilling template':'鑽孔樣板',
+    'Cable comb blank':'理線梳毛坯', 'Bench-dog plate':'工作臺定位板', 'Exploded turbofan assembly':'渦扇引擎爆炸組合圖',
+    'ISO 4017 hexagon head screw':'ISO 4017 六角頭螺絲', 'ISO 4032 hexagon regular nut':'ISO 4032 六角螺帽', 'ISO 7089 plain washer':'ISO 7089 平墊圈',
+    'plate, mount, enclosure…':'輸入四孔、滑軌、plate 等名稱', 'Command name / 指令名稱':'輸入工具名稱，例如基準面、圓角',
+    'Use + to add a parameter. Enter its name in a dimension to reuse it.':'按 ＋ 新增參數，在尺寸欄引用參數名稱。',
+    'No saved orientations':'尚未儲存視角', 'No saved display states':'尚未儲存顯示狀態', 'Nothing selected.':'尚未選取圖形。', 'Delete shape':'刪除圖形',
+    'Draw on the top plane, millimetres. Click-click to place; type exact numbers below.':'基準面草圖 · 依序點選定位，也可在下方輸入尺寸（mm）。',
+    'Profile sketch':'輪廓草圖',
+    'Sketching on the picked face — its outline is dashed. Extrude grows out of the face; Cut digs into it.':'虛線表示所選平面的輪廓。「伸長」向外增加材料，「伸長除料」向內移除材料。',
+    'Lathe profile: x is radius from the axis (keep shapes at x ≥ 0), y is height. It spins around the left edge.':'以左側邊線為旋轉軸。X 為半徑，須大於或等於 0。Y 為高度。',
+    'Draw and constrain reusable members on the exact sketch plane. Apply commits through the typed document transaction; Cancel leaves the project unchanged.':'在草圖平面繪製並約束可重用的圖形，按「套用」儲存變更。',
+    'Drag on the shaded solid, or type an exact distance.':'拖曳著色實體或輸入距離。', 'Height (mm)':'高度（mm）', 'Depth (mm)':'深度（mm）',
+    'Project edges':'投影邊線', 'Radius (mm)':'半徑（mm）', 'Walls (mm)':'壁厚（mm）', 'Uses parameters':'引用參數', 'Shapes':'圖形',
+    'Delete feature':'刪除特徵', 'Move earlier':'向前移動', 'Move later':'向後移動', 'Roll back after this feature':'回溯至此特徵', 'Clear rollback marker':'清除回溯標記',
+    'Cancel the current operation':'取消目前操作', 'Apply the current operation':'套用目前操作', 'Fit the part to the view':'顯示完整零件',
+    'Cycle component, body, face, edge, and vertex selection filters':'切換零組件、實體、面、邊線與頂點篩選條件', 'Arm Window or Crossing box selection':'啟用視窗框選或交叉框選',
+    'Delete the selected feature':'刪除選取的特徵', 'Right-click a selection for its context toolbar. Right-drag to choose Isolate, Edit, Suppress, or Hide with a four-way mouse gesture.':'選取後按右鍵開啟工具列。按住右鍵往四個方向拖曳，可隔離、編輯、抑制或隱藏。',
+    'This part has no local parameters. Feature suppression configurations are still available.':'這個零件尚未設定參數，仍可用組態控制特徵抑制。',
+    'Configurations are available only for a part document, not an assembly root.':'組態僅適用於零件。請先開啟零件再設定組態。',
+    'Sketching':'繪製草圖', 'Your files':'專案檔案', 'Configurations and drawings':'組態與工程圖', 'Start a sketch.':'新增草圖。', 'Choose':'選取', 'for the base plane, or choose':'可直接使用基準面，也能按',
+    'to select a supported flat face.':'選擇零件上的平面。', 'Draw a closed profile.':'繪製封閉輪廓。', 'Place a rectangle, circle, or polygon. Select it to type exact dimensions.':'畫出矩形、圓或多邊形，再選取圖形輸入精確尺寸。',
+    'Make it solid.':'建立實體。', 'Enter the height and choose':'輸入高度，按', '. Every later feature appears in History.':'。之後新增的特徵會列在特徵歷程中。',
+    'Configure it.':'設定組態。', 'Use':'按', 'when a design table defines named part variants.':'，用設計表管理不同規格的零件。',
+    'Export it.':'輸出設計。', 'for STEP, STL, AMF, 3MF, project, or SVG drawing output from the active settled configuration.':'，依目前組態產生 STEP、STL、AMF、3MF、專案檔或 SVG 工程圖。',
+    'Insert a component.':'插入零組件。', 'Choose an embedded definition or another part saved in this browser. The new occurrence becomes selected.':'選取內嵌定義或瀏覽器已儲存的零件。插入後會自動選取新的實例。',
+    'Place the component.':'放置零組件。', 'Use its starting X, Y, and Z values for a rough position; mates own the final exact placement.':'先輸入 X、Y、Z 初始位置，再透過配合決定最終位置。',
+    'Add a mate.':'新增配合。', 'Choose Anchor or Moving reference, then click the intended flat face in the viewport. The active face highlights blue.':'選擇固定或移動參考，再點選視窗中的平面。作用中的面會顯示藍色。',
+    'Check freedom.':'檢查自由度。', "The component tree reports each occurrence's remaining degrees of freedom and the Mates group reports solver state.":'零組件樹列出各實例的剩餘自由度，配合區列出求解狀態。',
+    'Inspect and export.':'檢查並輸出。', 'Use exact interference, clearance, section, exploded-view, STEP, and drawing outputs only after the assembly has settled.':'等組合件重建完成，再檢查干涉、間隙、剖面或爆炸圖，並匯出 STEP 或工程圖。',
   }));
-  const originalTexts = new WeakMap();
   let language = 'zh-Hant';
-  const controlSelector = '.wsr-label, .wsg-title, .wsr-group-label, [data-workspace], .ws-quick-btn, .ws-v5-command footer button, #bw-help button, #bw-help a, .ws-help h3, button[data-v5-command], button[data-command-target], #bw-kernel-operation button, #bw-command-search-open, #bw-command-search header, .ws-command-search-field, #bw-project-rename-title, #bw-copy-title, #bw-copy-dialog label, #bw-copy-dialog form > p:first-of-type, .ws-project-units, #bw-project-input-units, #bw-drawing-workspace-open, .ws-drawing-workspace-tabs, #bw-drawing-preview-refresh, #bw-shared-definition-banner > span > b, #bw-shared-definition-scope, #bw-shared-definition-return';
-  const documentSelector = '[data-part-id], [data-occurrence-id], [data-runtime-occurrence-id], [data-body-id], #bw-history, #bw-param-list';
-  function translateControl(element) {
-    if (element.closest(documentSelector)) return;
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (node.parentElement.closest('script, style, svg, code, input, textarea')) continue;
-      const current = node.nodeValue.trim();
-      const old = originalTexts.get(node);
-      const original = old && (current === old || current === translations.get(old)) ? old : current;
-      if (!translations.has(original)) continue;
-      originalTexts.set(node, original);
-      const translated = language === 'en' ? original : translations.get(original);
-      if (current !== translated) node.nodeValue = node.nodeValue.replace(current, translated);
-    }
-  }
-  function translateTree(root) {
-    if (!(root instanceof Element)) return;
-    if (root.matches(controlSelector)) translateControl(root);
-    root.querySelectorAll(controlSelector).forEach(translateControl);
-  }
-  const observer = new MutationObserver((records) => {
-    const roots = new Set();
-    for (const record of records) {
-      if (record.type === 'characterData') {
-        const control = record.target.parentElement?.closest(controlSelector);
-        if (control) roots.add(control);
-      } else for (const node of record.addedNodes) {
-        if (node instanceof Element) roots.add(node);
-        else if (node.parentElement?.matches(controlSelector)) roots.add(node.parentElement);
-      }
-    }
-    for (const root of roots) translateTree(root);
+  globalThis.__datumleafTemplateName = name => translations.get(name) || name;
+
+  byId('bw-sk-project').querySelector('.wsr-label').textContent = 'Project edges';
+  document.querySelector('#bw-help .cs-help h3').textContent = 'Quick reference';
+  const start = document.querySelector('.ws-doc-start');
+  start.href = '#';
+  start.textContent = 'Templates';
+  start.addEventListener('click', event => {
+    event.preventDefault();
+    byId('bw-templates-open').click();
   });
+  const card = document.querySelector('.ws-welcome-card');
+  const heading = card.querySelector('.ws-welcome-heading');
+  const actions = card.querySelector('.ws-welcome-actions');
+  const examples = card.querySelector('.ws-welcome-popular');
+  const help = byId('bw-welcome-help');
+  const templates = byId('bw-welcome-templates');
+  const title = byId('bw-welcome-title');
+  title.textContent = 'Start designing';
+  help.textContent = 'Help and shortcuts';
+  heading.replaceChildren(title, help);
+  templates.classList.remove('ws-primary');
+  templates.innerHTML = 'All templates <span aria-hidden="true">→</span>';
+  const examplesHead = card.querySelector('.ws-welcome-lede');
+  examplesHead.textContent = 'Editable examples';
+  examplesHead.appendChild(templates);
+  heading.after(actions);
+  const files = document.createElement('button');
+  files.id = 'dl-welcome-files';
+  files.type = 'button';
+  if (byId('bw-welcome-start').disabled) {
+    files.disabled = true;
+    files.setAttribute('data-welcome-boot-disabled', '');
+  }
+  files.addEventListener('click', () => byId('dl-files')?.click());
+  actions.append(files);
+  const paths = {
+    sketch: '<path d="M11 4H4v16h16v-7"/><path d="m8 16 1-4L19 2l3 3-10 10zM16 5l3 3"/>',
+    open: '<path d="M3 18V5h7l2 3h8v3"/><path d="M3 19h16l3-8H6z"/>',
+    parts: '<path d="m3 7 5-3 5 3v6l-5 3-5-3zM3 7l5 3 5-3m-5 3v6M16 9l5 3v6l-5 3-5-3v-1m3-3 2 1 5-3m-5 3v6"/>',
+  };
+  for (const [button, icon, name, detail] of [
+    [byId('bw-welcome-start'), 'sketch', 'New sketch', 'Draw a profile on the base plane'],
+    [byId('bw-welcome-open'), 'open', 'Open a file', '.mcad · STEP · IGES · BREP · DXF'],
+    [files, 'parts', 'Parts and assemblies', 'Link part files to an assembly'],
+  ]) {
+    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">' +
+      paths[icon] + '</svg><b>' + name + '</b><small>' + detail + '</small>';
+  }
+
+  const square = '<path d="m23 39 55 23 58-24v8L78 70 23 47z" fill="#447184"/><path d="m23 39 58-24 55 23-58 24z" fill="#7da7b8"/><ellipse cx="80" cy="38.5" rx="9" ry="4" fill="#19394b"/>';
+  const plate = '<path d="m14 42 51 22 81-30v7L65 71 14 49z" fill="#447184"/><path d="m14 42 81-30 51 22-81 30z" fill="#80acbc"/>' +
+    [[35,42],[95,20],[65,56],[125,34]].map(([x,y]) => '<ellipse fill="#163549" cx="' + x + '" cy="' + y + '" rx="4.5" ry="2.3"/>').join('');
+  const tray = '<path d="m16 38 75-28 53 22-75 28z" fill="#a3cbd1"/><path d="m23 38 68-25 46 19-68 25z" fill="#487387"/><path d="m23 38 68-25v11L37 44zm68-25 46 19-14 6-32-14z" fill="#2d5167"/><path d="m16 38 53 22 75-28v13L69 73 16 51z" fill="#608ba2"/><path d="M69 60v13"/>';
+  const engine = '<path d="M10 44h141" stroke-dasharray="5 4"/>' +
+    [[132,14,10],[113,18,14],[94,14,14],[72,21,16],[49,23,16],[18,30,19]].map(([x,r,w]) =>
+      '<g transform="translate(' + x + ' 44) scale(' + r / 20 + ')"><path fill="#4d788d" d="M0-20h' + w + 'a9 20 0 0 1 0 40H0z"/><ellipse rx="9" ry="20" fill="#244357"/><ellipse rx="5" ry="11" fill="#548597"/></g>'
+    ).join('') + '<g transform="translate(18 44) scale(.43 1)" fill="#a5d7d8">' +
+    Array.from({length: 16}, (_,i) => '<path transform="rotate(' + i * 22.5 + ')" d="M0 0 0-27 4-26z"/>').join('') + '<circle r="6" fill="#132435"/></g>';
+  for (const [shape, drawing, size] of [
+    ['plate', square, '40 × 40 × 5 mm'], ['mount', plate, '80 × 50 × 6 mm'],
+    ['tray', tray, '100 × 70 × 14 mm'], ['engine', engine, '6 mated modules · 394 exact bodies'],
+  ]) {
+    const mini = examples.querySelector('[data-shape="' + shape + '"]');
+    mini.innerHTML = '<svg viewBox="0 0 160 84" fill="none" stroke="#b8deed" stroke-width="1.15" stroke-linejoin="round">' + drawing + '</svg>';
+    const button = mini.closest('button');
+    button.querySelector('small').textContent = size;
+    examples.append(button);
+  }
+  const emptyParams = document.createElement('p');
+  emptyParams.className = 'dl-empty-params';
+  emptyParams.textContent = 'Use + to add a parameter. Enter its name in a dimension to reuse it.';
+  byId('bw-params').after(emptyParams);
+
+  const ribbon = document.querySelector('.ws-ribbon');
+  const paging = document.createElement('div');
+  paging.className = 'dl-ribbon-paging';
+  paging.innerHTML = '<button type="button" id="dl-ribbon-left" title="Previous tools" aria-label="Previous tools">‹</button><button type="button" id="dl-ribbon-right" title="More tools" aria-label="More tools">›</button>';
+  ribbon.querySelector('.ws-workspace-bar').append(paging);
+  const panel = () => ribbon.querySelector('[data-workspace-panel]:not([hidden])');
+  function refreshPaging() {
+    const current = panel();
+    if (!current) return;
+    const end = current.scrollWidth - current.clientWidth;
+    paging.hidden = end < 2;
+    current.classList.toggle('dl-overflow-left', current.scrollLeft > 0);
+    current.classList.toggle('dl-overflow-right', current.scrollLeft < end - 1);
+    byId('dl-ribbon-left').disabled = current.scrollLeft < 1;
+    byId('dl-ribbon-right').disabled = current.scrollLeft >= end - 1;
+  }
+  paging.addEventListener('click', event => {
+    const current = panel();
+    if (!current || !event.target.matches('button')) return;
+    current.scrollLeft += current.clientWidth * (event.target.id === 'dl-ribbon-left' ? -.82 : .82);
+  });
+  const ribbonSize = new ResizeObserver(refreshPaging);
+  for (const row of ribbon.querySelectorAll('[data-workspace-panel]')) {
+    ribbonSize.observe(row);
+    row.addEventListener('scroll', refreshPaging, { passive: true });
+  }
 
   const tools = document.createElement('div');
   tools.className = 'formcad-tools';
-  tools.innerHTML = '<span class="formcad-offline-tag" title="程式與幾何核心可離線運作。專案單位顯示在狀態列。">● 完全離線</span><button type="button" id="formcad-language" title="Switch interface language">EN</button><button type="button" id="formcad-about-open" title="離線說明與版本狀態">說明</button>';
+  tools.innerHTML = '<span class="formcad-offline-tag">Offline</span><button type="button" id="formcad-language" title="Switch to English">EN</button><button type="button" id="formcad-about-open">Guide</button>';
   document.querySelector('.ws-app-actions').appendChild(tools);
+
+  const countLabels = {feature:'個特徵', reference:'個參考', sketch:'張草圖', block:'個圖塊', pattern:'個陣列', component:'個零組件', occurrence:'個實例', mate:'個配合', saved:'個已儲存', parameter:'個參數', template:'個範例', opening:'處開口', picked:'個已選取', 'assembly feature':'個組合特徵'};
+  function translatedText(text) {
+    if (translations.has(text)) return translations.get(text);
+    const shape = text.match(/^(through|.+ mm) · (\d+) shapes?( · on face)?$/);
+    if (shape) return (shape[1] === 'through' ? '貫穿' : shape[1]) + ' · ' + shape[2] + ' 個圖形' + (shape[3] ? ' · 面上草圖' : '');
+    const operation = text.match(/^([0-9]+\. )(.+)$/);
+    if (operation && translations.has(operation[2])) return operation[1] + translations.get(operation[2]);
+    if (/^\d/.test(text)) {
+      return text.replace(/(\d+) (assembly feature|feature|reference|sketch|block|pattern|component|occurrence|mate|saved|parameter|template|opening|picked)(?:es|s)?\b/g, (_, n, label) => n + ' ' + countLabels[label])
+        .replace(/^(\d+) exact solid · /, '$1 個實體 · ');
+    }
+    return text
+      .replace(/^Sketch · ([a-z]+) — click to place, type exact numbers below$/, (_, tool) => {
+        const name = tool === 'poly' ? 'Polygon' : tool[0].toUpperCase() + tool.slice(1);
+        return '草圖 · ' + (translations.get(name) || name) + ' · 點選定位，或輸入精確尺寸';
+      })
+      .replace(/^([A-Za-z ]+) properties$/, (value, op) => translations.has(op) ? translations.get(op) + '屬性' : value)
+      .replace(/^feature (\d+) of (\d+)$/, '第 $1 個特徵，共 $2 個')
+      .replace(/^(Shapes|Uses parameters|Profile sketch|Faces|Edges): /, (value, name) => (translations.get(name) || name) + ' · ')
+      .replace(/^Active: /, '作用中 · ')
+      .replace(/^Project revision (\d+)$/, '專案版本 $1')
+      .replace(/^(Basics|Mounting|Mechanical|Equipment|Standard parts|Enclosures|Workshop) · (\d+) features?$/, (_, category, n) => translations.get(category) + ' · ' + n + ' 個特徵')
+      .replace(/^(Extrude|Circle|Sketch) ([Ø\d].*)$/, (_, op, value) => translations.get(op) + ' ' + value)
+      .replace(/^Cut (Ø\d+) through$/, '切出 $1 通孔')
+      .replace(/^(Extrude|Cut|Revolve) · click a flat face, or use the base plane$/, (_, op) => translations.get(op) + ' · 選取平面或使用基準面')
+      .replace(/^New (extrude|cut|revolve)$/, (_, op) => '新增' + translations.get(op[0].toUpperCase() + op.slice(1)))
+      .replace(/^Opened “(.+)”$/, (_, name) => '已開啟「' + name + '」')
+      .replace(/^Created by: /, '建立特徵 · ').replace(/^Owned features: /, '所屬特徵 · ').replace(/^Exact solids: /, '精確實體 · ')
+      .replace(/^State: (visible|hidden|suppressed)( · active)?$/, (_, status, active) => '狀態 · ' + ({visible:'顯示',hidden:'隱藏',suppressed:'抑制'})[status] + (active ? ' · 作用中' : ''));
+  }
+  const originals = new WeakMap();
+  function localize(node) {
+    const current = node.nodeValue.trim();
+    if (!current) return;
+    const known = originals.get(node);
+    const original = known && current === known.zh ? known.en : current;
+    const zh = translatedText(original);
+    if (zh === original) return;
+    originals.set(node, {en:original, zh});
+    const value = language === 'en' ? original : zh;
+    if (current !== value) node.nodeValue = node.nodeValue.replace(current, () => value);
+  }
+  function translateControl(element) {
+    if (element.closest('#dl-files-dialog')) return;
+    for (const node of element.childNodes) if (node.nodeType === Node.TEXT_NODE) localize(node);
+    for (const key of ['title','aria-label','placeholder']) {
+      const current = element.getAttribute(key);
+      if (!current) continue;
+      const attr = element.getAttributeNode(key);
+      const original = originals.get(attr);
+      const en = original && current === original.zh ? original.en : current;
+      const zh = translations.get(en);
+      if (!zh) continue;
+      originals.set(attr,{en,zh});
+      const value = language === 'en' ? en : zh;
+      if (current !== value) element.setAttribute(key, value);
+    }
+  }
+  const controls = [
+    '.wsr-label', '.wsg-title', '.wsr-group-label', '[data-workspace]', '.ws-quick-btn', '.ws-quick-btn > span', '.wsr-btn',
+    '.ws-v5-command footer button', '#bw-help button', '#bw-help a', '.ws-help h3', '#bw-kernel-operation button',
+    '#bw-command-search-open', '#bw-command-search header > *', '.ws-command-search-field span', '#bw-command-search-input',
+    '#bw-project-rename header > *', '#bw-project-rename label', '#bw-copy-title', '#bw-copy-dialog label', '#bw-copy-dialog form > p:first-of-type',
+    '.ws-project-units', '#bw-project-input-units', '#bw-drawing-workspace-open', '.ws-drawing-workspace-tabs button', '#bw-drawing-preview-refresh',
+    '#bw-shared-definition-banner > span > b', '#bw-shared-definition-scope', '#bw-shared-definition-return', '#bw-edit-context-banner button',
+    '.ws-doc-start', '.ws-doc-new', '.ws-projection-control span', '.ws-projection-control option', '.ws-mtabs button', '.ws-panel-cap > *',
+    '.ws-origin > summary > *', '#bw-tree-base', '#bw-tree-base span', '#bw-tree-search', '.wsp-head b', '.wsp-head small', '.wsp-head button',
+    '#bw-hist-empty', '#bw-inspector-empty > *', '.dl-empty-params', '.ws-selection-live', '.ws-selection-tools :is(button,label,option,select)',
+    '.ws-nav-rail :is(button,span)', '.ws-viewcube button', '.ws-status > span', '.ws-status-right > *', '.ws-cmd-actions button', '.ws-welcome :is(h1,b,p,button,small)',
+    '.ws-templates :is(h2,h3,b,p,button,span,dt,dd,li,small,input)', '.formcad-offline-tag', '#formcad-about-open', '.dl-ribbon-paging button',
+    '.ws-scene-controls :is(label,option,button)', '.ws-view-state-create :is(label,button)', '.ws-view-state-lists section > b',
+    '.ws-decision :is(span,h2,p,button)', '.ws-transition-toast button', '.pick-bar :is(label,span,button)', '.sk-top :is(label,button)',
+    '#bw-sk-result option', '#bw-sk-pat option', '.pp-card :is(p,b,button,label,span)', '.ws-help-head span', '.cs-steps :is(li,b,i)', '.cs-cols b', '.cs-shortcuts dd', '.cs-shortcuts p',
+  ].join(',');
+  const liveLabels = [
+    'bw-sk-hint','bw-configurations-reason','bw-document-suffix','bw-workspace-name','bw-workspace-hint','bw-tree-summary','bw-tree-document-kind','bw-datum-summary',
+    'bw-pattern-summary','bw-sketch-summary','bw-assembly-summary','bw-mate-summary','bw-inspection-summary','bw-active-body-label',
+    'bw-bodies-empty','bw-status-mode','bw-status-feat','bw-command-help','bw-mode','bw-cmd-mode','bw-face-title','bw-sk-title',
+    'bw-shell-count','bw-pick-count','bw-inspector-kind','bw-transition-title','bw-transition-detail','bw-sk-options',
+    'bw-template-category','bw-template-name','bw-template-description','bw-template-level','bw-template-size','bw-template-count',
+  ].map(byId);
+  const lists = new Map([
+    ['bw-sk-dims','.sk-note,button'],['bw-orientation-list','li:only-child'],['bw-display-state-list','li:only-child'],
+    ['bw-template-recipe','li'],['bw-template-list','b,small'],['bw-template-categories','b'],
+    ['bw-v6-revision-history','.hi-n,[aria-current] small'],['bw-bodies','.body-select small,.body-actions button'],
+    ['bw-context','.ctx-body-actions button,.ctx-actions button,.ctx-body-name,.ctx-body-name ~ .ctx-stat,.ctx-sub:has(+ .ctx-body-name),label:has([data-cx]),.ctx-check:has([data-cxthrough])'],
+    ['bw-command-search-results','button > span,button > small'],
+    ['bw-history','.hi-a button,.hist-item:not([data-feature=thread],[data-feature=weld-bead],[data-feature=direct-edit]) .hi-n,.hist-item:is([data-feature=extrude],[data-feature=cut]) .hi-d'],
+  ]);
+  const bodyIcons = {
+    'Active body':'M5 12l5 5L20 6',
+    'Activate body':'M12 3v18M3 12h18M5 12a7 7 0 1 1 14 0 7 7 0 1 1-14 0',
+    'Hide body':'M2 12q10-15 20 0-10 15-20 0M9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0',
+    'Show body':'m3 3 18 18M8 6q7-3 14 6l-3 4M5 8l-3 4q7 10 14 6',
+    'Isolate body':'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M9 9h6v6H9z',
+    'Restore all bodies':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    'Rename body':'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
+    'Suppress body':'M4 12a8 8 0 1 1 16 0 8 8 0 1 1-16 0M7 17 17 7',
+    'Restore body':'M4 5v6h6M4 11a8 8 0 1 1 2 7',
+    'Delete body and dependent features':'M6 6l12 12M6 18 18 6',
+  };
+  function updateList(element) {
+    element.querySelectorAll(lists.get(element.id)).forEach(translateControl);
+    if (element.id === 'bw-context' && element.querySelector('[data-cx],[data-cxthrough]')) {
+      element.querySelectorAll('.ctx-t,.ctx-sub,.ctx-stat').forEach(translateControl);
+    }
+    if (element.id === 'bw-bodies') {
+      for (const button of element.querySelectorAll('.body-actions button')) {
+        const name = button.closest('.body-row').querySelector('.body-select').firstChild?.nodeValue;
+        if (name) button.setAttribute('aria-label', button.title + ' ' + name);
+        const path = bodyIcons[originals.get(button.getAttributeNode('title'))?.en];
+        if (path && !button.firstElementChild) {
+          button.innerHTML = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="' + path + '"/></svg>';
+        }
+      }
+    }
+  }
+  const observer = new MutationObserver(records => {
+    for (const element of new Set(records.map(record => record.target))) {
+      if (lists.has(element.id)) updateList(element);
+      else translateControl(element);
+    }
+  });
+  for (const label of liveLabels) observer.observe(label, {childList:true});
+  for (const id of lists.keys()) observer.observe(byId(id), {childList:true});
+  for (const button of document.querySelectorAll('[data-workspace="sketch"],#bw-configurations-open,[data-command-target="bw-configurations-open"],#bw-fullscreen')) {
+    observer.observe(button, {attributes:true, attributeFilter:['title']});
+  }
+  const guides = [...document.querySelectorAll('#bw-help .cs-cols p')];
+  const englishGuides = guides.map(p => [...p.childNodes]);
+  const chineseGuides = [
+    '點兩個對角畫矩形，或點圓心與圓周畫圓。多邊形逐點繪製，按兩下閉合。選取圖形後，可直接輸入座標、寬高或直徑。',
+    '「伸長」增加厚度，「伸長除料」移除材料。勾選「完全貫穿」可切穿零件。尺寸欄也能引用參數，例如設定 wall = 2.5，再以 wall*2 設定厚度。',
+    '要分開儲存零件和組合件，可用「分檔」建立 .dpart 和 .dasm，或下載 ZIP。要保留整份可編輯的設計，請選「下載單檔備份 .mcad」。',
+    '切換組態後，請先確認模型已重建。工程圖會依目前組態產生視圖、尺寸與註記，交付前請核對比例與標示。',
+  ];
+  function updateLanguage() {
+    guides.forEach((p,index) => {
+      if (language === 'en') p.replaceChildren(...englishGuides[index]);
+      else p.textContent = chineseGuides[index];
+    });
+    document.querySelectorAll(controls).forEach(translateControl);
+    liveLabels.forEach(translateControl);
+    for (const id of lists.keys()) updateList(byId(id));
+    byId('formcad-language').textContent = language === 'en' ? '繁中' : 'EN';
+    byId('formcad-language').title = language === 'en' ? '切換至繁體中文' : 'Switch to English';
+    refreshPaging();
+  }
   byId('formcad-language').addEventListener('click', () => {
     language = language === 'en' ? 'zh-Hant' : 'en';
     document.documentElement.lang = language === 'en' ? 'en' : 'zh-Hant-TW';
-    byId('formcad-language').textContent = language === 'en' ? '繁中' : 'EN';
-    translateTree(document.body);
+    updateLanguage();
   });
 
   const about = document.createElement('dialog');
   about.id = 'formcad-about';
   about.setAttribute('aria-labelledby', 'formcad-about-title');
-  about.innerHTML = `<form method="dialog" class="formcad-about-head"><div><small>Datumleaf · OFFLINE MECHANICAL CAD</small><h2 id="formcad-about-title">離線機械設計工作區</h2></div><button value="close" aria-label="關閉說明">×</button></form>
+  about.innerHTML = `<form method="dialog" class="formcad-about-head"><div><small>Datumleaf</small><h2 id="formcad-about-title">離線機械設計工作區</h2></div><button value="close" aria-label="關閉說明">×</button></form>
     <div class="formcad-about-content">
       <p>Datumleaf 使用內嵌的 OpenCascade 幾何核心。設計資料留在這台電腦上。</p>
       <h3>開始設計</h3>
       <ol>
-        <li>到「零件庫與範例」開啟範例，或新增空白零件。</li>
+        <li>選「新增草圖」建立零件，或從「零件庫」開啟可編輯的範例。</li>
         <li>畫草圖、標註尺寸，再用伸長、除料或旋轉建立特徵。要修改尺寸，可回到特徵歷程編輯。</li>
         <li>在組合件中插入零組件，設定固定件與配合，再檢查自由度、行程、間隙及干涉。</li>
-        <li>選「儲存專案」保留可編輯的設計。要匯出 STEP、網格或工程圖，請選「輸出」。</li>
+        <li>按 <kbd>Ctrl+K</kbd> 搜尋指令。要匯出 STEP、網格或工程圖，請選「輸出」。</li>
       </ol>
-      <h3>儲存與復原</h3>
-      <p>請為每台設備保留一份 <b>.mcad</b> 專案檔，內含設計資料與匯入的資源。關閉前請確認檔案已儲存。清除瀏覽器資料會影響復原記錄，請另存專案檔備份。</p>
+      <h3>分開管理零件與組合件</h3>
+      <p>在首頁選「零件與組合件」，或按上方的資料夾按鈕「分檔」。每種零件存成一份 <b>.dpart</b>，可單獨開啟編輯。<b>.dasm</b> 記錄組合件與零件檔的連結。重複插入同一個零件檔會共用設計。</p>
+      <ul>
+        <li>要開啟組合件，請選「開啟資料夾」，或同時選取 .dasm 和所需的 .dpart 檔。</li>
+        <li>修改並儲存來源零件後，在組合件按「更新連結」。如果沒有連結資料夾，請選取更新後的零件檔。檔案移動時可用「重新指定」找回來源。</li>
+        <li>要攜帶整組檔案，請選「下載分檔包 .zip」。可以直接開啟這份 ZIP，也可以解壓縮後逐件編輯。</li>
+      </ul>
+      <h3>儲存與備份</h3>
+      <p>回到模型後，按 <kbd>Ctrl+S</kbd> 或「儲存專案」。已連結資料夾的分檔會寫回資料夾。其他分檔會下載零件檔或組合件 ZIP。一般專案則會下載 .mcad。</p>
+      <p>要保留含設計資料與匯入資源的完整副本，請在「零件與組合件」選「下載單檔備份 <b>.mcad</b>」。關閉前請確認檔案已儲存。清除瀏覽器資料會影響復原記錄。</p>
       <h3>大型專案的輕量開啟</h3>
       <p>重建完成後，選「儲存含預覽專案」。下次開啟時可先旋轉、縮放及選取零件。預覽過大時，程式會提示並只儲存完整設計。</p>
       <ul>
@@ -172,11 +505,11 @@ if (window.__FORMCAD_OFFLINE__ === true) {
         <li>取消載入後，仍會保留專案與預覽。</li>
       </ul>
       <h3>匯入檔案</h3>
-      <p>「開啟」支援 .mcad、相容的 PartMode 專案 JSON、STEP、IGES、單一實體 BREP 及部分 DXF 草圖。匯入 STEP 時不會重建來源軟體的特徵歷程。BREP 以毫米讀寫。</p>
-      <p>要匯入 STL、OBJ 或自包含的 GLB／glTF，請到「輸出」選 Reference meshes。指定單位與向上軸，匯入後核對尺寸。這些檔案會保留為參考網格。</p>
-      <h3>工程版限制</h3>
+      <p>「開啟」也支援相容的專案 JSON、STEP、IGES、單一實體 BREP 及部分 DXF 草圖。匯入 STEP 時不會重建來源軟體的特徵歷程。BREP 以毫米讀寫。</p>
+      <p>要匯入 STL、OBJ 或自包含的 GLB／glTF，請到「輸出」選「網格交換」。指定單位與向上軸，匯入後核對尺寸。這些檔案會保留為參考網格。</p>
+      <h3>建模範圍</h3>
       <p>曲面可建立平面、邊界面、放樣與掃掠，也可縫合、偏移、加厚或封閉成實體。修剪與延伸限於平面或圓柱面的矩形參數區域。修改曲面後，若程式提示面或邊線參照失效，請重新選取。直接參照曲面本體的操作會保留參數關聯。</p>
-      <p>鈑金支援基板直邊 1° 到 179° 翻邊、折彎補償與展開。連續翻邊、一般自由曲面修剪及其他專有 CAD 格式仍有限制。大型設備的效能請參閱該版本的驗收報告。</p>
+      <p>鈑金支援基板直邊 1° 到 179° 翻邊、折彎補償與展開。連續翻邊、一般自由曲面修剪及其他專有 CAD 格式仍有限制。</p>
       <h3>操作提示</h3>
       <p>拖曳滑鼠旋轉或平移，捲動滾輪縮放。按 <kbd>F</kbd> 顯示完整模型，按 <kbd>Esc</kbd> 取消指令，按 <kbd>Ctrl Z</kbd> 復原。選取面或邊線後按右鍵可開啟情境工具。到主說明可查看及自訂快捷鍵。</p>
       <h3>來源與授權</h3><p>以 <a href="https://github.com/BOMWiki/partmode" target="_blank" rel="noopener noreferrer">PartMode</a> 為基礎（Sphinx／BOMWiki，AGPL-3.0-only），保留原始授權。使用 OpenCascade、Replicad 與 Three.js；以下授權文字直接內嵌於 HTML。</p>
@@ -198,7 +531,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   if (faq) {
     faq.replaceChildren();
     const note = document.createElement('p');
-    note.textContent = 'Datumleaf 是 PartMode 的離線衍生版本。點選右上角「說明」可查看儲存方式、目前驗收範圍及完整授權。';
+    note.textContent = '開啟「離線操作說明」可查閱儲存與復原方式、匯入格式及授權資訊。';
     faq.appendChild(note);
   }
   const licenseContainer = byId('formcad-licenses');
@@ -213,6 +546,5 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       licenseContainer.appendChild(section);
     }
   } catch { licenseContainer.textContent = '授權文字無法顯示，請參閱原始碼中的 LICENSE 與 vendor 授權檔。'; }
-  translateTree(document.body);
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  updateLanguage();
 }
