@@ -2,11 +2,6 @@ body.cadstudio-route {
   margin: 0;
   background: #101821;
 }
-
-body.cadstudio-route > header.site,
-body.cadstudio-route > footer.site {
-  display: none;
-}
 body.cadstudio-route > main {
   width: 100%;
   max-width: none;
@@ -77,13 +72,6 @@ body.cadstudio-route > main {
   font-size: 9px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-.ws-project {
-  justify-self: center;
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  min-width: 0;
 }
 .ws-project-name {
   font-size: 12px;
@@ -350,25 +338,6 @@ body.cadstudio-route > main {
 }
 .ws-agent-pair button.primary { border-color: #2784d8; background: #1669b4; color: #fff; }
 .ws-agent-pair button.ws-agent-danger { border-color: #8b4545; color: #ffb8b0; }
-.ws-agent-url {
-  display: grid;
-  gap: 7px;
-  margin: 18px 0 8px;
-  color: #9eb2c5;
-  font-size: 11px;
-}
-.ws-agent-url input {
-  min-height: 40px;
-  box-sizing: border-box;
-  width: 100%;
-  border: 1px solid #40576c;
-  border-radius: 3px;
-  background: #0d1822;
-  color: #e7f0f7;
-  padding: 0 10px;
-  font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.ws-agent-inline-error { margin: 7px 0; color: #ffb8b0 !important; font-size: 11px; }
 .ws-app-actions {
   justify-self: end;
   display: flex;
@@ -388,16 +357,6 @@ body.cadstudio-route > main {
   font: inherit;
   font-size: 11px;
   cursor: pointer;
-}
-.ws-app-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-}
-.ws-app-icon .ws-icon {
-  width: 16px;
-  height: 16px;
 }
 .ws-app-actions button:hover,
 .ws-app-actions button[aria-pressed='true'] {
@@ -476,9 +435,6 @@ body.cadstudio-route > main {
 }
 .wsr-accent {
   color: #8fc1f5;
-}
-.wsr-file {
-  position: relative;
 }
 
 .ws-main {
@@ -762,31 +718,6 @@ body.cadstudio-route > main {
     min-width: 48px;
     min-height: 44px;
   }
-}
-
-#bw-v1-notice {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 6;
-  max-width: 80%;
-  background: #fff8e6;
-  border: 1px solid #e0c46b;
-  color: #5d4a12;
-  font-size: 13px;
-  padding: 8px 12px;
-  border-radius: 6px;
-}
-#bw-v1-notice button {
-  font: inherit;
-  font-size: 12px;
-  margin-left: 8px;
-  padding: 2px 10px;
-  border: 1px solid #c9ad55;
-  border-radius: 4px;
-  background: #fff;
-  cursor: pointer;
 }
 
 #bw-studio-msg {
@@ -1221,40 +1152,6 @@ body > #bw-kernel-operation:not([hidden]) {
   border: 2px solid #a9bbc9;
   border-radius: 50%;
   background: repeating-conic-gradient(from 4deg, #91a6b8 0 4deg, transparent 4deg 15deg);
-}
-.ws-welcome-steps {
-  margin: 0 0 22px;
-  padding: 0;
-  list-style: none;
-  counter-reset: start-steps;
-}
-.ws-welcome-steps li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 132px 1fr;
-  gap: 12px;
-  padding: 10px 0 10px 36px;
-  border-top: 1px solid #2c4054;
-  counter-increment: start-steps;
-}
-.ws-welcome-steps li:last-child {
-  border-bottom: 1px solid #2c4054;
-}
-.ws-welcome-steps li::before {
-  content: counter(start-steps, decimal-leading-zero);
-  position: absolute;
-  left: 0;
-  top: 11px;
-  color: #6f8eac;
-  font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.ws-welcome-steps b {
-  color: #e8eef5;
-  font-size: 12px;
-}
-.ws-welcome-steps span {
-  color: #8ea1b4;
-  font-size: 11px;
 }
 .ws-welcome-actions {
   display: grid;
@@ -1929,19 +1826,6 @@ body > #bw-kernel-operation:not([hidden]) {
   .body-actions button,
   .body-actions label { min-width: 44px; min-height: 44px; }
 }
-.sr-file {
-  font-size: 13.5px;
-  text-align: left;
-  padding: 7px 10px;
-  border: 1px solid #c8ced5;
-  border-radius: 5px;
-  background: #fff;
-  color: #1a3550;
-  cursor: pointer;
-}
-.sr-file:hover {
-  background: #f0f5fa;
-}
 
 .pick-bar {
   position: absolute;
@@ -2305,17 +2189,6 @@ body > #bw-kernel-operation:not([hidden]) {
   .ws-welcome-lede {
     margin-bottom: 14px;
   }
-  .ws-welcome-steps {
-    margin-bottom: 14px;
-  }
-  .ws-welcome-steps li {
-    grid-template-columns: 1fr;
-    gap: 2px;
-    padding: 7px 0 7px 30px;
-  }
-  .ws-welcome-steps li::before {
-    top: 9px;
-  }
   .ws-welcome-actions {
     grid-template-columns: 1fr 1fr;
   }
@@ -2424,21 +2297,6 @@ body > #bw-kernel-operation:not([hidden]) {
   clip: rect(0, 0, 0, 0) !important;
   white-space: nowrap !important;
   border: 0 !important;
-}
-
-.cadstudio-app .ws-appbar {
-  min-height: 52px;
-  grid-template-columns: auto minmax(180px, 1fr) auto;
-  gap: 18px;
-  padding: 0 10px 0 12px;
-  background: var(--v3-ink);
-  border-bottom-color: #05090e;
-  box-shadow: 0 1px rgba(255, 255, 255, 0.025) inset;
-}
-.cadstudio-app .ws-brand-mark {
-  border-color: #3c5a78;
-  background: #101d2a;
-  color: #85bcf4;
 }
 .cadstudio-app .ws-brand small {
   color: #667c91;
@@ -2648,15 +2506,6 @@ body > #bw-kernel-operation:not([hidden]) {
 .ws-ribbon-panel[hidden] {
   display: none;
 }
-.cadstudio-app .ws-group {
-  position: relative;
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 8px;
-  padding: 0 8px 0 76px;
-  border-right-color: var(--v3-line);
-}
 .cadstudio-app .wsg-title {
   position: absolute;
   left: 0;
@@ -2673,9 +2522,6 @@ body > #bw-kernel-operation:not([hidden]) {
   line-height: 1.35;
   text-align: left;
 }
-.cadstudio-app .wsg-tools {
-  gap: 5px;
-}
 .cadstudio-app .wsr-btn {
   display: grid;
   grid-template-columns: 30px auto;
@@ -2691,10 +2537,6 @@ body > #bw-kernel-operation:not([hidden]) {
   background: rgba(255, 255, 255, 0.018);
   color: #c7d4e0;
   text-align: left;
-}
-.cadstudio-app .wsr-btn:hover {
-  border-color: #3b536b;
-  background: #203142;
 }
 .cadstudio-app .wsr-btn.on,
 .cadstudio-app .wsr-btn[aria-pressed='true'] {
@@ -4383,11 +4225,6 @@ body > #bw-kernel-operation:not([hidden]) {
 }
 
 @media (max-width: 760px) {
-  .cadstudio-app .ws-appbar {
-    grid-template-columns: auto 1fr auto;
-    min-height: 48px;
-    gap: 7px;
-  }
   .ws-brand > span:last-child,
   .ws-document-kind,
   .ws-document .ws-local {
@@ -4459,12 +4296,6 @@ body > #bw-kernel-operation:not([hidden]) {
   .ws-ribbon-panel {
     min-height: 66px;
     padding: 5px 6px;
-  }
-  .cadstudio-app .ws-group {
-    padding-left: 0;
-  }
-  .cadstudio-app .wsg-title {
-    display: none;
   }
   .cadstudio-app .wsr-btn {
     min-width: 108px;

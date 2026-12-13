@@ -9888,6 +9888,27 @@ function createTopologyDisplayLookup(topologies, topologyKind, options) {
   };
 }
 
+function indexDisplayTopology(items, displayId, topologyKind, diagnostics) {
+  const groups = new Map();
+  for (const item of items) {
+    const hash = displayId(item);
+    if (!groups.has(hash)) groups.set(hash, []);
+    groups.get(hash).push(item);
+  }
+  for (const [hashId, matches] of groups) {
+    if (matches.length < 2) continue;
+    diagnostics.push({
+      severity: 'error',
+      code: 'TOPOLOGY_DISPLAY_HASH_AMBIGUOUS',
+      reason: 'distinct-exact-' + topologyKind + 's-share-display-hash',
+      topologyKind,
+      hashId,
+      exactMatchCount: matches.length,
+    });
+  }
+  return groups;
+}
+
 function serializeShape(shape, nameTable = null, options = {}) {
   if (!shape) return { mesh: null, transfer: [], exactBrep: null };
   const prepared = preparedDefinitionMeshes.get(shape);
@@ -9932,30 +9953,12 @@ function serializeShape(shape, nameTable = null, options = {}) {
       faceId: group.faceId,
     }));
     const topologyDiagnostics = [...(wireNames.diagnostics || [])];
-    const faceByDisplayHash = new Map();
-    for (const face of shapeFaces) {
-      const hash = faceDisplayId(face);
-      if (!faceByDisplayHash.has(hash)) faceByDisplayHash.set(hash, []);
-      faceByDisplayHash.get(hash).push(face);
-    }
-    const ambiguousFaceHashes = new Set();
-    for (const [hashId, matches] of faceByDisplayHash) {
-      if (matches.length < 2) continue;
-      ambiguousFaceHashes.add(hashId);
-      topologyDiagnostics.push({
-        severity: 'error',
-        code: 'TOPOLOGY_DISPLAY_HASH_AMBIGUOUS',
-        reason: 'distinct-exact-faces-share-display-hash',
-        topologyKind: 'face',
-        hashId,
-        exactMatchCount: matches.length,
-      });
-    }
+    const faceByDisplayHash = indexDisplayTopology(shapeFaces, faceDisplayId, 'face', topologyDiagnostics);
     const planarFaces = [];
     const topologyFaces = [];
     for (const face of shapeFaces) {
       const displayHash = faceDisplayId(face);
-      if (ambiguousFaceHashes.has(displayHash)) continue;
+      if (faceByDisplayHash.get(displayHash).length !== 1) continue;
       const name = wireNames.getFaceName(face);
       const signature = faceSignature(face);
       topologyFaces.push({ faceId: displayHash, sig: signature, geomType: face.geomType || 'OTHER', ...(name ? { name } : {}) });
@@ -9966,41 +9969,10 @@ function serializeShape(shape, nameTable = null, options = {}) {
     const edges = [];
     const edgeMesh = shape.meshEdges({ getEdgeId: edgeDisplayId });
     const edgePoints = Float32Array.from(edgeMesh.lines);
-    const byHash = new Map();
-    for (const edge of shapeEdges) {
-      const hash = edgeDisplayId(edge);
-      if (!byHash.has(hash)) byHash.set(hash, []);
-      byHash.get(hash).push(edge);
-    }
-    const diagnosedEdgeHashes = new Set();
-    for (const [hashId, matches] of byHash) {
-      if (matches.length < 2) continue;
-      diagnosedEdgeHashes.add(hashId);
-      topologyDiagnostics.push({
-        severity: 'error',
-        code: 'TOPOLOGY_DISPLAY_HASH_AMBIGUOUS',
-        reason: 'distinct-exact-edges-share-display-hash',
-        topologyKind: 'edge',
-        hashId,
-        exactMatchCount: matches.length,
-      });
-    }
+    const byHash = indexDisplayTopology(shapeEdges, edgeDisplayId, 'edge', topologyDiagnostics);
     for (const group of edgeMesh.edgeGroups || []) {
-      const matches = byHash.get(group.edgeId) || [];
-      if (matches.length !== 1) {
-        if (matches.length > 1 && !diagnosedEdgeHashes.has(group.edgeId)) {
-          diagnosedEdgeHashes.add(group.edgeId);
-          topologyDiagnostics.push({
-            severity: 'error',
-            code: 'TOPOLOGY_DISPLAY_HASH_AMBIGUOUS',
-            reason: 'distinct-exact-edges-share-display-hash',
-            topologyKind: 'edge',
-            hashId: group.edgeId,
-            exactMatchCount: matches.length,
-          });
-        }
-        continue;
-      }
+      const matches = byHash.get(group.edgeId);
+      if (matches?.length !== 1) continue;
       const edge = matches[0];
       const name = wireNames.getEdgeName(edge);
       edges.push({
