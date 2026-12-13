@@ -3503,6 +3503,8 @@ const IMPORTED_REFERENCE_ID_FIELDS = new Set([
   'appearanceOverrideId',
   'assemblyId',
   'axisDatumId',
+  'baseBodyId',
+  'baseFeatureId',
   'beforeFeatureId',
   'bodyId',
   'bodyIds',
@@ -3513,6 +3515,7 @@ const IMPORTED_REFERENCE_ID_FIELDS = new Set([
   'createdByFeatureId',
   'datumId',
   'defaultAppearanceId',
+  'definitionId',
   'directionDatumId',
   'directionDatumIds',
   'entityId',
@@ -3525,6 +3528,7 @@ const IMPORTED_REFERENCE_ID_FIELDS = new Set([
   'fromDatumId',
   'guideSketchId',
   'guideSketchIds',
+  'instanceId',
   'materialId',
   'neutralPlaneDatumId',
   'occurrenceId',
@@ -3553,6 +3557,8 @@ const IMPORTED_REFERENCE_ID_FIELDS = new Set([
   'sourceEntityIds',
   'sourceOccurrenceIds',
   'sourcePatternId',
+  'sourceSketchId',
+  'sourceSketchIds',
   'targetBodyId',
   'targetBodyIds',
   'toDatumId',
@@ -3565,7 +3571,7 @@ const IMPORTED_REFERENCE_ID_MAPS = new Set([
   'featureSuppressionOverrides',
 ]);
 
-function collectImportedOwnedIds(value, ids = new Set(), ownedIdScope = true) {
+export function collectImportedOwnedIds(value, ids = new Set(), ownedIdScope = true) {
   if (Array.isArray(value)) {
     value.forEach((entry) => collectImportedOwnedIds(entry, ids, ownedIdScope));
     return ids;
@@ -3578,7 +3584,7 @@ function collectImportedOwnedIds(value, ids = new Set(), ownedIdScope = true) {
   return ids;
 }
 
-function collectImportedAppearanceIds(value, ids = new Set()) {
+export function collectImportedAppearanceIds(value, ids = new Set()) {
   if (Array.isArray(value)) {
     value.forEach((entry) => collectImportedAppearanceIds(entry, ids));
     return ids;
@@ -3591,7 +3597,7 @@ function collectImportedAppearanceIds(value, ids = new Set()) {
   return ids;
 }
 
-function remapImportedIds(value, replacements, key = '', ownedIdScope = true) {
+export function remapImportedIds(value, replacements, key = '', ownedIdScope = true) {
   if (typeof value === 'string') {
     return ((ownedIdScope && IMPORTED_OWNED_ID_FIELDS.has(key)) || IMPORTED_REFERENCE_ID_FIELDS.has(key))
       ? replacements.get(value) || value
