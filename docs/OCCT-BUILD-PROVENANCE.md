@@ -1,8 +1,8 @@
 # OCCT 核心來源、重建與替換
 
-目前採用 Datumleaf 自訂的 OCCT 7.6.2 核心。兩次全新容器建置的 JavaScript、WASM、型別宣告、連結輸入清單、修補紀錄及完整來源封存檔已逐 byte 相同；兩份產物均通過實際交換與原生物件生命週期測試。[實際建置 48618669188](https://github.com/onealan45/datumleaf/actions/runs/48618669188) 與 [採用紀錄](../vendor-source/occt/adopted-build.json) 是本頁的直接證據。
+Datumleaf 使用自訂的 OCCT 7.6.2 核心。[兩次獨立建置](https://github.com/onealan45/datumleaf/actions/runs/48618669188)的輸出與雜湊列在[採用紀錄](../vendor-source/occt/adopted-build.json)。
 
-此處核對的是幾何核心。完整應用、設備工作流、Windows 效能與正式發行仍依當次驗收報告判定。
+[核心重建檢查](https://github.com/onealan45/datumleaf/actions/runs/49118373293)的來源包比對未通過。3 個 IGES 與 1 個 STEP 測試檔會寫入產生時間，造成 `candidate-inputs.json` 的雜湊欄位不同。兩次重建的 JavaScript 與 WASM 均符合採用紀錄。將測試檔時間欄位對齊後，來源包也逐位元組相同。
 
 ## 目前分發的檔案
 
@@ -10,9 +10,9 @@
 | --- | ---: | --- |
 | `src/static/vendor/replicad-oc.module.js` | 136,141 | `874a554539da96d5338e496e72949b7c8dc056481151452764149fe47bc0b86b` |
 | `src/static/vendor/replicad_single.wasm` | 11,811,748 | `f0964bf3b6006146829de46a6739587d85b0a58329ba310977f2c88f91725f17` |
-| `Datumleaf-OCCT-source.tar.gz`，建置中的原名為 `occt-source-inputs.tar.gz` | 55,199,628 | `c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde` |
+| [Datumleaf-OCCT-source.tar.gz](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.3/Datumleaf-OCCT-source.tar.gz) | 55,199,628 | `c74188b093c1b29355b0ad5f4c7cbe6d3d90715b895282226a537b78026a8dde` |
 
-來源包隨對應 release 提供；未發布的候選可從上述建置 artifacts 取得。來源包包含 OCCT、OpenCascade.js 的來源與 patches、RapidJSON、FreeType、自訂 binding 設定、修補前後的 builder／20 個原生 binding 來源與 object、編譯配方及授權文字。
+建置時產生的 `occt-source-inputs.tar.gz` 包含 OCCT、OpenCascade.js、RapidJSON、FreeType、原生繫結、修補檔、編譯設定及授權文字。
 
 ## 固定來源鏈
 
@@ -26,17 +26,13 @@
 | Emscripten | 3.1.14；固定 base image digest `sha256:4c3e0a0dac61430b719e82118ae9b2c7480902a2713267e80fa296d39f7ab921`。 |
 | RapidJSON / FreeType | Commits `083f359f5c36198accc2b9360ce1e32a333231d9` / `4d8db130ea4342317581bab65fc96365ce806b77`，來源及授權隨 source archive 保留。 |
 
-[provenance.json](../vendor-source/occt/provenance.json) 保留早期 npm 原版核心與 image 來源身分的核對。它的 `expectedArtifacts` 是歷史原版 bytes；目前使用的自訂產物以 `adopted-build.json` 為準。
+[來源清單](../vendor-source/occt/provenance.json)記錄輸入與容器身分。發布檔的大小和雜湊以 [adopted-build.json](../vendor-source/occt/adopted-build.json) 為準。
 
 ## 重現性與記憶體修正
 
-原 builder 使用未排序的目錄遍歷，使相同來源在不同容器中得到不同連結順序。固定修補先核對原檔 hash，再排序 include、binding、OCCT object 與型別宣告；實際連結清單記錄每一物件的 bytes／SHA-256。Locale、時區、hash seed、編譯執行緒及封存檔 metadata 同時固定，兩份建置沒有共享可寫 compiler cache。
+建置固定容器、編譯器設定、連結順序和封存檔中繼資料。兩個容器各自重建 20 個原生物件的繫結並連結核心。[連結輸入](../vendor-source/occt/adopted-evidence/replicad_iges_candidate.js.link-inputs.json)記錄各物件檔的大小與 SHA-256。
 
-原生 `BRepCheck_Analyzer` 被 binding generator 分類為不執行 destructor，導致 JavaScript 呼叫 `.delete()` 時未釋放其內部資料。先前 [48599816452](https://github.com/onealan45/datumleaf/actions/runs/48599816452) 已修正此類別；大型設備調查又在產品實際使用的 owned 類型中證實同一問題。本次追加的 19 類是九個 `TopoDS` value 類型、`HLRBRep_HLRToShape`、`BRepFilletAPI_MakeFillet`／`MakeChamfer` 及 `gp_Pnt`／`XYZ`／`Trsf`／`Vec`／`Dir`／`Ax1`／`Ax2`。
-
-修正保留 private destructor 擋法，只允許 [明確白名單](../vendor-source/occt/candidate/shape-lifetime-inputs.json) 使用其真實 public destructor；其他類別保留原政策。所有來源先核對原始／預期修補 hash，再重編 20 個 binding object。驗證器逐一核對 [實際完整連結輸入](../vendor-source/occt/adopted-evidence/replicad_iges_candidate.js.link-inputs.json)，不能只提交修補程式或宣稱編譯成功。
-
-兩份實際新核心各自通過以下測試，量測期 WASM heap 增加皆為 0 bytes：
+`BRepCheck_Analyzer` 和[清單中的 19 個型別](../vendor-source/occt/candidate/shape-lifetime-inputs.json)使用公開解構函式釋放原生資料。兩次建置分別執行以下測試，量測期間 WASM 堆積空間增量均為零。
 
 | 測試 | 實際操作與幾何／所有權控制 | 第一份報告 |
 | --- | --- | --- |
@@ -46,9 +42,7 @@
 | Fillet／Chamfer | 每類 2,000 次建立、加入 1 mm 處理與釋放；保留的結果仍有效，解析體積與來源不變 | [Builders](../vendor-source/occt/adopted-evidence/first-builder-lifetime.json) |
 | 七種 gp values | 每類獨立程序，各 1,000,000 次 constructor 與 getter 對照；數值、來源、clone 與 partner 均保留 | [Geometric values](../vendor-source/occt/adopted-evidence/first-geometric-value-lifetime.json) |
 
-完整的第二份報告與每類 child-process 原始資料也保存在 [採用證據](../vendor-source/occt/adopted-evidence/)。原版失敗的 [owner 基線](../vendor-source/occt/candidate/shape-owner-baseline.json) 和 [gp 基線](../vendor-source/occt/candidate/geometric-value-owner-baseline.json) 保留；沒有將舊報告改成通過。這些有界測試不能取代 T16 的大型設備與長時間瀏覽器驗收。
-
-配方沿用固定 image 內的 OCCT library objects，重新編譯修正過的 20 個 owner bindings 與新增 bindings，再確定性連結；沒有宣稱從零重編所有 OCCT C++。完整對應來源與原始 Dockerfile 一併提供，供修改者重編核心。
+[完整測試資料](../vendor-source/occt/adopted-evidence/)包含兩組建置結果及各類別的獨立程序報告。建置使用固定容器內的 OCCT 物件檔，只重編修改和新增的繫結。來源包另附 Dockerfile 和完整對應來源。
 
 ## 重建與核對
 

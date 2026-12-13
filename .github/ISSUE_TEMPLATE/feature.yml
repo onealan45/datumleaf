@@ -1,5 +1,5 @@
 name: Contribution proposal
-description: Propose a scoped user workflow or technical improvement before implementation.
+description: Suggest a change to Datumleaf.
 title: "[Proposal] "
 labels:
   - proposal
@@ -12,22 +12,11 @@ body:
       description: Describe the concrete workflow and who is blocked today.
     validations:
       required: true
-  - type: dropdown
-    id: actor
-    attributes:
-      label: Primary workflow
-      options:
-        - Human browser workflow
-        - Typed agent workflow
-        - Shared human and agent workflow
-        - Contributor or maintainer workflow
-    validations:
-      required: true
   - type: textarea
     id: outcome
     attributes:
       label: Proposed outcome
-      description: Describe observable behavior, not only an implementation approach.
+      description: Describe the result you expect to see.
     validations:
       required: true
   - type: checkboxes
@@ -38,8 +27,7 @@ body:
         - label: Browser UI or accessibility
         - label: Saved-project schema or compatibility
         - label: Exact kernel or persistent topology
-        - label: Agent protocol, permissions, or preview and commit
-        - label: Server-headless storage or execution
+        - label: Offline preview, save, or recovery
         - label: Import, export, or drawings
         - label: Tests, documentation, or build tooling
   - type: textarea
@@ -52,8 +40,8 @@ body:
   - type: textarea
     id: compatibility
     attributes:
-      label: Saved-project and protocol compatibility
-      description: Explain whether old projects, extensions, agent clients, or artifacts are affected.
+      label: Project compatibility
+      description: Describe any impact on saved projects and exports.
   - type: textarea
     id: non-goals
     attributes:
@@ -76,7 +64,7 @@ body:
     attributes:
       label: Confirmations
       options:
-        - label: I searched existing issues and the contribution roadmap.
+        - label: I searched existing issues.
           required: true
         - label: I will open a focused change and add the narrowest relevant regression if the boundary is accepted.
           required: true

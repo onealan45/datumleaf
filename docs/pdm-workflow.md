@@ -1,28 +1,28 @@
-# PartMode project lifecycle and PDM
+# Datumleaf project versions and review
 
-PartMode schema-5 projects can carry a `partmode.pdm/v1` lifecycle graph in `project.extensions.pdm`. The graph travels with the canonical project file and is available through the visible **Manage > PDM** manager and typed agent transactions.
+Open **Manage > PDM** to track versions, branches, and review decisions. The offline editor saves these records inside the `.mcad` file under `project.extensions.pdm` using the `partmode.pdm/v1` schema. Save the project after each change you want to keep.
 
 ## Content versions
 
-Each version contains a canonical project snapshot with the PDM graph removed, a SHA-256 content identity, one or more parent version IDs, author, timestamp, and message. Checkout verifies the hash before restoring the snapshot. A modified or corrupt snapshot fails closed as `PDM_VERSION_TAMPERED`.
+Each version records a project snapshot, its SHA-256 hash, parent IDs, author, timestamp, and message. The snapshot excludes the PDM records. The initial version has no parent. Checkout verifies the hash and rejects a mismatch with `PDM_VERSION_TAMPERED`.
 
-Version IDs and branch IDs are stable within the project. Creating a version requires the caller to name the expected current branch head. A stale head rejects the entire atomic transaction. Creating a version without a content change is also rejected.
+New versions require a change on the active branch. The editor rejects a stale `expectedHeadVersionId` with `PDM_HEAD_CONFLICT` and unchanged content with `PDM_NO_CHANGES`.
 
 ## Branches
 
-Named branches point to immutable head versions. A new branch starts from an explicit version or the active head. Checkout restores the selected branch head and preserves the complete PDM graph. Branch content therefore drives the ordinary feature tree, exact OpenCascade rebuild, inspection, and export paths.
+Save a version before switching branches to keep your edits. **New branch** starts at the selected version and checks it out. **Check out branch** replaces the working model with the selected branch's latest snapshot. Both actions preserve the PDM records.
 
 ## Review and release states
 
-Versions follow this controlled state machine:
+| Action | Required state | Result |
+| --- | --- | --- |
+| **Submit review** | `work-in-progress` | Starts a new round in `in-review`. |
+| **Approve** or **Reject** | `in-review` | Records one decision per reviewer per round. |
+| **Return for changes** | `in-review` with a rejection in this round | Returns the version to `work-in-progress`. |
+| **Release** | `in-review` with enough approvals and no rejection in this round | Marks the version as `released`. |
+| **Mark obsolete** | `released` | Marks the version as `obsolete`. |
 
-```text
-work-in-progress -> in-review -> released -> obsolete
-                        |
-                        +-> work-in-progress, after a recorded rejection
-```
-
-Submitting for review starts a new review round. Approval records are append-only and identify reviewer, decision, timestamp, comment, and round. The version author cannot approve their own version. Release requires the configured number of current-round approvals and no current-round rejection. A rejected review must return for changes before it can be resubmitted.
+The editor compares the **Actor ID** you enter with the version author's ID and rejects a match for review decisions. It does not authenticate the person behind an ID. The manager requires one approval for release. A typed release operation can require 1 to 20 approvals.
 
 ## Typed operations
 
@@ -36,4 +36,4 @@ Submitting for review starts a new review round. Approval records are append-onl
 - `pdm.version.release`
 - `pdm.version.obsolete`
 
-All operations use the same atomic transaction boundary as modeling commands. PDM branches and versions also appear as typed `pdm-branch` and `pdm-version` entities in project inspection and change sets.
+PDM operations use the same atomic transactions as modeling commands. Project inspection and change sets identify branches as `pdm-branch` and versions as `pdm-version`.

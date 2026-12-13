@@ -1,6 +1,9 @@
 # Third-party notices
 
-Datumleaf is based on the PartMode browser application and uses the following components:
+PartMode is licensed under the
+[GNU Affero General Public License v3.0 only](LICENSE). Copyright © 2026 Sphinx.
+
+Datumleaf uses the following components:
 
 - replicad 0.23.1 and replicad-opencascadejs 0.23.0, MIT License,
   Copyright (c) 2023 QuaroTech Sàrl; authored and maintained by Steve Genoud.

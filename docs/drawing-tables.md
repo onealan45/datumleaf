@@ -1,15 +1,16 @@
 # Associative drawing tables
 
-PartMode stores cut lists, hole tables, weld tables, and revision tables in the project-owned `partmode.drawing-tables/v1` extension. Open **Output > PDF / Print** to add, update, or delete tables on the active sheet. Each table retains a stable identity, sheet position, width, and unique name across canonical save and reopen.
+Datumleaf stores cut lists, hole tables, weld tables, and revision tables in the `partmode.drawing-tables/v1` extension. Open **Output > PDF / Print** to add, update, or delete tables on the active sheet. Each table retains a stable identity, sheet position, width, and name when reopened. Names must be unique within each sheet.
 
 ## Table kinds
 
-- A cut list references 1 through 50 persistent part-body identities and an X, Y, or Z length axis. PDF generation resolves quantity and length from the current exact B-rep bounds. A missing body, non-solid result, or stale exact result stops output instead of emitting an estimated length.
+- A `body-axis` cut list measures the X, Y, or Z extent of 1 to 50 selected bodies using current B-rep bounds.
+- A `structural-member` [weldment cut list](./weldment-cut-lists.md) reports axial length and end cuts for 1 to 50 members in the root part. To change the source type, delete and recreate the table.
 - A hole table references 1 through 100 persistent Hole Wizard features. It resolves the stored exact standard recipe into tag, X/Y center, and clearance, counterbore, countersink, or tapped-hole callout rows. Arbitrary circular cuts are not represented as Hole Wizard holes.
-- A weld table references 1 through 100 persistent modeled weld-bead features. PDF generation resolves each bead's two persisted support edges from current exact topology, proves that they still describe the same straight seam, and verifies the current bead volume against `0.5 × equal leg size² × seam length`. Rows report the current modeled length and volume; authored totals are not accepted as evidence.
-- A revision table stores 1 through 100 unique revision identifiers with description, real `YYYY-MM-DD` date, and approver. These rows are controlled document records; they are not inferred from Git or browser history.
+- A weld table references 1 to 100 modeled weld beads. The exporter checks both support edges for a shared straight seam and verifies volume against `0.5 × equal leg size² × seam length`. Rows use the current length and volume.
+- A revision table stores 1 to 100 unique revision IDs. Enter a description, a valid `YYYY-MM-DD` date, and an approver for each revision.
 
-A project supports 60 total drawing tables. Deleting a sheet removes its tables. Deleting or replacing a referenced model source makes output fail closed until the table reference is repaired or removed.
+A project supports 60 total drawing tables. Deleting a sheet removes its tables. If a source is missing or replaced, repair or remove its table reference before exporting.
 
 ## Typed operations
 
@@ -19,10 +20,12 @@ A project supports 60 total drawing tables. Deleting a sheet removes its tables.
 
 The visible table manager and the headless agent use the same atomic operations. The canonical entity graph exposes every persisted table as a `drawing-table` entity.
 
-## Output and evidence boundary
+## PDF output
 
 The multi-page PDF writer resolves model-derived tables only from a successful `drawing-v5` result carrying `occt-hlr-exact` projection evidence whose document hash matches the project being printed. Cut-list lengths additionally require current B-rep-valid single-solid evidence for every referenced body. Weld tables require current valid one-solid bead and source-body evidence, exact named LINE endpoints and lengths, and an exact analytic-volume match. Tables render as deterministic vector grids and text on the controlled tables layer, and their resolved rows and evidence are recorded in the PDF manifest.
 
-`smoke:drawing-tables` proves persistent typed authoring, canonical save/reopen, exact cut length updating from 20 to 30 mm after a valid rebuild, an M6 counterbore callout, controlled revision rows, deterministic PDF bytes, sheet-deletion cleanup, and fail-closed missing or stale references. `smoke:weld-beads` adds exact modeled weld rows, current seam-length updates, deterministic PDF output, and independent Poppler validation.
+Assembly BOM rows use occurrence data. Cut lists do not aggregate across assemblies. Automatic geometric hole recognition and user-defined table formulas are unsupported.
 
-General BOM rows already resolve from exact assembly occurrence evidence. Assembly cut-list aggregation, weldment-specific cut lists, automatic geometric hole recognition, and arbitrary user-defined table formulas remain outside this slice.
+## Verification
+
+`npm run smoke:drawing-tables` checks table edits, reopening, a 20 to 30 mm length change, an M6 counterbore, revisions, PDF output, sheet deletion, and invalid references. `npm run smoke:weld-beads` checks weld rows, seam-length changes, and PDF output with Poppler.

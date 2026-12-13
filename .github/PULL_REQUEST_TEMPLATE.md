@@ -1,30 +1,11 @@
-## Linked issue
-
-Closes #
-
 ## What changed
 
-## Scope and non-goals
-
-## Saved-project and protocol compatibility
-
-## Evidence
-
-| Boundary | Evidence |
-| --- | --- |
-| Static or document contract | |
-| Exact runtime or kernel | |
-| Browser-visible behavior | Not applicable, or add evidence |
+Describe the problem and how this change affects users. Link any related issue.
 
 ## Verification
 
-- `npm run ci:gate`: PASS / not run
-- `npm run smoke:...`: PASS / not run
+List the checks you ran and their results. For offline tests, include the operating system, browser, and HTML SHA-256. For geometry changes, include the exact shape or measurement checks.
 
-## Checklist
+## Compatibility
 
-- [ ] The change is focused on the linked issue.
-- [ ] Behavior changes include the narrowest relevant regression.
-- [ ] Affected documentation is updated.
-- [ ] No credentials, private deployment material, customer data, or unlicensed standards content is included.
-- [ ] Exact CAD completion is not inferred only from screenshots, DOM state, schema declarations, or mesh counts.
+Describe any impact on saved projects, file exchange, or the offline build. Keep private project data and credentials out of the report.

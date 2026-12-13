@@ -1,72 +1,78 @@
 # Limits, evidence, and safety
 
-PartMode uses OpenCascade through replicad for exact B-rep modeling. It is closer to a parametric mechanical CAD core than a mesh generator, but it is not a replacement for every SolidWorks, CATIA, or drawing-release workflow.
+The offline editor in `Datumleaf.html` uses OpenCascade through replicad.
+It calculates exact boundary representation (B-rep) geometry on the device.
+The viewport uses a mesh for display and selection.
 
-## Exact evidence
+## Check a result
 
-Treat these as meaningful completion evidence when they apply:
+After a failed edit, the viewport may still show the last successful model.
+Before you rely on a measurement, drawing, or export, check the following.
 
-- a settled document and applied kernel revision;
-- valid exact B-rep solids with complete face, edge, and vertex identity;
-- canonical save and reopen behavior;
-- exact OpenCascade HLR evidence for drawing views;
-- at most 100 custom drawing line fonts, each with bounded width, dash pattern, and RGB values;
-- at most 50 reusable drawing blocks and 500 authored sheet annotations per project;
-- canonical project output and exact B-rep equivalence for unchanged inputs;
-- structured diagnostics when topology or intent cannot be resolved safely.
+- The kernel has applied the intended document revision and configuration.
+- The solid is valid and the referenced faces, edges, and vertices resolve.
+- Reopening the saved project reproduces the dimensions and geometry.
+- Drawing views have the expected projections and hidden lines.
+- The exported file contains the intended units, geometry, and parts.
 
-Screenshots, shaded triangles, DOM rows, schema declarations, and mesh counts alone do not prove exact CAD completion.
+For STEP assemblies and multi-body files, compare names, hierarchy, placements,
+and exact geometry. OpenCascade can assign different entity numbers to
+equivalent files.
 
-## Current product limits
+## Modeling limits
 
-- No engineering simulation, certified analysis, or automated design approval.
-- No CAM, native DWG authoring, or general GD&T/PMI workbench.
-- Imported STEP does not reconstruct vendor-native feature history, mates, or PMI.
-- Large assemblies and software-rendered browsers may reduce interactive display quality while preserving exact kernel work.
-- Drawing coverage depends on the document recipe and is not automatically complete for manufacturing.
-- Standards-oriented templates are demonstrations until independently validated and released under the applicable controlled standard.
-- Server-headless execution is bounded to four live sessions and 32 durable
-  project IDs per account, at most 20 commits and one hour per session, and 120
-  headless requests per account in a one-minute request window. Global worker
-  capacity can also return a retryable capacity error. Existing project IDs can
-  be reopened without consuming another durable-project slot. There is no
-  separate per-project deletion control yet; account deletion removes all
-  durable headless projects.
-- A narrow saved-project compatibility layer preserves selected historical
-  schema-5 feature intent. Sampled controlled twist plus unmarked Draft and
-  Fillet tangent propagation remain compatibility semantics. Constant-radius
-  edge Fillet tangent chains carrying the explicit kernel-robustness policy are
-  newly authorable through exact OCCT contours; variable-radius propagation is
-  not.
-- STEP export removes the volatile wall-clock value from the exchange-file
-  header. Raw byte identity is enforced for the configuration-controlled
-  single-part path; validate multi-body and assembly exchange by exact geometry,
-  names, placements, and hierarchy rather than assuming every OCCT entity
-  number is byte-stable.
+**Propagate exact tangent chain** supports constant-radius edge fillets.
+The project stores the selected seed edges and the
+`partmode.kernel-robustness/v1` policy. At each rebuild, the kernel follows
+the non-branching tangent contour and checks each edge identity. An unresolved
+or ambiguous contour stops the operation. Variable-radius fillets do not
+support this propagation option.
 
-## Data and privacy
+STEP import cannot restore the source system's feature history, mates, or
+product manufacturing information. Keep the editable project alongside
+the exchange file.
 
-Anonymous CAD, browser project recovery, and browser geometry stay in browser
-storage. The browser-approved agent path does not turn those local projects
-into cloud projects. Its approved commands and results pass transiently through
-the relay over HTTPS, remain in bounded process memory, and are not an
-end-to-end encrypted project channel.
+Large assemblies and software rendering may reduce display detail during
+interaction. Interference checks cover the positions tested. A collision can
+occur between samples. The editor does not simulate forces or stress, run
+CAM operations, or certify a design.
 
-Server-headless CAD is an explicit exception. An edit key created with the
-headless grant authorizes PartMode to store committed projects under the
-account. The stored record includes project ID, project name, revision, full
-document JSON, canonical document hash, and timestamps. Headless execution
-sessions are temporary and key-bound, but the committed documents survive
-session expiry, key revocation, service restarts, and deployments. They remain
-until account deletion. Deleting the account closes active headless sessions,
-removes these server records, and does not delete unrelated projects held in
-browser storage.
+## Drawings and templates
 
-Headless sessions have no visible studio. `cad_artifact`, `cad_ui`, and
-`cad_events` are refused, and typed preview evidence is not a human approval.
-Their dedicated artifact export currently produces STEP. Choose the
-browser-approved path whenever a person needs to see and approve each session
-or preview, or when the agent needs a browser-generated artifact such as
-`drawing-svg`.
+Each project supports up to 100 custom line fonts, 50 reusable drawing
+blocks, and 500 authored drawing annotations. The editor checks line widths,
+dash patterns, and RGB values. It does not author native DWG files.
 
-Download important project files before clearing site data. Keep agent keys in secret storage, grant the smallest permissions needed, and revoke keys that are no longer used.
+Review the drawing's dimensions, tolerances, notes, and applicable standard
+before manufacture. If direct PDF export cannot encode the text, use the
+browser's **Print** command and choose **Save as PDF**.
+
+The templates illustrate modeling techniques. Check standard parts against
+the applicable specification. The turbofan assembly has no aerodynamic,
+structural, or airworthiness certification.
+
+## Project storage
+
+Save important offline projects as `.mcad` files. Clearing browser data can
+remove local recovery copies. The offline editor does not sign in to an
+account or send projects to the hosted agent service.
+
+## Optional web service
+
+A browser session requires visible approval in the web editor. The browser
+keeps the project. Commands and results pass through a relay over HTTPS.
+The relay holds them temporarily in memory without end-to-end encryption.
+
+A headless session requires a key with an explicit grant. The server stores
+committed projects, including full document JSON, under the account. Session
+expiry and key revocation leave those records intact. Account deletion
+removes all server projects and leaves local browser data on the device.
+
+- Each account supports four concurrent headless sessions, 32 stored project
+  IDs, and 120 headless requests per minute.
+- Each session allows up to 20 commits and lasts at most one hour.
+- The server can refuse new work when its workers are busy.
+- Headless previews run without human approval. Headless export supports
+  STEP. Browser artifacts such as `drawing-svg` require a browser session.
+
+See `partmode://help/agent-workflow` for connection and key management.

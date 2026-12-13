@@ -1,9 +1,6 @@
 # G7 equipment output and T16 evidence checks
 
-These checks strengthen the release evidence contract. They do not mark a
-feature, scenario, or release complete. The acceptance matrix, the current
-offline HTML, source fingerprints, all required regressions, and all external
-gates still have to pass together.
+The [release check](acceptance.md#發布檢查) matches each report to the source files and offline HTML under test.
 
 ## Actual G7 B output
 

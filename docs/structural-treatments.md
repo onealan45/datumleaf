@@ -1,19 +1,16 @@
 # Structural treatments
 
-PartMode structural treatments are persistent `weldment-treatment` features
-backed by the `partmode.weldment-treatment/v1` recipe. They consume exact
-`partmode.structural-member/v1` members and are rebuilt by the production
-OpenCascade worker; no display mesh or decorative overlay is used as the
-authoritative result.
+Datumleaf stores structural treatments as `weldment-treatment` features with a
+`partmode.weldment-treatment/v1` recipe. OpenCascade rebuilds them from
+[`partmode.structural-member/v1` members](./structural-members.md).
 
-## Delivered operations
+## Operations
 
-Choose **3D Tools > Structural treatment** to create one of four treatment
-families:
+Choose **3D Tools > Structural treatment** to create a treatment.
 
 - **Trim / extend** moves a named start or end boundary inward or outward by a
-  positive literal distance. Trim uses an exact retained-side boundary;
-  extension fuses the member's complete catalog profile over the added length.
+  positive literal distance. Trim keeps one side of the boundary.
+  Extension fuses the member's complete catalog profile over the added length.
 - **Corner treatment** accepts two coincident named member ends. Miter cuts the
   selected target member at their exact bisector plane. Cope subtracts the
   current exact other-member body from the selected target and refuses a
@@ -28,46 +25,43 @@ families:
 Trim/extend and corner treatments remain downstream modifiers in the selected
 member body's history. Gussets and end caps own stable result-body identities.
 Treatment kind, member associations, body associations, and named ends are
-immutable after creation; delete and recreate the treatment to change them.
-This prevents an edit from silently reattaching exact topology to another
-member. Supported dimensions and the trim/extend or miter/cope choice can be
-edited through the typed treatment command.
+fixed at creation. Delete and recreate the treatment to change them.
+The typed command lets you edit dimensions and switch between trim and extend
+or between miter and cope.
 
 A named member endpoint can participate in only one treatment. The sole
 exception is a reciprocal pair of miter treatments, which cuts both members at
-the same joint from the same persisted bisector construction. Treatments may
-still be composed at opposite ends of one member. This endpoint-ownership rule
-prevents a later cap, gusset, or corner feature from remaining at an authored
-endpoint that an earlier trim or corner operation has removed.
+the same joint along the same bisector. You can apply different treatments
+at opposite ends of a member.
 
 Deleting a treatment either restores the source member history or removes its
 owned plate body. A member or member body cannot be deleted while a treatment
-depends on it; delete the treatment first.
+depends on it. Delete the treatment first.
 
-## Exact evidence and refusal boundary
+## Geometry checks
 
 Every published treatment result must be one valid exact solid with a complete,
 unique persistent name for every face, edge, and vertex. Trim, miter, and cope
-must remove positive material; extension must add exactly profile area times
+must remove positive material. Extension must add exactly profile area times
 extension distance. Gusset and cap volumes must equal their persisted profile
 area times thickness. Invalid recipes, detached member/body identities,
 noncoincident joint endpoints, collinear gusset members, same-member corners,
 zero dimensions, whole-member trims, non-overlapping copes, incomplete topology
 history, and stale UI previews fail without publishing new geometry.
 
-This capability does not add weld beads, weld symbols, weld tables, member
-groups, cut-list generation, custom profile authoring, or manufacturing
-certification.
+For [weld beads and tables](./weld-beads.md), [weld symbols](./drawing-symbols.md),
+and [cut lists](./weldment-cut-lists.md), use the corresponding tools. Member
+groups, custom profile authoring, and manufacturing certification are unsupported.
 
-Run the focused gates after `npm run build`:
+## Verification
+
+After `npm run build`, run both checks.
 
 ```text
 npm run smoke:structural-treatments
 npm run smoke:structural-treatments-ui
 ```
 
-The exact gate exercises the production worker, current document hashes,
-canonical B-reps, analytic volume, complete topology identity, all five catalog
-profile families for end caps, associative member edits, save/reopen, fresh
-worker determinism, typed deletion, and fail-closed tamper cases. The UI gate
-uses real Chrome to exercise the shipped dialog and typed lifecycle.
+The worker test checks document hashes, B-reps, volume, topology, all five
+end-cap families, member edits, reopening, fresh-worker output, deletion,
+and invalid inputs. The Chrome test covers the dialog and treatment edits.

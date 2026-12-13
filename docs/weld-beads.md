@@ -1,30 +1,25 @@
 # Modeled weld beads
 
-PartMode weld beads are persistent `weld-bead` features backed by the
-`partmode.weld-bead/v1` recipe. They consume two exact
-`partmode.structural-member/v1` bodies and create a separate exact solid in the
-production OpenCascade worker. The viewport mesh is only a projection of that
-result; it is not completion evidence.
+Datumleaf stores each `weld-bead` feature in `partmode.weld-bead/v1`.
+OpenCascade creates a separate solid from two `partmode.structural-member/v1`
+bodies. The supported weld is a continuous, straight, equal-leg fillet at 90 degrees.
 
-## Delivered operation
+## Create and edit a weld bead
 
 Choose **3D Tools > Weld bead** after selecting one named planar face and one
 named straight edge on each of two distinct structural-member bodies. Capture
 the four selections, then author an equal leg size and optional process label.
-The delivered slice models one continuous, straight, equal-leg, 90-degree
-fillet bead.
 
 The feature persists both member identities, both created-body identities, and
 both face/edge pairs as canonical topology references. Its result body has a
-stable identity. Name, leg size, and process may be edited; support associations
-are immutable so an edit cannot silently retarget deposited material to another
-joint. Delete and recreate the bead to choose different supports.
+stable identity. You can edit the name, leg size, and process.
+Support associations are fixed. Delete and recreate the bead to choose different supports.
 
 A support member or body cannot be deleted while a bead depends on it. A bead
 referenced by a drawing weld table cannot be deleted until that table is
-removed. Generic feature/body mutation paths refuse the typed bead lifecycle.
+removed. Use the weld bead commands to change the feature or body.
 
-## Exact evidence and refusal boundary
+## Geometry checks
 
 Before publishing geometry, the worker requires both selected edges to remain
 incident to their selected exact planar faces, to resolve to the same endpoint
@@ -43,10 +38,10 @@ Missing or ambiguous topology, a curved or detached seam, non-perpendicular
 supports, overlapping sources, out-of-bounds toes, invalid dimensions, stale UI
 previews, and tampered recipes fail without publishing bead geometry.
 
-This bounded operation does not claim intermittent or multi-segment beads,
+Unsupported welds include intermittent or multi-segment beads,
 curved seams, unequal-leg, convex, or concave profiles, groove, plug, or slot
-welds, assembly welds, automatic joint inference, process simulation, standards
-certification, or manufacturing suitability.
+welds, and assembly welds. The tool does not infer joints, simulate processes,
+or certify standards compliance or manufacturing suitability.
 
 ## Weld tables
 
@@ -58,15 +53,16 @@ volume against the fillet formula. Its rows contain item, bead name, type, size,
 current length, authored process label, and modeled volume. A copied authored
 total, stale worker result, or missing source stops output.
 
-Run the focused gates after `npm run build`:
+## Verification
+
+After `npm run build`, run both checks.
 
 ```text
 npm run smoke:weld-beads
 npm run smoke:weld-beads-ui
 ```
 
-The exact gate exercises typed lifecycle, canonical save/reopen, current-hash
-production rebuilds, associative support edits, fresh-worker determinism,
-derived weld-table rows, deterministic PDF bytes, independent Poppler
-validation, and fail-closed tamper cases. The UI gate uses real Chrome to
-exercise the shipped selection, create, edit, Cancel, delete, and table paths.
+The worker test checks bead edits, reopening, document hashes, support changes,
+fresh-worker output, weld rows, PDF output with Poppler, and invalid inputs.
+The Chrome test covers support selection, creation, editing, cancellation,
+deletion, and tables.

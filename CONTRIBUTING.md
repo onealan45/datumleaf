@@ -10,11 +10,11 @@ For changes to the project format, architecture, or user workflows, open an issu
 4. Run `node scripts/build-offline.mjs` to package the standalone HTML. For offline changes, run `npm run test:offline` on that file.
 5. In the pull request, list the commands you ran, results, and any checks still pending. Include the browser, OS, and HTML SHA-256 for offline tests.
 
-For geometry changes, check the saved document and the exact shape returned by the worker. A viewport screenshot can show a rendering issue but cannot establish dimensions or volume. See the [acceptance tests](docs/FORMCAD-ACCEPTANCE.md) for examples and dependencies.
+For geometry changes, check the saved document and the exact shape returned by the worker. A viewport screenshot can show a rendering issue but cannot establish dimensions or volume. See the [acceptance tests](docs/acceptance.md) for examples and dependencies.
 
 ## Review the diff
 
-- Keep comments that explain ownership, units, topology, safety boundaries, or a design constraint. Remove descriptions that repeat the code.
+- Do not add code comments. Keep license notices and required compiler or runtime directives.
 - Keep credentials, private deployment data, customer files, and restricted standards material out of the repository.
 - Analytics and tracking require an explicit product decision and user consent.
 

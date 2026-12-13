@@ -1,8 +1,6 @@
 # G7 A: cumulative automation-machine acceptance
 
-This acceptance implements PRD §9 case A in one saved project. The project starts
-with an empty part. Every stage applies production atomic CAD commands to the
-previous stage; no finished equipment template replaces the project midway.
+Start with an empty part. Build the automation cell in a single project using the CAD commands in PRD section 9, case A.
 
 ## Model
 
@@ -102,8 +100,4 @@ production path.
 
 ## Result interpretation
 
-Only a completed report with `ok: true` is a pass for that recorded artifact and
-environment. A native run does not establish a browser pass. A report from an
-earlier HTML or core cannot certify the final release. T16 scale and sustained
-interaction acceptance are separate; this 32-body equipment case does not
-stand in for those measurements.
+A pass requires a completed report with `ok: true` for the tested HTML and environment. Verify the native and browser results separately. See [assembly performance](assembly-scale.md) for the large equipment tests.

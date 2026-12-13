@@ -1,44 +1,43 @@
 # Configurations and drawings
 
-A part configuration is a named set of parameter overrides stored inside the project. The active configuration drives rebuild, validation, inspection, drawing generation, STEP, STL, AMF, and 3MF export, and pattern freezing through the same effective document.
+A part configuration stores a named set of parameter overrides. The active
+configuration determines the dimensions used for rebuilds, inspection,
+drawings, pattern freezing, and geometry exports.
 
-## Switch configuration as a person
+## Switch configurations in the editor
 
-1. Choose {{ux-path:configurations.existing-editor}}.
-2. Choose a configuration from the design table.
-3. Wait for the local kernel and document revision to settle.
-4. Inspect the dimensions and exact body state.
-5. Choose {{ux-path:drawing.existing-editor}} for the drawing, or use the other exact export label shown in **Output**. Output also exports STEP, STL, AMF, 3MF, or the Project file.
+1. Open a part with a design table. For a sample part, choose
+   {{ux-path:templates.iso4017-screw.existing-editor}}.
+2. Choose {{ux-path:configurations.existing-editor}}.
+3. Select the configuration in the design table. Leave table-driven parameters
+   unchanged when switching sizes.
+4. Wait for the rebuild to finish. Check the dimensions and solid geometry.
+5. Choose {{ux-path:drawing.existing-editor}} for an SVG sheet. To export
+   geometry, select **STEP**, **STL**, **AMF**, or **3MF** under **Output**.
 
-The exported artifact records the active configuration and effective-document evidence. Switching back to the same configuration must reproduce the same canonical document and exact geometry for unchanged inputs.
+In the offline editor, the corresponding menus are **管理 > 組態** and
+**輸出 > 工程圖**. Save the `.mcad` project to keep the editable design table.
 
-## Switch configuration and export as an agent
+## Check the drawing
 
-1. Read `partmode://help/agent-workflow`.
-2. Connect to a visible, browser-approved PartMode tab containing the configured
-   project. The public headless API cannot currently import that browser project
-   or template, or create a configuration table.
-3. Call `cad_capabilities` and use only operations and artifacts advertised by
-   that live build.
-4. Preview a `configuration.activate` operation with the target configuration ID.
-5. Commit the exact preview after approval, then inspect the settled configuration and geometry.
-6. In a browser session, call `cad_artifact` for `drawing-svg` or another
-   advertised format. Artifact generation uses the settled project revision and
-   active effective document.
+Check the active configuration, units, dimensions, tolerances, and title block.
+OpenCascade calculates the visible and hidden lines. The project defines the
+annotations, tables, symbols, and any additional views. Review the completed
+sheet against the applicable standard before sending it for manufacture.
 
-Do not edit individual table-driven parameters as a substitute for activating a configuration unless the document explicitly supports that workflow.
+## Export through the optional web service
 
-A server-headless session can author supported typed geometry in its own durable
-document and use `partmode_headless_export_step` for exact STEP. It cannot
-currently import a configured browser project or template, create a
-configuration table, or use `cad_artifact`. Those workflows therefore require
-the browser path.
+The hosted agent workflow requires a browser session in the web editor.
+`Datumleaf.html` does not connect to this service.
 
-## What a drawing contains
+1. Read `partmode://help/agent-workflow` and connect to the approved tab
+   containing the configured project.
+2. Call `cad_capabilities` to check available commands and artifact formats.
+3. Preview `configuration.activate` with the target `configurationId`.
+4. Commit the approved preview at the matching revision.
+5. Inspect the active configuration and rebuilt geometry.
+6. Call `cad_artifact` for `drawing-svg` or another supported format.
 
-PartMode drawings combine exact OpenCascade hidden-line-removal projections with document-owned drawing instructions. A configured part may add a profile-derived section, limit dimensions, tolerances, notes, symbols, tables, and a title block.
-
-Exact projection evidence does not make every annotation a certified manufacturing requirement. The project owns the drawing recipe, and engineering review remains responsible for its completeness, standard revision, units, tolerances, and release status.
-
-General parts and assemblies can produce compact SVG drawing sheets. A persisted
-part-specific recipe can also produce a larger standards-oriented sheet.
+A headless server session supports `partmode_headless_export_step` for its
+own project. It cannot import the browser project or template, create a
+configuration table, or call `cad_artifact`.

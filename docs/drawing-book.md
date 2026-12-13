@@ -1,6 +1,8 @@
 # Drawing sets
 
-Datumleaf stores a drawing set in the project-owned `partmode.drawing-book/v1` extension. Open **Output > PDF / Print** to initialize the set, add or remove sheets, choose the active sheet, edit a sheet, or reorder the set. PDF download and print use the same ordered multi-page layout. **Download active sheet SVG** and **Download active sheet DXF** export the selected complete sheet with its paper size, scale, annotations and tables; see [Drawing SVG](./drawing-svg.md) and [Drawing DXF](./drawing-dxf.md). ISO, ANSI, and DIN profile, layer, and line-font controls are documented in [Drawing standards](./drawing-standards.md). Notes, balloons, revision clouds, and reusable blocks are documented in [Drawing annotations](./drawing-annotations.md). Hole callouts, center marks, centerlines, weld symbols, and surface-finish symbols are documented in [Manufacturing drawing symbols](./drawing-symbols.md). Cut lists, Hole Wizard schedules, and revision tables are documented in [Associative drawing tables](./drawing-tables.md).
+Open **Output > PDF / Print** to create a drawing set, manage sheets, and choose the active sheet. Datumleaf saves the set in `partmode.drawing-book/v1`. PDF and print use the complete set in sheet order. **Download active sheet SVG** and **Download active sheet DXF** export the active sheet at its specified paper size and scale.
+
+See [SVG](./drawing-svg.md), [DXF](./drawing-dxf.md), [drawing standards](./drawing-standards.md), [annotations](./drawing-annotations.md), [manufacturing symbols](./drawing-symbols.md), and [tables](./drawing-tables.md).
 
 ## Formats and sizes
 
@@ -10,21 +12,39 @@ Each sheet has a unique stable identity and name. A drawing set contains 1 throu
 
 ## Views and scales
 
-Each sheet selects 1 through 16 exact standard or named hidden-line views. Standard choices are front, top, right, left, bottom, back, and isometric. Project-owned named views add an arbitrary normalized direction and orthogonal sheet x-axis. PDF generation requests the union once from the production `drawing-v5` worker, then fails closed if any sheet view is absent. It does not substitute screenshots or sampled geometry.
+Each sheet can use 1 to 16 exact hidden-line views. Standard views include front, top, right, left, bottom, back, and isometric. [Named views](./drawing-views.md) define a normalized direction and an orthogonal sheet x-axis. The `drawing-v5` worker processes the combined set once. If any requested view is missing, the entire export fails.
 
-Schema-5 part drawings can also place project-owned derived views. Full sections retain one authored exact half-space and orient the delivered camera to the retained cutting plane's normal and x-axis instead of reusing the source camera. Half sections validate one source-normal section plane and one source-axis split plane, bind the split axis, exterior side, and position to those planes, and remove the exact intersection of the two retained-side complements. Aligned sections turn the authored plane order into persistent canonical hinges and disjoint half-space region cells, prove that the exact regional volumes cover the cut body without overlap, rigidly transform every complete regional B-rep into the first plane's frame, compound those regions, and run one final OCCT HLR so silhouettes, hidden edges, and tangent classes unfold with the section contours. Broken-out sections cut a rectangular or circular parent-view profile to a numeric depth measured from the exact B-rep support in the source camera frame. The worker rigidly maps the body into that frame before `BRepBndLib.AddOptimal`, so arbitrary named-view directions do not inherit a projected world-AABB front. Arbitrary sketched profiles and local picked-surface depth origins are outside this slice.
+Views can align horizontally or vertically at a specified gap. Alignment rejects cycles, duplicate children, and multiple children on the same parent axis. Tangent edges can be visible, removed, or drawn with a phantom line font.
 
-Detail and crop views clip every exact source-HLR edge class against the authored two-dimensional boundary without changing the model B-rep or introducing cut faces; detail magnification is applied after clipping. Auxiliary views derive their camera from one uniquely resolved persistent planar-face name. Break views likewise leave the B-rep unchanged: they clip the source HLR into two authored bands and apply the exact recorded two-dimensional translation to the second band.
+**Fit** chooses the largest [standard scale](./drawing-pdf.md#scale-policy) that fits each sheet. Explicit scales range from 10:1 to 1:10000. An explicit scale that does not fit stops output.
 
-Every derived result carries `partmode.drawing-derived-view-evidence/v1`, bound to the current canonical document hash, persistent source frame, and definition hash. Section evidence includes OCCT intersection edge counts, valid result topology and volumes, generated-face filtering, and hashes and bounds for the closed exact section contours used for deterministic PDF hatching. Aligned evidence additionally binds canonical joints, non-overlapping region ownership, source and transformed region B-reps, rigid 4×4 matrices, pre-unfold paths, and final compound-HLR paths; unchanged object HLR fails closed. Broken-out evidence binds the rigid camera-frame transform, exact front and end depths, persisted numeric depth, cutter interval, and generated end plane; PDF validation independently enforces `end = front + depth`. Detail, crop, and break evidence records the source and result path mappings for every HLR edge class. A missing face, forged source camera, non-intersecting cutting plane or broken-out profile, empty clip or retained band, unchanged section Boolean, invalid B-rep, stale hash, incomplete aligned partition, non-rigid transform, or incomplete requested view fails the complete drawing request.
+## Derived views
 
-Sheets can align views horizontally or vertically with an exact authored gap. Alignment graphs reject cycles, duplicate children, and ambiguous parent-axis branches. Tangent edges can be visible, removed, or emitted with a phantom line font from exact OCCT regularity classes.
+Schema-5 part drawings support derived views based on one standard or named view. Assemblies use ordinary views. Derived views cannot serve as sources for other views, view-bound annotations, associative dimensions, GD&T, or manufacturing symbols.
 
-A sheet can use Fit or an explicit standard scale from 10:1 through 1:100. Fit chooses the largest supported scale that fits that sheet. An explicit scale that does not fit is rejected rather than silently reduced.
+| View | Construction |
+| --- | --- |
+| Full section | Retain one half-space and align the camera to the cutting plane's normal and x-axis. |
+| Half section | Use a source-normal section plane and a source-axis split plane. Remove the intersection of the two discarded half-spaces. |
+| Aligned section | Partition the cut body at the ordered plane hinges. Transform each complete region into the first plane's frame and run hidden-line removal on the combined result. |
+| Broken-out section | Cut a rectangular or circular profile to a numeric depth measured from the front of the exact body in the source camera frame. Arbitrary sketches and picked depth origins are unsupported. |
+| Detail and crop | Clip all projected edge classes to the boundary. Apply detail magnification after clipping. |
+| Auxiliary | Derive the camera from one uniquely named planar face. |
+| Break | Clip two bands of the source projection and translate the second band by the stored offset. |
+
+Detail, crop, and break views leave the model B-rep unchanged. Their records map source paths to output paths for each edge class.
+
+### Validation
+
+`partmode.drawing-derived-view-evidence/v1` binds each view to the document hash, source frame, and definition hash. Section records include intersection counts, topology, volumes, generated faces, and the hashes and bounds of closed hatch contours.
+
+Aligned sections require non-overlapping regions that cover the cut body. The worker records their joints, original and transformed B-reps, rigid 4×4 transforms, and paths before and after unfolding. Broken-out sections use `BRepBndLib.AddOptimal` in the camera frame. The PDF writer checks `end = front + depth` against the cutter interval and end plane.
+
+A missing face, mismatched camera, stale hash, empty clip or band, or incomplete view stops the drawing request. Invalid solids, cuts that miss or leave the body unchanged, incomplete partitions, and non-rigid transforms also stop the request.
 
 ## Typed operations
 
-The visible manager and headless agent route through the same atomic operations:
+The drawing manager and headless agent share these atomic operations.
 
 - `drawing.book.initialize`
 - `drawing.sheet.create`
@@ -36,8 +56,4 @@ The visible manager and headless agent route through the same atomic operations:
 - `drawing.derivedView.update`
 - `drawing.derivedView.delete`
 
-The canonical entity graph exposes every persisted sheet as a `drawing-sheet` entity. Operations are non-mutating until their transaction commits, and malformed formats, unsupported views, incomplete orders, missing references, and invalid scale requests fail closed.
-
-## Current boundary
-
-Derived views currently use standard or named ordinary views as their persistent source; derived-to-derived chains are intentionally rejected. Persistence and exact execution are restricted to schema-5 part documents, while solved assembly drawing plans continue to use their separate occurrence-aware ordinary-view pipeline. View-bound annotations, associative dimensions, GD&T, and manufacturing symbols currently require an ordinary view so their topology projection cannot silently ignore a derived transform; those capabilities remain separate drawing parity groups.
+Each sheet is a `drawing-sheet` entity. The transaction rejects invalid formats, views, orders, references, or scales before it changes the project.

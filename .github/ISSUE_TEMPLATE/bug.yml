@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible PartMode defect with the evidence needed to investigate it.
+description: Report a problem in Datumleaf.
 title: "[Bug] "
 labels:
   - bug
@@ -14,28 +14,17 @@ body:
         - Part features and topology
         - Assemblies and mates
         - Drawings and export
-        - Agents, MCP, or headless
+        - Offline files, previews, or recovery
         - Browser UI or accessibility
-        - Server or accounts
+        - Measurement or interference checks
         - Build or documentation
-    validations:
-      required: true
-  - type: dropdown
-    id: mode
-    attributes:
-      label: Product mode
-      options:
-        - Browser-local CAD
-        - Browser-approved agent session
-        - Server-headless agent session
-        - Server, account, or build tooling
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Release SHA or source commit
-      placeholder: Full commit SHA or the value shown by the running build
+      label: Release version or source commit
+      placeholder: 0.1.0-engineering.3
     validations:
       required: true
   - type: textarea
@@ -77,12 +66,12 @@ body:
     id: environment
     attributes:
       label: Browser and operating system
-      placeholder: Chrome 140 on macOS 15, if relevant
+      placeholder: Chrome or Edge version and Windows version
   - type: textarea
     id: commands
     attributes:
       label: Commands already run
-      placeholder: npm run ci:gate; npm run smoke:...
+      placeholder: npm run test:offline
   - type: dropdown
     id: contribute
     attributes:

@@ -45,14 +45,6 @@ node scripts/replicad-native-lifetime-test.mjs
 node scripts/formcad-representative-kernel.mjs --case equipment-100x1000
 ```
 
-第一支測試會從 patch 反向還原已知輸入，在同一個幾何核心上比較修正前後結果。箱體、中空圓柱、含四側槽與圓孔的實體，均比較完整頂點、法向量、三角形、邊界線及群組範圍陣列。幾何的來源 BRep 在雙方都先獨立重開；session display ID 不作為持久識別或幾何比較依據。
+`replicad-native-lifetime-test.mjs` 核對箱體、中空圓柱及帶槽實體的 B-rep、網格與邊界線。測試會注入型別轉換、三角化和建邊錯誤，確認暫存原生物件在失敗時也會釋放。
 
-測試也直接記錄 native owner：20 次 mesher 建立與 20 次 BRep Read，在原始程式返回時均沒有釋放原始擁有者；修正版均完成 20 次對應釋放。尚未三角化的獨立 edge 會走另一條離散路徑，測試也記錄其原始 `gp_Pnt` 在 transform 後已釋放。故障注入會讓 downcast、triangulation 或 edge point transform 中途拋出例外，並檢查原始例外保留、raw owner、location 及所有取得的 face wrappers 已釋放。
-
-直線與圓形會逐值比較端點、中間點、切線、曲線型別、封閉及週期資訊，並直接計數所有建立的曲線 adaptor 與原生點。curve type 故障注入驗證查詢失敗時 adaptor 仍會釋放。
-
-箱體拓樸讀取會檢查 24 個原始 edge item 已釋放，且 12 條獨立 Edge 均可重新序列化。另測試 iterator 提早結束、HashCode 拋錯及第二次 downcast 失敗的清理。Prism 與平面曲線建邊則比較完整 mesh 或 BRep，並注入 downcast／部分建邊失敗，確認原始例外保留與已建立的暫存 owner 全部釋放。
-
-最後驗證 patch 可套用、重複執行不重改檔案，及未知輸入在寫入前拒絕。結果寫入 `reports/representative-scale/replicad-native-lifetime.json`。
-
-代表裝配測試另以實際孔、槽、圓柱、中空腔體驗證所有實例的單一有效 BRep、解析體積、source definition 共用與實際網格數量。這些 Node 驗證不等同 Windows 瀏覽器效能驗收；T16 的硬體、冷啟動、互動延遲、記憶體、30 分鐘操作與 20 次開關循環仍須使用最後產出的離線 HTML 分別量測。
+腳本檢查修補檔可重複套用，遇到無法辨識的輸入會在寫入前停止。結果寫入 `reports/representative-scale/replicad-native-lifetime.json`。瀏覽器效能另見[大型組合件量測](assembly-scale.md)。
