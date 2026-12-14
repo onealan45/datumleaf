@@ -1,6 +1,6 @@
 # Datumleaf 教學｜用一個零件組裝兩塊板
 
-[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.6/Datumleaf.html)，用 Windows 的 Chrome 或 Edge 開啟。首次使用也能離線操作。
+[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.7/Datumleaf.html)，用 Windows 的 Chrome 或 Edge 開啟。首次使用也能離線操作。
 
 完成這個練習後，資料夾裡會有兩個檔案。打開組合件時會看到兩塊板。修改一次板寬，兩塊板會一起更新。
 
