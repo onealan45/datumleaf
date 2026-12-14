@@ -110,7 +110,7 @@ for (const [radius, thickness, wall] of sectionCases) {
 
 check('sheet-metal schema identity drifted', sheetMetal.STUDIO_SHEET_METAL_SCHEMA === 'partmode.sheet-metal/v1'
   && sheetMetal.STUDIO_SHEET_METAL_FEATURE_TYPE === 'sheet-metal-flange'
-  && JSON.stringify(sheetMetal.STUDIO_SHEET_METAL_KINDS) === JSON.stringify(['base-flange', 'edge-flange', 'corner-relief', 'flat-pattern'])
+  && JSON.stringify(sheetMetal.STUDIO_SHEET_METAL_KINDS) === JSON.stringify(['base-flange', 'edge-flange', 'corner-relief', 'flat-pattern', 'bend-strip'])
   && JSON.stringify(sheetMetal.STUDIO_SHEET_METAL_RELIEF_STYLES) === JSON.stringify(['rectangular', 'circular'])
   && sheetMetal.STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES === 90);
 

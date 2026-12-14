@@ -59,7 +59,12 @@ export function studioTravelDrivers(assembly) {
   for (const mate of assembly.mates) {
     if (mate.suppressed || !['slider', 'revolute'].includes(mate.kind) || mate.occurrenceIds.some(id => suppressed.has(id))) continue;
     const [a, b] = mate.occurrenceIds;
-    if (fixed.has(a) === fixed.has(b)) continue;
+    if (fixed.has(a) && fixed.has(b)) continue;
+    if (!fixed.has(a) && !fixed.has(b)) {
+      drivers.push({ mateId: mate.id, name: mate.name, occurrenceId: b, anchorIndex: 0, relative: true,
+        unit: mate.kind === 'slider' ? 'mm' : '°' });
+      continue;
+    }
     drivers.push({ mateId: mate.id, name: mate.name, occurrenceId: fixed.has(a) ? b : a,
       anchorIndex: fixed.has(a) ? 0 : 1, unit: mate.kind === 'slider' ? 'mm' : '°' });
   }
@@ -87,6 +92,43 @@ export function studioTravelPlan(solution, travel) {
   return { driver, targets };
 }
 
+export function relativeTravelPose(project, driver, offset, resolveBodyReference) {
+  const id = project.rootDocument.assemblyId;
+  const solved = solveStudioV5Assembly(project, id, { resolveBodyReference, drive: { mateId: driver.mateId, offset } });
+  if (solved.errors.length || solved.usedLastValid) {
+    const ids = [...new Set([driver.mateId, ...solved.conflicts.flat(), ...solved.errors.map(error => error.mateId).filter(Boolean)])];
+    throw dragError('ASSEMBLY_TRAVEL_UNSATISFIED', ids.join(', ') + ' · ' + (solved.errors[0]?.message || 'Relative drive failed.'));
+  }
+  const pose = structuredClone(project);
+  for (const occurrence of pose.assemblyDefinitions.find(entry => entry.id === id).occurrences) {
+    if (!occurrence.fixed && !occurrence.suppressed) occurrence.baseTransform = [...solved.transforms.get(occurrence.id)];
+  }
+  return pose;
+}
+
+function dragNeighborhood(assembly, driver) {
+  const fixed = new Set(assembly.occurrences.filter(item => item.fixed).map(item => item.id));
+  const byOccurrence = new Map();
+  for (const mate of assembly.mates) {
+    if (mate.suppressed) continue;
+    if (mate.kind === 'fixed') fixed.add(mate.occurrenceIds[0]);
+    for (const id of mate.occurrenceIds) {
+      if (!byOccurrence.has(id)) byOccurrence.set(id, []);
+      byOccurrence.get(id).push(mate);
+    }
+  }
+  const touched = new Set([driver]);
+  const mates = new Set();
+  for (const id of touched) {
+    for (const mate of byOccurrence.get(id) || []) {
+      if (fixed.has(id) && mate.kind !== 'fixed') continue;
+      mates.add(mate.id);
+      for (const neighbor of mate.occurrenceIds) touched.add(neighbor);
+    }
+  }
+  return { touched, mates };
+}
+
 export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform, resolveBodyReference) {
   if (project?.schemaVersion !== 5 || project.rootDocument?.kind !== 'assembly') {
     throw dragError('ASSEMBLY_DRAG_DOCUMENT_REQUIRED', 'Drag with mates requires an active schema-5 assembly document.');
@@ -106,15 +148,22 @@ export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform
     throw dragError('ASSEMBLY_DRAG_OCCURRENCE_FIXED', `Occurrence "${occurrenceId}" has an active Fixed mate and cannot be dragged.`);
   }
   const target = finiteRigidTransform(targetTransform);
-  const driven = clone(project);
-  const drivenAssembly = driven.assemblyDefinitions.find((entry) => entry.id === assemblyId);
-  const drivenOccurrence = drivenAssembly.occurrences.find((entry) => entry.id === occurrenceId);
-  drivenOccurrence.baseTransform = target;
-  drivenOccurrence.fixed = true;
+  const { touched, mates } = dragNeighborhood(sourceAssembly, occurrenceId);
+  const drivenAssembly = {
+    ...sourceAssembly, occurrencePatterns: [],
+    occurrences: sourceAssembly.occurrences.filter(item => touched.has(item.id)).map(item =>
+      item.id === occurrenceId ? { ...item, fixed: true, baseTransform: target } : item),
+    mates: sourceAssembly.mates.filter(mate => mates.has(mate.id)),
+  };
+  const driven = { ...project, assemblyDefinitions: project.assemblyDefinitions.map(entry => entry.id === assemblyId ? drivenAssembly : entry) };
   const drivenSolution = solveStudioV5Assembly(driven, assemblyId, { resolveBodyReference });
   if (drivenSolution.errors.length || drivenSolution.usedLastValid) {
-    const ids = [...new Set(drivenSolution.conflicts.flat())];
-    const reason = ids.length ? ids.join(', ') : drivenSolution.errors[0]?.message;
+    const ids = new Set(drivenSolution.conflicts.flat());
+    if (!ids.size) for (const issue of drivenSolution.errors) if (issue.mateId) ids.add(issue.mateId);
+    const reason = ids.size ? [...ids].map(id => {
+      const name = sourceAssembly.mates.find(mate => mate.id === id)?.name;
+      return name && name !== id ? name + ' (' + id + ')' : id;
+    }).join(', ') : drivenSolution.errors[0]?.message;
     throw dragError('ASSEMBLY_DRAG_UNSATISFIED', 'The mate graph cannot satisfy the requested component drag.' + (reason ? ' · ' + reason : ''), {
       errors: clone(drivenSolution.errors),
       conflicts: clone(drivenSolution.conflicts),
@@ -129,10 +178,10 @@ export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform
   const candidateAssembly = candidate.assemblyDefinitions.find((entry) => entry.id === assemblyId);
   const occurrenceTransforms = {};
   for (const occurrence of candidateAssembly.occurrences) {
+    if (!touched.has(occurrence.id)) continue;
     const solved = drivenSolution.transforms.get(occurrence.id);
     if (!solved) throw dragError('ASSEMBLY_DRAG_SOLUTION_INCOMPLETE', `The solver omitted occurrence "${occurrence.id}".`);
     occurrence.baseTransform = [...solved];
-    occurrenceTransforms[occurrence.id] = [...solved];
   }
   const settled = solveStudioV5Assembly(candidate, assemblyId, { resolveBodyReference });
   if (settled.errors.length || settled.usedLastValid) {
@@ -142,12 +191,13 @@ export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform
   }
   for (const occurrence of candidateAssembly.occurrences) {
     const settledTransform = settled.transforms.get(occurrence.id);
-    if (!settledTransform || !sameTransform(settledTransform, occurrence.baseTransform)) {
+    if (!settledTransform || (touched.has(occurrence.id) && !sameTransform(settledTransform, occurrence.baseTransform))) {
       throw dragError('ASSEMBLY_DRAG_SETTLEMENT_FAILED', `Occurrence "${occurrence.id}" moved after the drag driver was removed.`);
     }
+    occurrenceTransforms[occurrence.id] = [...settledTransform];
   }
   const affectedOccurrenceIds = sourceAssembly.occurrences
-    .filter((occurrence) => transformChanged(occurrence.baseTransform, occurrenceTransforms[occurrence.id]))
+    .filter((occurrence) => touched.has(occurrence.id) && transformChanged(occurrence.baseTransform, occurrenceTransforms[occurrence.id]))
     .map((occurrence) => occurrence.id);
   return {
     schema: STUDIO_ASSEMBLY_DRAG_SCHEMA,
@@ -158,6 +208,8 @@ export function previewStudioAssemblyDrag(project, occurrenceId, targetTransform
     occurrenceTransforms,
     solver: {
       state: settled.state,
+      drivenOccurrenceCount: touched.size,
+      drivenMateIds: [...mates],
       rank: settled.solverRank,
       iterations: drivenSolution.matePasses,
       degreesOfFreedom: Object.fromEntries(settled.degreesOfFreedom),

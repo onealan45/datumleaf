@@ -26,7 +26,8 @@
   const helpDialog = $('bw-help');
   const { createStudioCommandSearch } = await import('/static/studio-command-search.js');
   const { studioDisplayUnits, formatStudioQuantity } = await import('/static/studio-units.js');
-  const { FORMCAD_EQUIPMENT_FAMILIES, createEquipmentProject } = await import('/static/formcad-equipment.js');
+  const { ASSEMBLY_EQUIPMENT, EQUIPMENT_SERIES, createEquipmentProject, changeEquipmentSeries, setEquipmentIdentity } = await import('/static/formcad-equipment.js');
+  const equipmentSeries = await import('/static/studio-equipment-series.js');
   let commandSearchUi = null;
   let sharedDefinitionReturn = null;
   const SEEDED = 'bw-studio-v2-seeded';
@@ -73,6 +74,7 @@
   const drawingBookTools = await import('/static/studio-drawing-book.js');
   const drawingPoseTools = await import('/static/studio-drawing-pose.js');
   const drawingPdfTools = await import('/static/studio-drawing-pdf.js');
+  const drawingUi = await import('/static/studio-drawing-ui.js');
   const drawingViewTools = await import('/static/studio-drawing-views.js');
   const drawingStandardTools = await import('/static/studio-drawing-standards.js');
   const drawingAnnotationTools = await import('/static/studio-drawing-annotations.js');
@@ -91,6 +93,7 @@
   const threadTools = await import('/static/studio-thread.js');
   const structuralMemberTools = await import('/static/studio-structural-members.js');
   const sheetMetalTools = await import('/static/studio-sheet-metal.js');
+  const sheetStripTools = await import('/static/studio-sheet-strip-ui.js');
   const formcadSheetMetalTools = await import('/static/formcad-sheetmetal-ui.js');
   const formcadSurfaceTools = await import('/static/formcad-surfaces-ui.js');
   const studioBomTools = await import('/static/studio-bom-ui.js');
@@ -10148,6 +10151,7 @@
   const OP_LABEL = { surface: '曲面', extrude: 'Extrude', cut: 'Cut', thread: 'Thread', 'weld-bead': 'Fillet weld bead', revolve: 'Revolve', draft: 'Draft', thicken: 'Thicken', 'boolean-split-side': 'Split', 'imported-step': 'Independent B-rep', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', boolean: 'Boolean', transform: 'Transform', loft: 'Loft', sweep: 'Sweep', 'direct-edit': 'Direct edit', pattern: 'Pattern', mate: 'Mate', assembly: 'Assembly' };
   const DIRECT_EDIT_LABELS = Object.freeze({
     'push-pull': 'Direct Push/Pull',
+    'offset-face': '曲面推拉',
     'change-radius': 'Change Radius',
     'replace-face': 'Replace Face',
     'delete-face': 'Delete Face',
@@ -10163,10 +10167,11 @@
     return WELDMENT_TREATMENT_LABELS[recipe?.kind] || 'Structural treatment';
   }
 
-  const sheetLabels = { 'base-flange': 'Base flange', 'edge-flange': 'Edge flange', 'corner-relief': 'Corner relief', 'flat-pattern': 'Flat pattern' };
+  const sheetLabels = { 'base-flange': 'Base flange', 'edge-flange': 'Edge flange', 'corner-relief': 'Corner relief', 'flat-pattern': 'Flat pattern', 'bend-strip': '多段折彎' };
 
   function sheetDimensions(recipe) {
     switch (recipe.kind) {
+      case 'bend-strip': return recipe.strip.thickness + ' mm · ' + recipe.strip.bends.length + (recipe.strip.flat ? ' 折 · 展開' : ' 折 · 成形');
       case 'base-flange': return recipe.thickness + ' mm · R' + recipe.bendRadius + ' · K ' + recipe.kFactor;
       case 'edge-flange': return recipe.flangeLength + ' mm · ' + recipe.bendAngleDegrees + '° · R' + recipe.bendRadius;
       case 'corner-relief': return recipe.reliefSize + ' mm · ' + (offlineEdition && document.documentElement.lang !== 'en' ? '角落 ' : 'Corner ') + (recipe.cornerIndex + 1);
@@ -10175,6 +10180,7 @@
   }
 
   function featureDisplayLabel(feature) {
+    if (feature?.type === 'boolean' && feature.resultPolicy?.kind === 'add') return offlineEdition && document.documentElement.lang !== 'en' ? '聯集' : 'Union';
     if (feature?.extensions?.weldBead) return 'Fillet weld bead';
     if (feature?.extensions?.weldmentTreatment) return weldmentTreatmentLabel(feature.extensions.weldmentTreatment);
     if (feature?.extensions?.structuralMember) return 'Structural member';
@@ -10435,6 +10441,7 @@
       const part = v5RuntimeTools.studioV5RootPart(prepared);
       const existing = featureId ? part.features.find((entry) => entry.id === featureId) : null;
       const recipe = existing?.extensions?.sheetMetal;
+      if (recipe?.kind === 'bend-strip') return sheetStripUi.open(featureId);
       if (existing && !recipe) return say('The selected feature is not a sheet-metal flange.');
       const profiles = sheetMetalProfileSketches(prepared);
       const bases = sheetMetalBaseFlanges(prepared);
@@ -10573,6 +10580,23 @@
 
   const structuralTreatmentDialog = $('bw-structural-treatment');
   formcadSheetMetalTools.mountSheetMetalTools({ getProject: () => doc, commitOperations: commitHumanOperations, notify: say, newId });
+  const sheetStripUi = sheetStripTools.mountStrip({
+    project: () => doc, notify: say, newId,
+    begin: action => startOperation(action, { nextLabel: '多段折彎' }),
+    allowOutput: () => linkedWorkspace?.allowOutput() ?? true,
+    revision: () => doc.projectId + ':' + commandRevision + ':' + currentDocumentHash(),
+    inspect: project => isolatedKernelCall('rebuild', documentRevision, { document: project }),
+    candidate: operations => agentTools.applyCadTransaction(doc, {
+      transactionId: 'strip-' + newId(), label: '多段折彎', expectedRevision: commandRevision, atomic: true, operations,
+    }).project,
+    apply: (label, operations, bounds) => {
+      const submitted = commitHumanOperations(label, operations);
+      if (submitted?.blocked) throw new Error(submitted.message);
+      hideWelcome();
+      const [min, max] = bounds.map(point => new THREE.Vector3().fromArray(point));
+      fitV6Bounds(new THREE.Box3(min, max)).catch(error => say(error.message));
+    },
+  });
   const formcadSurfaceUi = formcadSurfaceTools.mountSurfaceTools({ getProject: () => doc, commitProject: (label, update) => commit(label, () => update(doc)), beginOperation: (action) => startOperation(action, { nextLabel: '曲面' }), notify: say, newId });
   referenceMeshUi = referenceMeshTools.mountReferenceMeshTools({
     getProject: () => doc, getRevision: () => doc.projectId + ':' + commandRevision + ':' + currentDocumentHash(),
@@ -12195,7 +12219,7 @@
       name: form.elements.namedItem('name').value.trim(),
       profileSketchId: form.elements.namedItem('profileSketchId').value,
       pathSketchId: form.elements.namedItem('pathSketchId').value,
-      guideSketchId: form.elements.namedItem('guideSketchId').value || null,
+      guideSketchId: form.elements.namedItem('guideSketchId').value || undefined,
       orientation: form.elements.namedItem('orientation').value,
       twistAngle: formNumber(form, 'twistAngle'), scaleEnd: formNumber(form, 'scaleEnd', 1),
       referenceDirection: formVector(form, 'r', [0, 0, 1]), transition: 'round',
@@ -13015,11 +13039,12 @@
       const definitionControl = v5Fields.querySelector('[name="definition"]');
       const library = document.createElement('optgroup');
       library.label = '設備零件庫 · Equipment';
-      for (const family of FORMCAD_EQUIPMENT_FAMILIES) {
+      for (const family of ASSEMBLY_EQUIPMENT) {
         const option = new Option(family.name, 'equipment:' + family.id);
         option.dataset.partName = family.name;
         library.appendChild(option);
       }
+      equipmentSeries.addFastenerOptions(library);
       definitionControl.appendChild(library);
       void loadSavedPartDefinitionOptions(definitionControl);
       let suggested = v5Fields.querySelector('[name="name"]').value;
@@ -13030,11 +13055,13 @@
           suggested = (partName || 'Component') + ':' + (occurrences.length + 1);
           occurrenceName.value = suggested;
         }
-        const family = FORMCAD_EQUIPMENT_FAMILIES.find(item => definitionControl.value === 'equipment:' + item.id);
+        const family = ASSEMBLY_EQUIPMENT.find(item => definitionControl.value === 'equipment:' + item.id);
         const spec = $('bw-equipment-spec');
-        spec.hidden = !family;
+        const fastener = definitionControl.value.startsWith('catalog:');
+        spec.hidden = !family && !fastener;
         spec.replaceChildren();
         v5Error.textContent = '';
+        if (fastener) return equipmentSeries.renderFastenerSelection(spec, definitionControl.value.slice(8), selectField);
         if (!family) return;
         const prefix = 'FC-' + family.id.toUpperCase();
         const used = new Set(candidate.partDefinitions.map(part => part.metadata?.partNumber));
@@ -13045,6 +13072,8 @@
           Object.entries(family.parameters).filter(([,value]) => typeof value === 'number')
             .map(([key, value]) => field(key, 'equipment-' + key, value)).join('') +
           '<p class="is-wide">' + attr(family.limitations.join(' ')) + '</p>';
+        equipmentSeries.renderEquipmentSeries(spec, family.id, null, number, { field, selectField });
+        spec.oninput = () => { v5Error.textContent = ''; };
       });
     } else if (command === 'smart-fastener') {
       const plan = smartPrepared.plan;
@@ -13123,6 +13152,13 @@
       const rows = part.parameters.map((parameter) => parameter.name + ' = ' + (existing[parameter.name] ?? parameter.value));
       v5Fields.innerHTML = textareaField('Parameter overrides — one name = expression per line', 'parameterOverrides', rows.join('\n')) +
         '<p class="is-wide">Occurrences with the same overrides share one exact cached variant; other values remain independent.</p>';
+      const familyId = part.extensions?.formcadEquipment?.familyId;
+      if (EQUIPMENT_SERIES[familyId]) {
+        equipmentSeries.renderEquipmentSeries(v5Fields, familyId, part, part.metadata.partNumber, { field, selectField });
+        for (const input of v5Fields.querySelectorAll('input,select')) input.oninput = () => { v5Error.textContent = ''; };
+      } else if (part.extensions?.standardPartCatalog?.familyId) {
+        equipmentSeries.renderFastenerSelection(v5Fields, part.extensions.standardPartCatalog.familyId, selectField, existing);
+      }
     } else if (command === 'transform') {
       if (!selectedOccurrence) return say('Select a direct component occurrence to transform.');
       if (selectedOccurrence.fixed || assembly.mates.some((mate) => !mate.suppressed && mate.kind === 'fixed' && mate.occurrenceIds.includes(selectedOccurrence.id))) {
@@ -13356,7 +13392,10 @@
     if (command === 'insert') {
       const selection = form.elements.namedItem('definition').value;
       let definition;
-      if (selection.startsWith('equipment:')) {
+      let parameterOverrides;
+      if (selection.startsWith('catalog:')) {
+        ({ definition, parameterOverrides } = equipmentSeries.insertFastenerDefinition(candidate, selection.slice(8), form.elements.namedItem('catalogSize').value));
+      } else if (selection.startsWith('equipment:')) {
         const familyId = selection.slice('equipment:'.length);
         const partNumber = form.elements.namedItem('equipmentNumber').value.trim();
         if (!partNumber || candidate.partDefinitions.some(part => part.metadata?.partNumber === partNumber)) {
@@ -13368,7 +13407,8 @@
           if (!input.value.trim() || !Number.isFinite(Number(input.value))) throw new Error(key + ' 必須為數字。');
           overrides[key] = Number(input.value);
         }
-        const source = createEquipmentProject(familyId, overrides, { partNumber });
+        const generated = createEquipmentProject(familyId, overrides, { partNumber });
+        const source = setEquipmentIdentity(generated, generated.rootDocument.partId, equipmentSeries.equipmentSelection(form));
         const partId = 'part-equipment-' + newId();
         candidate = v5RuntimeTools.importStudioV5PartDefinition(candidate, source, { partId });
         definition = { kind: 'part', partId };
@@ -13386,7 +13426,7 @@
       }
       return v5RuntimeTools.createStudioV5ComponentOccurrence(candidate, {
         id: 'occurrence-' + newId(), name: form.elements.namedItem('name').value.trim(),
-        definition,
+        definition, parameterOverrides,
         baseTransform: v5AssemblyTools.studioV5TranslationMatrix(['x', 'y', 'z'].map((name) => Number(form.elements.namedItem(name).value))),
         fixed: form.elements.namedItem('fixed').checked,
       });
@@ -13399,9 +13439,15 @@
       partId: 'part-independent-' + newId(), name: form.elements.namedItem('name').value.trim(),
     });
     if (command === 'replace') return v5RuntimeTools.replaceStudioV5ComponentOccurrence(candidate, occurrenceId, documentReferenceFromOption(form.elements.namedItem('definition').value));
-    if (command === 'variant') return v5RuntimeTools.updateStudioV5ComponentOccurrence(candidate, occurrenceId, {
-      parameterOverrides: parseParameterOverrides(form.elements.namedItem('parameterOverrides').value),
-    });
+    if (command === 'variant') {
+      const partId = v5RuntimeTools.studioV5RootAssembly(candidate).occurrences.find(entry => entry.id === occurrenceId).definition.partId;
+      if (form.elements.namedItem('catalogSeries')?.value) return changeEquipmentSeries(candidate, partId, equipmentSeries.equipmentSelection(form));
+      const size = form.elements.namedItem('catalogSize');
+      const catalog = candidate.partDefinitions.find(entry => entry.id === partId).extensions?.standardPartCatalog;
+      const parameterOverrides = size ? Object.values(catalog.configurationData).find(row => row.designation === size.value).dimensions
+        : parseParameterOverrides(form.elements.namedItem('parameterOverrides').value);
+      return v5RuntimeTools.updateStudioV5ComponentOccurrence(candidate, occurrenceId, { parameterOverrides });
+    }
     if (command === 'transform') {
       const matrix = String(form.elements.namedItem('matrix').value || '').split(/[\s,]+/).filter(Boolean).map(Number);
       if (matrix.length !== 16 || matrix.some((value) => !Number.isFinite(value))) throw new Error('Component transform must contain 16 finite numbers.');
@@ -14057,7 +14103,7 @@
         else candidate = v5RuntimeTools.createStudioV5TransformFeature(candidate, {
           id: 'transform-' + newId(), bodyId, mode: command, transform,
           copy: command === 'copy',
-          moveOriginal: form.elements.namedItem('moveOriginal')?.checked === true,
+          ...(command === 'mirror' ? { moveOriginal: form.elements.namedItem('moveOriginal').checked } : {}),
         });
       }
       const validation = await kernelCall('validate-v5', documentRevision, { document: candidate });
@@ -14100,12 +14146,16 @@
     return v5RuntimeTools.studioV5RootPart(doc);
   }
 
+  const directFaceKind = op => op === 'change-radius' ? 'cylinder' : op === 'offset-face' ? 'curved' : op === 'delete-face' ? 'heal' : 'plane';
+  const acceptsDirectFace = (entry, geometry) => geometry === 'curved'
+    ? ['cylinder','cone','sphere'].includes(entry.expectedGeometry)
+    : geometry === 'heal' ? ['plane','cylinder'].includes(entry.expectedGeometry) : entry.expectedGeometry === geometry;
   function selectedPersistentDirectEditFaces(geometry) {
     const selected = [];
     for (const entry of currentV6Selections()) {
       if (entry?.owner?.kind !== 'body' || entry.topologySignature?.kind !== 'face') continue;
       const live = v6TopologyInventory().find((candidate) =>
-        candidate.expectedGeometry === geometry && v6TopologySelectionMatches(candidate, entry));
+        acceptsDirectFace(candidate, geometry) && v6TopologySelectionMatches(candidate, entry));
       if (!live) continue;
       try {
         selected.push({ bodyId: entry.owner.id, reference: v6StoredTopologyReference(entry) });
@@ -14126,7 +14176,7 @@
     };
     for (const entry of v6TopologyInventory()) {
       if (entry.owner?.kind !== 'body' || entry.owner.id !== bodyId ||
-          entry.topologySignature?.kind !== 'face' || entry.expectedGeometry !== geometry) continue;
+          entry.topologySignature?.kind !== 'face' || !acceptsDirectFace(entry, geometry)) continue;
       try { push(v6StoredTopologyReference(entry), true); }
       catch { }
     }
@@ -14139,8 +14189,9 @@
     const signature = topologySigOf(reference) || {};
     if (signature.topologyKind === 'cylindrical-face') {
       const axis = Array.isArray(signature.a) ? signature.a.join(', ') : 'unknown';
-      return 'Hole face ' + (index + 1) + ' · R' + signature.r + ' mm · axis '
-        + axis + ' · ' + topologyNameOf(reference) + (entry.live ? '' : ' · stored reference');
+      const direction = signature.d?.map(n=>Number(n.toFixed(4))).join(', ') || '?';
+      return (document.documentElement.lang === 'en' ? 'Cylinder ' : '圓柱面 ') + (index + 1) + ' · R' + signature.r
+        + ' mm · axis ' + axis + ' → (' + direction + ') · ' + topologyNameOf(reference) + (entry.live ? '' : ' · stored reference');
     }
     const center = Array.isArray(signature.p) ? signature.p.join(', ') : 'unknown';
     const normal = Array.isArray(signature.n) ? signature.n.join(', ') : 'unknown';
@@ -14204,7 +14255,7 @@
   function syncDirectEditTargetFaces(preferredTarget = null, preferredPatch = null, stored = []) {
     const bodyId = directEditTargetBody.value;
     populateDirectEditFaceSelect(directEditTargetFace, bodyId, preferredTarget, stored,
-      directEditDialog.dataset.operation === 'change-radius' ? 'cylinder' : 'plane');
+      directFaceKind(directEditDialog.dataset.operation));
     populateDirectEditFaceSelect(directEditPatchFace, bodyId, preferredPatch, stored);
     if (directEditPatchFace.value === directEditTargetFace.value && directEditPatchFace.options.length > 1) {
       directEditPatchFace.value = directEditPatchFace.value === '0' ? '1' : '0';
@@ -14298,6 +14349,52 @@
     return true;
   }
 
+  const directEditGuides = [];
+  function showDirectEditFaces() {
+    directEditGuides.splice(0).forEach(dropHighlight);
+    const info = $('bw-direct-edit-affected');
+    info.textContent = '';
+    requestSceneRender();
+    const reference = directEditTargetFace.__directEditFaceChoices?.[Number(directEditTargetFace.value)]?.reference;
+    const live = reference && v6TopologyInventory().find(entry => entry.owner?.id === directEditTargetBody.value
+      && entry.topologySignature?.kind === 'face' && entry._topologyName === topologyNameOf(reference));
+    const range = live && rangeForFace(v6TopologyRuntimeBodyId(live),live._faceId);
+    if (!range) return;
+    const mesh = range.mesh;
+    const positions = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.getIndex().array;
+    const pointKey = k => {
+      const i = index[k];
+      return positions.getX(i) + ',' + positions.getY(i) + ',' + positions.getZ(i);
+    };
+    const selected = new Set();
+    for (let k=range.t0*3;k<range.t1*3;k++) selected.add(pointKey(k));
+    let adjacent = 0;
+    for (const group of displayFaces(mesh).faceGroups) {
+      if (group.faceId === range.faceId) continue;
+      let first;
+      for (let k=group.start;k<group.start+group.count;k++) {
+        const point = pointKey(k);
+        if (!selected.has(point)) continue;
+        if (!first) first = point;
+        else if (point !== first) {
+          adjacent++;
+          directEditGuides.push(buildFaceHighlight(faceRange(mesh,group),0xffb249,0.22));
+          break;
+        }
+      }
+    }
+    const target = buildFaceHighlight(range,0x00efca,0.62);
+    if (target) {
+      target.material.depthTest = false;
+      target.renderOrder = 4;
+      directEditGuides.push(target);
+    }
+    info.textContent = document.documentElement.lang === 'en'
+      ? 'Teal target · ' + adjacent + ' adjacent faces in amber (mesh preview)'
+      : '青色為目標面，橙色為可能受影響的相鄰面，共 ' + adjacent + ' 面（網格預覽）';
+  }
+
   function openDirectEdit(operation, featureId = null) {
     if (!directEditDialog || !directEditForm) return;
     if (!Object.hasOwn(DIRECT_EDIT_LABELS, operation)) return say('That direct-edit operation is not supported.');
@@ -14310,9 +14407,9 @@
       : null;
     if (featureId && !feature) return say('That direct-edit feature no longer exists.');
     if (feature && feature.operation !== operation) return say('A direct-edit feature cannot change operation family.');
-    const bodies = part.bodies.filter((body) => !body.suppressed);
+    const bodies = part.bodies.filter((body) => !body.suppressed && body.kind === 'solid');
     if (!bodies.length) return say('Build a solid body before using direct face editing.');
-    const selectedFaces = selectedPersistentDirectEditFaces(operation === 'change-radius' ? 'cylinder' : 'plane');
+    const selectedFaces = selectedPersistentDirectEditFaces(directFaceKind(operation));
     const selectedTarget = selectedFaces[0] || null;
     const targetBodyId = feature?.targetBodyId || selectedTarget?.bodyId || selectedBodyId || part.metadata?.activeBodyId;
     const targetBody = bodies.find((body) => body.id === targetBodyId) || bodies[0];
@@ -14344,27 +14441,31 @@
       replacementBodyId,
     );
     syncDirectEditReplacementFaces(replacementReference, [feature?.replacementFace]);
-    directEditDistance.value = String(feature?.distance ?? 10);
+    directEditDistance.value = String(feature?.distance ?? (operation === 'offset-face' ? 1 : 10));
     directEditRadius.value = String(feature?.radius ??
       (directEditTargetFace.__directEditFaceChoices?.[Number(directEditTargetFace.value)]?.reference?.sig?.r ?? 3) + 1);
-    $('bw-direct-edit-target-face-label').textContent = operation === 'change-radius' ? 'Target cylindrical hole face' : 'Target planar face';
-    $('bw-direct-edit-distance-row').hidden = operation !== 'push-pull';
+    $('bw-direct-edit-target-face-label').textContent = operation === 'change-radius' ? 'Target cylindrical hole face'
+      : operation === 'offset-face' ? (document.documentElement.lang === 'en' ? 'Curved face' : '目標曲面')
+      : operation === 'delete-face' ? (document.documentElement.lang === 'en' ? 'Plane or through bore' : '目標平面或通孔內壁') : 'Target planar face';
+    $('bw-direct-edit-distance-row').hidden = !['push-pull','offset-face'].includes(operation);
     $('bw-direct-edit-radius-row').hidden = operation !== 'change-radius';
     $('bw-direct-edit-replacement-body-row').hidden = operation !== 'replace-face';
     $('bw-direct-edit-replacement-face-row').hidden = operation !== 'replace-face';
     $('bw-direct-edit-patch-face-row').hidden = operation !== 'delete-face';
     $('bw-direct-edit-description').textContent = operation === 'push-pull'
       ? 'Move the target planar face along its outward normal. Distance is signed, finite, nonzero, and bounded to ±1,000,000 mm.'
+      : operation === 'offset-face'
+        ? (document.documentElement.lang === 'en' ? 'Offset along the outward normal. Positive distance adds material.' : '正值沿外法向增加材料，負值減少材料。若面或邊線無法唯一對應，將保留原模型。')
       : operation === 'change-radius'
-        ? 'Change a complete cylindrical hole between two perpendicular planar ends. Neighbouring faces and hole axis are preserved; intersecting, split, and partially trimmed holes are refused.'
+        ? (document.documentElement.lang === 'en' ? 'Choose a through bore between parallel planes, including oblique bores and the main bore of a perpendicular crossing.' : '選擇平行端面間的通孔，可用斜孔或正交交叉孔的主孔。保留孔軸，若孔壁分裂或合併將取消修改。')
         : operation === 'replace-face'
           ? 'Replace the target with a persistent parallel planar face from a distinct body.'
-          : 'Delete the target and patch the solid to a distinct persistent parallel planar face on the same body.';
+          : (document.documentElement.lang === 'en' ? 'Patch a planar face to a parallel plane or close a through bore by selecting its cylindrical wall and an end plane.' : '平面可修補到同一實體上的另一個平行面。封閉通孔時，請選擇孔內壁和一個孔口端面。');
     directEditError.textContent = '';
     $('bw-direct-edit-delete').hidden = !feature;
     $('bw-direct-edit-apply').textContent = feature ? 'Update direct edit' : 'Apply direct edit';
     if (v5Dialog?.open) closeV5Command();
-    directEditDialog.classList.toggle('with-gizmo', operation === 'push-pull');
+    directEditDialog.classList.add('with-gizmo');
     if (operation === 'push-pull' && typeof directEditDialog.show === 'function') directEditDialog.show();
     else if (typeof directEditDialog.showModal === 'function') directEditDialog.showModal();
     else directEditDialog.setAttribute('open', '');
@@ -14373,10 +14474,13 @@
         directEditError.textContent = 'The numeric signed-distance control remains available while the selected planar face is rebuilding.';
       }
     } else endTransformPreview();
+    showDirectEditFaces();
   }
 
   function closeDirectEdit() {
     if (!directEditDialog) return;
+    directEditGuides.splice(0).forEach(dropHighlight);
+    requestSceneRender();
     directEditDraftVersion++;
     if (transformPreview?.command === 'direct-push-pull') endTransformPreview();
     if (typeof directEditDialog.close === 'function' && directEditDialog.open) directEditDialog.close();
@@ -14407,7 +14511,7 @@
     const part = directEditPart();
     populateDirectEditBodySelect(
       directEditReplacementBody,
-      part.bodies.filter((body) => !body.suppressed && body.id !== directEditTargetBody.value),
+      part.bodies.filter((body) => !body.suppressed && body.kind === 'solid' && body.id !== directEditTargetBody.value),
       directEditReplacementBody.value,
     );
     syncDirectEditReplacementFaces();
@@ -14422,6 +14526,14 @@
     }
   });
   directEditReplacementBody?.addEventListener('change', () => syncDirectEditReplacementFaces());
+  directEditForm?.addEventListener('change', showDirectEditFaces);
+  directEditForm?.addEventListener('input', () => {
+    directEditError.textContent = '';
+    if ($('bw-direct-edit-apply').disabled) {
+      directEditDraftVersion++;
+      $('bw-direct-edit-apply').disabled = false;
+    }
+  });
   directEditDistance?.addEventListener('input', () => {
     const value = Number(directEditDistance.value);
     if (Number.isFinite(value)) setDirectPushPullPreviewDistance(value);
@@ -14452,7 +14564,7 @@
       const targetBodyId = directEditTargetBody.value;
       const targetFace = directEditReferenceFromSelect(directEditTargetFace, 'Target face');
       const input = { name, targetFace };
-      if (operation === 'push-pull') {
+      if (operation === 'push-pull' || operation === 'offset-face') {
         const distance = Number(directEditDistance.value);
         if (!Number.isFinite(distance) || Math.abs(distance) <= 1e-9 || Math.abs(distance) > 1_000_000) {
           throw new Error('Signed distance magnitude must be above 1e-9 mm and no greater than 1,000,000 mm.');
@@ -14526,6 +14638,18 @@
     const current = () => revision === documentRevision && sourceHash === v5RuntimeTools.studioV5CanonicalHash(doc);
     openTravelInspection({
       assembly, bodies: lastBodyResults, selectedOccurrenceId, selectedBodies: inspectionResultsForSelection(),
+      applyPose(placements) {
+        if (!current()) throw new Error('專案已變更，請重新檢查行程。 / Project changed. Check travel again.');
+        commit(document.documentElement.lang === 'en' ? 'Move to collision interval' : '移至碰撞區間', () => {
+          const active = v5RuntimeTools.studioV5RootAssembly(doc);
+          for (const { id, matrix } of placements) {
+            const part = active.occurrences.find(entry => entry.id === id);
+            if (!part || part.fixed || part.suppressed) throw new Error('Invalid travel target.');
+            part.baseTransform = [...matrix];
+          }
+          return doc;
+        });
+      },
       inspect: async (travel, pairBodyIds) => {
         const stale = 'The project changed. Reopen travel inspection.';
         if (!current()) throw new Error(stale);
@@ -16222,10 +16346,14 @@
       $('bw-sketch-external-name').value = link ? targetSketch.name : 'External mounting holes';
       $('bw-sketch-external-plane').value = link ? targetSketch.plane : 'XY';
       $('bw-sketch-external-z').value = String(link ? targetSketch.z : 0);
+      $('bw-sketch-external-ellipse').checked = !!link?.projectEllipse;
     }
     $('bw-sketch-external-create').disabled = !context || !source;
     $('bw-sketch-external-update').disabled = !link || !source;
     $('bw-sketch-external-detach').disabled = !link;
+    $('bw-sketch-external-plane-help').textContent = document.documentElement.lang === 'en'
+      ? 'Parallel planes produce circles. Enable ellipse projection for tilted planes. Edge-on projections are unavailable.'
+      : '平行面保留圓孔。斜面請勾選正投影為橢圓。兩面互相垂直時，投影會退化成線段，無法使用。';
     $('bw-sketch-external-help').textContent = assemblyId
       ? 'Projected holes follow their source dimensions and the current assembly pose. Select the circles to link.'
       : 'Enter Edit in assembly on the target component before creating an external hole projection.';
@@ -16247,6 +16375,7 @@
       source: { ...source, entityIds },
       targetOccurrencePath: link?.targetOccurrencePath || context.occurrencePath,
       plane: $('bw-sketch-external-plane').value,
+      projectEllipse: $('bw-sketch-external-ellipse').checked,
       z: sketchReuseNumber('bw-sketch-external-z', 'Plane offset'),
     };
   }
@@ -16985,6 +17114,7 @@
     const part = v5RuntimeTools.studioV5RootPart(doc);
     const editContext = assemblyEditContextTools.studioAssemblyEditContext(doc);
     const activeBodyId = part.metadata?.activeBodyId;
+    const consumed = new Set(lastEvaluationTrace?.consumedBodyIds || []);
     const activeBody = part.bodies.find((body) => body.id === activeBodyId);
     if (activeLabel) activeLabel.textContent = activeBody ? 'Active: ' + activeBody.name : 'No active body';
     if (empty) {
@@ -16992,6 +17122,7 @@
       empty.textContent = 'The first solid feature creates a body.';
     }
     for (const body of part.bodies) {
+      if (consumed.has(body.id)) continue;
       const result = editContext
         ? lastBodyResults.find((entry) => entry.sourceBodyId === body.id && assemblyEditContextTools.studioAssemblyEditContextRole(doc, entry.occurrenceInstance?.occurrencePath) === 'active')
         : lastBodyResults.find((entry) => entry.bodyId === body.id);
@@ -17273,6 +17404,8 @@
       renderSketchReuseDialog({ sync: 'relation' });
     } else if (id === 'bw-sketch-external-source') {
       renderSketchReuseDialog({ sync: 'external-source' });
+    } else if (id === 'bw-sketch-external-ellipse' || id === 'bw-sketch-external-plane') {
+      sketchReuseError.textContent = '';
     }
   });
   sketchReuseDialog?.addEventListener('click', (event) => {
@@ -17807,7 +17940,7 @@
     if ($('bw-tab-project-name')) $('bw-tab-project-name').textContent = doc.name;
     if ($('bw-tree-project-name')) $('bw-tree-project-name').textContent = doc.name;
     const featureMark = { surface: 'SF', extrude: 'EX', cut: 'CU', thread: 'TD', 'weld-bead': 'WB', revolve: 'RV', draft: 'DR', thicken: 'TH', 'boolean-split-side': 'SP', 'imported-step': 'BR', fillet: 'FL', chamfer: 'CH', shell: 'SH', boolean: 'BO', transform: 'TR', loft: 'LF', sweep: 'SW', 'direct-edit': 'DE' };
-    const directEditMark = { 'push-pull': 'PP', 'change-radius': 'R', 'replace-face': 'RF', 'delete-face': 'DF' };
+    const directEditMark = { 'push-pull': 'PP', 'offset-face':'OF', 'change-radius': 'R', 'replace-face': 'RF', 'delete-face': 'DF' };
     const treatmentMark = { 'trim-extend': 'TE', corner: 'CT', gusset: 'GU', 'end-cap': 'EC' };
     const historyPart = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'part' ? v5RuntimeTools.studioV5RootPart(doc) : null;
     const rollbackFeatureId = historyPart?.metadata?.rollbackFeatureId || null;
@@ -17860,7 +17993,7 @@
         : f.type === 'transform'
           ? (f.transform?.mode || f.operation || 'transform') + (f.resultPolicy?.kind === 'new-body' ? ' · linked body' : ' · ' + (f.resultPolicy?.targetBodyIds?.length || 1) + ' body')
         : f.type === 'direct-edit'
-          ? f.operation === 'push-pull'
+          ? f.operation === 'push-pull' || f.operation === 'offset-face'
             ? f.distance + ' mm signed · ' + (f.targetFace?.name || 'missing target face')
             : f.operation === 'change-radius'
               ? 'R' + f.radius + ' mm · ' + (f.targetFace?.name || 'missing target face')
@@ -17868,7 +18001,9 @@
                 ? (f.targetFace?.name || 'missing target face') + ' ← ' + (f.replacementFace?.name || 'missing replacement face')
                 : (f.targetFace?.name || 'missing target face') + ' · patch ' + (f.patchFace?.name || 'missing patch face')
         : f.type === 'boolean'
-          ? (f.operation || f.resultPolicy?.kind || 'boolean') + ' · ' + (f.toolBodyIds?.length || 0) + ' tool body'
+          ? f.resultPolicy?.kind === 'add'
+            ? f.resultPolicy.keepTools === false ? booleanText('工具已併入', 'Tool consumed') : booleanText('保留工具實體', 'Tool retained')
+            : (f.operation || f.resultPolicy?.kind || 'boolean') + ' · ' + (f.toolBodyIds?.length || 0) + ' tool body'
         : f.type === 'draft'
           ? f.angle + '° · ' + f.faces.length + ' face' + (f.faces.length === 1 ? '' : 's')
         : f.type === 'thicken'
@@ -19179,7 +19314,15 @@
     const file = files[0];
     if (!file) return;
     pendingFileOpenController?.abort(new Error('An earlier import was superseded by a newer file selection.'));
-    if (linkedWorkspace && (files.length > 1 || /\.(dpart|dasm|zip)$/i.test(file.name))) {
+    const native = files.find(entry => /\.(sldprt|sldasm|dwg|x_t|x_b|xmt_txt|xmt_bin)$/i.test(entry.name));
+    if (native) {
+      const kind = native.name.split('.').pop().toUpperCase();
+      const alternative = kind === 'DWG' ? 'DXF' : 'STEP AP242 / AP214';
+      return say(document.documentElement.lang === 'en'
+        ? 'Direct ' + kind + ' import is unavailable. Export ' + alternative + ' from the source CAD first.'
+        : '無法直接讀取 ' + kind + '。請從原設計軟體匯出 ' + alternative + ' 後再開啟。', true);
+    }
+    if (linkedWorkspace && (files.length > 1 || /\.(dpart|dasm|ddrw|zip)$/i.test(file.name))) {
       linkedWorkspace.openFiles(files);
       return;
     }
@@ -19237,6 +19380,7 @@
     }).filter(Boolean))];
   }
   async function exportBlob(kind) {
+    if (linkedWorkspace && !await linkedWorkspace.allowOutput()) return;
     const kernelKind = cadExportKernelKind(kind);
     if (!kernelKind) return say('Unsupported CAD export format.');
     const hasExportableBodies = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly'
@@ -19294,6 +19438,7 @@
     dialog.toggleAttribute('data-start-cut-list', focusCutList && !currentDrawingBook());
     if (focusCutList) focusDrawingTable();
   }
+  drawingUi.installDrawingControls($('bw-drawing-pdf'));
   $('bw-export-pdf-open')?.addEventListener('click', () => openDrawingPdfOutput());
   $('bw-drawing-workspace-open')?.addEventListener('click', () => openDrawingPdfOutput());
   $('bw-drawing-cut-list-open')?.addEventListener('click', () => openDrawingPdfOutput({ focusCutList: true }));
@@ -19343,7 +19488,7 @@
     const statusElement = $('bw-drawing-pdf-output-status');
     const errorElement = $('bw-drawing-pdf-output-error');
     dialog?.setAttribute('aria-busy', String(busy));
-    for (const id of ['bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download', 'bw-drawing-dxf-download', 'bw-drawing-preview-refresh']) {
+    for (const id of ['bw-drawing-searchable-pdf', 'bw-drawing-pdf-download', 'bw-drawing-pdf-print', 'bw-drawing-svg-download', 'bw-drawing-dxf-download', 'bw-drawing-preview-refresh']) {
       const button = $(id);
       if (button) button.disabled = busy || (['bw-drawing-svg-download', 'bw-drawing-dxf-download'].includes(id) && !currentDrawingBook());
     }
@@ -19365,7 +19510,48 @@
     return null;
   }
 
+  $('bw-feed')?.addEventListener('click',async()=>{
+    if (doc.rootDocument?.kind !== 'assembly' || mode.kind !== 'idle' || lightweightProject || latestAppliedRevision !== documentRevision || lastKernelErrors.length) {
+      return say(document.documentElement.lang==='en'?'Open a healthy assembly first.':'請先開啟組合件並完成重建。');
+    }
+    try {
+      const target=liveKernelDocumentTarget();
+      const {openFeed}=await import('/static/studio-feed.js');
+      assertLiveKernelDocumentTarget(target);
+      openFeed(doc,next=>{
+        assertLiveKernelDocumentTarget(target);
+        commit(document.documentElement.lang==='en'?'Synchronized feed':'同步進給',next);
+      });
+    } catch (error) { say(error.message,true); }
+  });
+
+  $('bw-overview-open')?.addEventListener('click', async () => {
+    const zh = document.documentElement.lang !== 'en';
+    if (doc.rootDocument?.kind !== 'assembly' || mode.kind !== 'idle' || lightweightProject || latestAppliedRevision !== documentRevision || lastKernelErrors.length) {
+      return say(zh ? '請開啟組合件並等候精確重建完成。' : 'Open an assembly and wait for the exact rebuild.');
+    }
+    try {
+      const target = liveKernelDocumentTarget();
+      const {openOverview} = await import('/static/studio-overview.js');
+      assertLiveKernelDocumentTarget(target);
+      openOverview({
+        THREE, project:doc, meshes:bodyMeshes, results:lastBodyResults,
+        check: async () => {
+          if (linkedWorkspace && !await linkedWorkspace.allowOutput()) return false;
+          assertLiveKernelDocumentTarget(target);
+          return true;
+        },
+        projectPart: document => isolatedKernelCall('drawing-v5',documentRevision,{document,views:['front','top','right']}),
+        update: candidate => {
+          assertLiveKernelDocumentTarget(target);
+          commit(zh ? '更新裝配總圖及爆炸位置' : 'Update assembly sheet and offsets',candidate);
+        },
+      });
+    } catch(error) { say(error.message,true); }
+  });
+
   async function generateDrawingResult(views = null, failureOptions = {}) {
+    if (linkedWorkspace && !await linkedWorkspace.allowOutput()) return reportDrawingFailure(linkedWorkspace.outputWarning(), failureOptions);
     const hasBodies = v5RuntimeTools.isStudioV5Project(doc)
       ? lastBodyResults.some((body) => body.visible !== false && !body.suppressed)
       : Boolean(partFeatures().length);
@@ -20329,6 +20515,12 @@
     const sheetSelect = $('bw-drawing-sheet');
     const status = $('bw-drawing-book-status');
     if (!sheetSelect) return;
+    $('bw-drawing-layout').disabled = !book;
+    if (!book) {
+      $('bw-drawing-arrange').checked = false;
+      $('bw-drawing-locks').replaceChildren();
+      $('bw-drawing-locks-field').hidden = true;
+    }
     sheetSelect.replaceChildren();
     $('bw-drawing-book-initialize').disabled = Boolean(book);
     for (const id of ['bw-drawing-svg-download', 'bw-drawing-dxf-download']) {
@@ -20366,6 +20558,7 @@
     $('bw-drawing-sheet-width').disabled = sheet.format.kind === 'template';
     $('bw-drawing-sheet-height').disabled = sheet.format.kind === 'template';
     $('bw-drawing-pdf-scale').value = String(sheet.scale);
+    drawingUi.renderLayoutLocks(sheet, doc);
     for (const option of $('bw-drawing-sheet-views').options) option.selected = sheet.views.includes(option.value);
     $('bw-drawing-tangent-edges').value = sheet.tangentEdges;
     populateDrawingAlignmentControls(sheet);
@@ -20565,7 +20758,10 @@
     });
   });
   $('bw-drawing-sheet-apply')?.addEventListener('click', () => drawingBookCommit('Update drawing sheet', {
-    kind: 'drawing.sheet.update', input: { sheetId: $('bw-drawing-sheet').value, patch: { name: $('bw-drawing-sheet-name').value, ...drawingSheetFormatInput(true), scale: selectedDrawingPdfScale(), views: selectedDrawingSheetViews(), tangentEdges: $('bw-drawing-tangent-edges').value } },
+    kind: 'drawing.sheet.update', input: { sheetId: $('bw-drawing-sheet').value, patch: {
+      name: $('bw-drawing-sheet-name').value, ...drawingSheetFormatInput(true), scale: selectedDrawingPdfScale(), views: selectedDrawingSheetViews(), tangentEdges: $('bw-drawing-tangent-edges').value,
+      arrangement: $('bw-drawing-arrange').checked ? { lockedIds: [...$('bw-drawing-locks').selectedOptions].map(option => option.value) } : null,
+    } },
   }));
   $('bw-drawing-standard-apply')?.addEventListener('click', () => drawingBookCommit('Apply drawing standard', {
     kind: 'drawing.standard.apply', input: { sheetId: $('bw-drawing-sheet').value, profileId: $('bw-drawing-standard-profile').value },
@@ -20749,7 +20945,7 @@
   };
   $('bw-drawing-sheet-up')?.addEventListener('click', () => reorderDrawingSheet(-1));
   $('bw-drawing-sheet-down')?.addEventListener('click', () => reorderDrawingSheet(1));
-  async function generateDrawingPdf({ print = false, format = 'pdf', isCurrentPreview } = {}) {
+  async function generateDrawingPdf({ print = false, format = 'pdf', isCurrentPreview, glyphContext } = {}) {
     const failureOptions = { pdfOutput: true, isCurrentPreview };
     const revision = documentRevision;
     const snapshot = structuredClone(doc);
@@ -20765,11 +20961,11 @@
         : format === 'svg' ? drawingPdfTools.createStudioDrawingBookSvg : drawingPdfTools.createStudioDrawingBookPdf;
       return {
         ...(book
-          ? bookOutput(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print })
+          ? bookOutput(generated.response, generated.partName, book, snapshot.extensions?.drawingStandards, snapshot.extensions?.drawingAnnotations, snapshot.extensions?.drawingTables, snapshot, { includePrintDocument: print, glyphContext })
           : drawingPdfTools.createStudioDrawingPdf(generated.response, generated.partName, {
             project: snapshot, scale: draft.scale, tangentEdges: draft.tangentEdges, projection: draft.format.projection,
             sheetWidthMm: draft.format.widthMm, sheetHeightMm: draft.format.heightMm, sheetStandard: draft.format.standard,
-            sheetSize: draft.format.size, includePrintDocument: print,
+            sheetSize: draft.format.size, includePrintDocument: print, glyphContext,
           })),
         partName: generated.partName,
         sourceRevision: revision,
@@ -20779,11 +20975,18 @@
       return reportDrawingFailure(format.toUpperCase() + ' drawing failed: ' + String(error?.message || error), failureOptions);
     }
   }
-  $('bw-drawing-pdf-download')?.addEventListener('click', async () => {
+  $('bw-drawing-font-reset')?.addEventListener('click', () => { $('bw-drawing-font-file').value = ''; });
+  $('bw-drawing-searchable-pdf')?.addEventListener('click', () => downloadDrawingPdf(true));
+  $('bw-drawing-pdf-download')?.addEventListener('click', () => downloadDrawingPdf(false));
+  async function downloadDrawingPdf(searchable) {
     setDrawingPdfOutputState({ busy: true, status: 'Generating the exact drawing and PDF…', error: '' });
+    let font;
+    const generation = drawingPreviewGeneration;
     try {
-      const generated = await generateDrawingPdf();
-      if (!generated) return;
+      if (searchable) font = await drawingPdfTools.prepareDrawingFont($('bw-drawing-font-file')?.files?.[0]);
+      if (generation !== drawingPreviewGeneration) return;
+      const generated = await generateDrawingPdf({ glyphContext: font?.ctx });
+      if (!generated || generation !== drawingPreviewGeneration || !$('bw-drawing-pdf')?.open) return;
       const blob = new Blob([generated.bytes], { type: generated.mediaType });
       const anchor = document.createElement('a');
       anchor.href = URL.createObjectURL(blob);
@@ -20797,9 +21000,10 @@
     } catch (error) {
       reportDrawingFailure('PDF download failed: ' + String(error?.message || error), { pdfOutput: true });
     } finally {
+      font?.dispose();
       setDrawingPdfOutputState({ busy: false, status: '' });
     }
-  });
+  }
   $('bw-drawing-svg-download')?.addEventListener('click', async () => {
     setDrawingPdfOutputState({ busy: true, status: 'Generating the active SVG sheet…', error: '' });
     try {
@@ -20975,11 +21179,18 @@
       ensure().then(() => run()).catch(() => {});
     }
     const constrainedDrawing = () => isConstrained();
+    function lineRecipe(points, closed, construction) {
+      const existing = feature.sketch.constrained;
+      return inferModule.constrainedLineChain({
+        sketch: existing || {}, points, closed, construction,
+        autoConstraints: $('bw-sk-auto').checked,
+        idPrefix: 'sk' + (existing?.entities.length || 0), snapRadiusMm: Math.max(0.75, 10 / view.pxPerMm),
+      });
+    }
     function materializeConstrainedChain(rawPts, { closed = true, construction = false } = {}) {
       withModule(() => inferModule && solverModule, () => Promise.all([ensureInfer(), ensureSolver()]), () => {
         const existing = feature?.sketch?.constrained || null;
-        const recipe = inferModule.constrainedLineChain({ sketch: existing || {}, points: rawPts, closed, construction,
-          idPrefix: 'sk' + (existing ? existing.entities.length : 0), snapRadiusMm: Math.max(0.75, 10 / view.pxPerMm) });
+        const recipe = lineRecipe(rawPts, closed, construction);
         if (!recipe) return say('A line needs two distinct points.');
         feature.sketch.constrained = replaceConstrainedMembers(existing,
           [...(existing?.entities || []), ...recipe.entities], [...(existing?.constraints || []), ...recipe.constraints]);
@@ -21332,7 +21543,8 @@
         const byId = new Map((result.entities || []).map((entity) => [entity.id, entity]));
         if (result.status === 'ok') {
           loopResult ||= solver.constraintSketchToLoops(constrained, { presolved: result });
-          solvedConstrained = { ...result, byId, loops: loopResult.status === 'ok' ? loopResult.loops : null };
+          solvedConstrained = { ...result, byId, loops: loopResult.status === 'ok' ? loopResult.loops : null,
+            profileDiagnostics: loopResult.diagnostics };
           if (loopResult.status === 'ok') {
             feature.sketch.shapes = constrainedLoopsToShapes(loopResult.loops);
             selShape = feature.sketch.shapes[feature.sketch.shapes.length - 1] || null;
@@ -21346,6 +21558,15 @@
     }
     function syncDofPill() {
       queueMicrotask(renderFooterSelectionAndConstraints);
+      const issue = isConstrained() && solvedConstrained?.profileDiagnostics?.[0];
+      const status = $('bw-sk-profile-status');
+      status.hidden = !issue?.locations?.length;
+      if (!status.hidden) {
+        const chinese = document.documentElement.lang !== 'en';
+        const label = issue.code === 'PROFILE_OVERLAP' ? (chinese ? '線段重疊' : 'Overlap') : (chinese ? '輪廓開口' : 'Open profile');
+        status.textContent = label + ' · ' + issue.locations.slice(0, 2).map(p => '(' + p.map(n => Number(n.toFixed(3))).join(', ') + ')').join('  ');
+        status.title = issue.message;
+      }
       const pill = $('bw-sk-dof');
       if (!pill) return;
       if (!isConstrained()) { pill.hidden = true; return; }
@@ -21383,6 +21604,8 @@
       JSON.stringify([
         $('bw-sk-op-h').value,
         $('bw-sk-through').checked,
+        $('bw-sk-tip').value,
+        $('bw-sk-tip-value').value,
         $('bw-sk-pat').value,
         $('bw-sk-pat-n').value,
         $('bw-sk-pat-a').value,
@@ -21418,6 +21641,9 @@
         : (isNew ? 'New ' : 'Edit ') + OP_LABEL[f.type].toLowerCase();
       $('bw-sk-op-h').value = f.h === undefined ? 20 : f.h;
       $('bw-sk-through').checked = Boolean(f.through);
+      $('bw-sk-tip').value = f.extensions?.drillPoint?.mode || 'flat';
+      $('bw-sk-tip-value').value=String(f.extensions?.drillPoint?.value ?? 118);
+      syncDrillPoint();
       $('bw-sk-h-row').hidden = f.type === 'revolve';
       $('bw-sk-through-row').hidden = f.type !== 'cut';
       $('bw-sk-pat').value = f.pattern?.kind || 'none';
@@ -21527,6 +21753,43 @@
       scheduleResize();
     }
     $('bw-sk-pat').addEventListener('change', syncPatternFields);
+    function syncDrillPoint() {
+      const mode=$('bw-sk-tip').value;
+      const enabled = feature?.type==='cut' && !$('bw-sk-through').checked && !reusableMemberTarget && !feature.sketchId;
+      $('bw-sk-tip-row').hidden=!enabled;
+      $('bw-sk-tip-value-row').hidden=!enabled || mode==='flat';
+      const readout=$('bw-sk-tip-readout');
+      readout.textContent='';
+      if (!enabled || mode==='flat') return;
+      try {
+        const value=Number($('bw-sk-tip-value').value);
+        const depths=feature.sketch.shapes.filter(shape=>shape.kind==='circle')
+          .map(shape=>mode==='angle'?N(shape.r)/Math.tan(value*Math.PI/360):value);
+        if (depths.length && depths.every(d=>Number.isFinite(d) && d>0)) {
+          readout.textContent='總深 '+(N($('bw-sk-op-h').value)+Math.max(...depths)).toFixed(3)+' mm';
+        }
+      } catch { readout.textContent='請檢查孔徑及深度'; }
+    }
+    function setDrillPoint(draft) {
+      const mode=$('bw-sk-tip').value;
+      if (draft.type!=='cut' || draft.through || mode==='flat') {
+        if (draft.extensions) delete draft.extensions.drillPoint;
+        return;
+      }
+      const value=Number($('bw-sk-tip-value').value);
+      if (!Number.isFinite(value) || value<=0 || (mode==='angle' && value>=180)) throw new Error('鑽尖頂角須介於 0° 和 180° 之間，深度須大於零。');
+      if (!draft.sketch.shapes.length || draft.sketch.shapes.some(shape=>shape.kind!=='circle') || draft.pattern) {
+        throw new Error('鑽尖僅適用於非陣列圓孔，可選取多個圓。');
+      }
+      draft.extensions={...draft.extensions,drillPoint:{mode,value}};
+    }
+    $('bw-sk-tip').addEventListener('change',()=>{
+      $('bw-sk-tip-value').value=$('bw-sk-tip').value==='depth'?'1':'118';
+      syncDrillPoint();
+    });
+    $('bw-sk-tip-value').addEventListener('input',syncDrillPoint);
+    $('bw-sk-through').addEventListener('change',syncDrillPoint);
+    $('bw-sk-op-h').addEventListener('input',syncDrillPoint);
     function syncAdvancedOptions() {
       const patternOptionsAvailable = feature?.type !== 'revolve';
       const button = $('bw-sk-options');
@@ -21584,6 +21847,7 @@
           ? { kind: 'circular', n, cx: a, cy: b }
           : { kind: 'linear', n, dx: a, dy: b };
       }
+      setDrillPoint(next);
       if (resultOptionsAvailable) {
         const kind = $('bw-sk-result').value;
         next.resultPolicy = kind === 'new-body'
@@ -21620,6 +21884,7 @@
       if (fieldId === 'through') {
         $('bw-sk-through').checked = Boolean(value);
         feature.through = Boolean(value);
+        syncDrillPoint();
         return true;
       }
       if (fieldId === 'patternKind') {
@@ -21790,6 +22055,7 @@
               return say('A linear pattern needs a spacing — set ΔX or ΔY.');
             }
           }
+          setDrillPoint(feature);
         } catch (err) {
           return say(String(err?.message || err));
         }
@@ -21807,6 +22073,9 @@
               ? { kind: 'add', targetBodyIds: [targetBodyId] }
               : { kind: resultKind, targetBodyIds: [targetBodyId], keepTools: false };
           }
+        }
+        if (isConstrained() && solvedConstrained?.profileDiagnostics?.length) {
+          return say($('bw-sk-profile-status').textContent || solvedConstrained.profileDiagnostics[0].message, true);
         }
         if (!feature.sketch.shapes.length) return say('Draw at least one shape.');
         if (isConstrained() && solvedConstrained && solvedConstrained.status !== 'ok') {
@@ -21869,6 +22138,8 @@
       if (activeSketchDrag) cancelActiveSketchDrag('Sketch drag cancelled because the active tool changed.', false);
       tool = t;
       pending = null;
+      $('bw-sk-auto-row').hidden = !['line', 'construction'].includes(t) || (!isConstrained() && Boolean(feature?.sketch.shapes.length));
+      $('bw-sk-auto-label').textContent = document.documentElement.lang === 'en' ? 'Auto constraints' : '自動畫線約束';
       if (feature) {
         const prompt = t === 'line' ? 'Line · specify first point'
           : t === 'arc' ? 'Arc · specify start point'
@@ -21890,6 +22161,7 @@
     }
     document.querySelectorAll('[data-sktool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.sktool)));
     $('bw-sk-finish-open')?.addEventListener('click', () => finishLineProfile(false));
+    $('bw-sk-auto').addEventListener('change', () => { draw2d(); canvas.focus(); });
 
     const toMm = (px, py) => {
       const r = canvas.getBoundingClientRect();
@@ -22172,6 +22444,18 @@
       if (isConstrained()) {
         drawReusableMemberContext();
         drawConstrainedSketch();
+        ctx.save();
+        ctx.strokeStyle = '#ff684d';
+        ctx.lineWidth = 2.5;
+        for (const issue of solvedConstrained?.profileDiagnostics || []) {
+          for (const point of issue.locations || []) {
+            ctx.beginPath(); ctx.arc(...toPx(...point), 7, 0, 2 * Math.PI); ctx.stroke();
+          }
+          if (issue.code === 'PROFILE_OVERLAP') {
+            ctx.beginPath(); ctx.moveTo(...toPx(...issue.locations[0])); ctx.lineTo(...toPx(...issue.locations[1])); ctx.stroke();
+          }
+        }
+        ctx.restore();
       } else {
         for (const s of feature.sketch.shapes) {
           ctx.strokeStyle = s === selShape ? '#4c9aff' : '#cfdcea';
@@ -22201,14 +22485,26 @@
         ctx.strokeStyle = '#e67e22';
         ctx.setLineDash([5, 4]);
         ctx.lineWidth = 1.5;
-        pathShape(pending);
+        const line = (tool === 'line' || tool === 'construction') && pending.kind === 'poly';
+        const preview = line && inferModule && !$('bw-sk-auto-row').hidden
+          ? lineRecipe(pending.snapClose ? pending.pts.slice(0, -1) : pending.pts, Boolean(pending.snapClose), tool === 'construction')
+          : null;
+        let display = pending;
+        if (preview) {
+          const points = new Map([...(feature.sketch.constrained?.entities || []), ...preview.entities]
+            .filter(e => e.kind === 'point').map(e => [e.id, e.at]));
+          const pts = preview.pointIds.map(id => points.get(id));
+          if (pending.snapClose) pts.push(pts[0]);
+          display = { ...pending, pts };
+        }
+        pathShape(display);
         if (pending.snapClose) {
           ctx.fillStyle = 'rgba(230,126,34,0.14)';
           ctx.fill();
         }
         ctx.stroke();
         ctx.setLineDash([]);
-        if ((tool === 'line' || tool === 'construction') && pending.kind === 'poly') drawLineFeedback(pending);
+        if (line) drawLineFeedback(display, preview);
       }
     }
 
@@ -22614,6 +22910,18 @@
       ctx.textAlign = 'start';
       ctx.textBaseline = 'alphabetic';
     }
+    function previewVertices(shape) {
+      const arcs = feature?.extensions?.profileArcs;
+      if (!arcs?.length || !inferModule) return shape.pts;
+      const index = feature.sketch.shapes.indexOf(shape);
+      const byEdge = new Map(arcs.filter(arc => arc.shapeIndex === index).map(arc => [arc.edgeIndex, arc.mid]));
+      return shape.pts.flatMap((a, i) => {
+        const b = shape.pts[(i + 1) % shape.pts.length];
+        const mid = byEdge.get(i);
+        const arc = mid && inferModule.arcFromThreePoints(a, mid, b);
+        return arc ? sampleArcPoints({a,b,center:arc.center,ccw:arc.ccw},64).slice(0,-1) : [a];
+      });
+    }
     function pathShape(s) {
       ctx.beginPath();
       if (s.kind === 'rect') {
@@ -22627,7 +22935,7 @@
         const [px, py] = toPx(NS(s.x, 0), NS(s.y, 0));
         ctx.arc(px, py, Math.max(0.1, NS(s.r, 1)) * view.pxPerMm, 0, Math.PI * 2);
       } else if (s.kind === 'poly') {
-        s.pts.forEach((p, i) => {
+        previewVertices(s).forEach((p, i) => {
           const [px, py] = toPx(p[0], p[1]);
           i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
         });
@@ -22635,7 +22943,7 @@
       }
     }
 
-    function drawLineFeedback(line) {
+    function drawLineFeedback(line, preview) {
       const committed = line.pts.slice(0, -1);
       const cursor = line.pts[line.pts.length - 1];
       for (let i = 0; i < committed.length; i++) {
@@ -22654,7 +22962,13 @@
       const length = Math.hypot(dx, dy);
       const angle = Math.atan2(dy, dx) * 180 / Math.PI;
       const [px, py] = toPx((previous[0] + cursor[0]) / 2, (previous[1] + cursor[1]) / 2);
-      const label = line.snapClose ? 'CLOSE PROFILE' : length.toFixed(1) + ' mm  ' + Math.round(angle) + '°';
+      const chinese = document.documentElement.lang !== 'en';
+      let label = line.snapClose ? (chinese ? '閉合輪廓' : 'CLOSE PROFILE') : length.toFixed(1) + ' mm  ' + Math.round(angle) + '°';
+      if (preview?.constraints.length) {
+        const labels = { horizontal:'水平', vertical:'垂直', tangent:'相切', equal:'等長', pointOnLine:'點在線上', pointOnCircle:'點在圓上' };
+        const kinds = [...new Set(preview.constraints.map(c => chinese ? labels[c.kind] || c.kind : c.kind))];
+        label += ' · ' + kinds.join(' / ');
+      }
       ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = 'rgba(12,19,26,.94)';
@@ -22962,8 +23276,9 @@
         canvas.style.cursor = '';
         activeSketchDrag = null;
         const loopResult = solverModule.constraintSketchToLoops(feature.sketch.constrained, { presolved: solvedConstrained });
+        solvedConstrained = { ...solvedConstrained, profileDiagnostics: loopResult.diagnostics,
+          loops: loopResult.status === 'ok' ? loopResult.loops : null };
         if (loopResult.status === 'ok') {
-          solvedConstrained = { ...solvedConstrained, loops: loopResult.loops };
           feature.sketch.shapes = constrainedLoopsToShapes(loopResult.loops);
           selShape = feature.sketch.shapes.at(-1) || null;
         }
@@ -23429,7 +23744,7 @@
       if (s.kind === 'circle') return Math.hypot(x - NS(s.x, 0), y - NS(s.y, 0)) <= NS(s.r, 1);
       if (s.kind === 'poly') {
         let inside = false;
-        const p = s.pts;
+        const p = previewVertices(s);
         for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
           if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
         }
@@ -23660,7 +23975,80 @@
       const input = $('bw-sk-dims').querySelector('[data-cdim="' + index + '"]');
       if (input) { input.focus(); input.select?.(); }
     }
+    $('bw-sk-coordinates')?.addEventListener('click', () => {
+      if (!feature) return;
+      const zh = document.documentElement.lang !== 'en';
+      const tr = (z, e) => zh ? z : e;
+      if (isConstrained()) return say(tr('請在未設定約束的草圖建立輪廓。','Use an unconstrained sketch for a coordinate profile.'));
+      const poly = selShape?.kind === 'poly' ? selShape : null;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'ws-v5-command';
+      dialog.setAttribute('aria-labelledby','bw-coords-title');
+      dialog.innerHTML = '<form><header><span>mm</span><h2 id="bw-coords-title"></h2></header><div class="ws-v5-command-fields"><label class="is-wide"><span></span><textarea rows="10" spellcheck="false" autocomplete="off" required></textarea></label><p class="is-wide" role="alert"></p></div><footer><button type="button"></button><button type="submit" class="ws-primary"></button></footer></form>';
+      const box = dialog.querySelector('textarea');
+      dialog.querySelector('h2').textContent = tr('輪廓座標','Profile points');
+      dialog.querySelector('label span').textContent = feature.type === 'revolve'
+        ? tr('每行輸入「半徑, 高度」。下一段為圓弧時，同一行再加「, 弧上半徑, 弧上高度」。最後一點自動連回起點。','Radius, height per row. For an arc to the next point, append a point on the arc as a second pair. The profile closes automatically.')
+        : tr('每行輸入「X, Y」，最後一點會自動連回起點。','X, Y per row. The last point joins the first.');
+      const shapeIndex = poly ? feature.sketch.shapes.indexOf(poly) : feature.sketch.shapes.length;
+      const currentArcs = feature.extensions?.profileArcs || [];
+      const midpoints = new Map(currentArcs.filter(a => a.shapeIndex === shapeIndex).map(a => [a.edgeIndex,a.mid]));
+      box.value = (poly?.pts || []).map((point,index) => [...point,...(midpoints.get(index) || [])].join(', ')).join('\n');
+      const cancel = dialog.querySelector('button');
+      cancel.textContent = tr('取消','Cancel');
+      cancel.onclick = () => dialog.close();
+      dialog.querySelector('[type=submit]').textContent = tr('套用輪廓','Apply profile');
+      dialog.onclose = () => { dialog.remove(); canvas.focus(); };
+      dialog.addEventListener('keydown',event => event.stopPropagation());
+      dialog.onsubmit = async event => {
+        event.preventDefault();
+        try {
+          await ensureInfer();
+          if (!dialog.open) return;
+          const arcs = currentArcs.filter(a => a.shapeIndex !== shapeIndex);
+          const pts = box.value.trim().split(/\r?\n/).map((line,index) => {
+            const parts = line.trim().split(/\s*[,，]\s*|\s+/);
+            const curved = feature.type === 'revolve' && parts.length === 4;
+            if ((!curved && parts.length !== 2) || parts.some(n => !n || !Number.isFinite(Number(n)) || Math.abs(Number(n)) > 1e6)
+                || (feature.type === 'revolve' && (Number(parts[0]) < 0 || Number(parts[2]) < 0))) throw new Error(tr('請檢查第 '+(index+1)+' 行。','Check row '+(index+1)+'.'));
+            if (curved) arcs.push({shapeIndex,edgeIndex:index,mid:parts.slice(2).map(Number)});
+            return parts.slice(0,2).map(Number);
+          });
+          const same = (a,b) => a[0] === b[0] && a[1] === b[1];
+          if (same(pts[0],pts.at(-1))) pts.pop();
+          if (pts.length < 3 || pts.length > 1024 || pts.some((p,i) => same(p,pts[(i+1)%pts.length]))) throw new Error(tr('需要 3 至 1,024 個頂點，相鄰點不可重複。','Use 3 to 1,024 vertices without consecutive duplicates.'));
+          if (poly?.edgeIds && pts.length !== poly.pts.length) throw new Error(tr('編輯已參照的輪廓時，請保留頂點數。','Keep the same vertex count when editing a referenced profile.'));
+          for (const arc of arcs) {
+            const i = arc.edgeIndex;
+            if (arc.shapeIndex === shapeIndex && (i >= pts.length || !inferModule.arcFromThreePoints(pts[i],arc.mid,pts[(i+1)%pts.length]))) {
+              throw new Error(tr('圓弧需三個不共線的點。','Arcs need three non-collinear points.'));
+            }
+          }
+          if (arcs.length) feature.extensions = {...feature.extensions,profileArcs:arcs};
+          else if (feature.extensions) delete feature.extensions.profileArcs;
+          if (!poly) feature.sketch.shapes.push(selShape = { kind:'poly', closed:true, pts });
+          else poly.pts = pts;
+          pending = null;
+          const outline = previewVertices(selShape);
+          const xs = outline.map(p=>p[0]), ys = outline.map(p=>p[1]);
+          const w = Math.max(...xs)-Math.min(...xs), h = Math.max(...ys)-Math.min(...ys);
+          view.cx = Math.min(...xs)+w/2;
+          view.cy = Math.min(...ys)+h/2;
+          view.pxPerMm = Math.max(0.01, Math.min(80, 0.68*Math.min(canvas.width/Math.max(w,1),canvas.height/Math.max(h,1))/dpr()));
+          setTool('select');
+          syncShapePanel();
+          draw2d();
+          captureV6HumanCommandInput({target:{name:'sketch'}});
+          dialog.close();
+        } catch (error) { dialog.querySelector('[role=alert]').textContent = error.message; }
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+      box.focus();
+    });
+
     function syncShapePanel() {
+      syncDrillPoint();
       const p = $('bw-sk-dims');
       if (isConstrained()) {
         syncConstraintPanel();
@@ -23708,6 +24096,13 @@
         }),
       );
       $('bw-sk-delshape')?.addEventListener('click', () => {
+        if (feature.extensions?.profileArcs) {
+          const index = feature.sketch.shapes.indexOf(selShape);
+          const arcs = feature.extensions.profileArcs.filter(a => a.shapeIndex !== index);
+          for (const arc of arcs) if (arc.shapeIndex > index) arc.shapeIndex--;
+          if (arcs.length) feature.extensions.profileArcs = arcs;
+          else delete feature.extensions.profileArcs;
+        }
         feature.sketch.shapes = feature.sketch.shapes.filter((x) => x !== selShape);
         selShape = null;
         syncShapePanel();
@@ -26573,51 +26968,74 @@
     noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
-  async function attemptBodyBoolean(operation, targetBodyId, toolBodyId) {
+  function booleanText(zh, en) {
+    return offlineEdition && document.documentElement.lang !== 'en' ? zh : en;
+  }
+
+  function unionToolField(checked) {
+    return '<label class="ctx-check"><input type="checkbox" data-union-keep-tools' + (checked ? ' checked' : '') + ' />'
+      + booleanText('保留工具實體', 'Keep tool body') + '</label><p class="ctx-sub">'
+      + booleanText('勾選後，即使隱藏工具實體，仍會計入質量與干涉。取消勾選只保留聯集結果，建模歷程仍可編輯。',
+        'Retained tools count in mass and interference even when hidden. Clear this option to keep only the union result and its editable history.') + '</p>';
+  }
+
+  async function validateBodyBoolean(candidate) {
+    const revision = documentRevision;
+    const hash = v5RuntimeTools.studioV5CanonicalHash(doc);
+    const response = await kernelCall('validate-v5', revision, { document: candidate });
+    if (revision !== documentRevision || hash !== v5RuntimeTools.studioV5CanonicalHash(doc)) {
+      throw new Error(booleanText('驗證期間專案已變更，請重新操作。', 'The project changed during validation. Retry the operation.'));
+    }
+    if (response.errors?.length) throw new Error(response.errors[0].message);
+  }
+
+  async function editUnionToolPolicy(featureId, keepTools) {
+    const candidate = v5RuntimeTools.canonicalStudioV5Project(doc);
+    const part = v5RuntimeTools.studioV5RootPart(candidate);
+    const feature = part.features.find(entry => entry.id === featureId);
+    if (feature?.type !== 'boolean' || feature.resultPolicy?.kind !== 'add') throw new Error('Missing union feature.');
+    if ((feature.resultPolicy.keepTools !== false) === keepTools) return;
+    feature.resultPolicy.keepTools = keepTools;
+    if (!keepTools && feature.toolBodyIds.includes(part.metadata?.activeBodyId)) {
+      part.metadata.activeBodyId = feature.resultPolicy.targetBodyIds[0];
+    }
+    await validateBodyBoolean(candidate);
+    commit(keepTools ? booleanText('保留聯集工具實體', 'Retain union tools') : booleanText('併入聯集工具實體', 'Consume union tools'), candidate);
+    selectFeature(featureId);
+  }
+
+  async function attemptBodyBoolean(operation, targetBodyId, toolBodyId, keepTools = true) {
     if (!v5RuntimeTools.isStudioV5Project(doc)) return false;
-    const sourceRevision = documentRevision;
-    const sourceHash = v5RuntimeTools.studioV5CanonicalHash(doc);
     let candidate;
     const featureId = 'boolean-' + newId();
+    const operations = [{
+      kind: operation === 'add' ? 'boolean.union' : 'boolean.' + operation,
+      input: { id: featureId, targetBodyId, toolBodyId, keepTools },
+    }];
     try {
       candidate = agentTools.applyCadTransaction(doc, {
         transactionId: 'human-boolean-' + featureId,
         label: 'Preview body Boolean',
         expectedRevision: commandRevision,
         atomic: true,
-        operations: [{
-          kind: operation === 'add' ? 'boolean.union' : 'boolean.' + operation,
-          input: { id: featureId, targetBodyId, toolBodyId, keepTools: true },
-        }],
+        operations,
         metadata: { actor: 'human', clientLabel: 'Studio UI' },
       }).project;
     } catch (error) {
       say(String(error?.message || error));
       return false;
     }
-    let response;
     try {
-      response = await kernelCall('validate-v5', documentRevision, { document: candidate });
+      await validateBodyBoolean(candidate);
     } catch (error) {
-      say('Boolean preview failed: ' + String(error?.message || error));
-      return false;
-    }
-    if (documentRevision !== sourceRevision || !v5RuntimeTools.isStudioV5Project(doc) || v5RuntimeTools.studioV5CanonicalHash(doc) !== sourceHash) {
-      say('The project changed while the Boolean was being checked — run it again on the current bodies.');
-      return false;
-    }
-    if (response.errors?.length) {
-      say('Boolean not applied: ' + response.errors[0].message);
+      say(booleanText('布林運算未套用。', 'Boolean not applied: ') + String(error?.message || error));
       return false;
     }
     const part = v5RuntimeTools.studioV5RootPart(candidate);
     const target = part.bodies.find((body) => body.id === targetBodyId);
     const tool = part.bodies.find((body) => body.id === toolBodyId);
     const label = (operation === 'add' ? 'Union ' : operation === 'intersect' ? 'Intersect ' : 'Subtract ') + tool.name + (operation === 'subtract' ? ' from ' : ' with ') + target.name;
-    commitHumanOperations(label, [{
-      kind: operation === 'add' ? 'boolean.union' : 'boolean.' + operation,
-      input: { id: featureId, targetBodyId, toolBodyId, keepTools: true },
-    }]);
+    commitHumanOperations(label, operations);
     selectBody(targetBodyId);
     return true;
   }
@@ -26658,7 +27076,7 @@
         '<p class="ctx-stat">Principal inertia: ' + principalInertiaText + '</p>' +
         '<p class="ctx-stat">B-rep health: ' + (aggregate.valid ? 'valid' : 'review required') + '</p>' +
         (lastInspection.errors?.length ? '<p class="err-msg">' + escapeHtml(lastInspection.errors[0].message) + (lastInspection.errors.length > 1 ? ' · ' + (lastInspection.errors.length - 1) + ' more' : '') + '</p>' : '') +
-        (pairs.length ? '<div class="inspection-results">' + pairs.map((pair) => '<p class="ctx-stat">' + escapeHtml(pair.leftBodyId) + ' ↔ ' + escapeHtml(pair.rightBodyId) + ': ' +
+        (pairs.length ? '<div class="inspection-results" data-pair-inspection>' + pairs.map((pair) => '<p class="ctx-stat">' + escapeHtml(pair.leftBodyId) + ' ↔ ' + escapeHtml(pair.rightBodyId) + ': ' +
           (pair.state === 'interference' ? formatStudioQuantity(pair.interferenceVolumeMm3, 'mm³', doc) + ' interference'
             : pair.state === 'contact' ? (document.documentElement.lang === 'en' ? 'Contact · no volume overlap' : '接觸 · 無體積重疊')
             : formatStudioQuantity(pair.minimumClearanceMm, 'mm', doc) + ' clearance') + '</p>').join('') + '</div>' : '') +
@@ -26875,6 +27293,7 @@
         '<p class="ctx-stat">Exact solids: ' + (result?.geometry?.solidCount ?? 'not built') + '</p>' +
         '<p class="ctx-stat">State: ' + (selectedBody.suppressed ? 'suppressed' : selectedBody.visible ? 'visible' : 'hidden') + (selectedBody.id === active?.id ? ' · active' : '') + '</p>' +
         (bodyBuildErrors.has(selectedBody.id) ? '<p class="err-msg">' + escAttr(bodyBuildErrors.get(selectedBody.id)) + '</p>' : '') +
+        (active && active.id !== selectedBody.id ? unionToolField(false) : '') +
         '<div class="ctx-body-actions">' +
           '<button type="button" data-body-context="active">Make active</button>' +
           '<button type="button" data-body-context="visibility">' + (selectedBody.visible ? 'Hide' : 'Show') + '</button>' +
@@ -26906,7 +27325,7 @@
           renderContext();
         } else if (action === 'delete') commitHumanOperations('Delete body ' + selectedBody.name, [{ kind: 'body.delete', input: { bodyId: selectedBody.id } }]);
         else if (active && active.id !== selectedBody.id && (action === 'subtract' || action === 'intersect' || action === 'add')) {
-          attemptBodyBoolean(action, active.id, selectedBody.id);
+          attemptBodyBoolean(action, active.id, selectedBody.id, action !== 'add' || panel.querySelector('[data-union-keep-tools]').checked);
         }
       }));
       return;
@@ -27002,7 +27421,7 @@
       fields += stat('Operation', featureDisplayLabel(f)) +
         stat('Target body', targetBody?.name || f.targetBodyId) +
         stat('Target face', f.targetFace?.name || 'missing');
-      if (f.operation === 'push-pull') fields += stat('Signed distance', f.distance + ' mm');
+      if (f.operation === 'push-pull' || f.operation === 'offset-face') fields += stat('Signed distance', f.distance + ' mm');
       else if (f.operation === 'change-radius') fields += stat('Hole radius', f.radius + ' mm');
       else if (f.operation === 'replace-face') {
         const replacementBody = part?.bodies.find((entry) => entry.id === f.replacementBodyId);
@@ -27090,6 +27509,14 @@
       const used = doc.parameters.map((pp) => pp.name).filter((n) => exprs.some((x) => new RegExp('\\b' + escRe(n) + '\\b').test(x)));
       if (used.length) fields += stat('Uses parameters', used.join(', '));
     }
+    const editableUnion = f.type === 'boolean' && f.resultPolicy?.kind === 'add';
+    if (editableUnion) {
+      const part = v5RuntimeTools.studioV5RootPart(doc);
+      const tools = f.toolBodyIds.map(id => part.bodies.find(body => body.id === id)?.name || id);
+      fields += stat(booleanText('工具實體', 'Tool bodies'), tools.join('、')) + unionToolField(f.resultPolicy.keepTools !== false)
+        + '<div class="ctx-actions"><button type="button" data-apply-union-tools disabled>'
+        + booleanText('套用聯集設定', 'Apply union settings') + '</button></div>';
+    }
     const err = buildErrors.get(f.id);
     panel.innerHTML =
       '<p class="ctx-t">' + featureDisplayLabel(f) + '</p>' +
@@ -27098,6 +27525,17 @@
       '<div class="ctx-actions">' + (!weldmentTreatment && !weldBead && f.type === 'boolean' ? '' : '<button type="button" data-cxedit="1">' + (weldBead ? 'Edit weld bead' : weldmentTreatment ? 'Edit treatment' : structuralMember ? 'Edit member' : f.sketchId ? 'Profile' : 'Edit') + '</button>') + '<button type="button" data-cxdel="1">Delete</button></div>';
     if (weldBead || f.type === 'direct-edit') panel.querySelector('.ctx-t').textContent = f.name || featureDisplayLabel(f);
     holder.hidden = false;
+    if (editableUnion) {
+      const checkbox = panel.querySelector('[data-union-keep-tools]');
+      const apply = panel.querySelector('[data-apply-union-tools]');
+      checkbox.onchange = () => { apply.disabled = checkbox.checked === (f.resultPolicy.keepTools !== false); };
+      apply.onclick = async () => {
+        checkbox.disabled = apply.disabled = true;
+        try { await editUnionToolPolicy(f.id, checkbox.checked); }
+        catch (error) { say(booleanText('聯集設定未套用。', 'Union settings unchanged. ') + error.message); }
+        finally { checkbox.disabled = false; checkbox.onchange(); }
+      };
+    }
     panel.querySelectorAll('[data-cx]').forEach((inp) =>
       inp.addEventListener('change', () => {
         const key = inp.dataset.cx;
@@ -27171,6 +27609,7 @@
     panel.querySelector('[data-cxthrough]')?.addEventListener('change', (e) => {
       const draft = deepCopy(f);
       draft.through = e.target.checked;
+      if (draft.through && draft.extensions) delete draft.extensions.drillPoint;
       if (!draft.through) {
         if (draft.h === undefined) draft.h = 10;
         try {
@@ -27374,6 +27813,7 @@
     }
     if (configurationDialog?.open) return;
     if (inField()) {
+      if (e.isComposing || document.activeElement?.matches('textarea, select, dialog input, [contenteditable="true"]')) return;
       if (e.key === 'Enter') {
         document.activeElement.blur();
         if (mode.kind === 'press-pull') sketch.applyPressPull();
@@ -27430,6 +27870,7 @@
 
   function openBasicFeatureCommand(type, { semantic = false, selections = [], forceNewBody = false } = {}) {
     if (directEditDialog?.open) closeDirectEdit();
+    if (!$('bw-welcome')?.hidden && (type === 'extrude' || type === 'revolve')) finishWelcome();
     loadKernel();
     const activeBody = doc.rootDocument?.kind === 'part' ? v5RuntimeTools.studioV5ActiveBody(doc) : null;
     const semanticBodyId = selections.find((entry) => entry.kind === 'body')?.id
@@ -27470,8 +27911,7 @@
       id: newId(),
       type,
       sketch: { shapes: [], z: 0 },
-      h: 20,
-      through: type === 'cut',
+      ...(type === 'revolve' ? {angle:360} : { h:20, through:type === 'cut' }),
       resultPolicy,
     };
     const support = semantic && (type === 'extrude' || type === 'cut')
@@ -27595,6 +28035,8 @@
     }
     linkedWorkspace = mountLinkedWorkspace({
       openFiles: openProjectFiles,
+      drawing: () => openDrawingPdfOutput(),
+      hash: value => v5RuntimeTools.studioV5CanonicalHash(value),
       current: () => ({
         doc, revision: documentRevision, ready: studioReadyForProjects && mode.kind === 'idle' && !v5Dialog?.open && !kernelOperations.size,
         exact: !lightweightProject && !lastKernelErrors.length && latestAppliedRevision === documentRevision,

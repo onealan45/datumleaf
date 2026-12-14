@@ -3,6 +3,7 @@ export const STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM = 1_000_000;
 const STUDIO_DIRECT_EDIT_MIN_DISTANCE_MM = 1e-9;
 export const STUDIO_DIRECT_EDIT_OPERATIONS = Object.freeze([
   'push-pull',
+  'offset-face',
   'change-radius',
   'replace-face',
   'delete-face',
@@ -55,7 +56,7 @@ function requireName(value, path) {
 
 function requireOperation(value, path) {
   if (!operationSet.has(value)) {
-    fail('DIRECT_EDIT_OPERATION_INVALID', path + ' must be push-pull, change-radius, replace-face, or delete-face.');
+    fail('DIRECT_EDIT_OPERATION_INVALID', path + ' must be one of ' + STUDIO_DIRECT_EDIT_OPERATIONS.join(', ') + '.');
   }
   return value;
 }
@@ -202,10 +203,10 @@ export function assertStudioDirectEditFeature(feature, path = 'feature') {
     );
   }
 
-  if (operation === 'push-pull') {
+  if (operation === 'push-pull' || operation === 'offset-face') {
     requireExpression(feature.distance, path + '.distance');
     for (const field of ['radius', 'replacementBodyId', 'replacementFace', 'patchFace']) {
-      if (owns(feature, field)) fail('DIRECT_EDIT_RECORD_INVALID', path + '.' + field + ' is not valid for push-pull.');
+      if (owns(feature, field)) fail('DIRECT_EDIT_RECORD_INVALID', path + '.' + field + ' is not valid for ' + operation + '.');
     }
   } else if (operation === 'change-radius') {
     requireRadius(feature.radius, path + '.radius');
@@ -260,7 +261,7 @@ export function assertStudioDirectEditPart(part, feature, path = 'part', evaluat
     }
   }
   let distance = null;
-  if (feature.operation === 'push-pull') {
+  if (feature.operation === 'push-pull' || feature.operation === 'offset-face') {
     distance = evaluate(feature.distance, path + '.feature.distance');
     if (!Number.isFinite(distance)
         || !(Math.abs(distance) > STUDIO_DIRECT_EDIT_MIN_DISTANCE_MM)

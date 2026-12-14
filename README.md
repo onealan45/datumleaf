@@ -2,7 +2,7 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.5/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.5 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.5)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.6/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.6 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.6)
 
 ## 第一次使用
 
@@ -15,6 +15,8 @@
 按 **Ctrl+O** 開檔，**Ctrl+K** 搜尋中英文指令，**F8** 收起或還原側欄。多選零件檔後可依 X 間距整批插入，按一次 **Ctrl+Z** 即可復原。
 
 ## 功能與限制
+
+可在「分檔」設定多層專案和獨立圖紙。使用「組合件 → 同步進給」控制共用軸線的滑動及旋轉，用「輸出 → 裝配總圖」設定爆炸位移、零件外觀和 A1 版面。詳見[操作教學](TUTORIAL.md)。
 
 | 工作 | 可以做什麼 | 需要注意 |
 | --- | --- | --- |

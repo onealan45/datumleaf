@@ -1,4 +1,5 @@
 import { derivePersistentVertexNames } from './studio-topology-vertices.js';
+import { studioSha256TextHex } from './studio-sha256.js';
 
 
 export const TOPOLOGY_NAMING_ERROR_CODES = Object.freeze({
@@ -212,6 +213,34 @@ export function createStudioTopoNaming(rc) {
 
   const stripSplitSuffix = (name) => name.replace(/#\d+$/, '');
 
+  function splitFaceNames(base, outputs, anchors) {
+    if (!outputs.every(face=>face.geomType==='PLANE') || !anchors.length) return null;
+    const ownership = [];
+    try {
+      for (const anchor of anchors) {
+        for (const edge of exactEdges(anchor.face)) ownership.push({ edge, name:anchor.name });
+      }
+      const resolve = exactIndex(ownership,entry=>entry.edge.wrapped);
+      const ids = [];
+      for (const face of outputs) {
+        const edges = exactEdges(face);
+        try {
+          const neighbours = new Set();
+          for (const edge of edges) {
+            const supports=resolve(edge.wrapped);
+            if (supports.length>1) return null;
+            if (supports.length) neighbours.add(supports[0].name);
+          }
+          if (!neighbours.size) return null;
+          const id=base+':adjacent:'+studioSha256TextHex(JSON.stringify([...neighbours].sort()));
+          if (ids.includes(id)) return null;
+          ids.push(id);
+        } finally { disposeWrappers(edges); }
+      }
+      return ids;
+    } finally { disposeWrappers(ownership.map(entry=>entry.edge)); }
+  }
+
   function propagateTables(history, tables, resultShape, options = {}) {
     const pairs = [];
     const outputRegistry = [];
@@ -272,6 +301,15 @@ export function createStudioTopoNaming(rc) {
           next.push({ name, face: outputs[0] });
           kept.add(outputs[0]);
           continue;
+        }
+        if (options.boolean) {
+          const anchors = candidates.filter(item=>byName.get(item.name).length===1)
+            .map(item=>({name:item.name,face:item.output}));
+          const identities = splitFaceNames(name,outputs,anchors);
+          if (identities) {
+            outputs.forEach((face,i)=>{ next.push({name:identities[i],face}); kept.add(face); });
+            continue;
+          }
         }
         next.diagnostics.push({
           severity: 'error',
@@ -665,7 +703,7 @@ export function createStudioTopoNaming(rc) {
       resultShape = rc.cast(rawResult);
       if (!resultShape) throw new Error('Could not ' + kind + ' as a 3d shape');
       const history = historyOf(builder, true);
-      const names = propagateTables(history, [targetTable, toolTable], resultShape);
+      const names = propagateTables(history, [targetTable, toolTable], resultShape, {boolean:true});
       try {
         attachExplicitTopology(names, history, [targetTable, toolTable], resultShape);
       } catch (error) {
@@ -761,11 +799,14 @@ export function createStudioTopoNaming(rc) {
         capCandidates.push({ face, offset: dot(sub(origin, planeOrigin), sweepDirection) });
       }
       const capTolerance = Math.max(POSITION_TOLERANCE, Math.abs(capOffsets[1] - capOffsets[0]) * 1e-6);
+      const splitCaps = [];
       for (const [index, role] of [[0, 'start'], [1, 'end']]) {
         const matches = capCandidates.filter((candidate) => Math.abs(candidate.offset - capOffsets[index]) < capTolerance);
         if (matches.length === 1 && !claimed.has(matches[0].face)) {
           names.push({ name: 'F' + featureId + ':cap:' + role, face: matches[0].face.clone() });
           claimed.add(matches[0].face);
+        } else if (matches.length>1) {
+          splitCaps.push({role,outputs:matches.map(match=>match.face)});
         }
       }
 
@@ -833,6 +874,12 @@ export function createStudioTopoNaming(rc) {
         }
         names.push({ name: baseName, face: unambiguous[0].clone() });
         claimed.add(unambiguous[0]);
+      }
+      for (const {role,outputs} of splitCaps) {
+        const identities=splitFaceNames('F'+featureId+':cap:'+role,outputs,names);
+        if (identities && !outputs.some(face=>claimed.has(face))) {
+          outputs.forEach((face,i)=>{names.push({name:identities[i],face:face.clone()});claimed.add(face);});
+        }
       }
       attachSweepEndpointProvenance(solidShape, names, context);
       return names;
@@ -980,6 +1027,35 @@ export function createStudioTopoNaming(rc) {
           entries[0].retained = true;
           continue;
         }
+        const supports = [...entries[0].faceNames];
+        if (supports.length===2 && supports.every(name=>faceTable.some(entry=>entry.name===name))) {
+          const suffixes = [];
+          for (const entry of entries) {
+            const endpoints=exactVertices(entry.edge);
+            try {
+              if (endpoints.length!==2) break;
+              const neighbours=endpoints.map(vertex=>{
+                const adjacent=new Set();
+                for (const other of edgeRegistry) {
+                  if (other===entry) continue;
+                  const points=exactVertices(other.edge);
+                  try {
+                    if (points.some(point=>point.wrapped.IsSame(vertex.wrapped))) {
+                      for (const name of other.faceNames) if (!entry.faceNames.has(name)) adjacent.add(name);
+                    }
+                  } finally {disposeWrappers(points);}
+                }
+                return [...adjacent].sort();
+              });
+              if (neighbours.every(names=>!names.length)) break;
+              suffixes.push(studioSha256TextHex(JSON.stringify(neighbours.map(names=>JSON.stringify(names)).sort())));
+            } finally {disposeWrappers(endpoints);}
+          }
+          if (suffixes.length===entries.length && new Set(suffixes).size===entries.length) {
+            entries.forEach((entry,i)=>{table.push({name:key+':ends:'+suffixes[i],edge:entry.edge});entry.retained=true;});
+            continue;
+          }
+        }
         table.diagnostics.push({
           severity: 'error',
           code: TOPOLOGY_NAMING_ERROR_CODES.ambiguousSuffix,
@@ -987,6 +1063,8 @@ export function createStudioTopoNaming(rc) {
           topologyKind: 'edge',
           persistentBaseName: key,
           candidateCount: entries.length,
+          message: 'Ambiguous shared edges ' + key + ' · ' + entries.map(e=>e.edge.geomType).join(', ')
+            + ' · ' + supports.map(name=>faceTable.find(entry=>entry.name===name)?.face.geomType).join(', '),
         });
       }
       table.diagnostics.sort((left, right) =>

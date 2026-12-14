@@ -1,6 +1,6 @@
 # Sheet metal
 
-Datumleaf stores four sheet metal operations as schema-5 `sheet-metal-flange`
+Datumleaf stores five sheet metal operations as schema-5 `sheet-metal-flange`
 features with `partmode.sheet-metal/v1` recipes. OpenCascade builds exact solids.
 
 - **Base flange** extrudes a closed polyline sketch on a datum plane by the sheet
@@ -12,6 +12,28 @@ features with `partmode.sheet-metal/v1` recipes. OpenCascade builds exact solids
   perpendicular base corner.
 - **Flat pattern** creates a read-only solid from the developed outline, including
   the flanges and reliefs.
+- **Multi-bend** creates a strip with up to 16 parallel bends, an optional partial-width tab and a switch between folded and developed geometry.
+
+## Multi-bend strip
+
+Open **3D Tools > Multi-bend**. In Traditional Chinese the command is **實體建模 > 多段折彎**. Use the preset selector for a Z offset, open hem, partial flange, channel or blank. Edit the source rows to make a custom profile.
+
+Each line has three comma-separated values. Enter the signed bend angle in degrees, the inside radius in millimetres and the following straight length in millimetres. The strip runs along X, spans Y and starts on the XY plane. Positive angles turn the incoming tangent toward its local upper side. Negative angles turn it the opposite way. In this sample the second bend restores the initial direction.
+
+```text
+90, 2, 12
+-90, 2, 18
+```
+
+The base length ends at the first tangent. With **Fixed blank length**, the tool subtracts the sum of straight lengths and neutral-axis bend allowances from the blank length to derive that base. The two insets shorten the common Y span of the bent portion and leave the rest of the base edge unbent. A 180-degree turn creates an open hem with a gap of twice the inner radius.
+
+Use a manual K-factor or choose exact or interpolated lookup. Each table row gives thickness, inside radius and K-factor. **Copy part bend table** takes a snapshot of the part's existing table. A strip retains its own rows. Interpolation first brackets the radius at each relevant thickness, then brackets thickness. Duplicate pairs, missing brackets and extrapolation are rejected.
+
+**Apply folded** and **Apply flat** replace the active representation of the same feature. Reopen the feature with **Edit**. **Download flat DXF** validates the current parameters without changing the project. It uses the same R12 outline and bend layers described below. The DXF coordinates start at the blank origin. OpenCascade checks the folded solid even when you request the flat pattern. The exact folded volume uses the geometric middle radius, while the flat allowance uses the K-factor. The two calculated volumes can differ when K is not 0.5.
+
+To convert a solid, choose a rectangular body in the first selector. The tool reads the exact solid, verifies its topology and bounding volume, and copies its dimensions and origin. The new strip starts in fixed-blank mode. Applying the conversion hides the original body and activates an independent strip. Undo restores the original state.
+
+Conversion supports unperforated rectangular plates aligned with the XY plane, with Z as the smallest dimension. Holes, tapers, fillets, other orientations and already folded shapes are outside this conversion path. The bend strip uses parallel axes and one common bend span. It does not recognize arbitrary folded solids, model closed hems or predict tooling clearance or material springback. Review manufacturing parameters separately. Edit or export the strip before adding downstream features.
 
 ## Bend allowance and bend tables
 
@@ -30,7 +52,7 @@ sizes. Changing a bend angle updates its allowance and the flat pattern. Both
 document validation and the worker reject a stored allowance that differs from
 the formula.
 
-A part can store one table in `part.extensions.sheetMetalBendTable`. It contains
+The original base and edge flange tools use one table in `part.extensions.sheetMetalBendTable`. It contains
 1 to 64 rows of `{ thickness, bendRadius, kFactor }` sorted by thickness and then
 bend radius. Each pair must be unique.
 

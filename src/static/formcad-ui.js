@@ -43,6 +43,9 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   }
 
   const translations = new Map(Object.entries({
+    'Profile points':'輪廓座標',
+    'Assembly sheet':'裝配總圖',
+    'Synchronized feed':'同步進給',
     'Save a copy':'另存備份', 'File name (.mcad)':'檔名（.mcad）',
     'Only the file name changes. Project name and part numbers stay the same.':'僅變更備份檔名，專案名稱與料號維持不變。',
     'Home':'常用', 'Sketch':'草圖', '3D Tools':'實體建模', 'Assembly':'組合件',
@@ -160,7 +163,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'add':'合併', 'subtract':'相減', 'intersect':'相交', 'Result':'結果', 'Target':'目標', 'Closed profile recognised':'已辨識封閉輪廓',
     'Finish solid':'完成實體', 'Back to sketch':'返回草圖', 'Undo (Ctrl+Z)':'復原 (Ctrl+Z)', 'Redo (Ctrl+Shift+Z)':'重做 (Ctrl+Shift+Z)',
     'Open the Template library':'開啟零件庫與範例', 'Manage part configurations and design table':'管理零件組態與設計表',
-    'Download project file':'儲存專案 (Ctrl+S)', 'Open project file':'開啟 .mcad、.dpart、.dasm 與零件、分檔 ZIP、相容 JSON、STEP、BREP、IGES 或 DXF 草圖',
+    'Download project file':'儲存專案 (Ctrl+S)', 'Open project file':'開啟 .mcad、.dpart、.dasm、.ddrw、分檔 ZIP、相容 JSON、STEP、BREP、IGES 或 DXF 草圖',
     'Save the editable project with a lightweight display preview':'儲存含輕量預覽的專案，方便下次快速檢視',
     'Recover a local project state':'從本機記錄復原專案', 'Clear part':'清空零件', 'Save with preview':'儲存含預覽專案',
     'Search commands (Ctrl+K)':'搜尋指令 (Ctrl+K)', 'Look normal to the base plane':'正視基準面', 'Create a body with Extrude':'用伸長建立實體',
@@ -529,7 +532,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   const chineseGuides = [
     '點兩個對角畫矩形，或點圓心與圓周畫圓。多邊形逐點繪製，按兩下閉合。選取圖形後，可直接輸入座標、寬高或直徑。',
     '「伸長」增加厚度，「伸長除料」移除材料。勾選「完全貫穿」可切穿零件。尺寸欄也能引用參數，例如設定 wall = 2.5，再以 wall*2 設定厚度。',
-    '要分開儲存零件和組合件，可用「分檔」建立 .dpart 和 .dasm，或下載 ZIP。要保留整份可編輯的設計，請選「下載單檔備份 .mcad」。',
+    '在「分檔」儲存零件 .dpart、組合件 .dasm 或獨立工程圖 .ddrw。保留連結請下載 ZIP，保留完整設計快照可選「下載單檔備份 .mcad」。',
     '切換組態後，請先確認模型已重建。工程圖會依目前組態產生視圖、尺寸與註記，交付前請核對比例與標示。',
   ];
   function updateLanguage() {
@@ -567,7 +570,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       <h3>分開管理零件與組合件</h3>
       <p>在首頁選「零件與組合件」，或按上方的資料夾按鈕「分檔」。每種零件存成一份 <b>.dpart</b>，可單獨開啟編輯。<b>.dasm</b> 記錄組合件與零件檔的連結。重複插入同一個零件檔會共用設計。</p>
       <ul>
-        <li>要開啟組合件，請選「開啟資料夾」，或同時選取 .dasm 和所需的 .dpart 檔。</li>
+        <li>要開啟多層組合件，請選整套專案的根資料夾，或直接開啟 ZIP。可在「子組合件與資料夾」編輯相對路徑或下載一套模組。</li>
+        <li>新增圖紙集後用「獨立工程圖」儲存 .ddrw。開啟圖紙時要能讀到來源模型，變更後請先核對，再確認套用。</li>
         <li>修改並儲存來源零件後，在組合件按「更新連結」。如果沒有連結資料夾，請選取更新後的零件檔。檔案移動時可用「重新指定」找回來源。</li>
         <li>要攜帶整組檔案，請選「下載分檔包 .zip」。可以直接開啟這份 ZIP，也可以解壓縮後逐件編輯。</li>
       </ul>
@@ -624,4 +628,5 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     }
   } catch { licenseContainer.textContent = '授權文字無法顯示，請參閱原始碼中的 LICENSE 與 vendor 授權檔。'; }
   updateLanguage();
+  import('./studio-assembly-ui.js').then(({installAssemblyControls}) => installAssemblyControls());
 }

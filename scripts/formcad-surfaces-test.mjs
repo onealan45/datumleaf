@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { buildFormcadSurface, formcadSurfaceGeometry, FORMCAD_SURFACE_SCHEMA, assertFormcadSurfaceFeature } from '../src/static/formcad-surfaces.js';
+import { buildFormcadSurface, formcadSurfaceGeometry, FORMCAD_SURFACE_SCHEMA, assertFormcadSurfaceFeature, measureSurfaceSeam } from '../src/static/formcad-surfaces.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 globalThis.require = createRequire(import.meta.url);
@@ -44,6 +44,28 @@ try {
   const plane = make('plane','plane',{section:section(rect)});
   assert.equal(plane.geometry.valid,true); assert.equal(plane.geometry.volume,null); assert.equal(plane.geometry.solidCount,0); near(plane.geometry.surfaceArea,6000);
   assert.equal(plane.geometry.closed,false); assert.equal(plane.geometry.edgeCount,4);
+  for (const continuity of ['G1','G2']) {
+    const points=[[50,-30,0],[90,-30,0],[90,30,0],[50,30,0]];
+    const adjoining=make(continuity,'boundary',{continuity,points,sourceBodyIds:['plane'],tolerance:1e-5});
+    const seams=measureSurfaceSeam(rc,plane.shape,adjoining.shape,points[0],points[3]);
+    assert.equal(seams.length,9);
+    for(const sample of seams) assert(sample.distance<1e-5 && sample.normalAngle<1e-5 && sample.curvatureError<1e-5);
+    report.results[continuity].samples=seams;
+    near(make(continuity+'-join','sew',{sourceBodyIds:['plane',continuity],tolerance:1e-5}).geometry.surfaceArea,8400,0.001);
+    const right=make(continuity+'-support','plane',{section:{...section(rect),origin:[140,0,15]}});
+    const ends=[[50,-30,0],[90,-30,15],[90,30,15],[50,30,0]];
+    const bridge=make(continuity+'-bridge','boundary',{continuity,blend:true,points:ends,sourceBodyIds:['plane',continuity+'-support'],tolerance:1e-5});
+    const samples=[
+      ...measureSurfaceSeam(rc,plane.shape,bridge.shape,ends[0],ends[3]),
+      ...measureSurfaceSeam(rc,right.shape,bridge.shape,ends[1],ends[2]),
+    ];
+    assert(samples.every(s=>s.distance<1e-6 && s.normalAngle<1e-6));
+    const maxError=Math.max(...samples.map(s=>s.curvatureError));
+    if (continuity==='G2') assert(maxError<1e-6);
+    else near(maxError,6*15/40**2,1e-6);
+    report.results[continuity+'-bridge'].samples=samples;
+    make(continuity+'-connected','sew',{sourceBodyIds:['plane',continuity+'-bridge',continuity+'-support'],tolerance:1e-5});
+  }
   const boundary = make('boundary','boundary',{points:[[-50,-30,0],[50,-30,0],[50,30,0],[-50,30,0]],tolerance:1e-6});
   assert.equal(boundary.geometry.valid,true); near(boundary.geometry.surfaceArea,6000,1e-4);
   const spatialBoundary = make('spatial-boundary','boundary',{points:[[-20,-20,0],[20,-20,5],[20,20,0],[-20,20,5]],tolerance:1e-5});
@@ -53,6 +75,19 @@ try {
   near(trimmed.geometry.surfaceArea,1500); near(trimmed.geometry.bounds[1][0]-trimmed.geometry.bounds[0][0],50); near(trimmed.geometry.bounds[1][1]-trimmed.geometry.bounds[0][1],30);
   const extended = make('extended','extend',{sourceBodyIds:['plane'],bounds:[-0.25,1.25,-0.25,1.25],tolerance:1e-7});
   near(extended.geometry.surfaceArea,13500); near(extended.geometry.bounds[1][0]-extended.geometry.bounds[0][0],150); near(extended.geometry.bounds[1][1]-extended.geometry.bounds[0][1],90);
+  const outer = [[0.1,0.1],[0.9,0.1],[0.9,0.7],[0.7,0.9],[0.1,0.9]];
+  const opening = [[0.4,0.4],[0.6,0.4],[0.6,0.6],[0.4,0.6]];
+  const perforated = make('perforated','trim',{sourceBodyIds:['plane'],contours:[outer,opening],tolerance:1e-7});
+  near(perforated.geometry.surfaceArea,3480);
+  const arcHole = [[0.44,0.5,0.5,0.4],[0.56,0.5,0.5,0.6]];
+  const arcTrim=make('arc-trim','trim',{sourceBodyIds:['plane'],contours:[outer,arcHole],tolerance:1e-7});
+  near(arcTrim.geometry.surfaceArea,3720-36*Math.PI,1e-4);
+  const bezier=[[0.1,0.1],[0.9,0.1],[0.9,0.75],[0.1,0.75,0.7,0.95,0.3,0.95]];
+  const curved=make('bezier-trim','trim',{sourceBodyIds:['plane'],contours:[bezier,arcHole],tolerance:1e-7});
+  assert(curved.geometry.surfaceArea>3100 && curved.geometry.surfaceArea<3900);
+  near(make('perforated-thick','thicken',{sourceBodyIds:['perforated'],thickness:2}).geometry.volume,6960);
+  near(make('perforated-trim','trim',{sourceBodyIds:['perforated'],bounds:[0.25,0.75,0.25,0.75],tolerance:1e-7}).geometry.surfaceArea,720);
+  near(make('perforated-extended','extend',{sourceBodyIds:['perforated'],bounds:[-0.125,1.125,-0.125,1.125],tolerance:1e-7}).geometry.surfaceArea,5760);
   const offset = make('offset','offset',{sourceBodyIds:['plane'],distance:2,tolerance:1e-6});
   near(offset.geometry.surfaceArea,6000); near(offset.geometry.centerOfArea[2],2);
   const thick = make('thick','thicken',{sourceBodyIds:['plane'],thickness:2});
@@ -65,6 +100,7 @@ try {
   assert.equal(loft.geometry.solidCount,0); assert.equal(loft.geometry.volume,null); near(loft.geometry.surfaceArea,2*Math.PI*10*30);
   const cylinderTrim = make('cylinder-trim','trim',{sourceBodyIds:['loft'],bounds:[0,0.5,0,1],tolerance:1e-7});
   near(cylinderTrim.geometry.surfaceArea,Math.PI*10*30);
+  near(make('cylinder-contour','trim',{sourceBodyIds:['loft'],contours:[outer,opening],tolerance:1e-6}).geometry.surfaceArea,0.58*2*Math.PI*10*30,0.001);
   const cylinderExtend = make('cylinder-extend','extend',{sourceBodyIds:['loft'],bounds:[0,1,-0.5,1.5],tolerance:1e-7});
   near(cylinderExtend.geometry.surfaceArea,2*Math.PI*10*60);
   const curvedOffset = make('curved-offset','offset',{sourceBodyIds:['loft'],distance:2,tolerance:1e-6});
@@ -74,6 +110,7 @@ try {
   const sweep = make('sweep','sweep',{profile:{kind:'circle',radius:4},path:[[0,0,0],[0,0,50]],xDirection:[1,0,0]});
   near(sweep.geometry.surfaceArea,2*Math.PI*4*50);
   make('lower-cap','plane',{section:section(circle)}); make('upper-cap','plane',{section:section(circle,30)});
+  near(make('circular-boundary-trim','trim',{sourceBodyIds:['lower-cap'],bounds:[0.2,0.8,0.2,0.8],tolerance:1e-7}).geometry.surfaceArea,144);
   const sewn = make('sewn','sew',{sourceBodyIds:['loft','lower-cap','upper-cap'],tolerance:1e-6});
   assert.equal(sewn.geometry.closed,true); assert.equal(sewn.geometry.volume,null); assert.equal(sewn.geometry.solidCount,0);
   near(sewn.geometry.surfaceArea,2*Math.PI*10*30+2*Math.PI*10**2);
@@ -91,7 +128,8 @@ try {
     ['extend-shrinks','extend',{sourceBodyIds:['plane'],bounds:[0.2,0.8,0,1],tolerance:1e-7}],
     ['unchanged-trim','trim',{sourceBodyIds:['plane'],bounds:[0,1,0,1],tolerance:1e-7}],
     ['cylinder-overlap','extend',{sourceBodyIds:['loft'],bounds:[-0.5,1.5,0,1],tolerance:1e-7}],
-    ['circular-boundary-trim','trim',{sourceBodyIds:['lower-cap'],bounds:[0.2,0.8,0.2,0.8],tolerance:1e-7}],
+    ['self-crossing','trim',{sourceBodyIds:['plane'],contours:[[[0.1,0.1],[0.5,0.8],[0.1,0.8],[0.8,0.1]]],tolerance:1e-7}],
+    ['outside-hole','trim',{sourceBodyIds:['plane'],contours:[opening,outer],tolerance:1e-7}],
   ]) {
     assert.throws(()=>make(id,operation,data)); report.rejected.push(id);
   }
@@ -105,7 +143,8 @@ try {
   process.exitCode = 1;
 } finally {
   for (const shape of shapes.values()) shape.delete();
-  await mkdir(resolve(root,'artifacts'),{recursive:true});
-  await writeFile(resolve(root,'artifacts/formcad-surfaces.json'),JSON.stringify(report,null,2)+'\n');
+  const folder=resolve(process.argv[2] || resolve(root,'artifacts'));
+  await mkdir(folder,{recursive:true});
+  await writeFile(resolve(folder,'formcad-surfaces.json'),JSON.stringify(report,null,2)+'\n');
 }
 console.log(JSON.stringify(report,null,2));

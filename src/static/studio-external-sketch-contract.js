@@ -58,7 +58,8 @@ export function assertStudioExternalSketchProject(project) {
     const reference = sketch.extensions?.externalProjection;
     if (reference === undefined) continue;
     count++;
-    record(reference, ['schema', 'assemblyId', 'source', 'targetOccurrencePath'], 'External projection');
+    record(reference, ['schema', 'assemblyId', 'source', 'targetOccurrencePath', 'projectEllipse'], 'External projection');
+    if (reference.projectEllipse !== undefined && typeof reference.projectEllipse !== 'boolean') fail('EXTERNAL_REFERENCE_INVALID', 'Invalid ellipse projection option.');
     if (reference.schema !== STUDIO_EXTERNAL_SKETCH_SCHEMA) fail('EXTERNAL_REFERENCE_SCHEMA', 'Unsupported external hole-projection schema.');
     id(reference.assemblyId, 'Assembly');
     occurrencePath(reference.targetOccurrencePath, 'Target occurrence path');
@@ -71,7 +72,7 @@ export function assertStudioExternalSketchProject(project) {
       fail('EXTERNAL_REFERENCE_INVALID', 'Select 1–256 different source circle entities.');
     }
     source.entityIds.forEach((value) => id(value, 'Source circle'));
-    resolvedEntityCount += source.entityIds.length * 2;
+    resolvedEntityCount += source.entityIds.length * (reference.projectEllipse ? 4 : 2);
     if (resolvedEntityCount > 25_000) fail('EXTERNAL_REFERENCE_LIMIT', 'External projections exceed the project limit of 25,000 resolved sketch entities.');
     if (sketch.extensions.studioRole !== 'constrained-2d'
         || !sketch.constrained || Object.values(sketch.constrained).some((value) => !Array.isArray(value) || value.length)) {

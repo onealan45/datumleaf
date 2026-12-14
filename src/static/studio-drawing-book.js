@@ -15,6 +15,10 @@ export const STUDIO_DRAWING_SHEET_TEMPLATES = Object.freeze([
   Object.freeze({ id: 'ansi-b-landscape', name: 'ANSI B landscape', standard: 'ANSI', size: 'B', widthMm: 431.8, heightMm: 279.4, projection: 'third-angle', titleBlock: 'ansi-default' }),
   Object.freeze({ id: 'din-a4-landscape', name: 'DIN A4 landscape', standard: 'DIN', size: 'A4', widthMm: 297, heightMm: 210, projection: 'third-angle', titleBlock: 'din-default' }),
   Object.freeze({ id: 'din-a3-landscape', name: 'DIN A3 landscape', standard: 'DIN', size: 'A3', widthMm: 420, heightMm: 297, projection: 'third-angle', titleBlock: 'din-default' }),
+  ...[[210, 297], [297, 420], [420, 594], [594, 841], [841, 1189]].map(([widthMm, heightMm], index) => Object.freeze({
+    id: 'iso-a' + (4 - index) + '-portrait', name: 'ISO A' + (4 - index) + ' portrait', standard: 'ISO', size: 'A' + (4 - index),
+    widthMm, heightMm, projection: 'third-angle', titleBlock: 'iso-default',
+  })),
 ]);
 
 const clone = (value) => structuredClone(value);
@@ -168,6 +172,13 @@ function validateBook(value, namedViewIds = new Set()) {
     sheet.views = views(sheet.views, namedViewIds);
     sheet.tangentEdges = tangentEdges(sheet.tangentEdges);
     sheet.alignments = alignments(sheet.alignments, sheet.views);
+    if (sheet.arrangement != null) {
+      const ids = sheet.arrangement.lockedIds;
+      if (!Array.isArray(ids) || ids.length > 560 || ids.some(id => typeof id !== 'string' || !/^(?:annotation|drawing-table)-\d{6}$/u.test(id))) {
+        fail('DRAWING_BOOK_INPUT_INVALID', 'Invalid drawing layout locks.');
+      }
+      sheet.arrangement = { lockedIds: [...new Set(ids)] };
+    }
     sheet.description = typeof sheet.description === 'string' ? sheet.description.slice(0, 500) : '';
     ids.add(sheet.id);
     names.add(folded);
@@ -219,7 +230,7 @@ export function updateStudioDrawingSheet(project, input = {}) {
   const sheet = book.sheets.find((entry) => entry.id === input.sheetId);
   if (!sheet) fail('DRAWING_SHEET_NOT_FOUND', 'Requested drawing sheet does not exist.');
   const patch = input.patch && typeof input.patch === 'object' ? input.patch : {};
-  const allowed = new Set(['name', 'templateId', 'customFormat', 'projection', 'scale', 'views', 'tangentEdges', 'alignments', 'description']);
+  const allowed = new Set(['name', 'templateId', 'customFormat', 'projection', 'scale', 'views', 'tangentEdges', 'alignments', 'description', 'arrangement']);
   const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
   if (unknown.length) fail('DRAWING_BOOK_INPUT_INVALID', 'Drawing-sheet patch contains unsupported fields.', { unknown });
   if (patch.name != null) sheet.name = text(patch.name, 'Sheet name');
@@ -229,6 +240,8 @@ export function updateStudioDrawingSheet(project, input = {}) {
     sheet.format = resolvedFormat({ ...format, projection: patch.projection ?? patch.customFormat?.projection ?? sheet.format.projection });
   }
   if (patch.scale != null) sheet.scale = scale(patch.scale);
+  if (patch.arrangement === null) delete sheet.arrangement;
+  else if (patch.arrangement !== undefined) sheet.arrangement = clone(patch.arrangement);
   const namedViewIds = studioDrawingViewIds(project);
   if (patch.views != null) {
     const annotations = project.extensions?.drawingAnnotations?.annotations || [];

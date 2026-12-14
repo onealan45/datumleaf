@@ -367,6 +367,7 @@ function mateRows(mate, transforms) {
       ];
     case 'revolute':
       return [
+        ...(mate.drive == null ? [] : [row(wrapAngle(projectedTwistAngle(anchor, moving, anchor.direction) - mate.drive), 'angular', 'driven-twist')]),
         row(transverse[0], 'linear', 'axis-offset.u'),
         row(transverse[1], 'linear', 'axis-offset.v'),
         row(dot(offset, targetDirection) - value, 'linear', 'axial-station'),
@@ -386,6 +387,7 @@ function mateRows(mate, transforms) {
       const anchorX = normalize(subtract(anchor.xDirection, multiply(targetDirection, dot(anchor.xDirection, targetDirection))), 'anchor slider x direction');
       const movingX = normalize(subtract(moving.xDirection, multiply(targetDirection, dot(moving.xDirection, targetDirection))), 'moving slider x direction');
       return [
+        ...(mate.drive == null ? [] : [row(dot(offset, anchor.direction) - mate.drive, 'linear', 'driven-travel')]),
         row(transverse[0], 'linear', 'axis-offset.u'),
         row(transverse[1], 'linear', 'axis-offset.v'),
         row(dot(cross(movingX, anchorX), targetDirection), 'angular', 'axis-twist'),
@@ -896,6 +898,7 @@ function normalizeInput(input) {
     const value = candidate.value == null ? 0 : Number(candidate.value);
     if (!Number.isFinite(value)) throw new Error('Mate "' + id + '" value must be finite.');
     const normalized = { id, kind: candidate.kind, frames, value, flip: candidate.flip === true || candidate.extensions?.flip === true };
+    if (Number.isFinite(candidate.drive) && (candidate.kind === 'revolute' || candidate.kind === 'slider')) normalized.drive = candidate.drive;
     if (candidate.kind === 'path') normalized.path = normalizedPath(candidate, id);
     if (candidate.kind === 'linear-coupler'
       || candidate.kind === 'limit-distance'
@@ -912,6 +915,14 @@ export function solveAssemblyConstraintSystem(input, inputOptions = {}) {
   const { occurrences, mates, fixedIds } = normalizeInput(input);
   const inputTransforms = new Map(occurrences.map((entry) => [entry.id, [...entry.transform]]));
   const transforms = new Map(occurrences.map((entry) => [entry.id, [...entry.transform]]));
+  if (input.drive) {
+    const mate = mates.find(entry => entry.id === input.drive.mateId);
+    if (!mate || !['slider', 'revolute'].includes(mate.kind) || !Number.isFinite(input.drive.offset)) throw new Error('Invalid relative drive.');
+    const [anchor, moving] = mate.frames.map(frame => worldFrame(frame, transforms));
+    mate.drive = mate.kind === 'slider'
+      ? dot(subtract(moving.origin, anchor.origin), anchor.direction) + input.drive.offset
+      : projectedTwistAngle(anchor, moving, anchor.direction) + input.drive.offset * Math.PI / 180;
+  }
   const movable = occurrences.filter((entry) => !fixedIds.has(entry.id));
   const variableOffsets = new Map(movable.map((entry, index) => [entry.id, index * 6]));
   const variableCount = movable.length * 6;

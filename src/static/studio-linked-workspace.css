@@ -98,12 +98,15 @@
 #dl-files-dialog .dl-insert { padding-bottom: 17px; border-bottom: 1px solid var(--dl-line); }
 #dl-files-dialog .dl-insert label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 85px; }
 #dl-files-dialog .dl-insert input { width: 100%; }
+#dl-files-dialog .dl-orientation { flex-basis: 100%; }
+#dl-files-dialog .dl-orientation > div { display: flex; gap: 10px; flex-wrap: wrap; }
+#dl-files-dialog .dl-orientation small { line-height: 2; color: var(--dl-muted); }
 #dl-files-dialog .dl-tools { margin-bottom: 9px; }
 #dl-files-dialog #dl-search { flex: 1; min-width: 110px; max-width: 310px; margin-left: auto; }
 #dl-rows { max-height: min(33vh, 284px); overflow: auto; padding: 0 3px; }
 #dl-files-dialog .dl-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto repeat(3, auto);
+  grid-template-columns: minmax(0, 1fr) auto repeat(4, auto);
   align-items: center;
   gap: 9px;
   padding: 9px 0;
@@ -143,7 +146,28 @@
 @media (max-width: 1120px) {
   #dl-files .dl-file-label { display: none; }
 }
+.formcad-offline .cadstudio-app #dl-files.dl-changed { color: #ffdc9e; border-color: #bc853d; background: #432f17; }
+#dl-files-dialog :is(details,#dl-review) {
+  border: 1px solid var(--dl-line);
+  border-radius: 7px;
+  padding: 10px 14px;
+  background: #13202c;
+  min-width: 0;
+}
+#dl-files-dialog summary { cursor: pointer; color: #d5e5f2; font-weight: 600; }
+#dl-files-dialog details[open] summary { margin-bottom: 10px; color: var(--dl-accent); }
+#dl-files-dialog summary small { color: var(--dl-muted); font-weight: 400; margin-inline-start: 6px; }
+#dl-review { display: grid; gap: 8px; overflow-wrap: anywhere; }
+#dl-review ul { margin: 0; max-height: 165px; overflow: auto; padding-left: 20px; }
+#dl-path-list { max-height: 210px; overflow: auto; }
+#dl-structure input[type=search] { margin: 8px 0; width: 100%; }
+#dl-files-dialog .dl-path { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+#dl-files-dialog .dl-path span { flex: 0 1 28%; overflow-wrap: anywhere; }
+#dl-files-dialog .dl-path input { min-width: 0; flex: 1; }
+#dl-files-dialog select { color: inherit; font: inherit; background: #0e1923; border: 1px solid var(--dl-line); border-radius: 4px; padding: 7px; max-width: 100%; }
 @media (max-width: 640px) {
+  #dl-files-dialog .dl-path { flex-wrap: wrap; }
+  #dl-files-dialog .dl-path input { flex-basis: 60%; }
   #dl-files-dialog .dl-content, #dl-files-dialog header { padding: 14px; gap: 12px; }
   #dl-files-dialog #dl-snapshot { margin: 0; }
   #dl-files-dialog .dl-current { padding: 12px; }

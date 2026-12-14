@@ -201,7 +201,7 @@ export function validateConstraintSketch(sketch) {
   }
   const LINE_ONLY = new Set(['line']);
   const ROUND_KINDS = new Set(['circle', 'arc']);
-  const TANGENT_A = new Set(['line', 'circle', 'arc']);
+  const TANGENT_A = new Set(['line', ...CENTERED_KINDS]);
   const EQUAL_KINDS = new Set(['line', 'circle', 'arc']);
   const constraintIds = new Set();
   constraints.forEach((constraint, index) => {
@@ -233,8 +233,9 @@ export function validateConstraintSketch(sketch) {
     } else if (kind === 'parallel' || kind === 'perpendicular' || kind === 'angle') {
       need('a', LINE_ONLY); need('b', LINE_ONLY);
     } else if (kind === 'tangent') {
-      const a = need('a', TANGENT_A);
-      need('b', a?.kind === 'line' ? CENTERED_KINDS : ROUND_KINDS);
+      need('a', TANGENT_A);
+      need('b', CENTERED_KINDS);
+      if (constraint.a === constraint.b) fail('TANGENT_SELF', label + ' requires two distinct curves.', { constraintIndex: index });
     } else if (kind === 'equal') {
       const a = need('a', EQUAL_KINDS); const b = need('b', EQUAL_KINDS);
       if (a && b) {
@@ -276,6 +277,35 @@ export function validateConstraintSketch(sketch) {
   return diagnostics;
 }
 
+
+function convexTangencyGap(dx, dy, left, right, mode) {
+  const support = (axes, x, y) => typeof axes === 'number' ? axes
+    : Math.hypot(axes[0][0] * x + axes[0][1] * y, axes[1][0] * x + axes[1][1] * y);
+  const gap = angle => {
+    const x = Math.cos(angle), y = Math.sin(angle);
+    const a = support(left, x, y), b = support(right, x, y);
+    return Math.abs(dx * x + dy * y) + (mode === 1 ? a : -a) + (mode === 2 ? b : -b);
+  };
+  const step = Math.PI / 32;
+  let best = -Infinity;
+  let prev = gap(-step), curr = gap(0);
+  for (let i = 0; i < 32; i++) {
+    const next = gap((i + 1) * step);
+    if (curr >= prev && curr >= next && (curr > prev || curr > next)) {
+      let lo = (i - 1) * step, hi = (i + 1) * step;
+      for (let pass = 0; pass < 44; pass++) {
+        const third = (hi - lo) / 3;
+        if (gap(lo + third) < gap(hi - third)) lo += third;
+        else hi -= third;
+      }
+      best = Math.max(best, gap((lo + hi) / 2));
+    }
+    best = Math.max(best, curr);
+    prev = curr;
+    curr = next;
+  }
+  return best;
+}
 
 function buildSystem(sketch, options) {
   const resolve = options.resolveDimension || defaultResolveDimension;
@@ -447,6 +477,15 @@ function buildSystem(sketch, options) {
             : roundRadius(x, b);
           out.push(normal[0] * cxv + normal[1] * cyv - sign * radius);
         });
+      } else if (a.kind === 'ellipse' || b.kind === 'ellipse') {
+        const axes = (x, entity) => entity.kind === 'ellipse'
+          ? [axis(x, entity, 'a'), axis(x, entity, 'b')] : roundRadius(x, entity);
+        const gap = (x, mode) => convexTangencyGap(
+          px(x, b.center) - px(x, a.center), py(x, b.center) - py(x, a.center),
+          axes(x, a), axes(x, b), mode);
+        const initial = [0, 1, 2].map(mode => Math.abs(gap(x0, mode)));
+        const mode = initial.indexOf(Math.min(...initial));
+        pushResidual(constraint, 1, (x, out) => out.push(gap(x, mode)));
       } else {
         const gap0 = Math.hypot(px(x0, b.center) - px(x0, a.center), py(x0, b.center) - py(x0, a.center));
         const ra0 = roundRadius(x0, a), rb0 = roundRadius(x0, b);
@@ -1280,6 +1319,34 @@ export function sketchDof(sketch, options = {}) {
 }
 
 
+function overlappingLine(segments, at) {
+  const tolerance = 1e-7;
+  const lines = segments.filter(s => s.kind === 'line').map(s => {
+    const a = at(s.a), b = at(s.b);
+    return { id: s.id, a, b, min: Math.min(a[0], b[0]), max: Math.max(a[0], b[0]) };
+  }).sort((a,b) => a.min - b.min);
+  for (let i = 0; i < lines.length; i++) {
+    const { id, a, b, max } = lines[i];
+    const x = b[0] - a[0], y = b[1] - a[1], length = Math.hypot(x, y);
+    if (length <= tolerance) continue;
+    const distance = p => Math.abs((p[0] - a[0]) * y - (p[1] - a[1]) * x) / length;
+    const station = p => ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / length;
+    for (let j = i + 1; j < lines.length && lines[j].min <= max + tolerance; j++) {
+      const other = lines[j];
+      if (distance(other.a) > tolerance || distance(other.b) > tolerance) continue;
+      const u = station(other.a), v = station(other.b);
+      const lo = Math.max(0, Math.min(u, v)), hi = Math.min(length, Math.max(u, v));
+      if (hi - lo <= tolerance) continue;
+      return {
+        code: 'PROFILE_OVERLAP', severity: 'error', entityId: id, otherEntityId: other.id,
+        locations: [lo, hi].map(s => [a[0] + s * x / length, a[1] + s * y / length]),
+        message: 'Overlapping lines ' + id + ' and ' + other.id + '.',
+      };
+    }
+  }
+  return null;
+}
+
 export function constraintSketchToLoops(sketch, options = {}) {
   const solved = options.presolved || solveSketch(sketch, options);
   if (solved.status === 'invalid') return { status: 'invalid', loops: [], diagnostics: solved.diagnostics };
@@ -1325,6 +1392,8 @@ export function constraintSketchToLoops(sketch, options = {}) {
     ? (end === 'a' ? segment.through[0] : segment.through[segment.through.length - 1])
     : segment[end];
   const segments = entities.filter((entity) => (entity.kind === 'line' || entity.kind === 'arc' || entity.kind === 'spline') && !entity.construction);
+  const overlap = overlappingLine(segments, at);
+  if (overlap) diagnostics.push(overlap);
   const bySocket = new Map();
   for (const segment of segments) {
     for (const end of ['a', 'b']) {
@@ -1333,6 +1402,17 @@ export function constraintSketchToLoops(sketch, options = {}) {
       bySocket.get(root).push({ segment, end });
     }
   }
+  const openEnds = [];
+  for (const slots of bySocket.values()) {
+    if (slots.length !== 1) continue;
+    const { segment, end } = slots[0];
+    openEnds.push({ entityId: segment.id, at: at(endPoint(segment, end)) });
+  }
+  if (openEnds.length) diagnostics.push({
+    code: 'PROFILE_OPEN', severity: 'error', entityId: openEnds[0].entityId,
+    locations: openEnds.map(end => end.at),
+    message: 'Open profile at ' + openEnds.slice(0, 4).map(end => end.entityId + ' (' + end.at.join(', ') + ')').join(', ') + '.',
+  });
   const used = new Set();
   for (const segment of segments) {
     if (used.has(segment.id)) continue;
@@ -1357,6 +1437,7 @@ export function constraintSketchToLoops(sketch, options = {}) {
       entrySocket = exitSocket;
     }
     if (!closed) {
+      if (openEnds.length) continue;
       diagnostics.push({
         code: 'PROFILE_OPEN',
         severity: 'error',

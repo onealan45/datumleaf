@@ -3,6 +3,9 @@ import { resolveStudioDrawingSheetAnnotations } from './studio-drawing-annotatio
 import { resolveStudioDrawingSheetTables } from './studio-drawing-tables.js';
 import { inspectStudioDrawingViews } from './studio-drawing-views.js';
 import { studioV5CanonicalHash } from './studio-v5-runtime-document.js';
+import { embedDrawingText } from './studio-drawing-glyphs.js';
+import { arrangeDrawingPage, drawingTableCells, drawingTextWidth } from './studio-drawing-layout.js';
+export { prepareDrawingFont } from './studio-drawing-glyphs.js';
 
 export const STUDIO_DRAWING_PDF_SCHEMA = 'partmode.drawing-pdf/v1';
 export const STUDIO_DRAWING_SCALES = STUDIO_DRAWING_STANDARD_SCALES;
@@ -1127,6 +1130,21 @@ function alignedLayout(views, options, sheet) {
 }
 
 export function layoutStudioDrawingPdf(response, options = {}) {
+  let layout = projectDrawingViews(response, options);
+  if (!options.arrangement) return layout;
+  const fit = options.scale == null || options.scale === 'fit';
+  while (true) {
+    try {
+      return arrangeDrawingPage(layout, response, options.arrangement);
+    } catch (error) {
+      const smaller = STUDIO_DRAWING_SCALES.find(scale => scale < layout.scale);
+      if (!fit || !smaller || error?.code !== 'DRAWING_LAYOUT_CONFLICT') throw error;
+      layout = projectDrawingViews(response, { ...options, scale: smaller });
+    }
+  }
+}
+
+function projectDrawingViews(response, options) {
   const views = validatedViews(response, options.project || null);
   const byView = new Map(views.map((entry) => [entry.view, entry]));
   const front = byView.get('front') || views.find((entry) => entry.view !== 'iso') || views[0];
@@ -1439,12 +1457,12 @@ function rectangleCommand(x, y, width, height, mode = 'S', sheetHeight) {
 
 function textCommand(value, x, y, sizePt = 8, align = 'left', sheetHeight, color = [0.12, 0.16, 0.2]) {
   const [px, py] = point(x, y, sheetHeight);
-  const encoded = encodedPdfText(value);
+  const encoded = encodedPdfText(value, 2048);
   const safe = encoded.encoded;
   const needsMetadata = /[^\x20-\x7e]/u.test(encoded.original);
-  const approximateWidth = (needsMetadata ? Array.from(encoded.original).length : safe.length) * sizePt * 0.5;
+  const approximateWidth = needsMetadata ? drawingTextWidth(encoded.original, sizePt) * MM_TO_PT : safe.length * sizePt * 0.5;
   const adjusted = align === 'center' ? px - approximateWidth / 2 : align === 'right' ? px - approximateWidth : px;
-  const metadata = needsMetadata ? `% formcad-text ${JSON.stringify({ text: encoded.original, pdfSupported: encoded.supported })}\n` : '';
+  const metadata = needsMetadata ? `% formcad-text ${JSON.stringify({ text: encoded.original, pdfSupported: encoded.supported }).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')}\n` : '';
   return metadata + `BT /F1 ${fmt(sizePt)} Tf ${color.map(fmt).join(' ')} rg 1 0 0 1 ${fmt(adjusted)} ${fmt(py)} Tm (${safe}) Tj ET`;
 }
 
@@ -1617,10 +1635,11 @@ function drawingContent(response, partName, layout) {
     const placement = layout.placements.find((entry) => entry.view === balloon.view);
     if (!placement || !Array.isArray(balloon.anchor) || !Array.isArray(balloon.label)) continue;
     const map = (source) => [placement.x + (Number(source[0]) - placement.source.viewBox[0]) * layout.scale, placement.y + (Number(source[1]) - placement.source.viewBox[1]) * layout.scale];
-    const points = [...(Array.isArray(balloon.leader) ? balloon.leader : [balloon.anchor]), balloon.label].map(map);
+    const arranged = layout.arrangedBalloons?.get(balloon);
+    const points = arranged ? [arranged.anchor, arranged.label] : [...(Array.isArray(balloon.leader) ? balloon.leader : [balloon.anchor]), balloon.label].map(map);
     commands.push(stroke('annotations'));
     for (let index = 1; index < points.length; index++) commands.push(line(points[index - 1][0], points[index - 1][1], points[index][0], points[index][1]));
-    const label = map(balloon.label);
+    const label = arranged?.label || map(balloon.label);
     commands.push(circle(label[0], label[1], 3.6));
     commands.push(text(balloon.itemNumber, label[0], label[1] + 1, 8, 'center'));
   }
@@ -1820,11 +1839,36 @@ function drawingContent(response, partName, layout) {
     }
   }
   const authoredTables = enabled('tables') ? layout.drawingTables.tables : [];
+  const boundedText = (value, width, size) => {
+    const measured = drawingTextWidth(value, size);
+    if (measured <= width) return size;
+    const smaller = size * width / measured;
+    if (smaller < 5) fail('DRAWING_LAYOUT_CONFLICT', '圖名或表名超出欄寬，請縮短名稱或另增圖紙。');
+    return smaller;
+  };
+  const drawCells = (x, y, width, cells, title) => {
+    const { columns, lines, heights, size, height, titleHeight } = cells;
+    commands.push(stroke('tables'), rectangle(x, y, width, height));
+    if (title) commands.push(text(title, x + 1.5, y + 4.2, boundedText(title, width - 3, 6.5), 'left', 'tables'));
+    for (const offset of columns.slice(1, -1)) commands.push(line(x + offset, y + titleHeight, x + offset, y + height));
+    let rowY = y + titleHeight;
+    for (const [index, row] of lines.entries()) {
+      if (rowY > y) commands.push(line(x, rowY, x + width, rowY));
+      for (const [column, values] of row.entries()) {
+        for (const [i, value] of values.entries()) commands.push(text(value, x + columns[column] + 1, rowY + 3.6 + 3 * i, size, 'left', 'tables'));
+      }
+      rowY += heights[index];
+    }
+  };
   for (const table of authoredTables) {
     const headers = Array.isArray(table.headers) ? table.headers.map(String) : [];
     const rows = Array.isArray(table.rows) ? table.rows.map((row) => Array.isArray(row) ? row.map((value) => String(value ?? '')) : []) : [];
     if (!headers.length || headers.length > 8 || !rows.length || rows.length > 100 || rows.some((row) => row.length !== headers.length)) {
       fail('DRAWING_TABLES_INVALID', `Drawing table "${table.id || ''}" has invalid columns or rows.`);
+    }
+    if (layout.arrangement) {
+      drawCells(...table.positionMm, table.widthMm, drawingTableCells(headers, rows, table.widthMm, table.name), table.name);
+      continue;
     }
     const rowHeight = 5;
     const titleHeight = 6;
@@ -1856,7 +1900,10 @@ function drawingContent(response, partName, layout) {
     }
   }
   const bom = Array.isArray(response.manifest?.bom) ? response.manifest.bom : [];
-  if (bom.length && enabled('tables')) {
+  if (layout.arrangedBom) {
+    const { x, y, w, cells } = layout.arrangedBom;
+    drawCells(x, y, w, cells);
+  } else if (bom.length && enabled('tables')) {
     const tableWidth = 92;
     const tableX = sheetWidth - layout.margin - tableWidth;
     const titleTop = sheetHeight - layout.margin - 24;
@@ -1884,16 +1931,17 @@ function drawingContent(response, partName, layout) {
     commands.push(line(blockX, blockY + 8, blockX + 92, blockY + 8), line(blockX, blockY + 16, blockX + 92, blockY + 16));
   }
   if (enabled('annotations')) {
-    commands.push(text(partName || 'Part', blockX + 3, blockY + 5.5, 10));
+    commands.push(text(partName || 'Part', blockX + 3, blockY + 5.5, layout.arrangement ? boundedText(partName || 'Part', 86, 10) : 10));
     commands.push(text(`Scale ${layout.scaleLabel} | millimetres | ${layout.sheet.projection.replace('-', ' ')}`, blockX + 3, blockY + 13.5, 7.5));
     commands.push(text('Datumleaf | vector drawing', blockX + 3, blockY + 21.5, 7.5));
   }
   return commands.join('\n') + '\n';
 }
 
-function buildPdf(pages, title) {
+function buildPdf(pages, title, glyphContext) {
   if (!Array.isArray(pages) || !pages.length || pages.length > 20) fail('DRAWING_PDF_LIMIT_EXCEEDED', 'Drawing PDF requires 1 to 20 pages.');
   const infoId = 4 + pages.length * 2;
+  const subset = glyphContext ? embedDrawingText(pages, glyphContext, infoId + 1, encodedPdfText) : null;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [${pages.map((_, index) => `${4 + index * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`,
@@ -1903,13 +1951,15 @@ function buildPdf(pages, title) {
     const page = pages[index];
     const pageId = 4 + index * 2;
     const contentId = pageId + 1;
-    const contentBytes = encoder.encode(page.content);
+    const content = subset?.content[index] ?? page.content;
+    const contentBytes = encoder.encode(content);
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmt(page.widthMm * MM_TO_PT)} ${fmt(page.heightMm * MM_TO_PT)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`,
-      `<< /Length ${contentBytes.length} >>\nstream\n${page.content}endstream`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmt(page.widthMm * MM_TO_PT)} ${fmt(page.heightMm * MM_TO_PT)}] /Resources << /Font << /F1 3 0 R${subset ? ' ' + subset.resources : ''} >> >> /Contents ${contentId} 0 R >>`,
+      `<< /Length ${contentBytes.length} >>\nstream\n${content}endstream`,
     );
   }
   objects.push(`<< /Title ${pdfInfoTitle(title)} /Producer (Datumleaf ${STUDIO_DRAWING_PDF_SCHEMA}) >>`);
+  if (subset) objects.push(...subset.objects);
   const chunks = [encoder.encode('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n')];
   const offsets = [0];
   let length = chunks[0].length;
@@ -2085,16 +2135,17 @@ export function createStudioDrawingPrintDocument(pages, title = 'FORM CAD drawin
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${safeTitle}</title><style>${rules.join('')}html,body{margin:0;padding:0;background:white}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}section{display:block;box-sizing:border-box;break-after:page;break-inside:avoid;overflow:hidden}section:last-child{break-after:auto}svg{display:block}</style></head><body data-formcad-print="vector-v1">${sheets.join('')}</body></html>`;
 }
 
-function drawingPdfOutput(pages, title, includePrintDocument) {
+function drawingPdfOutput(pages, title, includePrintDocument, glyphContext) {
   const unsupported = pages.some((page) => [...page.content.matchAll(/^% formcad-text (.+)$/gmu)]
     .some((match) => JSON.parse(match[1]).pdfSupported === false));
-  if (unsupported && !includePrintDocument) {
+  if (unsupported && !includePrintDocument && !glyphContext) {
     fail('DRAWING_PDF_UNSUPPORTED_TEXT', '圖面含中文或內建 PDF 字型無法表示的文字。為避免名稱、PN 或尺寸符號遺失，已停止直接下載；請使用「列印」，在瀏覽器選擇「另存為 PDF」，並使用 100%／實際大小。');
   }
+  const supported = !unsupported || Boolean(glyphContext);
   return {
-    bytes: unsupported ? null : buildPdf(pages, title),
-    mediaType: unsupported ? null : 'application/pdf',
-    pdfDownloadSupported: !unsupported,
+    bytes: supported ? buildPdf(pages, title, unsupported ? glyphContext : null) : null,
+    mediaType: supported ? 'application/pdf' : null,
+    pdfDownloadSupported: supported,
     ...(includePrintDocument ? { printDocument: createStudioDrawingPrintDocument(pages, title) } : {}),
   };
 }
@@ -2103,7 +2154,7 @@ export function createStudioDrawingPdf(response, partName, options = {}) {
   const layout = layoutStudioDrawingPdf(response, options);
   const content = drawingContent(response, String(partName || 'Part'), layout);
   requireOutputBudget(utf8Length(content));
-  const output = drawingPdfOutput([{ content, widthMm: layout.sheet.widthMm, heightMm: layout.sheet.heightMm }], `${partName || 'Part'} drawing`, options.includePrintDocument);
+  const output = drawingPdfOutput([{ content, widthMm: layout.sheet.widthMm, heightMm: layout.sheet.heightMm }], `${partName || 'Part'} drawing`, options.includePrintDocument, options.glyphContext);
   const derivedViews = layout.placements.filter((entry) => entry.source.derivedEvidence).map((entry) => ({
     view: entry.view,
     name: entry.source.name,
@@ -2147,6 +2198,7 @@ export function createStudioDrawingBookPages(response, partName, book, standards
     }
     const sheetResponse = { ...response, views: requestedViews.map((view) => available.get(view)) };
     const layout = layoutStudioDrawingPdf(sheetResponse, {
+      arrangement: sheet.arrangement,
       scale: sheet.scale,
       sheetWidthMm: sheet.format?.widthMm,
       sheetHeightMm: sheet.format?.heightMm,
@@ -2179,6 +2231,7 @@ export function createStudioDrawingBookPages(response, partName, book, standards
       views: layout.placements.map((entry) => entry.view),
       tangentEdges: layout.tangentEdges,
       layoutMode: layout.layoutMode,
+      ...(layout.arrangement ? { arrangement: layout.arrangement } : {}),
       alignments: layout.alignmentEvidence,
       drawingStyle: structuredClone(layout.drawingStyle),
       drawingAnnotations: structuredClone(layout.drawingAnnotations),
@@ -2203,7 +2256,7 @@ export function createStudioDrawingBookPages(response, partName, book, standards
 export function createStudioDrawingBookPdf(response, partName, book, standards = null, annotations = null, tables = null, project = null, options = {}) {
   const result = createStudioDrawingBookPages(response, partName, book, standards, annotations, tables, project);
   return {
-    ...drawingPdfOutput(result.pages, `${partName || 'Part'} drawing set`, options.includePrintDocument),
+    ...drawingPdfOutput(result.pages, `${partName || 'Part'} drawing set`, options.includePrintDocument, options.glyphContext),
     manifest: { ...result.manifest, schema: STUDIO_DRAWING_PDF_SCHEMA },
   };
 }

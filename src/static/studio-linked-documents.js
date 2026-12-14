@@ -6,9 +6,9 @@ import {
   remapImportedIds,
   studioV5RootAssembly,
 } from './studio-v5-runtime-document.js';
-import { studioV5IdentityMatrix } from './studio-v5-assembly.js';
+import { studioV5IdentityMatrix, studioV5MultiplyMatrices, studioV5RotationMatrix } from './studio-v5-assembly.js';
 import { studioSha256BytesHex, studioSha256TextHex } from './studio-sha256.js';
-import { safeName } from './studio-linked-storage.js';
+import { safePath } from './studio-linked-storage.js';
 import { resolveStudioExternalSketchPart } from './studio-external-sketch.js';
 import { studioSheetMetalBendEdgeName, studioSheetMetalCapFaceName, studioSheetMetalSideFaceName } from './studio-sheet-metal.js';
 
@@ -52,8 +52,8 @@ function decode(bytes) {
 }
 
 function fileNameKey(name) {
-  if (!safeName(name).toLowerCase().endsWith('.dpart')) {
-    fail('BAD_LINK', '零件檔名必須是同一資料夾內的 .dpart 檔名。');
+  if (!safePath(name).toLowerCase().endsWith('.dpart')) {
+    fail('BAD_LINK', '零件連結必須指向專案內的 .dpart 檔案。');
   }
   return name.normalize('NFC').toUpperCase();
 }
@@ -253,7 +253,16 @@ function partition(document) {
 function remapBundle(bundle, ids) {
   if (!ids.size || [...ids].every(([local, target]) => local === target)) return bundle;
   const mapped = remapImportedIds(bundle, ids);
+  const resources = indexById(mapped.resources);
   for (const feature of mapped.part.features) {
+    const imported = feature.extensions?.studioImportedStep;
+    if (imported?.topologyRegistry?.schema) {
+      const reference = imported.topologyRegistry;
+      const registry = resources.get(imported.resourceId)?.extensions?.studioImportedStep?.topologyRegistry;
+      if (registry?.schema !== reference.schema || registry.version !== reference.version || registry.registryId !== reference.registryId) {
+        fail('LINK_CONFLICT', '「' + feature.name + '」的幾何資源與拓樸參照不一致，請重新選擇來源零件。');
+      }
+    }
     const sheet = feature.extensions?.sheetMetal;
     if (sheet?.kind !== 'edge-flange') continue;
     const { baseFeatureId, segmentIndex, side } = sheet;
@@ -503,7 +512,7 @@ export function resolveAssembly(manifest, files) {
   return { document, changedPartIds, manifest: { ...manifest, links } };
 }
 
-function linkedBundle(used, source, fileId, fileName, bytes) {
+export function linkedBundle(used, source, fileId, fileName, bytes) {
   const raw = localBundle(source);
   const ids = new Map();
   for (const key of bundleIds(raw)) ids.set(key, used.has(key) ? unique('id-') : key);
@@ -518,13 +527,28 @@ function linkedBundle(used, source, fileId, fileName, bytes) {
   return { bundle, link };
 }
 
-function firstOccurrence(source, fileId, fileName, bytes, position) {
+export function placementMatrix(position, angles = [0,0,0]) {
+  if (![position, angles].every(values => Array.isArray(values) && values.length === 3 && values.every(Number.isFinite))) {
+    fail('BAD_ASSEMBLY','請填入位置及旋轉角度。');
+  }
+  let transform = studioV5IdentityMatrix();
+  for (const [i, angle] of angles.entries()) {
+    if (!angle) continue;
+    const axis = [0,0,0];
+    axis[i] = 1;
+    transform = studioV5MultiplyMatrices(studioV5RotationMatrix(axis, angle),transform);
+  }
+  transform.splice(12,3,...position);
+  return transform;
+}
+
+function firstOccurrence(source, fileId, fileName, bytes, position, angles) {
   const { bundle, link } = linkedBundle(new Set(), source, fileId, fileName, bytes);
   const base = partDocument(bundle, { units: source.units, parameters: [] }, unique('project-'));
   const project = createStudioV5AssemblyFromPart(base, {
     id: unique('assembly-'), occurrenceId: unique('occurrence-'), name: bundle.part.name.slice(0, 196) + ' 組合件',
   });
-  if (position) project.assemblyDefinitions[0].occurrences[0].baseTransform.splice(12, 3, ...position);
+  if (position) project.assemblyDefinitions[0].occurrences[0].baseTransform = placementMatrix(position,angles);
   return { document: project, manifest: makeManifest(project, partition(project), [link]) };
 }
 
@@ -534,7 +558,7 @@ export function createAssembly(document, partFileId, partFileName) {
   return firstOccurrence(source, fileId, fileName, bytes);
 }
 
-export function attachParts(document, previousManifest, files, position = [0, 0, 0], pitch = 100) {
+export function attachParts(document, previousManifest, files, position = [0, 0, 0], pitch = 100, angles) {
   if (!(files instanceof Map) || !files.size) fail('INVALID_FILE', '請選擇至少一個零件檔。');
   if (!Array.isArray(position) || position.length !== 3 || ![...position, pitch].every(Number.isFinite)
       || !Number.isFinite(position[0] + pitch * (files.size - 1))) {
@@ -552,7 +576,7 @@ export function attachParts(document, previousManifest, files, position = [0, 0,
         && !document.parameters.length && !document.resources.length && !document.materials.length) {
       const [fileName, bytes] = pending.next().value;
       const { fileId, document: source } = readPart(bytes);
-      ({ document, manifest: previousManifest } = firstOccurrence(source, fileId, fileName, bytes, position));
+      ({ document, manifest: previousManifest } = firstOccurrence(source, fileId, fileName, bytes, position,angles));
       partIds.push(previousManifest.links[0].partId);
     } else {
       ({ document, manifest: previousManifest } = createAssembly(document));
@@ -584,8 +608,7 @@ export function attachParts(document, previousManifest, files, position = [0, 0,
       parts.set(link.partId, imported.bundle.part);
       byFile.set(fileId, link);
     }
-    const baseTransform = studioV5IdentityMatrix();
-    baseTransform.splice(12, 3, position[0] + pitch * partIds.length, position[1], position[2]);
+    const baseTransform = placementMatrix([position[0] + pitch * partIds.length, position[1], position[2]],angles);
     const partId = link.partId;
     const id = unique('occurrence-');
     if (used.has(id) || document.projectId === id) fail('LINK_CONFLICT', '元件實例識別碼重複。');
@@ -618,4 +641,21 @@ export function attachParts(document, previousManifest, files, position = [0, 0,
 export function attachPart(document, previousManifest, bytes, fileName, position) {
   const { partIds, ...result } = attachParts(document, previousManifest, new Map([[fileName, bytes]]), position);
   return { ...result, partId: partIds[0] };
+}
+
+export function replaceLinkedPart(document, manifest, partId, data) {
+  const current = splitAssembly(document,manifest);
+  const previous = current.manifest.links.find(link => link.partId === partId);
+  if (!previous || previous.projections?.length) fail('LINK_CONFLICT','請先確認零件與外部參照。');
+  const {fileId,document:source} = readPart(data);
+  if (current.manifest.links.some(link => link.partId !== partId && link.fileId === fileId)) fail('DUPLICATE_LINK','這份零件已經連結，請在組合件使用取代。');
+  const used = collectImportedOwnedIds(current.manifest.document);
+  for (const link of current.manifest.links) if (link !== previous) for (const [,key] of link.ids) used.add(key);
+  const {link} = linkedBundle(used,source,fileId,previous.fileName,data);
+  link.partId = partId;
+  link.ids = link.ids.map(([key,value]) => [key,key === link.sourcePartId ? partId : value]);
+  const input = new Map(current.parts.map(file=>[file.fileId,file.bytes]));
+  input.set(fileId,data);
+  current.manifest.links = current.manifest.links.map(item => item === previous ? link : item);
+  return resolveAssembly(current.manifest,input);
 }

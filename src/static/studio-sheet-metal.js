@@ -1,6 +1,6 @@
 export const STUDIO_SHEET_METAL_SCHEMA = 'partmode.sheet-metal/v1';
 export const STUDIO_SHEET_METAL_FEATURE_TYPE = 'sheet-metal-flange';
-export const STUDIO_SHEET_METAL_KINDS = Object.freeze(['base-flange', 'edge-flange', 'corner-relief', 'flat-pattern']);
+export const STUDIO_SHEET_METAL_KINDS = Object.freeze(['base-flange', 'edge-flange', 'corner-relief', 'flat-pattern', 'bend-strip']);
 export const STUDIO_SHEET_METAL_EDGE_SIDES = Object.freeze(['up', 'down']);
 export const STUDIO_SHEET_METAL_RELIEF_STYLES = Object.freeze(['rectangular', 'circular']);
 export const STUDIO_SHEET_METAL_BEND_ANGLE_DEGREES = 90;
@@ -259,6 +259,14 @@ export function isStudioSheetMetalFeature(feature) {
   return Boolean(feature && feature.type === STUDIO_SHEET_METAL_FEATURE_TYPE && feature.extensions?.sheetMetal);
 }
 
+export function studioSheetStripRecipe(featureId, strip) {
+  planSheetStrip(strip);
+  return {
+    schema: STUDIO_SHEET_METAL_SCHEMA, version: 1, featureId, kind: 'bend-strip',
+    strip: clone(strip), complianceStatus: STUDIO_SHEET_METAL_COMPLIANCE,
+  };
+}
+
 export function assertStudioSheetMetalFeature(feature, path = 'feature') {
   if (!feature || feature.type !== STUDIO_SHEET_METAL_FEATURE_TYPE) {
     throw new Error(path + ' must be a sheet-metal flange feature.');
@@ -272,6 +280,13 @@ export function assertStudioSheetMetalFeature(feature, path = 'feature') {
   if (recipe.featureId !== feature.id) throw new Error(path + ' sheet-metal recipe is detached from its feature ID.');
   if (recipe.complianceStatus !== STUDIO_SHEET_METAL_COMPLIANCE) {
     throw new Error(path + ' sheet-metal compliance evidence is invalid.');
+  }
+  if (recipe.kind === 'bend-strip') {
+    exactKeys(recipe, ['schema', 'version', 'kind', 'featureId', 'strip', 'complianceStatus'], path + '.extensions.sheetMetal');
+    if (feature.resultPolicy?.kind !== 'new-body' || !Array.isArray(feature.inputRefs) || feature.inputRefs.length) {
+      throw new Error('多段折彎必須為獨立實體。');
+    }
+    return studioSheetStripRecipe(feature.id, recipe.strip);
   }
   if (recipe.kind === 'base-flange') {
     exactKeys(recipe, [
@@ -505,6 +520,7 @@ function assertSheetMetalTableFactor(table, recipe, thickness, path, label) {
 
 export function assertStudioSheetMetalPart(part, feature, path = 'part', evaluate = (value) => Number(value)) {
   const recipe = assertStudioSheetMetalFeature(feature, path + '.feature');
+  if (recipe.kind === 'bend-strip') return { recipe, plan: planSheetStrip(recipe.strip) };
   const bendTable = studioSheetMetalBendTable(part);
   if (recipe.kind === 'base-flange') {
     const sketch = part.sketches?.find((entry) => entry.id === recipe.profileSketchId);
@@ -893,4 +909,132 @@ export function studioSheetMetalDerivedPatch(kind, patch = {}) {
       + ' fields are derived; only the name can be edited. Delete the feature and create a new one instead of changing "'
       + extra[0] + '".');
   }
+}
+
+const number = (value, low, high, name) => {
+  if (!Number.isFinite(value) || value < low || value > high) throw new Error(name + ' 需在 ' + low + ' 到 ' + high + ' 之間。');
+  return value;
+};
+
+function triples(rows, max, name) {
+  if (!Array.isArray(rows) || rows.length > max || rows.some(row => !Array.isArray(row) || row.length !== 3 || !row.every(Number.isFinite))) {
+    throw new Error(name + ' 每列須有三個數值，最多 ' + max + ' 列。');
+  }
+  return rows;
+}
+
+function factors(strip) {
+  if (!['manual', 'exact', 'interpolate'].includes(strip.mode)) throw new Error('請選擇 K 值來源。');
+  const groups = new Map();
+  for (const [t, r, k] of triples(strip.table, 64, '折彎表')) {
+    number(t, 0.05, 100, '表內厚度');
+    number(r, 0.05, 1000, '表內半徑');
+    number(k, 0.01, 1, '表內 K 值');
+    if (!groups.has(t)) groups.set(t, new Map());
+    if (groups.get(t).has(r)) throw new Error('折彎表重複列，厚度 ' + t + ' mm、內半徑 ' + r + ' mm。');
+    groups.get(t).set(r, k);
+  }
+  if (strip.mode !== 'manual' && !groups.size) throw new Error('請輸入折彎表。');
+  return (radius, index) => {
+    if (strip.mode === 'manual') return strip.k;
+    const interpolate = (map, target, read) => {
+      if (map.has(target)) return read(map.get(target));
+      const keys = [...map.keys()].sort((a, b) => a - b);
+      const i = keys.findIndex(key => key > target);
+      if (strip.mode === 'exact' || i <= 0) {
+        throw new Error('第 ' + index + ' 道折彎找不到厚度 ' + strip.thickness + ' mm、半徑 ' + radius + ' mm 對應的 K 值。請補足表格，內插不允許外推。');
+      }
+      const low = keys[i - 1], high = keys[i];
+      const f = read(map.get(low));
+      return f + (read(map.get(high)) - f) * (target - low) / (high - low);
+    };
+    return interpolate(groups, strip.thickness, row => interpolate(row, radius, value => value));
+  };
+}
+
+const move = ([x, y], a, d) => [x + Math.cos(a) * d, y + Math.sin(a) * d];
+const normal = (p, a, d) => move(p, a + Math.PI / 2, d);
+const line = (id, a2, b2) => ({ kind: 'line', id, a2, b2 });
+
+function section(base, thickness, bends) {
+  const bottom = [], top = [];
+  let angle = 0;
+  let p = [base, thickness / 2];
+  for (const [i, bend] of bends.entries()) {
+    const { radius, radians, leg } = bend;
+    const sign = Math.sign(radians);
+    const offset = sign * (radius + thickness / 2);
+    const center = normal(p, angle, offset);
+    const end = angle + radians;
+    for (const [side, entities] of [[-1, bottom], [1, top]]) {
+      const d = side * thickness / 2 - offset;
+      const at = a => normal(center, a, d);
+      const id = 'bend-' + (i + 1) + (side > 0 ? '-upper' : '-lower');
+      entities.push({ id, kind: 'arc', a2: at(angle), b2: at(end), mid2: at(angle + radians / 2), center2: center, radius: Math.abs(d) });
+      entities.push(line(id + '-leg', at(end), move(at(end), end, leg)));
+    }
+    p = move(normal(center, end, -offset), end, leg);
+    angle = end;
+  }
+  if (!bottom.length) return [];
+  return [
+    ...bottom, line('end', bottom.at(-1).b2, top.at(-1).b2),
+    ...top.reverse().map(entity => ({ ...entity, a2: entity.b2, b2: entity.a2 })),
+    line('join', top.at(-1).a2, bottom[0].a2),
+  ];
+}
+
+const polygon = points => points.map((point, index) => line('strip-' + index, point, points[(index + 1) % points.length]));
+
+export function planSheetStrip(strip) {
+  const keys = ['origin', 'width', 'length', 'stock', 'thickness', 'left', 'right', 'mode', 'k', 'table', 'bends', 'flat'];
+  if (!strip || Object.keys(strip).length !== keys.length || !keys.every(key => Object.hasOwn(strip, key))) {
+    throw new Error('多段折彎的欄位不完整。');
+  }
+  if (!Array.isArray(strip.origin) || strip.origin.length !== 3 || strip.origin.some(v => !Number.isFinite(v) || Math.abs(v) > 1e6)) throw new Error('原點無效。');
+  if (!['blank', 'base'].includes(strip.stock) || typeof strip.flat !== 'boolean') throw new Error('請選擇有效的長度和顯示模式。');
+  const { width, length, thickness: t, left, right } = strip;
+  number(width, 0.1, 10000, '寬度');
+  number(length, 0.1, 10000, '長度');
+  number(t, 0.05, 100, '板厚');
+  number(strip.k, 0.01, 1, 'K 值');
+  for (const inset of [left, right]) if (inset !== 0) number(inset, 0.05, width, '側邊退縮');
+  const span = width - left - right;
+  if (span < 0.1) throw new Error('兩側退縮後的折彎寬度不足 0.1 mm。');
+  const factor = factors(strip);
+  const bends = triples(strip.bends, 16, '折彎').map(([degrees, radius, leg], i) => {
+    number(Math.abs(degrees), 1, 180, '第 ' + (i + 1) + ' 道折彎角度絕對值');
+    number(radius, 0.05, 1000, '第 ' + (i + 1) + ' 道內半徑');
+    number(leg, 0.05, 10000, '第 ' + (i + 1) + ' 道直段長度');
+    const radians = degrees * Math.PI / 180;
+    const k = factor(radius, i + 1);
+    return { degrees, radius, leg, radians, k, allowance: (radius + k * t) * Math.abs(radians) };
+  });
+  if (!bends.length && (left || right)) throw new Error('無折彎的平板不需側邊退縮。');
+  const developed = bends.reduce((sum, bend) => sum + bend.allowance + bend.leg, 0);
+  const base = strip.stock === 'blank' ? length - developed : length;
+  if (base < 0.1) throw new Error('展開總長不足。折彎及直段共需 ' + developed.toFixed(4) + ' mm，基板須另留至少 0.1 mm。');
+  const total = base + developed;
+  const baseShape = polygon([[0, 0], [base, 0], ...(left ? [[base, left]] : []), ...(right ? [[base, width - right]] : []), [base, width], [0, width]]);
+  const outline = [[0, 0]];
+  if (left) outline.push([base, 0], [base, left]);
+  outline.push([total, left], [total, width - right]);
+  if (right) outline.push([base, width - right], [base, width]);
+  outline.push([0, width]);
+  const bendLines = [];
+  let cursor = base;
+  const at = (x, layer) => ({ layer, a: [x, left], b: [x, width - right] });
+  for (const bend of bends) {
+    bend.start = cursor;
+    bend.end = cursor + bend.allowance;
+    bend.center = cursor + bend.allowance / 2;
+    bendLines.push(at(bend.start, 'FC-BEND-TANGENT'), at(bend.end, 'FC-BEND-TANGENT'), at(bend.center, bend.degrees < 0 ? 'FC-BEND-DOWN' : 'FC-BEND-UP'));
+    cursor = bend.end + bend.leg;
+  }
+  const foldedLength = bends.reduce((sum, bend) => sum + (bend.radius + t / 2) * Math.abs(bend.radians) + bend.leg, 0);
+  const flatArea = width * base + span * developed;
+  return {
+    bends, base, span, total, flatArea, flatVolume: t * flatArea, foldedVolume: t * (width * base + span * foldedLength),
+    bendLines, baseShape, entities: polygon(outline), section: section(base, t, bends),
+  };
 }

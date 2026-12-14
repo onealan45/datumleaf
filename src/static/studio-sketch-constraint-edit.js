@@ -20,7 +20,7 @@ export const SKETCH_CONSTRAINT_EDITOR_SPECS = Object.freeze([
   spec('vertical', 'Vertical', [field('line', 'Line', ['line'])]),
   spec('parallel', 'Parallel', [field('a', 'First line', ['line']), field('b', 'Second line', ['line'])]),
   spec('perpendicular', 'Perpendicular', [field('a', 'First line', ['line']), field('b', 'Second line', ['line'])]),
-  spec('tangent', 'Tangent', [field('a', 'Line or round curve', ['line', 'circle', 'arc']), field('b', 'Circle, arc or ellipse', ['circle', 'arc', 'ellipse'])]),
+  spec('tangent', 'Tangent', [field('a', 'Line, circle, arc or ellipse', ['line', 'circle', 'arc', 'ellipse']), field('b', 'Circle, arc or ellipse', ['circle', 'arc', 'ellipse'])]),
   spec('equal', 'Equal', [field('a', 'First curve', ['line', 'circle', 'arc']), field('b', 'Second matching curve', ['line', 'circle', 'arc'])]),
   spec('concentric', 'Concentric', [field('a', 'First centered curve', ['circle', 'arc', 'ellipse']), field('b', 'Second centered curve', ['circle', 'arc', 'ellipse'])]),
   spec('midpoint', 'Midpoint', [field('point', 'Point', ['point']), field('line', 'Line', ['line'])]),

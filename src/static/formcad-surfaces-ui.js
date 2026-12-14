@@ -25,8 +25,11 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
     <label data-fc-ops="loft">連接方式<select id="fc-surface-ruled"><option value="false">平滑放樣</option><option value="true">直紋放樣</option></select></label>
     <label class="is-wide" data-fc-ops="sweep">路徑：每行 X, Y, Z（mm）<textarea id="fc-surface-path" rows="4" required>0, 0, 0\n0, 0, 50</textarea></label>
     <label class="is-wide" data-fc-ops="boundary">邊界頂點：每行 X, Y, Z（mm，依序連接並自動封閉）<textarea id="fc-surface-boundary" rows="4" required>-50, -30, 0\n50, -30, 0\n50, 30, 0\n-50, 30, 0</textarea></label>
+    <label class="is-wide" data-fc-ops="boundary">接縫連續性<select id="fc-surface-continuity"><option value="">G0 位置</option><option value="G1">直邊填面 · G1 相切</option><option value="G2">直邊填面 · G2 曲率檢查</option><option value="blend-G1">平行邊轉接 · G1 三次曲線</option><option value="blend-G2">平行邊轉接 · G2 五次曲線</option></select></label>
+    <label class="is-wide" data-fc-ops="trim extend">輪廓<select id="fc-surface-region"><option value="rectangle">矩形範圍</option><option value="polygon">自訂直線、圓弧、貝茲及內孔</option></select></label>
     <label class="is-wide" data-fc-ops="trim extend">範圍：U 起點, U 終點, V 起點, V 終點（%）<input id="fc-surface-bounds" value="25, 75, 25, 75" required></label>
-    <label class="is-wide" data-fc-ops="trim extend sew offset thicken solidify">來源曲面（Ctrl 可複選）<select id="fc-surface-sources" multiple size="5"></select></label>
+    <label class="is-wide" data-fc-ops="trim extend">每行填終點 U,V（%）。圓弧再填一個通過點，三次貝茲再填兩個控制點，以逗號分隔。先填外框，每個孔隔一空行，自動封閉。<textarea id="fc-surface-contours" rows="6" required>10,10\n90,10\n90,70\n70,90\n10,90\n\n40,40\n60,40\n60,60\n40,60</textarea></label>
+    <label class="is-wide" data-fc-ops="boundary trim extend sew offset thicken solidify">來源曲面（Ctrl 可複選）<select id="fc-surface-sources" multiple size="5"></select></label>
     <label data-fc-ops="offset thicken">帶正負號距離／厚度（mm）<input id="fc-surface-distance" value="2" required></label>
     <label data-fc-ops="boundary trim extend sew offset solidify">幾何容差（mm）<input id="fc-surface-tolerance" value="0.000001" required></label>
     <p class="is-wide" id="fc-surface-hint" role="status"></p>
@@ -36,10 +39,10 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
   const $ = id => document.getElementById(id);
   const hints = {
     plane:'建立矩形或圓形的開放曲面，只有面積，沒有實體體積。',
-    boundary:'依 3～32 個頂點建立封閉直線邊界，可不共平面。曲面須在指定容差內接合邊界；不要求與其他曲面相切。',
+    boundary:'依 3～32 個頂點建立直線邊界。G1、G2 各來源需與輪廓共用一條完整直邊。每條接縫取 9 點檢查位置和法向，G2 另檢查橫截面曲率差不大於 0.0001/mm。',
     loft:'依序連接 2～16 個封閉截面，保留兩端開口；截面皆以原點為中心。',
     sweep:'沿 2～32 個點的折線路徑掃掠截面；截面法向由路徑起始方向決定。',
-    trim:'選一個無孔的平面矩形或圓柱面區域，沿曲面的 U/V 方向裁切。0～100% 代表原範圍；25～75% 保留中間一半。',
+    trim:'沿單一曲面的 U/V 方向裁切，保留原有孔洞。0～100% 代表原範圍，25～75% 保留中間一半。可指定外框與多個內孔。',
     extend:'沿平面或圓柱面的 U/V 方向延伸，並保留原範圍。例如 -25～125% 向兩側各延伸四分之一；圓周不能超過一圈。',
     sew:'選取相接的曲面並縫合。斷開或非流形結果會拒絕建立。',
     offset:'選取一個來源曲面。正負距離決定偏移側，零距離不接受。',
@@ -62,16 +65,23 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
     const operation = $('fc-surface-operation').value;
     const advanced = advancedMode();
     dialog.querySelectorAll('[data-fc-ops]').forEach(label => {
-      const visible = !advanced && label.dataset.fcOps.split(' ').includes(operation);
+      const polygon = $('fc-surface-region').value === 'polygon';
+      const visible = !advanced && label.dataset.fcOps.split(' ').includes(operation)
+        && !(label.contains($('fc-surface-bounds')) && polygon)
+        && !(label.contains($('fc-surface-contours')) && !polygon)
+        && !(label.contains($('fc-surface-sources')) && operation === 'boundary' && !$('fc-surface-continuity').value);
       label.hidden = !visible; label.querySelectorAll('input,select,textarea').forEach(control => { control.disabled = !visible; });
     });
     $('fc-surface-advanced').hidden = !advanced;
     $('fc-surface-json').disabled = !advanced;
-    $('fc-surface-hint').textContent = hints[operation];
+    $('fc-surface-hint').textContent = operation==='boundary' && $('fc-surface-continuity').value.startsWith('blend-')
+      ? '輸入四個角點，指定兩條等長平行直邊。以一或兩片共邊曲面控制相切或曲率，兩側以曲線接合。只有一個來源時，另一端使用平行切面及零曲率。' : hints[operation];
     const selected = new Set([...$('fc-surface-sources').selectedOptions].map(option => option.value));
     $('fc-surface-sources').replaceChildren();
-    for (const body of availableSources()) {
-      const option = new Option(body.name,body.id,false,selected.has(body.id)); $('fc-surface-sources').append(option);
+    const available = availableSources();
+    for (const [index,body] of available.entries()) {
+      const duplicate = available.some(other=>other!==body && other.name===body.name);
+      const option = new Option(duplicate ? (index+1)+' · '+body.name : body.name,body.id,false,selected.has(body.id)); $('fc-surface-sources').append(option);
     }
   }
   function basicDefinition() {
@@ -83,6 +93,12 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
     else if (operation === 'boundary') {
       data.points = $('fc-surface-boundary').value.trim().split(/\n+/).map(line => row(line,3));
       data.tolerance = cell($('fc-surface-tolerance').value);
+      if ($('fc-surface-continuity').value) {
+        const selected=$('fc-surface-continuity').value;
+        data.continuity=selected.slice(-2);
+        if (selected.startsWith('blend-')) data.blend=true;
+        data.sourceBodyIds=[...$('fc-surface-sources').selectedOptions].map(option=>option.value);
+      }
     } else if (operation === 'loft') {
       data.sections = $('fc-surface-sections').value.trim().split(/\n+/).map(line => { const values = row(line,$('fc-surface-profile').value==='circle'?2:3); return section(shape(values[1],values[2]),[0,0,values[0]]); });
       data.ruled = $('fc-surface-ruled').value==='true';
@@ -95,7 +111,11 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
       else {
         data.tolerance=cell($('fc-surface-tolerance').value);
         if(operation==='offset')data.distance=cell($('fc-surface-distance').value);
-        if(['trim','extend'].includes(operation))data.bounds=row($('fc-surface-bounds').value,4).map(value=>typeof value==='number'?value/100:'('+value+')/100');
+        if(['trim','extend'].includes(operation)) {
+          const ratio = value=>typeof value==='number'?value/100:'('+value+')/100';
+          if ($('fc-surface-region').value === 'polygon') data.contours=$('fc-surface-contours').value.trim().split(/\n\s*\n/).map(ring=>ring.split('\n').map(line=>line.split(',').map(cell).map(ratio)));
+          else data.bounds=row($('fc-surface-bounds').value,4).map(ratio);
+        }
       }
     }
     return data;
@@ -117,7 +137,8 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
       && rowCell(entry.origin[2]) && (entry.profile.kind === 'circle' ? rowCell(entry.profile.radius) : rowCell(entry.profile.width) && rowCell(entry.profile.height)));
     const sources = new Set(availableSources().map(body => body.id));
     return data.sourceBodyIds.every(id => sources.has(id)) && [data.distance,data.thickness,data.tolerance].filter(value => value !== undefined).every(scalar)
-      && (!data.bounds || data.bounds.every(value => typeof value === 'number'));
+      && (!data.bounds || data.bounds.every(value => typeof value === 'number'))
+      && (!data.contours || data.contours.flat(2).every(value=>typeof value==='number'));
   }
   function populateBasic(operation, data) {
     const set = (id, value) => { $(id).value = String(value); };
@@ -131,6 +152,8 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
       set('fc-surface-normal',data.section.normal.join(', ')); set('fc-surface-xdirection',data.section.xDirection.join(', '));
     } else if (operation === 'boundary') {
       set('fc-surface-boundary',data.points.map(point=>point.join(', ')).join('\n')); set('fc-surface-tolerance',data.tolerance);
+      set('fc-surface-continuity',(data.blend?'blend-':'')+(data.continuity || ''));
+      for (const option of $('fc-surface-sources').options) option.selected = data.sourceBodyIds?.includes(option.value) || false;
     } else if (operation === 'loft') {
       set('fc-surface-profile',data.sections[0].profile.kind); set('fc-surface-ruled',data.ruled);
       set('fc-surface-sections',data.sections.map(entry => [entry.origin[2],...(entry.profile.kind === 'circle' ? [entry.profile.radius] : [entry.profile.width,entry.profile.height])].join(', ')).join('\n'));
@@ -142,7 +165,11 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
       else {
         set('fc-surface-tolerance',data.tolerance);
         if (operation === 'offset') set('fc-surface-distance',data.distance);
-        if (['trim','extend'].includes(operation)) set('fc-surface-bounds',data.bounds.map(value=>value*100).join(', '));
+        if (['trim','extend'].includes(operation)) {
+          set('fc-surface-region',data.contours?'polygon':'rectangle');
+          if (data.contours) set('fc-surface-contours',data.contours.map(ring=>ring.map(at=>at.map(v=>v*100).join(', ')).join('\n')).join('\n\n'));
+          else set('fc-surface-bounds',data.bounds.map(value=>value*100).join(', '));
+        }
       }
     }
   }
@@ -151,8 +178,10 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
     $('fc-surface-input-mode').value = basic ? 'basic' : 'advanced';
     $('fc-surface-json').value = basic ? '' : JSON.stringify(data,null,2);
     updateFields();
-    if (basic) populateBasic(operation,data);
+    if (basic) { populateBasic(operation,data); updateFields(); }
   }
+  $('fc-surface-region').addEventListener('change',updateFields);
+  $('fc-surface-continuity').addEventListener('change',updateFields);
   $('fc-surface-operation').addEventListener('change', () => {
     if (!$('fc-surface-existing').value && ['trim','extend'].includes($('fc-surface-operation').value)) $('fc-surface-bounds').value=$('fc-surface-operation').value==='trim'?'25, 75, 25, 75':'-25, 125, -25, 125';
     updateFields();

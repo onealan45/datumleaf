@@ -2,7 +2,7 @@ import { createStudioV5PartProject, prepareStudioV5Project } from './studio-proj
 import { parseStudioExpression } from './studio-expression.js';
 import { studioAdvancedMateExtension } from './studio-advanced-mates.js';
 import { studioV5MultiplyMatrices, studioV5RotationMatrix, studioV5TranslationMatrix } from './studio-v5-assembly.js';
-import { createStandardPartProject, getStandardPartCatalogSelection } from './studio-standard-parts.js';
+import { createStandardPartProject, getStandardPartCatalogSelection, STANDARD_PART_FAMILIES } from './studio-standard-parts.js';
 
 export const FORMCAD_EQUIPMENT_SOURCE = Object.freeze({
   kind: 'locally-authored-generic-geometry',
@@ -12,6 +12,27 @@ export const FORMCAD_EQUIPMENT_SOURCE = Object.freeze({
   certificationStatus: 'not-certified',
   manufacturingStatus: 'reference-envelope-requires-detail-design',
 });
+
+export const EQUIPMENT_SERIES = {
+  ...Object.fromEntries(STANDARD_PART_FAMILIES.map(family => ['generic-' + family.id, family.rows.map(row => ({
+    id: row.designation, name: row.partNumber + ' · 名目尺寸', values: family.parameterOverrides(row),
+  }))])),
+  'linear-rail': [
+    { id: 'LR15', name: 'LR15 · 15 × 11 · P40', values: { width: 15, height: 11, hole_pitch: 40, hole_dia: 4.5, counterbore_dia: 8, counterbore_depth: 4 } },
+    { id: 'LR20', name: 'LR20 · 20 × 15 · P60', values: { width: 20, height: 15, hole_pitch: 60, hole_dia: 5.5, counterbore_dia: 9.5, counterbore_depth: 5 } },
+    { id: 'LR25', name: 'LR25 · 25 × 20 · P80', values: { width: 25, height: 20, hole_pitch: 80, hole_dia: 7, counterbore_dia: 12, counterbore_depth: 7 } },
+  ],
+  'pneumatic-cylinder': [
+    { id: 'C25', name: 'C25 · Ø25 × 50', values: { bore_dia: 25, length: 90, stroke: 50, rod_dia: 10, extension: 25 } },
+    { id: 'C32', name: 'C32 · Ø32 × 100', values: { bore_dia: 32, length: 120, stroke: 100, rod_dia: 12, extension: 50 } },
+    { id: 'C50', name: 'C50 · Ø50 × 160', values: { bore_dia: 50, length: 190, stroke: 160, rod_dia: 20, extension: 80 } },
+  ],
+  bearing: [
+    { id: 'B08', name: 'B08 · Ø8 × Ø22 × 7', values: { bore_dia: 8, outer_dia: 22, width: 7 } },
+    { id: 'B12', name: 'B12 · Ø12 × Ø32 × 10', values: { bore_dia: 12, outer_dia: 32, width: 10 } },
+    { id: 'B20', name: 'B20 · Ø20 × Ø47 × 14', values: { bore_dia: 20, outer_dia: 47, width: 14 } },
+  ],
+};
 
 const material = (slug, name, densityKgM3, baseColor, metallic = 0.72) => ({
   id: 'material-formcad-' + slug, name, densityKgM3,
@@ -142,7 +163,12 @@ const FAMILY_RECORDS = [
     check: (p) => {
       if (!(Number.isInteger(p.hole_count) && p.hole_count >= 2 && p.hole_count <= 100 && p.counterbore_dia > p.hole_dia && p.counterbore_dia < p.width - 2 * p.groove_depth && p.counterbore_depth < p.height && p.groove_height < p.height * 0.65 && (p.hole_count - 1) * p.hole_pitch + p.counterbore_dia < p.length)) fail('滑軌孔數、孔距、沉孔或導槽尺寸無效。');
     },
-    extraDatums: (partId) => [datum(partId, 'axis-y-top', 'axis', [0, 0, 'height'], [0, 1, 0]), datum(partId, 'plane-y-top', 'plane', [0, 0, 'height'], [0, 1, 0])],
+    extraDatums: (partId) => [
+      datum(partId, 'axis-y-top', 'axis', [0, 0, 'height'], [0, 1, 0]),
+      datum(partId, 'plane-y-top', 'plane', [0, 0, 'height'], [0, 1, 0]),
+      datum(partId, 'mount-first', 'axis', [0, '-(hole_count-1)*hole_pitch/2', 0], [0, 0, 1]),
+      datum(partId, 'mount-last', 'axis', [0, '(hole_count-1)*hole_pitch/2', 0], [0, 0, 1]),
+    ],
     features: () => [
       extrude('含兩側導槽的完整截面', [railProfile()], 'length', '-length/2', { plane: { kind: 'base', plane: 'ZX' }, extensions: { exactSketchEntities: true } }),
       cut('等距固定通孔', [circle(0, '-(hole_count-1)*hole_pitch/2', 'hole_dia/2')], 'height', 'height', true, { pattern: { kind: 'linear', n: 'hole_count', dx: 0, dy: 'hole_pitch' } }),
@@ -155,6 +181,11 @@ const FAMILY_RECORDS = [
     id: 'pneumatic-cylinder', name: '拉桿式氣缸包絡', material: 'aluminum', preview: 'spacer',
     description: '缸身、方形端蓋、拉桿及外露活塞桿，具有行程與伸出量參數。',
     parameters: { bore_dia: 32, wall: 4, length: 120, cap_thickness: 8, cap_width: 'bore_dia+2*wall+10', tie_dia: 4, rod_dia: 12, stroke: 100, extension: 50 },
+    extraDatums: partId => [
+      datum(partId, 'cap-face', 'plane', [0, 0, 'length'], [0, 0, 1]),
+      datum(partId, 'rod-tip', 'plane', [0, 0, 'length+extension'], [0, 0, 1]),
+      datum(partId, 'tie-axis', 'axis', ['cap_width/2-5', 'cap_width/2-5', 0], [0, 0, 1]),
+    ],
     limitations: ['缸身為實心安裝包絡；不含氣室、活塞、密封件、氣口與動力學。伸出量改變外部幾何，不代表壓力或推力驗證。'],
     check: (p) => {
       if (!(p.extension >= 0 && p.extension <= p.stroke && p.cap_thickness * 2 < p.length && p.rod_dia < p.bore_dia && p.cap_width > p.bore_dia + 2 * p.wall && Math.SQRT2 * (p.cap_width / 2 - 5) - p.tie_dia / 2 > (p.bore_dia + 2 * p.wall) / 2 && p.tie_dia < 10)) fail('氣缸端蓋、拉桿、活塞桿或伸出量超出通用模型範圍。');
@@ -190,6 +221,10 @@ const FAMILY_RECORDS = [
     id: 'bearing', name: '軸承安裝包絡', material: 'steel', preview: 'ring',
     description: '以內徑、外徑與寬度定義的通用軸承介面。',
     parameters: { outer_dia: 32, bore_dia: 12, width: 10 },
+    extraDatums: partId => [
+      datum(partId, 'bearing-center', 'plane', [0, 0, 'width/2'], [0, 0, 1]),
+      datum(partId, 'bearing-end', 'plane', [0, 0, 'width'], [0, 0, 1]),
+    ],
     limitations: ['環形包絡未建模滾珠、保持架、密封與滾道；不能據此計算額定負載或壽命。'],
     check: (p) => { if (!(p.outer_dia > p.bore_dia)) fail('軸承外徑必須大於內徑。'); },
     features: () => [extrude('外圈包絡', [circle(0, 0, 'outer_dia/2')], 'width'), cut('軸孔', [circle(0, 0, 'bore_dia/2')], 'width', 'width')],
@@ -241,15 +276,54 @@ const FAMILY_RECORDS = [
   },
 ];
 
-export const FORMCAD_EQUIPMENT_FAMILIES = Object.freeze(FAMILY_RECORDS.map((family) => Object.freeze({
+const FASTENER_RECORDS = [
+  {
+    id: 'generic-iso4017-hex-screw', name: '可調六角頭螺栓',
+    check: p => { if (!(p.head_across_flats > p.thread_major && p.coarse_pitch < p.thread_major)) fail('螺栓頭部或牙距無效。'); },
+    features: () => [
+      extrude('螺桿包絡', [circle(0, 0, 'thread_major/2')], 'length'),
+      extrude('六角頭', [hexagon('head_across_flats')], 'head_height', 'length'),
+    ],
+    volume: p => Math.PI / 4 * p.thread_major ** 2 * p.length + Math.sqrt(3) / 2 * p.head_across_flats ** 2 * p.head_height,
+    seat: 'length',
+  },
+  {
+    id: 'generic-iso4032-hex-nut', name: '可調六角螺帽',
+    check: p => { if (!(p.across_flats > p.thread_major && p.coarse_pitch < p.thread_major)) fail('螺帽孔徑或牙距無效。'); },
+    features: () => [
+      extrude('六角螺帽', [hexagon('across_flats')], 'height'),
+      cut('螺紋孔包絡', [circle(0, 0, 'thread_major/2')], 'height', 'height'),
+    ],
+    volume: p => (Math.sqrt(3) / 2 * p.across_flats ** 2 - Math.PI / 4 * p.thread_major ** 2) * p.height,
+    seat: 'height',
+  },
+  {
+    id: 'generic-iso7089-plain-washer', name: '可調平墊圈',
+    check: p => { if (!(p.outside_diameter > p.bore_diameter)) fail('墊圈外徑必須大於孔徑。'); },
+    features: () => [
+      extrude('墊圈外形', [circle(0, 0, 'outside_diameter/2')], 'thickness'),
+      cut('墊圈內孔', [circle(0, 0, 'bore_diameter/2')], 'thickness', 'thickness'),
+    ],
+    volume: p => Math.PI / 4 * (p.outside_diameter ** 2 - p.bore_diameter ** 2) * p.thickness,
+    seat: 'thickness',
+  },
+].map(record => ({
+  ...record, material: 'steel', description: '可調尺寸與安裝面，採用通用鋼材密度。', parameters: EQUIPMENT_SERIES[record.id][0].values,
+  limitations: ['此為通用名目包絡，未含實體螺紋與公差，請核對採購規格。'],
+  extraDatums: partId => [datum(partId, 'seat-face', 'plane', [0, 0, record.seat], [0, 0, 1])],
+}));
+
+const catalogRecord = family => Object.freeze({
   id: family.id, name: family.name, description: family.description,
   parameters: Object.freeze({ ...family.parameters }), material: family.material,
   limitations: Object.freeze([...family.limitations]), source: FORMCAD_EQUIPMENT_SOURCE,
   exampleEdit: Object.freeze({ ...family.edit }),
-})));
+});
+export const FORMCAD_EQUIPMENT_FAMILIES = Object.freeze(FAMILY_RECORDS.map(catalogRecord));
+export const ASSEMBLY_EQUIPMENT = Object.freeze([...FORMCAD_EQUIPMENT_FAMILIES, ...FASTENER_RECORDS.map(catalogRecord)]);
 
 function familyFor(id) {
-  const family = FAMILY_RECORDS.find((entry) => entry.id === id);
+  const family = FAMILY_RECORDS.find((entry) => entry.id === id) || FASTENER_RECORDS.find(entry => entry.id === id);
   if (!family) fail('未知設備元件類型：' + id);
   return family;
 }
@@ -328,6 +402,46 @@ export function updateEquipmentParameters(project, partId, patch) {
   }
   checkedValues(family, Object.fromEntries(part.parameters.map((parameter) => [parameter.name, parameter.value])));
   return prepareStudioV5Project(candidate);
+}
+
+export function setEquipmentIdentity(input, partId, { series, model, source, version, mounting, partNumber }) {
+  const project = structuredClone(input);
+  const part = project.partDefinitions.find(item => item.id === partId);
+  const family = familyFor(part?.extensions?.formcadEquipment?.familyId);
+  if (!partNumber || project.partDefinitions.some(item => item.id !== partId && item.metadata?.partNumber === partNumber)) {
+    fail('請使用唯一料號。 / Use a unique part number.');
+  }
+  const specification = EQUIPMENT_SERIES[family.id]?.find(item => item.id === series);
+  if (series && !specification) fail('未知規格。 / Unknown specification.');
+  if (specification && Object.entries(specification.values).some(([key, value]) => part.parameters.find(item => item.name === key)?.value !== value)) {
+    fail('參數與系列不一致，請選擇自訂尺寸。 / Dimensions differ from the selected series.');
+  }
+  if ([model, source, version].some(Boolean) && ![model, source, version].every(Boolean)) {
+    fail('填寫原廠型號時需一併填寫來源和版本。 / Provide the model, source and revision together.');
+  }
+  const properties = { ...part.metadata.properties };
+  const refs = part.referenceGeometry.map(item => item.name);
+  if (mounting && !refs.includes(mounting)) fail('安裝參照不存在。 / Unknown mounting datum.');
+  const info = { series: series || 'custom', model, source: source || FORMCAD_EQUIPMENT_SOURCE.title,
+    version: version || String(FORMCAD_EQUIPMENT_SOURCE.version), mounting: mounting || refs[0] };
+  Object.assign(properties, { '設備規格': info.series, '資料來源': info.source, '資料版本': info.version, '安裝參照': info.mounting });
+  Object.assign(part.metadata, { properties, partNumber, manufacturerModel: model || '', classification: model ? '使用者提供型號，幾何待核對' : '通用參考件' });
+  part.extensions.formcadEquipment.selection = info;
+  return prepareStudioV5Project(project);
+}
+
+export function changeEquipmentSeries(project, partId, selection) {
+  const part = project.partDefinitions.find(item => item.id === partId);
+  const familyId = part?.extensions?.formcadEquipment?.familyId;
+  const spec = EQUIPMENT_SERIES[familyId]?.find(item => item.id === selection.series);
+  if (!spec) fail('未知規格。 / Unknown specification.');
+  for (const assembly of project.assemblyDefinitions) for (const occurrence of assembly.occurrences) {
+    if (occurrence.definition.partId === partId && Object.keys(occurrence.parameterOverrides || {}).length) {
+      fail('請先移除實例參數覆寫或建立獨立副本。 / Clear occurrence overrides or make an independent copy first.');
+    }
+  }
+  const candidate = updateEquipmentParameters(project, partId, spec.values);
+  return setEquipmentIdentity(candidate, partId, selection);
 }
 
 export function equipmentAnalyticVolume(familyId, parameters = {}) {

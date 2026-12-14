@@ -91,7 +91,7 @@ async function addMeasurement(kind, name, predicate) {
   await page.waitForFunction(() => !document.getElementById('bw-v5-command').open || Boolean(document.getElementById('bw-v5-command-error').textContent));
   assert.equal(await page.locator('#bw-v5-command-error').textContent(), ''); await settled(before.revision);
 }
-function assertCanonicalReadouts(result, units) {
+function assertCanonicalReadouts(result, units, chinese) {
   const oracle = PROJECT_UNITS_ORACLE[scope], aggregate = result.aggregate;
   near(aggregate.volumeMm3, oracle.volumeMm3, 'Exact aggregate volume'); near(aggregate.surfaceAreaMm2, oracle.surfaceAreaMm2, 'Exact aggregate area');
   near(aggregate.massKg, oracle.massKg, 'Exact mass', 1e-10);
@@ -103,15 +103,16 @@ function assertCanonicalReadouts(result, units) {
   coordinates.value.forEach((value, index) => near(value, [-10, -5, 8][index], 'Exact coordinates remain mm'));
   const factor = units === 'in' ? 25.4 : 1, digits = units === 'in' ? 6 : 3;
   const text = (value, exponent = 1) => (value / factor ** exponent).toFixed(digits);
-  return { volume: 'Volume: ' + text(oracle.volumeMm3, 3) + ' ' + units + '³',
-    area: 'Surface area: ' + text(oracle.surfaceAreaMm2, 2) + ' ' + units + '²',
-    mass: 'Mass: ' + oracle.massKg.toFixed(6) + ' kg',
-    center: 'Center of mass: ' + oracle.centerMm.map(value => text(value)).join(', ') + ' ' + units,
+  return { volume: (chinese ? '體積 · ' : 'Volume: ') + text(oracle.volumeMm3, 3) + ' ' + units + '³',
+    area: (chinese ? '表面積 · ' : 'Surface area: ') + text(oracle.surfaceAreaMm2, 2) + ' ' + units + '²',
+    mass: (chinese ? '質量 · ' : 'Mass: ') + oracle.massKg.toFixed(6) + ' kg',
+    center: (chinese ? '重心 · ' : 'Center of mass: ') + oracle.centerMm.map(value => text(value)).join(', ') + ' ' + units,
     length: 'Unit length: ' + text(8) + ' ' + units,
     coordinates: 'Unit coordinates: ' + [-10, -5, 8].map(value => text(value)).join(' × ') + ' ' + units };
 }
 async function verifyVisible(result, units) {
-  const expected = assertCanonicalReadouts(result, units), visible = await page.locator('#bw-context').innerText();
+  const expected = assertCanonicalReadouts(result, units, (await page.locator('html').getAttribute('lang')) !== 'en');
+  const visible = await page.locator('#bw-context').innerText();
   for (const text of Object.values(expected)) assert(visible.includes(text), 'Missing converted readout: ' + text + '\n' + visible);
   assert.equal(await page.locator('#bw-project-units').inputValue(), units);
   assert.match(await page.locator('#bw-project-input-units').textContent(), /mm.*°/);

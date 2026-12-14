@@ -57,7 +57,7 @@ const POINT_RELATION_MEMBER_KINDS = new Set(['point']);
 const LINE_RELATION_MEMBER_KINDS = new Set(['line']);
 const ROUND_RELATION_MEMBER_KINDS = new Set(['circle', 'arc']);
 const CENTERED_RELATION_MEMBER_KINDS = new Set(['circle', 'arc', 'ellipse']);
-const TANGENT_RELATION_MEMBER_KINDS = new Set(['line', 'circle', 'arc']);
+const TANGENT_RELATION_MEMBER_KINDS = new Set(['line', ...CENTERED_RELATION_MEMBER_KINDS]);
 const EQUAL_RELATION_MEMBER_KINDS = new Set(['line', 'circle', 'arc']);
 const RELATION_REFERENCE_KINDS = Object.freeze({
   coincident: { a: POINT_RELATION_MEMBER_KINDS, b: POINT_RELATION_MEMBER_KINDS },

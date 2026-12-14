@@ -250,7 +250,7 @@ export function inferLinePlacement(options) {
 }
 
 export function constrainedLineChain({ sketch = {}, points, closed = true, construction = false,
-  idPrefix = 'sk', snapRadiusMm = DEFAULTS.snapRadiusMm }) {
+  idPrefix = 'sk', snapRadiusMm = DEFAULTS.snapRadiusMm, autoConstraints = true }) {
   if (!Array.isArray(points) || points.length < (closed ? 3 : 2)
     || points.some(point => !Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite))) return null;
   const working = { entities: [...(sketch.entities || [])], constraints: [] };
@@ -266,12 +266,14 @@ export function constrainedLineChain({ sketch = {}, points, closed = true, const
   for (let index = 0; index < points.length + (closed ? 1 : 0); index++) {
     const isClose = closed && index === points.length;
     const raw = isClose ? points[0] : points[index];
-    const placement = inferLinePlacement({ sketch: working, fromPointId: previousId, at: raw, snapRadiusMm });
+    const placement = autoConstraints
+      ? inferLinePlacement({ sketch: working, fromPointId: previousId, at: raw, snapRadiusMm })
+      : { at: raw, coincidentWith: nearestPoint(raw, working.entities, 1e-9)?.pointId, constraints: [] };
     let pointId = placement.coincidentWith;
     if (isClose && !pointId) pointId = pointIds[0];
     if (!pointId) {
       pointId = nextId('p');
-      const point = { id: pointId, kind: 'point', at: [...placement.at], ...(!hasFixed && index === 0 ? { fixed: true } : {}) };
+      const point = { id: pointId, kind: 'point', at: [...placement.at], ...(autoConstraints && !hasFixed && index === 0 ? { fixed: true } : {}) };
       working.entities.push(point); entities.push(point);
       for (const landed of placement.pointConstraints || []) constraints.push(landed.kind === 'pointOnLine'
         ? { kind: 'pointOnLine', point: pointId, line: landed.line }

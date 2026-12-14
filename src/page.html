@@ -137,6 +137,7 @@
               <button type="button" class="wsr-btn is-compact" data-feat="shell" aria-pressed="false" data-icon="shell">Shell body</button>
               <button type="button" class="wsr-btn is-compact" data-v5-command="split" data-icon="cut">Split body</button>
               <button type="button" class="wsr-btn is-compact" id="bw-direct-push-pull-open" data-direct-edit-command="push-pull" title="Move one persistent planar face by an exact signed distance" data-icon="direct-push-pull">Direct Push/Pull</button>
+              <button type="button" class="wsr-btn is-compact" id="bw-offset-face-open" data-direct-edit-command="offset-face" title="以法向距離調整圓柱、圓錐或球面" data-icon="direct-push-pull">曲面推拉</button>
               <button type="button" class="wsr-btn is-compact" id="bw-change-radius-open" data-direct-edit-command="change-radius" title="Change the exact radius of a complete cylindrical hole between planar ends" data-icon="change-radius">Change Radius</button>
               <button type="button" class="wsr-btn is-compact" id="bw-replace-face-open" data-direct-edit-command="replace-face" title="Replace one persistent planar face with a parallel face from another body" data-icon="replace-face">Replace Face</button>
               <button type="button" class="wsr-btn is-compact" id="bw-delete-face-open" data-direct-edit-command="delete-face" title="Delete one persistent planar face and patch to a parallel face on the same body" data-icon="delete-face">Delete Face</button>
@@ -238,6 +239,7 @@
           </div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-assembly" role="tabpanel" data-workspace-panel="assembly" hidden>
+          <button type="button" class="wsr-btn is-large" id="bw-feed" data-icon="move">Synchronized feed</button>
           <div class="ws-group">
             <span class="wsg-title">Structure</span>
             <div class="wsg-tools wsg-stack">
@@ -397,6 +399,7 @@
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-dxf" data-icon="dxf">DXF</button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-export-pdf-open" data-icon="pdf">PDF / Print</button>
               <button type="button" class="wsr-btn is-large" id="bw-drawing-cut-list-open" title="Author an associative structural-member or body-axis cut list" data-icon="cut-list">Cut list</button>
+              <button type="button" class="wsr-btn is-large" id="bw-overview-open" title="Assembly sheet" data-icon="cut-list">Assembly sheet</button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-save-file" data-icon="save">Project file</button>
             </div>
           </div>
@@ -629,6 +632,9 @@
               <span class="sk-op">
                 <label id="bw-sk-h-row">Height <input type="text" inputmode="decimal" id="bw-sk-op-h" value="20" /> mm</label>
                 <label id="bw-sk-through-row"><input type="checkbox" id="bw-sk-through" /> through all</label>
+                <label id="bw-sk-tip-row" hidden>孔底<select id="bw-sk-tip" aria-label="孔底形式"><option value="flat">平底</option><option value="angle">鑽尖頂角 °</option><option value="depth">鑽尖深度 mm</option></select></label>
+                <label id="bw-sk-tip-value-row" hidden><input id="bw-sk-tip-value" type="number" min="0.000001" step="any" value="118" aria-label="鑽尖角度或深度" /><span id="bw-sk-tip-readout"></span></label>
+                <button type="button" id="bw-sk-coordinates">Profile points</button>
                 <button type="button" id="bw-sk-options" aria-expanded="false" aria-controls="bw-sk-pat-row bw-sk-result-row">More options</button>
                 <span id="bw-sk-pat-row" hidden>
                   <label>Pattern <select id="bw-sk-pat">
@@ -661,6 +667,8 @@
             <canvas id="bw-sketch-canvas" tabindex="0" aria-label="2D sketch canvas"></canvas>
             <div class="sk-bottom">
               <span id="bw-sk-dof" class="sk-dof" hidden></span>
+              <label id="bw-sk-auto-row" hidden><input type="checkbox" id="bw-sk-auto" checked /><span id="bw-sk-auto-label">自動畫線約束</span></label>
+              <span id="bw-sk-profile-status" role="status" hidden></span>
               <span id="bw-sk-hint" class="sk-note"></span>
               <span id="bw-sk-dims"></span>
             </div>
@@ -924,6 +932,7 @@
             <label class="is-wide" id="bw-direct-edit-replacement-body-row" hidden>Replacement body<select id="bw-direct-edit-replacement-body" name="replacementBodyId" data-direct-edit-field="replacement-body"></select></label>
             <label class="is-wide" id="bw-direct-edit-replacement-face-row" hidden>Replacement planar face<select id="bw-direct-edit-replacement-face" name="replacementFace" data-direct-edit-field="replacement-face"></select></label>
             <label class="is-wide" id="bw-direct-edit-patch-face-row" hidden>Patch-to planar face<select id="bw-direct-edit-patch-face" name="patchFace" data-direct-edit-field="patch-face"></select></label>
+            <p class="is-wide" id="bw-direct-edit-affected" role="status"></p>
             <p class="is-wide" id="bw-direct-edit-description">Choose a persistently named planar face. The document remains unchanged until Apply succeeds.</p>
           </div>
           <p id="bw-direct-edit-error" class="ws-v5-command-error" role="alert"></p>
@@ -1021,7 +1030,8 @@
               <label>Name<input id="bw-sketch-external-name" maxlength="200" value="External mounting holes" /></label>
               <label>Local plane<select id="bw-sketch-external-plane"><option value="XY">XY</option><option value="YZ">YZ</option><option value="ZX">ZX</option></select></label>
               <label>Plane offset (mm)<input id="bw-sketch-external-z" type="number" step="any" value="0" /></label>
-              <p class="is-wide">Source and target planes must be parallel. Detach keeps the current circles and removes the link.</p>
+              <label class="is-wide"><input id="bw-sketch-external-ellipse" type="checkbox" /> 允許斜面圓孔正投影為橢圓 / Project tilted circles as ellipses</label>
+              <p class="is-wide" id="bw-sketch-external-plane-help">Parallel planes produce circles. Enable ellipse projection for tilted planes. Edge-on projections are unavailable.</p>
               <div class="ws-sketch-reuse-actions is-wide">
                 <button type="button" id="bw-sketch-external-create">Create projection</button>
                 <button type="button" id="bw-sketch-external-update">Update link</button>
@@ -1410,6 +1420,8 @@
               <select id="bw-drawing-sheet-template">
                 <option value="iso-a4-landscape">ISO A4 landscape</option><option value="iso-a3-landscape">ISO A3 landscape</option>
                 <option value="iso-a2-landscape">ISO A2 landscape</option><option value="iso-a1-landscape">ISO A1 landscape</option><option value="iso-a0-landscape">ISO A0 landscape</option><option value="ansi-a-landscape">ANSI A landscape</option>
+                <option value="iso-a4-portrait">ISO A4 portrait</option><option value="iso-a3-portrait">ISO A3 portrait</option>
+                <option value="iso-a2-portrait">ISO A2 portrait</option><option value="iso-a1-portrait">ISO A1 portrait</option><option value="iso-a0-portrait">ISO A0 portrait</option>
                 <option value="ansi-b-landscape">ANSI B landscape</option><option value="din-a4-landscape">DIN A4 landscape</option>
                 <option value="din-a3-landscape">DIN A3 landscape</option><option value="custom">Custom size</option>
               </select>
@@ -1554,13 +1566,34 @@
               </select>
             </label>
             <p class="sk-note">An explicit scale that cannot fit the current drawing is rejected instead of silently shrinking the model.</p>
+            <fieldset id="bw-drawing-layout" disabled>
+              <legend>Sheet layout</legend>
+              <label><input type="checkbox" id="bw-drawing-arrange"> Arrange views, labels and tables automatically</label>
+              <label id="bw-drawing-locks-field" hidden>Keep these positions <select id="bw-drawing-locks" size="4" multiple></select></label>
+              <p class="sk-note">Apply sheet to save the layout. Ctrl-click to lock multiple positions. Uncheck automatic layout to restore authored coordinates.</p>
+            </fieldset>
             <div class="ws-tour-actions"><button type="button" id="bw-drawing-sheet-apply">Apply sheet</button><button type="button" id="bw-drawing-sheet-up">Move up</button><button type="button" id="bw-drawing-sheet-down">Move down</button><button type="button" id="bw-drawing-sheet-delete">Delete sheet</button></div>
             <p id="bw-drawing-pdf-output-status" class="sk-note" role="status" hidden></p>
-            <p id="bw-drawing-pdf-output-error" class="ws-v5-command-error" role="alert" hidden></p>
-            <div class="ws-tour-actions ws-drawing-output-actions"><button type="button" class="ws-primary" id="bw-drawing-pdf-download">Download PDF</button><button type="button" id="bw-drawing-pdf-print">Print</button><button type="button" id="bw-drawing-svg-download" disabled>Download active sheet SVG</button><button type="button" id="bw-drawing-dxf-download" disabled>Download active sheet DXF</button></div>
+            <p id="bw-drawing-pdf-output-error" class="ws-v5-command-error" style="flex:none;overflow-wrap:anywhere" role="alert" hidden></p>
+            <details id="bw-drawing-font-settings">
+              <summary>Local font for searchable PDF</summary>
+              <p class="sk-note">Uses installed Noto or Source Han fonts. Choose a TTF or OTF licensed for document embedding if needed. Only the used glyphs go into the PDF. The font stays on this device.</p>
+              <label>Optional font file<input id="bw-drawing-font-file" type="file" accept=".ttf,.otf"></label>
+              <button type="button" id="bw-drawing-font-reset">Use installed fonts</button>
+            </details>
+            <div class="ws-tour-actions ws-drawing-output-actions"><button type="button" class="ws-primary" id="bw-drawing-searchable-pdf">Searchable PDF</button><button type="button" id="bw-drawing-pdf-download">PDF (WinAnsi)</button><button type="button" id="bw-drawing-pdf-print">Print</button><button type="button" id="bw-drawing-svg-download" disabled>Download active sheet SVG</button><button type="button" id="bw-drawing-dxf-download" disabled>Download active sheet DXF</button></div>
           </div>
           <section class="ws-drawing-workspace-preview" aria-label="Active drawing sheet preview">
-            <div class="ws-drawing-preview-toolbar"><button type="button" id="bw-drawing-preview-refresh">Refresh exact preview</button><span id="bw-drawing-preview-status" role="status">Generate a preview to inspect the current sheet.</span></div>
+            <div class="ws-drawing-preview-toolbar"><button type="button" id="bw-drawing-preview-refresh">Refresh exact preview</button>
+              <select id="bw-drawing-jump" aria-label="Jump to drawing controls" style="padding:7px 9px;background:#101b26;color:#e8f3ff;border:1px solid #526375;border-radius:3px;font:inherit">
+                <option value="">Go to…</option><option value="bw-drawing-book-initialize">Sheet setup</option><option value="bw-drawing-view-select">Projection views</option>
+                <option value="bw-drawing-derived-view-select">Sections and details</option><option value="bw-drawing-annotation">Annotations</option>
+                <option value="bw-drawing-associative-dimension">Dimensions</option><option value="bw-drawing-gdt">GD&amp;T</option>
+                <option value="bw-drawing-model-dimension">Model dimensions</option><option value="bw-drawing-symbol">Symbols</option>
+                <option value="bw-drawing-table">Tables</option><option value="bw-drawing-pdf-scale">Scale and layout</option>
+                <option value="bw-drawing-searchable-pdf">Download or print</option>
+              </select>
+              <span id="bw-drawing-preview-status" role="status">Generate a preview to inspect the current sheet.</span></div>
             <div class="ws-drawing-preview-paper"><img id="bw-drawing-preview-image" alt="Exact active drawing sheet" hidden /></div>
           </section>
           </div>

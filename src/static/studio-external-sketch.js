@@ -57,12 +57,18 @@ export function resolveStudioExternalSketchPart(project, partId) {
     const targetFrame = frame(sketch.plane);
     const sourceNormal = studioV5TransformVector(sourceLeaf.transform, sourceFrame[2]);
     const targetNormal = studioV5TransformVector(targetTransform, targetFrame[2]);
-    if (Math.abs(Math.abs(dot(sourceNormal, targetNormal)) - 1) > 1e-9) {
+    const cosine = Math.min(1, Math.abs(dot(sourceNormal, targetNormal)));
+    const tilted = 1 - cosine > 1e-9;
+    if (tilted && !reference.projectEllipse) {
       fail('EXTERNAL_REFERENCE_NONPARALLEL', 'Circular hole projection requires parallel source and target sketch planes; an oblique circle would be an ellipse.');
     }
+    if (cosine < 1e-6) fail('EXTERNAL_REFERENCE_DEGENERATE', '來源平面近乎垂直，投影無法形成封閉橢圓。 / Projection is edge-on.');
     const sourceZ = evaluate(sourceSketch.z ?? 0);
     const targetZ = evaluateStudioV5Expression(sketch.z ?? 0, targetValues);
     const inverse = studioV5RigidInverse(targetTransform);
+    const normal = studioV5TransformVector(inverse, sourceNormal);
+    const nx = dot(normal, targetFrame[0]), ny = dot(normal, targetFrame[1]);
+    const normalLength = Math.hypot(nx, ny);
     const entities = [];
     const constraints = [];
     const circles = [];
@@ -78,9 +84,21 @@ export function resolveStudioExternalSketchPart(project, partId) {
       if (at.some((value) => !Number.isFinite(value) || Math.abs(value) > 1_000_000)) fail('EXTERNAL_REFERENCE_RANGE', 'Projected hole coordinates exceed the bounded modeling range.');
       const pointId = memberId(sketch.id, entityId, 'center');
       const circleId = memberId(sketch.id, entityId, 'circle');
-      entities.push({ id: pointId, kind: 'point', at, fixed: true }, { id: circleId, kind: 'circle', center: pointId, r: circle.radius });
-      constraints.push({ id: memberId(sketch.id, entityId, 'radius'), kind: 'radius', circle: circleId, value: circle.radius });
-      circles.push({ sourceEntityId: entityId, entityId: circleId, center: at, radius: circle.radius, projectionDistance: dot(localPoint, targetFrame[2]) - targetZ });
+      entities.push({ id: pointId, kind: 'point', at, fixed: true });
+      const evidence = { sourceEntityId: entityId, entityId: circleId, center: at, radius: circle.radius, projectionDistance: dot(localPoint, targetFrame[2]) - targetZ };
+      if (tilted) {
+        const a = memberId(sketch.id, entityId, 'major'), b = memberId(sketch.id, entityId, 'minor');
+        const r = circle.radius / normalLength;
+        if (!(circle.radius * cosine > 1e-6 && Number.isFinite(r))) fail('EXTERNAL_REFERENCE_DEGENERATE', 'Projected minor radius is too small.');
+        entities.push({ id: a, kind: 'point', fixed: true, at: [at[0] + ny * r, at[1] - nx * r] },
+          { id: b, kind: 'point', fixed: true, at: [at[0] + nx * r * cosine, at[1] + ny * r * cosine] },
+          { id: circleId, kind: 'ellipse', center: pointId, a, b });
+        evidence.minorRadius = circle.radius * cosine;
+      } else {
+        entities.push({ id: circleId, kind: 'circle', center: pointId, r: circle.radius });
+        constraints.push({ id: memberId(sketch.id, entityId, 'radius'), kind: 'radius', circle: circleId, value: circle.radius });
+      }
+      circles.push(evidence);
     }
     sketch.constrained = { entities, constraints, blockInstances: [], relations: [] };
     delete sketch.extensions.externalProjection;

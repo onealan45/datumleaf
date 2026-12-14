@@ -195,7 +195,10 @@ async function verifyProperties(oracle) {
   near(result.aggregate.volumeMm3, oracle.volume, 'Aggregate volume'); near(result.aggregate.massKg, oracle.mass, 'Aggregate mass');
   assert(property.health.valid && property.health.brepValid && !property.health.recoveredLastValid);
   const visible = await page.locator('#bw-context').textContent();
-  for (const label of ['Volume:', 'Surface area:', 'Mass:', 'Center of mass:', 'B-rep health:']) assert(visible.includes(label));
+  const labels = (await page.locator('html').getAttribute('lang')) === 'en'
+    ? ['Volume:', 'Surface area:', 'Mass:', 'Center of mass:', 'B-rep health:']
+    : ['體積 · ', '表面積 · ', '質量 · ', '重心 · ', '幾何有效性 · '];
+  for (const label of labels) assert(visible.includes(label));
   assert(visible.includes(oracle.mass.toFixed(6) + ' kg'));
   return { property, aggregate: result.aggregate, visible };
 }
@@ -237,10 +240,11 @@ try {
   await page.locator('#bw-v5-command-apply').click();
   await page.waitForFunction(() => document.getElementById('bw-v5-command-error').textContent.length > 0);
   const missingMessage = await page.locator('#bw-v5-command-error').textContent();
-  assert.match(missingMessage, /reference/i); assert.equal((await documentState()).canonicalHash, beforeInvalid.canonicalHash);
+  const english = (await page.locator('html').getAttribute('lang')) === 'en';
+  assert.match(missingMessage, english ? /reference/i : /有效的量測參照/); assert.equal((await documentState()).canonicalHash, beforeInvalid.canonicalHash);
   await chooseReference(0, topCorner, 'Distance start'); await chooseReference(1, topCorner, 'Duplicate endpoint');
   await page.locator('#bw-v5-command-apply').click();
-  const duplicateMessage = await page.locator('#bw-v5-command-error').textContent(); assert.match(duplicateMessage, /distinct/i);
+  const duplicateMessage = await page.locator('#bw-v5-command-error').textContent(); assert.match(duplicateMessage, english ? /distinct/i : /不同的量測參照/);
   assert.equal((await documentState()).canonicalHash, beforeInvalid.canonicalHash);
   const endpoints = [await chooseReference(0, topCorner, 'Distance start'), await chooseReference(1, bottomCorner, 'Distance end')];
   await finishMeasurement('Exact point distance', 'point-distance', endpoints);

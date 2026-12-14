@@ -1,6 +1,6 @@
 {
   "name": "datumleaf-offline",
-  "version": "0.1.0-engineering.5",
+  "version": "0.1.0-engineering.6",
   "private": true,
   "description": "Single-file offline mechanical CAD with editable parts and linked assemblies",
   "license": "AGPL-3.0-only",

@@ -83,6 +83,8 @@ try {
   await click('[data-assembly-command=create]');
   await page.locator('[name=occurrenceName]').fill('Open');
   await click('#bw-v5-command-apply');
+  await page.locator('#bw-v5-command').waitFor({state:'hidden'});
+  await page.waitForFunction(() => JSON.parse(window.__bwStudio.docJson()).rootDocument.kind === 'assembly');
   await ready();
   await click('[data-occurrence-action=select]');
   await inspect('assembly', 1280, 720);

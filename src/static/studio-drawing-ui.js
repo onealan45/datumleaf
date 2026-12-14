@@ -1,0 +1,382 @@
+const translations = new Map(Object.entries({
+  "Drawing output": "工程圖輸出",
+  "Drawing sheets and print": "工程圖與列印",
+  "Model": "模型",
+  "Drawing": "工程圖",
+  "Create sheets and annotations here, then preview the exact active sheet. A project without a drawing set exports one A4 sheet.": "建立圖紙與標註後可預覽目前的精確投影。未建立圖紙集時，預設輸出單張 A4。",
+  "Assembly drawing pose": "組合件出圖姿態",
+  "Pose": "姿態",
+  "Assembled": "組立狀態",
+  "Applies to every sheet in this drawing set. Choose a saved exploded view from Assembly → Explode. Model positions, mates and engineering measurements keep the assembled geometry.": "姿態套用至整份圖紙集。可選擇在「組合件」中儲存的爆炸檢視。模型位置、配合與工程量測維持組立狀態。",
+  "Named projection views": "自訂投影視圖",
+  "Saved view": "已儲存的視圖",
+  "New named view": "新增自訂視圖",
+  "Name": "名稱",
+  "Direction X,Y,Z": "投影方向 X,Y,Z",
+  "Sheet X-axis X,Y,Z": "圖紙 X 軸方向 X,Y,Z",
+  "Add named view": "加入自訂視圖",
+  "Update": "更新",
+  "Delete": "刪除",
+  "Advanced · derived drawing views": "進階衍生視圖",
+  "Part documents can create persistent section, detail, auxiliary, crop, and break views from a standard or named projection. Cutting planes use one line per plane:": "可由標準或自訂投影建立剖面、局部放大、輔助、裁切與斷裂視圖。每行輸入一個剖切平面。",
+  "origin X,Y,Z | normal X,Y,Z | sheet X-axis X,Y,Z | positive or negative": "原點 X,Y,Z | 法向量 X,Y,Z | 圖紙 X 軸 X,Y,Z | positive 或 negative",
+  "Saved derived view": "已儲存的衍生視圖",
+  "New derived view": "新增衍生視圖",
+  "Kind": "種類",
+  "Full section": "全剖視圖",
+  "Half section": "半剖視圖",
+  "Aligned section": "旋轉剖視圖",
+  "Broken-out section": "局部剖視圖",
+  "Detail": "局部放大視圖",
+  "Auxiliary": "輔助視圖",
+  "Crop": "裁切視圖",
+  "Break": "斷裂視圖",
+  "Source projection": "來源投影",
+  "Cutting planes": "剖切平面",
+  "Hatch angle °": "剖面線角度 °",
+  "Split axis": "分割軸",
+  "Exterior side": "外側",
+  "Positive": "正向",
+  "Negative": "負向",
+  "Split at": "分割位置",
+  "Boundary": "邊界",
+  "Rectangle": "矩形",
+  "Circle": "圓形",
+  "Minimum X": "最小 X",
+  "Minimum Y": "最小 Y",
+  "Width": "寬度",
+  "Height": "高度",
+  "Radius": "半徑",
+  "Magnification": "放大倍率",
+  "Cut depth mm": "切深 mm",
+  "Persistent body ID": "永久實體 ID",
+  "Persistent planar face name": "永久平面名稱",
+  "Sheet X-axis hint X,Y,Z": "圖紙 X 軸參考 X,Y,Z",
+  "Break axis": "斷裂軸",
+  "Start": "起點",
+  "End": "終點",
+  "Display gap mm": "顯示間隔 mm",
+  "Add derived view": "加入衍生視圖",
+  "Initialize drawing set": "建立圖紙集",
+  "Add sheet": "新增圖紙",
+  "Sheet": "圖紙",
+  "Sheet name": "圖紙名稱",
+  "Format": "紙張規格",
+  "Custom size": "自訂大小",
+  "Width mm": "寬度 mm",
+  "Height mm": "高度 mm",
+  "Projection method": "投影法",
+  "Third angle · top view above, right view on right": "第三角法，俯視圖在上、右視圖在右",
+  "First angle · top view below, right view on left": "第一角法，俯視圖在下、右視圖在左",
+  "Exact views": "精確投影視圖",
+  "Front": "前視圖",
+  "Top": "上視圖",
+  "Right": "右視圖",
+  "Left": "左視圖",
+  "Bottom": "下視圖",
+  "Back": "後視圖",
+  "Isometric": "等角視圖",
+  "Tangent edges": "相切邊線",
+  "Visible": "顯示",
+  "Removed": "移除",
+  "Phantom line font": "假想線",
+  "Drawing standard and layers": "製圖標準與圖層",
+  "Profile": "標準設定",
+  "Apply profile defaults": "套用標準預設值",
+  "Layer": "圖層",
+  "Border and title block": "圖框與圖名欄",
+  "Visible geometry": "可見幾何",
+  "Hidden geometry": "隱藏幾何",
+  "Dimensions": "尺寸",
+  "Annotations and balloons": "註記與氣球編號",
+  "Tables and BOM": "表格與物料清單",
+  "Print": "列印",
+  "Line font": "線型",
+  "Apply layer": "套用圖層",
+  "Custom line fonts": "自訂線型",
+  "Saved line font": "已儲存的線型",
+  "New custom line font": "新增自訂線型",
+  "Dash mm": "虛線間隔 mm",
+  "RGB 0–1": "RGB 0 至 1",
+  "Add line font": "加入線型",
+  "Notes, balloons, revision clouds, and blocks": "註記、氣球、修訂雲線與圖塊",
+  "Authored annotation": "已建立的註記",
+  "New annotation": "新增註記",
+  "Note": "文字註記",
+  "Manual balloon": "手動氣球編號",
+  "Revision cloud": "修訂雲線",
+  "Block instance": "圖塊實例",
+  "Text / revision": "文字或修訂版次",
+  "Sheet position X,Y mm": "圖紙位置 X,Y mm",
+  "Exact view": "精確視圖",
+  "Projection anchor X,Y": "投影錨點 X,Y",
+  "Cloud width,height mm": "雲線寬度與高度 mm",
+  "Text pt / block scale": "字級 pt 或圖塊比例",
+  "Reusable block": "共用圖塊",
+  "Choose a block": "選擇圖塊",
+  "A manual balloon anchor uses exact projection coordinates; its label and all other annotations use sheet millimetres.": "手動氣球的錨點使用精確投影座標，標籤與其他註記使用圖紙上的毫米座標。",
+  "Add annotation": "加入註記",
+  "Associative placed dimensions": "關聯尺寸",
+  "Saved dimension": "已儲存的尺寸",
+  "New placed dimension": "新增關聯尺寸",
+  "Type": "類型",
+  "Projected distance": "投影距離",
+  "Horizontal distance": "水平距離",
+  "Vertical distance": "垂直距離",
+  "Use two selected subshapes": "擷取已選取的兩個幾何元素",
+  "Persistent references": "永久參照",
+  "Sheet label X,Y mm": "圖紙標籤 X,Y mm",
+  "Select exactly two persistently named faces, edges, or vertices in the model, then capture them here. Resolution uses names only and never falls back to proximity or traversal order.": "請在模型選取兩個有永久名稱的面、邊線或頂點，再按擷取。僅依名稱解析，不以距離或順序替代。",
+  "Add placed dimension": "加入關聯尺寸",
+  "GD&T and tolerance stacks": "幾何公差與公差堆疊",
+  "Saved record": "已儲存的紀錄",
+  "New GD&T record": "新增幾何公差紀錄",
+  "Datum symbol": "基準符號",
+  "Feature-control frame": "幾何公差框格",
+  "Tolerance stack": "公差堆疊",
+  "Use selected subshape": "擷取選取的幾何元素",
+  "Persistent topology reference": "永久拓樸參照",
+  "Datum identifier / stack name": "基準代號或堆疊名稱",
+  "Sheet label/stack position X,Y mm": "圖紙標籤或堆疊位置 X,Y mm",
+  "Characteristic": "幾何特徵",
+  "Position": "位置度",
+  "Straightness": "真直度",
+  "Flatness": "平面度",
+  "Circularity": "真圓度",
+  "Cylindricity": "圓柱度",
+  "Profile of a line": "線輪廓度",
+  "Profile of a surface": "面輪廓度",
+  "Parallelism": "平行度",
+  "Perpendicularity": "垂直度",
+  "Angularity": "傾斜度",
+  "Circular runout": "圓偏擺度",
+  "Total runout": "全偏擺度",
+  "Tolerance mm": "公差 mm",
+  "Diameter zone": "直徑公差帶",
+  "Material condition": "實體狀態",
+  "Regardless of feature size": "不考慮特徵尺寸",
+  "Maximum material": "最大實體",
+  "Least material": "最小實體",
+  "Datum-symbol record IDs, primary to tertiary": "依主次順序輸入基準符號紀錄 ID",
+  "Tolerance-stack terms": "公差堆疊項目",
+  "Datum and frame anchors resolve persistent exact topology. Stack rows use LABEL|NOMINAL|PLUS|MINUS|DIRECTION and publish worst-case limits plus RSS. This is controlled reference content, not standards certification.": "基準與框格錨點使用永久幾何參照。每列輸入「標籤|公稱值|上偏差|下偏差|方向」，計算最壞情況與平方和開根號。結果僅供參考。",
+  "Add GD&T record": "加入幾何公差紀錄",
+  "Imported model dimensions": "匯入模型尺寸",
+  "New imported dimension": "新增匯入尺寸",
+  "Persistent feature ID": "永久特徵 ID",
+  "Driving field": "驅動欄位",
+  "Depth (h)": "深度 (h)",
+  "Radius (r)": "半徑 (r)",
+  "Thickness (t)": "厚度 (t)",
+  "Projection endpoint A X,Y": "投影端點 A X,Y",
+  "Projection endpoint B X,Y": "投影端點 B X,Y",
+  "The value and authored expression come from the selected unsuppressed model feature. Endpoints are explicit exact-view coordinates; this does not claim topology-associative placement.": "數值與運算式取自未抑制的模型特徵。端點使用手動輸入的精確投影座標，位置不會自動跟隨幾何。",
+  "Import dimension": "匯入尺寸",
+  "Manufacturing callouts and symbols": "製造標註與符號",
+  "Saved symbol": "已儲存的符號",
+  "New manufacturing symbol": "新增製造符號",
+  "Hole callout": "孔標註",
+  "Center mark": "中心記號",
+  "Centerline": "中心線",
+  "Weld symbol": "焊接符號",
+  "Surface finish": "表面粗糙度",
+  "Hole Wizard feature IDs": "異型孔特徵 ID",
+  "Size / Ra / extension": "尺寸、Ra 或延伸量",
+  "Weld type": "焊接型式",
+  "Fillet": "角焊",
+  "Square groove": "方槽焊",
+  "V groove": "V 形槽焊",
+  "Plug or slot": "塞焊或槽焊",
+  "Weld side": "焊接側",
+  "Arrow side": "箭頭側",
+  "Other side": "另一側",
+  "Both sides": "兩側",
+  "Surface method": "表面加工方法",
+  "Unspecified": "未指定",
+  "Material removal required": "需去除材料",
+  "Material removal prohibited": "禁止去除材料",
+  "Surface lay": "表面紋理",
+  "None": "無",
+  "Parallel": "平行",
+  "Perpendicular": "垂直",
+  "Crossed": "交叉",
+  "Multidirectional": "多方向",
+  "Circular": "環形",
+  "Radial": "放射狀",
+  "Weld tail / surface process": "焊接尾註或表面製程",
+  "Hole callouts and centers resolve persistent unsuppressed Hole Wizard features into the selected exact view. Weld and surface symbols retain authored exact-view anchors.": "孔標註和中心依未抑制的異型孔特徵定位。焊接與表面符號使用指定的精確投影錨點。",
+  "Add symbol": "加入符號",
+  "Reusable drawing blocks": "可重用圖塊",
+  "Saved block": "已儲存的圖塊",
+  "New reusable block": "新增共用圖塊",
+  "Text": "文字",
+  "Width,height mm": "寬度與高度 mm",
+  "Add block": "加入圖塊",
+  "Cut lists, hole tables, weld tables, and revision tables": "切割清單、孔表、焊接表與修訂表",
+  "Saved table": "已儲存的表格",
+  "New drawing table": "新增圖表",
+  "Associative cut list": "關聯切割清單",
+  "Associative hole table": "關聯孔表",
+  "Associative weld table": "關聯焊接表",
+  "Revision table": "修訂表",
+  "Position X,Y mm": "位置 X,Y mm",
+  "Cut-list source": "切割清單來源",
+  "Structural members — exact length and end cuts": "結構構件的精確長度與端切",
+  "Body bounds — X/Y/Z length": "實體沿 X、Y 或 Z 軸的外框長度",
+  "Active structural members": "作用中的結構構件",
+  "Select one or more active structural-member features. Length and start/end cuts resolve from current exact geometry.": "請選擇一個以上的作用中構件。長度及兩端切角取自目前精確幾何。",
+  "Cut axis": "切割軸",
+  "Persistent body IDs": "永久實體 ID",
+  "Body-axis mode measures each exact body's world-axis bounds. It does not derive structural-member end treatments.": "實體軸模式量測各實體沿世界座標軸的外框，不推算構件端部處理。",
+  "Persistent feature IDs": "永久特徵 ID",
+  "Revision rows": "修訂列",
+  "Structural-member cut lists derive exact axial length, profile, material, and start/end treatment evidence. No length or cut angle is authored here.": "結構構件切割清單取用精確軸長、斷面、材料及端部處理。此處無需輸入長度或切角。",
+  "Add table": "加入表格",
+  "View alignment": "視圖對齊",
+  "Existing": "既有設定",
+  "No authored alignment": "未指定對齊",
+  "Parent": "母視圖",
+  "Child": "子視圖",
+  "Axis": "軸向",
+  "Horizontal": "水平",
+  "Vertical": "垂直",
+  "Gap mm": "間距 mm",
+  "Add alignment": "加入對齊",
+  "Delete selected": "刪除選取項目",
+  "Sheet scale": "圖紙比例",
+  "Fit to sheet at standard scale": "依標準比例配合紙張",
+  "An explicit scale that cannot fit the current drawing is rejected instead of silently shrinking the model.": "若圖面放不下，系統會提示調整並保留指定比例。",
+  "Sheet layout": "圖紙排版",
+  "Arrange views, labels and tables automatically": "自動排列視圖、標註與表格",
+  "Keep these positions": "鎖定下列位置",
+  "Apply sheet to save the layout. Ctrl-click to lock multiple positions. Uncheck automatic layout to restore authored coordinates.": "按「套用圖紙」儲存排版。按住 Ctrl 點選可鎖定多項。取消自動排列可還原原始座標。",
+  "Apply sheet": "套用圖紙",
+  "Move up": "上移",
+  "Move down": "下移",
+  "Delete sheet": "刪除圖紙",
+  "Local font for searchable PDF": "可搜尋 PDF 的本機字型",
+  "Uses installed Noto or Source Han fonts. Choose a TTF or OTF licensed for document embedding if needed. Only the used glyphs go into the PDF. The font stays on this device.": "使用本機 Noto 或思源字型。可另選已獲文件嵌入授權的 TTF、OTF 檔。僅嵌入本次用字，字型檔保留在本機。",
+  "Optional font file": "自選字型檔",
+  "Use installed fonts": "使用已安裝字型",
+  "Searchable PDF": "下載可搜尋 PDF",
+  "PDF (WinAnsi)": "西文字型 PDF",
+  "Download active sheet SVG": "下載本張 SVG",
+  "Download active sheet DXF": "下載本張 DXF",
+  "Refresh exact preview": "更新精確圖紙預覽",
+  "Go to…": "跳至…",
+  "Sheet setup": "圖紙設定",
+  "Projection views": "投影視圖",
+  "Sections and details": "剖面與局部視圖",
+  "Annotations": "註記",
+  "GD&T": "幾何公差",
+  "Model dimensions": "模型尺寸",
+  "Symbols": "符號",
+  "Tables": "表格",
+  "Scale and layout": "比例與排版",
+  "Download or print": "下載與列印",
+  "Generate a preview to inspect the current sheet.": "請更新預覽以檢查目前圖紙。",
+  "ISO A4 landscape": "ISO A4 橫向",
+  "ISO A3 landscape": "ISO A3 橫向",
+  "ISO A2 landscape": "ISO A2 橫向",
+  "ISO A1 landscape": "ISO A1 橫向",
+  "ISO A0 landscape": "ISO A0 橫向",
+  "ANSI A landscape": "ANSI A 橫向",
+  "ISO A4 portrait": "ISO A4 直向",
+  "ISO A3 portrait": "ISO A3 直向",
+  "ISO A2 portrait": "ISO A2 直向",
+  "ISO A1 portrait": "ISO A1 直向",
+  "ISO A0 portrait": "ISO A0 直向",
+  "ANSI B landscape": "ANSI B 橫向",
+  "DIN A4 landscape": "DIN A4 橫向",
+  "DIN A3 landscape": "DIN A3 橫向",
+  "Jump to drawing controls": "跳至工程圖控制項",
+  "Document workspace": "文件工作區",
+  "Exact active drawing sheet": "目前精確圖紙",
+  "Active drawing sheet preview": "目前圖紙預覽",
+  "PDF and preview use these settings. Initialize the drawing set to save them and enable SVG and DXF.": "預覽與 PDF 使用以下設定。建立圖紙集後，可儲存設定並下載 SVG、DXF。",
+  "Generating exact hidden-line geometry…": "正在計算精確隱藏線…",
+  "The sheet changed. Refresh the exact preview.": "圖紙已變更，請重新預覽。",
+  "Generating the exact drawing and PDF…": "正在產生精確圖紙與 PDF…",
+  "Generating the active SVG sheet…": "正在產生本張 SVG…",
+  "Generating the active DXF sheet…": "正在產生本張 DXF…",
+  "No active structural members are available. Create or restore a member before authoring this cut list.": "尚無可用的結構構件。請先建立或恢復構件，再製作切割清單。",
+  "Derived drawing views are available only in part documents. Assembly drawing output continues to use ordinary exact projections.": "衍生視圖僅供零件使用。組合件採用標準精確投影。",
+  "Part documents can create persistent section, detail, auxiliary, crop, and break views from a standard or named projection. Cutting planes use origin | normal | sheet X-axis | positive or negative.": "可從標準或自訂投影建立剖面、局部放大、輔助、裁切或斷裂視圖。每列輸入「原點 | 法向量 | 圖紙 X 軸 | positive 或 negative」。",
+  "One ID per line; centerline requires two": "每行一個 ID，中心線需兩個",
+  "Add an ordinary view to this sheet": "請在此圖紙加入標準視圖",
+  "New saved view": "新增視圖"
+}));
+
+const byId = id => document.getElementById('bw-drawing-' + id);
+const localized = text => {
+  if (translations.has(text)) return translations.get(text);
+  return text.replace(/^(.+) \(standard\)$/u, (_, label) => (translations.get(label) || label) + '（標準）')
+    .replace(/^(\d+) ordered sheets? · active (.*)$/u, '共 $1 張圖紙，目前為 $2')
+    .replace(/ · exact active sheet · preview fits the screen; exports retain the specified scale$/u, ' · 預覽配合螢幕，輸出維持指定比例')
+    .replace(/Requested drawing scale ([\d.:]+) does not fit the selected sheet\./u, '圖紙無法容納指定比例 $1。請減少視圖、改用較大紙張或較小比例。')
+    .replace(/Drawing-annotation view must be present on its drawing sheet\./u, '標註引用的視圖必須保留在圖紙上。')
+    .replace(/Centerline "(.+)" collapses in the selected exact view\./u, '中心線 $1 的兩個端點在此視圖重疊，請改選投影方向。')
+    .replace(/Manufacturing drawing symbol anchor lies outside the current exact view\./u, '標註錨點超出目前視圖，請核對投影座標。')
+    .replace(/^(SVG|DXF|PDF) drawing failed: (?=\p{Script=Han})/u, '$1 無法產生。');
+};
+
+export function installDrawingControls(dialog) {
+  if (!dialog) return;
+  const originals = new WeakMap();
+  const initial = new WeakSet(dialog.querySelectorAll('option'));
+  const language = () => document.documentElement.lang !== 'en';
+  const translate = node => {
+    const element = node.parentElement;
+    if (!element || !node.nodeValue?.trim() || element.matches('textarea,input,script,style')) return;
+    if (element.matches('option') && !initial.has(element) && element.value && !/^(front|left|right|back|top|bottom|iso)$/.test(element.value)) return;
+    const value = node.nodeValue.trim();
+    const known = originals.get(node);
+    const en = known?.zh === value ? known.en : value;
+    const zh = localized(en);
+    if (zh === en) return;
+    originals.set(node, { en, zh });
+    const next = language() ? zh : en;
+    if (value !== next) node.nodeValue = node.nodeValue.replace(value, () => next);
+  };
+  const refresh = root => {
+    if (root.nodeType === Node.TEXT_NODE) return translate(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) translate(walker.currentNode);
+  };
+  const attributes = [...dialog.querySelectorAll('[aria-label],[placeholder],[alt]')].flatMap(element =>
+    ['aria-label', 'placeholder', 'alt'].map(key => [element, key, element.getAttribute(key)]).filter(([, , value]) => translations.has(value)));
+  const applyLanguage = () => {
+    refresh(dialog);
+    for (const [element, key, value] of attributes) element.setAttribute(key, language() ? translations.get(value) : value);
+  };
+  applyLanguage();
+  new MutationObserver(applyLanguage).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) refresh(node);
+  }).observe(dialog, { subtree: true, childList: true });
+  byId('arrange').addEventListener('change', () => { byId('locks-field').hidden = !byId('arrange').checked; });
+  byId('jump').addEventListener('change', event => {
+    let target = document.getElementById(event.target.value);
+    if (!target) return;
+    if (target.disabled) target = byId('book-initialize').disabled ? byId('sheet') : byId('book-initialize');
+    target.scrollIntoView({ block: 'center' });
+    target.focus({ preventScroll: true });
+    event.target.value = '';
+  });
+}
+
+export function renderLayoutLocks(sheet, project) {
+  const select = byId('locks');
+  const arrangement = sheet.arrangement;
+  byId('arrange').checked = Boolean(arrangement);
+  byId('locks-field').hidden = !arrangement;
+  const records = [
+    ...(project.extensions?.drawingAnnotations?.annotations || []),
+    ...(project.extensions?.drawingTables?.tables || []),
+  ].filter(item => item.sheetId === sheet.id && (item.positionMm || item.labelMm));
+  select.replaceChildren(...records.map(item => {
+    const label = item.text || item.name || item.kind;
+    return new Option(item.id + ' · ' + label, item.id, false, arrangement?.lockedIds.includes(item.id) || false);
+  }));
+  select.disabled = !records.length;
+}

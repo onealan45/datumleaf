@@ -297,6 +297,23 @@ export function createStudioProfileFeatureHistory(rc) {
             generatedEdgeGroups.slice(index + 1).every((other) =>
               !group.some((edge) => other.some((candidate) =>
                 edge.wrapped.IsSame(candidate.wrapped)))));
+          if (options.fullRevolve && sourceVertices.length === 2 && source.edge.geomType === 'LINE') {
+            const collapsed = generatedEdgeGroups.findIndex(group => !group.length);
+            if (collapsed >= 0 && generatedEdgeGroups[1 - collapsed].length) {
+              const point = sourceVertices[collapsed].asTuple();
+              const [x, y, z] = point.map((value, i) => value - options.axisOrigin[i]);
+              const [a, b, c] = options.axisDirection;
+              const distance = Math.hypot(y * c - z * b, z * a - x * c, x * b - y * a) / Math.hypot(a, b, c);
+              const ring = generatedEdgeGroups[1 - collapsed];
+              if (distance <= 1e-9 && ring.every(edge => edge.wrapped.IsSame(ring[0].wrapped))) {
+                for (const [index, edges] of faceEdges.entries()) {
+                  if (edges.length === 1 && edges[0].wrapped.IsSame(ring[0].wrapped) && resultFaces[index].geomType === 'PLANE') {
+                    matches.push(resultFaces[index]);
+                  }
+                }
+              }
+            }
+          }
           if (generatedEdgeGroups.every((group) => group.length > 0) && groupsAreDisjoint) {
             const boundaryMatches = resultFaces.filter((_face, faceIndex) =>
               generatedEdgeGroups.every((group) => group.some((generatedEdge) =>
@@ -634,7 +651,7 @@ export function createStudioProfileFeatureHistory(rc) {
       }
       assignSimpleLateralNames(
         'revolve', featureId, profileEdges, builder, state, profileId,
-        { vertexBoundaryFallback: true },
+        { vertexBoundaryFallback: true, fullRevolve: isFull, axisOrigin, axisDirection },
       );
       const outcome = finishOutcome(shape, state);
       shape = null;

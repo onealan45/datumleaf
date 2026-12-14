@@ -475,13 +475,18 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
         if (mate.occurrenceIds.length !== 2 || mate.occurrenceIds[0] === mate.occurrenceIds[1]) {
           throw new Error(mate.kind + ' mate requires two different occurrences');
         }
-        const frames = mate.occurrenceIds.map((occurrenceId) => {
+        const feed = mate.extensions?.feedJoint;
+        if (feed && (!['slider','revolute'].includes(mate.kind) || !Number.isFinite(feed.drive)
+            || feed.inverses?.length !== 2 || !feed.inverses.every(row=>Array.isArray(row)&&row.length===16&&row.every(Number.isFinite)))) {
+          throw new Error('Invalid feed mate.');
+        }
+        const frames = mate.occurrenceIds.map((occurrenceId,index) => {
           const matches = (mate.references || []).filter((reference) =>
             (reference.occurrencePath?.[0] || reference.ownerId) === occurrenceId);
           if (matches.length !== 1) {
             throw new Error('mate must provide exactly one reference for occurrence "' + occurrenceId + '"');
           }
-          return localReferenceFrame(matches[0], occurrenceId);
+          return feed ? transformedFrame(feed.frame,feed.inverses[index]) : localReferenceFrame(matches[0], occurrenceId);
         });
         adaptedMates.push({
           id: mate.id,
@@ -489,6 +494,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
           occurrenceIds: [...mate.occurrenceIds],
           value: mateValue(mate, parameters),
           flip: mate.extensions?.flip === true,
+          ...(feed ? {drive:feed.drive} : {}),
           frames,
         });
       } catch (error) {
@@ -499,6 +505,7 @@ export function solveStudioV5Assembly(project, assemblyId, options = {}) {
     try {
       if (enumerateOnly) throw new Error('__PARTMODE_ENUMERATE_ONLY__');
       const simultaneous = solveAssemblyConstraintSystem({
+        drive: owningAssemblyId === assemblyId ? options.drive : undefined,
         occurrences: assembly.occurrences.map((occurrence) => ({
           id: occurrence.id,
           transform: occurrence.baseTransform,

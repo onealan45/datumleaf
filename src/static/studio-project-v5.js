@@ -1,4 +1,5 @@
 import { parseStudioExpression } from './studio-expression.js';
+import { assertDrillPoint } from './studio-drill-point.js';
 import { createStudioProjectBundleManifest, StudioProjectBundleError } from './studio-project-bundle.js';
 import {
   STUDIO_PART_CONFIGURATION_ERROR_CODES,
@@ -789,6 +790,10 @@ function validateClassicFeatureProfile(feature, path, parameterValues) {
 }
 
 function validateFeatureDomains(feature, path, parameterValues) {
+  if (feature.extensions?.drillPoint !== undefined) {
+    try { assertDrillPoint(feature); }
+    catch (error) { fail('DRILL_POINT_INVALID',path+': '+error.message); }
+  }
   if (feature.type === 'extrude' || feature.type === 'cut' || feature.type === 'revolve') {
     validateClassicFeatureProfile(feature, path, parameterValues);
   }

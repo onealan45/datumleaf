@@ -1,4 +1,9 @@
-# Datumleaf 0.1.0-engineering.5
+# Datumleaf 0.1.0-engineering.6
+
+- Link nested assembly files and independent drawings using project-relative paths. Preview changes before refreshing shared sources.
+- Set placement angles, group linear and rotary motion, inspect travel and publish illustrated A1 assembly sheets.
+- Edit drill tips, revolved profiles with circular arcs, retained Boolean tools and parallel sheet-metal bends.
+- Export searchable drawing PDFs with local glyphs and split long STEP metadata into short records for reader compatibility.
 
 - Open or drop project files, insert multiple parts with a specified spacing, and undo the batch as a single edit.
 - Search commands in English or Traditional Chinese. Find parts by name, file name or part number. Toggle the side panels with F8.

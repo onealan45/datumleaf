@@ -1,6 +1,6 @@
 # 複製與核對 Datumleaf 離線檔
 
-如果可直接下載，請用 [Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.5/Datumleaf.html)。工作環境只允許複製文字時，先確認可儲存本機 HTML 並執行 JavaScript 和 WebAssembly。
+如果可直接下載，請用 [Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.6/Datumleaf.html)。工作環境只允許複製文字時，先確認可儲存本機 HTML 並執行 JavaScript 和 WebAssembly。
 
 ## 將文字存成 HTML
 
@@ -13,7 +13,7 @@
 
 開啟 [本機核對頁](check-copy.html)，選取剛才儲存的檔案。核對頁只在本機讀取內容。它會統一 Windows 換行、UTF-8 BOM 和檔尾換行，再比對 SHA-256。
 
-如果內容不符，請重新取得完整檔案。原檔共 9,441,023 位元組，SHA-256 為 `7e44b2c53fdda60f2550e9f151d64086c0e1ba4c4f4c649c705f1f555ed6b726`。
+如果內容不符，請重新取得完整檔案。原檔共 9,587,609 位元組，SHA-256 為 `f5be08196849592e185727f8e0b6143860e538be4c43f0205f25d58063dff2e1`。
 
 ## 確認能存檔
 

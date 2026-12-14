@@ -557,6 +557,7 @@ const EXTERNAL_SKETCH_SOURCE_SCHEMA = objectSchema(['occurrencePath', 'partId', 
   entityIds: { type: 'array', minItems: 1, maxItems: 256, uniqueItems: true, items: ID_SCHEMA },
 });
 const EXTERNAL_SKETCH_FIELDS = {
+  projectEllipse: { type: 'boolean' },
   name: { type: 'string', minLength: 1, maxLength: 200 },
   plane: { enum: ['XY', 'YZ', 'ZX'] }, z: DIMENSION_SCHEMA,
   assemblyId: ID_SCHEMA, source: EXTERNAL_SKETCH_SOURCE_SCHEMA,
@@ -1014,6 +1015,12 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'weld.bead.delete': objectSchema(['featureId'], { featureId: ENTITY_OR_ALIAS_SCHEMA }),
   'sheetMetal.flange.create': {
     oneOf: [
+      objectSchema(['id', 'kind', 'strip'], {
+        id: SHEET_METAL_ID_SCHEMA,
+        name: { type: 'string', minLength: 1, maxLength: 200 },
+        kind: { const: 'bend-strip' },
+        strip: { type: 'object' },
+      }),
       objectSchema(['id', 'kind', 'profileSketchId', 'thickness', 'bendRadius'], {
         id: SHEET_METAL_ID_SCHEMA,
         name: { type: 'string', minLength: 1, maxLength: 200 },
@@ -1070,6 +1077,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
       type: 'object',
       minProperties: 1,
       properties: {
+        strip: { type: 'object' },
         name: { type: 'string', minLength: 1, maxLength: 200 },
         thickness: SHEET_METAL_THICKNESS_SCHEMA,
         kFactor: SHEET_METAL_K_FACTOR_SCHEMA,
@@ -1095,7 +1103,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
       objectSchema(['id', 'operation', 'targetBodyId', 'targetFace', 'distance'], {
         id: ID_SCHEMA,
         name: { type: 'string', minLength: 1, maxLength: 200 },
-        operation: { const: 'push-pull' },
+        operation: { enum: ['push-pull','offset-face'] },
         targetBodyId: ENTITY_OR_ALIAS_SCHEMA,
         targetFace: DIRECT_EDIT_TOPOLOGY_REFERENCE_SCHEMA,
         distance: DIRECT_EDIT_DISTANCE_SCHEMA,
@@ -1375,7 +1383,7 @@ const SKETCH_REUSE_OPERATION_INPUT_FIELDS = Object.freeze({
   'sketch.derived.create': ['id', 'name', 'sourceSketchId', 'plane', 'z', 'transform', 'relations'],
   'sketch.derived.update': ['sketchId', 'patch'],
   'sketch.derived.underive': ['sketchId'],
-  'sketch.external.create': ['id', 'name', 'assemblyId', 'source', 'targetOccurrencePath', 'plane', 'z'],
+  'sketch.external.create': ['id', 'name', 'assemblyId', 'source', 'targetOccurrencePath', 'plane', 'z', 'projectEllipse'],
   'sketch.external.update': ['sketchId', 'patch'],
   'sketch.external.detach': ['sketchId'],
 });
@@ -1984,6 +1992,8 @@ function featureFromOperation(project, kind, input, aliases) {
     base.h = assertFiniteOrExpression(depthSource, 'operation.input.height');
     if (Object.prototype.hasOwnProperty.call(input, 'through') && typeof input.through !== 'boolean') fail('INVALID_REQUEST', 'operation.input.through must be true or false.');
     base.through = type === 'cut' ? (input.through ?? false) : false;
+  } else if (type === 'revolve') {
+    base.angle = 360;
   } else if (type === 'fillet' || type === 'chamfer') {
     base.r = assertFiniteOrExpression(
       Object.prototype.hasOwnProperty.call(input, 'radius') ? input.radius : input.r,
@@ -2671,7 +2681,7 @@ function applyOperation(project, operation, aliases, effects) {
     const resolved = { ...clone(input), id };
     if (input.kind === 'base-flange') {
       resolved.profileSketchId = resolveReference(input.profileSketchId, aliases, 'operation.input.profileSketchId');
-    } else {
+    } else if (input.kind !== 'bend-strip') {
       resolved.baseFeatureId = resolveReference(input.baseFeatureId, aliases, 'operation.input.baseFeatureId');
     }
     candidate = createStudioSheetMetalFeature(candidate, resolved);

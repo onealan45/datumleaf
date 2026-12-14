@@ -95,6 +95,14 @@ try {
   ], constraints: [], blockInstances: [], relations: [] };
   await rebuild(apply(project, [{ kind: 'sketch.constrained.update', input: { sketchId: 'spline-profile', patch: { constrained: mixed } } }]), 'mixedLineSpline');
   assert.equal(report.checks.mixedLineSpline.counts.faces, 7);
+  const rounded = structuredClone(mixed);
+  rounded.entities.push({id:'mc',kind:'point',at:[10,4],fixed:true});
+  Object.assign(rounded.entities.find(entity=>entity.id==='right'),{kind:'arc',center:'mc'});
+  const mixedSolid = apply(project,[{kind:'sketch.constrained.update',input:{sketchId:'spline-profile',patch:{constrained:rounded}}}]);
+  const mixedSaved = JSON.stringify(prepareStudioV5Project(mixedSolid));
+  await writeFile(resolve(dirname(reportPath),'line-arc-spline.mcad'),mixedSaved);
+  const mixedBody=await rebuild(prepareStudioV5Project(JSON.parse(mixedSaved)),'mixedLineArcSpline');
+  assert(Math.abs(mixedBody.geometry.volume-report.checks.mixedLineSpline.volume-64*Math.PI)<1e-5);
   let cut = runtime.createStudioV5RuntimePartProject({ projectId: 'spline-cut-acceptance', name: 'Spline cut', units: 'mm', parameters: [], features: [
     { id: 'base', name: 'Base plate', type: 'extrude', h: 8, sketch: { shapes: [{ id: 'base-rect', kind: 'rect', x: 0, y: 0, w: 60, h: 40 }], z: 0 } },
   ] });

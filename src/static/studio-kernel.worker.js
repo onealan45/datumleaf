@@ -36,7 +36,8 @@ import {
   studioV5TransformPoint,
   studioV5TransformVector,
 } from '/static/studio-v5-assembly.js';
-import { previewStudioAssemblyDrag, studioTravelPlan } from '/static/studio-assembly-drag.js';
+import { previewStudioAssemblyDrag, relativeTravelPose, studioTravelPlan } from '/static/studio-assembly-drag.js';
+import { continuousMotion, inspectContinuousTravel, travelDelta, travelPlacements } from '/static/studio-continuous-travel.js';
 import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js';
 import { loadLocalExactDefinitions, storeLocalExactDefinitions } from '/static/studio-local-exact-cache.js';
 import { applyStudioPartConfiguration, studioEffectivePartDefinition } from '/static/studio-part-configurations.js';
@@ -56,6 +57,7 @@ import { buildFormcadSurface, formcadSurfaceGeometry } from '/static/formcad-sur
 import { readFormcadIges, writeFormcadIges, separateFormcadIgesBodies } from '/static/formcad-iges.js';
 import { readStudioStepXcaf } from '/static/studio-step-xcaf.js';
 import { inlineProfileCreationSources, inlineStableShapeDrawing } from '/static/studio-inline-profile-semantics.js';
+import { drillTool } from '/static/studio-drill-point.js';
 import { createStudioTopoNaming } from '/static/studio-topo-naming.js';
 import { resolveTopologyReference } from '/static/studio-topology-reference-resolver.js';
 import { derivePersistentVertexNames } from '/static/studio-topology-vertices.js';
@@ -270,6 +272,12 @@ function exactSketchPatternCount(pattern, N) {
     );
   }
   return count;
+}
+
+function requireExactRevolveAngle(feature, N, code, label) {
+  const angle = N(feature.angle ?? feature.h ?? 360);
+  if (!Number.isFinite(angle) || angle <= 0 || angle > 360) throw codedFeatureError(code, label + ' requires an angle above 0 and up to 360 degrees.');
+  return angle;
 }
 
 function exactExtrusionDepth(feature, N) {
@@ -917,6 +925,37 @@ function faceOutline(face) {
 
 function pocketSweep(zTop, depth) {
   return { originDistance: (zTop ?? 0) - depth, extent: depth + 1000 };
+}
+
+function pointedCut(feature, zTop, accumulated, N, accumulatedNames) {
+  const profile=inlineProfileCreationSources(feature.sketch.shapes,N);
+  if (!profile.complete) throw new Error('鑽尖輪廓無法唯一定位。');
+  const depth=exactExtrusionDepth(feature,N);
+  let lookups,plane,normal;
+  try {
+    let inward;
+    if (feature.onFace) {
+      lookups=topo.nameLookups(accumulated,accumulatedNames);
+      const face=resolveModifierTopologyReference(feature.onFace,'face',lookups);
+      if (face.geomType!=='PLANE') throw new Error('鑽尖需要平面支撐。');
+      plane=rc.makePlaneFromFace(face);
+      normal=face.normalAt();
+      inward=normal.toTuple().map(n=>feature.reversed?n:-n);
+    } else if (feature.extensions?.exactSketchEntities) {
+      const base=feature.plane?.kind==='base'?feature.plane.plane:'XY';
+      const direction=basePlaneNormal(base);
+      plane=rc.makePlane(base,direction.map(v=>v*sketchPlaneOffset(feature,N)));
+      inward=direction.map(n=>feature.reversed?-n:n);
+    } else {
+      plane=rc.makePlane('XY',zTop);
+      inward=[0,0,-1];
+    }
+    return drillTool(rc,profile.entities,feature,plane,inward,depth);
+  } finally {
+    safeDelete(normal);
+    safeDelete(plane);
+    lookups?.dispose();
+  }
 }
 
 function featureSolid(feature, zTop, accumulated, N, accumulatedNames = []) {
@@ -1658,7 +1697,8 @@ function createFeatureCheckpoint(
       const first = namingErrors[0];
       throw codedFeatureError(
         first.code || 'TOPOLOGY_PERSISTENCE_INCOMPLETE',
-        first.message || 'Feature topology naming is ambiguous; no geometry was published.',
+        first.message || 'Feature topology naming is ambiguous; no geometry was published. '
+          + [first.topologyKind,first.reason,first.persistentBaseName,first.candidateCount].filter(Boolean).join(' · '),
         { diagnostics: structuredClone(namingErrors) },
       );
     }
@@ -2600,7 +2640,7 @@ function threadPointTuple(point, label) {
 }
 
 
-function exactCylindricalFaceSupport(face, label) {
+function exactCylindricalFaceSupport(face, label, allowTrimmed = false) {
   const exactSignature = exactAnalyticFaceSignature(face);
   if (exactSignature.topologyKind !== 'cylindrical-face') {
     throw new Error(label + ' target persistent face is not a current exact cylindrical face.');
@@ -2645,8 +2685,8 @@ function exactCylindricalFaceSupport(face, label) {
     const expectedArea = 2 * Math.PI * radius * length;
     if (
       !Number.isFinite(actualArea)
-      || Math.abs(actualArea - expectedArea)
-        > Math.max(2e-7, expectedArea * STUDIO_CYLINDER_SUPPORT_AREA_RELATIVE_TOLERANCE)
+      || (!allowTrimmed && Math.abs(actualArea - expectedArea)
+        > Math.max(2e-7, expectedArea * STUDIO_CYLINDER_SUPPORT_AREA_RELATIVE_TOLERANCE))
     ) {
       throw new Error(label + ' target must be one complete untrimmed exact cylindrical support face.');
     }
@@ -3121,7 +3161,7 @@ function exactStudioThreadCommon(leftShape, rightShape) {
   }
 }
 
-function completeStudioThreadNames(shape, sourceShape, sourceNames, featureId) {
+function completeModifiedSolidNames(shape, sourceShape, sourceNames, featureId, operation = 'thread', faceNames = sourceNames) {
   const faces = importedTopologyRegistry.exactFaces(shape);
   const edges = importedTopologyRegistry.exactEdges(shape);
   const vertices = importedTopologyRegistry.exactVertices(shape);
@@ -3150,9 +3190,9 @@ function completeStudioThreadNames(shape, sourceShape, sourceNames, featureId) {
   };
   try {
     for (const face of faces) {
-      const inherited = inheritedExactName(face, sourceNames, 'face', 'face');
+      const inherited = inheritedExactName(face, faceNames, 'face', 'face');
       const name = claim(
-        inherited || threadExactSubshapeName(`F${featureId}:thread:exact:`, face),
+        inherited || threadExactSubshapeName(`F${featureId}:${operation}:exact:`, face),
         'face',
       );
       result.push({ name, face: face.clone() });
@@ -3160,7 +3200,7 @@ function completeStudioThreadNames(shape, sourceShape, sourceNames, featureId) {
     result.explicitEdgeTable = edges.map((edge) => ({
       name: claim(
         inheritedExactName(edge, sourceSerialization.edgeTable, 'edge', 'edge')
-          || threadExactSubshapeName(`E${featureId}:thread:exact:`, edge),
+          || threadExactSubshapeName(`E${featureId}:${operation}:exact:`, edge),
         'edge',
       ),
       edge: edge.clone(),
@@ -3168,12 +3208,12 @@ function completeStudioThreadNames(shape, sourceShape, sourceNames, featureId) {
     result.explicitVertexTable = vertices.map((vertex) => ({
       name: claim(
         inheritedExactName(vertex, sourceSerialization.vertexTable, 'vertex', 'vertex')
-          || threadExactSubshapeName(`V${featureId}:thread:exact:`, vertex),
+          || threadExactSubshapeName(`V${featureId}:${operation}:exact:`, vertex),
         'vertex',
       ),
       vertex: vertex.clone(),
     }));
-    assertCompleteFeatureTopology(shape, result, 'Modeled Thread v2');
+    assertCompleteFeatureTopology(shape, result, operation);
     return result;
   } catch (error) {
     disposeNameTable(result);
@@ -3376,7 +3416,7 @@ function modeledThreadV2Outcome(feature, shape, names, definition) {
       if (before.volume - after.volume <= Math.max(1e-8, before.volume * 1e-10)) {
         throw new Error('Modeled Thread exact groove removed no material from its selected cylindrical support.');
       }
-      resultNames = completeStudioThreadNames(resultShape, shape, names, feature.id);
+      resultNames = completeModifiedSolidNames(resultShape, shape, names, feature.id);
     }
     assertCompleteFeatureTopology(resultShape, resultNames, 'Thread v2');
     const threadEvidence = studioThreadEvidenceEntry({
@@ -3478,10 +3518,120 @@ function studioDirectEditFaceOnlyNames(names) {
   return table;
 }
 
+function directEditHoleBoundary(targetFace, support, faces, boundary) {
+  const { uMin, uMax } = targetFace.UVBounds;
+  const ends = [], intersecting = [];
+  const dot = studioV5VectorMath.dot;
+  const incomplete = () => { throw new Error('Change Radius requires a complete untrimmed circumference and two planar end rings.'); };
+  if (Math.abs(uMax - uMin - 2 * Math.PI) > 1e-6) incomplete();
+  for (const face of faces) {
+    if (exactWrappedMatch(face, targetFace)) continue;
+    const edges = offsetFeatureHistory.exactEdges(face);
+    try {
+      const common = boundary.filter(edge => edges.some(other => exactWrappedMatch(edge, other)));
+      if (!common.length) continue;
+      if (face.geomType === 'CYLINDRE') {
+        const cross = exactCylindricalFaceSupport(face, 'Intersecting hole', true);
+        if (cross.classification !== 'internal' || Math.abs(dot(cross.axisDirection, support.axisDirection)) > 1 - 1e-6) incomplete();
+        intersecting.push(face);
+        continue;
+      }
+      if (face.geomType !== 'PLANE' || common.some(edge => !['CIRCLE','ELLIPSE'].includes(edge.geomType))) incomplete();
+      const plane = studioDirectEditPlane(face,'Hole end');
+      const alignment = dot(plane.normal, support.axisDirection);
+      if (Math.abs(alignment) < 1e-5) incomplete();
+      const station = dot(studioV5VectorMath.subtract(plane.origin, support.axisPoint), plane.normal) / alignment;
+      ends.push({ face, station, normal:plane.normal, alignment, ring:common });
+    } finally {
+      offsetFeatureHistory.disposeWrappers(edges);
+    }
+  }
+  if (ends.length !== 2 || Math.abs(dot(ends[0].normal, ends[1].normal)) < STUDIO_DIRECT_EDIT_PARALLEL_DOT) incomplete();
+  ends.sort((a,b) => a.station - b.station);
+  const length = ends[1].station - ends[0].station;
+  if (!(length > 1e-6) || ends[0].alignment >= 0 || ends[1].alignment <= 0) incomplete();
+  return { ends, intersecting, length };
+}
+
+function rebuildCrossingHole(shape, names, targetFace, support, radius, ends, intersecting, featureId) {
+  const { dot, subtract } = studioV5VectorMath;
+  if (Math.abs(ends[0].alignment) < STUDIO_DIRECT_EDIT_PARALLEL_DOT) {
+    throw new Error('A crossing hole with oblique ends cannot be uniquely rebuilt.');
+  }
+  const sameAxis = (a,b) => dot(a.axisDirection,b.axisDirection) >= STUDIO_DIRECT_EDIT_PARALLEL_DOT
+    && Math.hypot(...subtract(a.axisPoint,b.axisPoint)) < 1e-6;
+  const cross = intersecting.map(face => exactCylindricalFaceSupport(face,'Intersecting hole',true));
+  if (cross.length !== 2 || !sameAxis(cross[0],cross[1]) || Math.abs(cross[0].radius-cross[1].radius)>1e-6
+      || Math.abs(dot(cross[0].axisDirection,support.axisDirection)) > 1e-7) {
+    throw new Error('The intersecting cylinder must have two identifiable sides on one perpendicular axis.');
+  }
+  const center = threadVectorAddScaled(support.axisPoint, support.axisDirection,
+    dot(subtract(cross[0].axisPoint,support.axisPoint),support.axisDirection));
+  const closest = threadVectorAddScaled(cross[0].axisPoint, cross[0].axisDirection,
+    dot(subtract(center,cross[0].axisPoint),cross[0].axisDirection));
+  if (Math.hypot(...subtract(center,closest)) + cross[0].radius >= Math.min(radius,support.radius) - 1e-6) {
+    throw new Error('The selected radius would merge or split a crossing-hole wall.');
+  }
+  const temporaries = [];
+  const keep = item => { temporaries.push(item); return item; };
+  const cylinder = (axis,r,start,end) => keep(rc.makeCylinder(r,end-start,
+    threadVectorAddScaled(axis.axisPoint,axis.axisDirection,start),axis.axisDirection));
+  let result = null;
+  const mapped = [];
+  try {
+    const start = ends[0].station, end = ends[1].station;
+    const bore = cylinder(support,radius,start - 1e-4,end + 1e-4);
+    if (radius > support.radius) result = shape.cut(bore);
+    else {
+      const plug = cylinder(support,support.radius,start,end);
+      const station = dot(subtract(closest,cross[0].axisPoint),cross[0].axisDirection);
+      const tool = cylinder(cross[0],cross[0].radius,station-support.radius-1,station+support.radius+1);
+      const insert = keep(keep(plug.cut(tool)).cut(bore));
+      result = shape.fuse(insert);
+    }
+    const candidates = result.faces.map(keep);
+    const cylinders = new Map(candidates.filter(f=>f.geomType==='CYLINDRE')
+      .map(face => [face,exactCylindricalFaceSupport(face,'Result cylinder',true)]));
+    for (const {name,face} of names) {
+      let matches = candidates.filter(other=>exactWrappedMatch(face,other));
+      if (!matches.length && face.geomType === 'PLANE') {
+        const original = studioDirectEditPlane(face,'Source plane');
+        matches = candidates.filter(other=>{
+          if (other.geomType !== 'PLANE') return false;
+          const test = studioDirectEditPlane(other,'Result plane');
+          return dot(original.normal,test.normal)>STUDIO_DIRECT_EDIT_PARALLEL_DOT
+            && Math.abs(dot(subtract(original.origin,test.origin),original.normal))<1e-6;
+        });
+      } else if (!matches.length && face.geomType === 'CYLINDRE') {
+        const source = exactCylindricalFaceSupport(face,'Source cylinder',true);
+        const expected = exactWrappedMatch(face,targetFace) ? radius : source.radius;
+        matches = candidates.filter(other=>{
+          const test = cylinders.get(other);
+          return test && sameAxis(source,test) && source.classification === test.classification
+            && Math.abs(test.radius-expected)<1e-6
+            && Math.min(source.end,test.end) - Math.max(source.start,test.start) > 1e-6;
+        });
+      }
+      if (matches.length !== 1 || mapped.some(entry=>exactWrappedMatch(entry.face,matches[0]))) {
+        throw new Error('The crossing-hole edit did not preserve a unique support for ' + name + '.');
+      }
+      mapped.push({name,face:matches[0].clone()});
+    }
+    if (mapped.length !== candidates.length) throw new Error('The crossing-hole edit changed the face count.');
+    return {shape:result,names:completeModifiedSolidNames(result,shape,names,featureId,'hole',mapped)};
+  } catch (error) {
+    safeDelete(result);
+    throw error;
+  } finally {
+    disposeNameTable(mapped);
+    temporaries.reverse().forEach(item=>safeDelete(item));
+  }
+}
+
 function studioDirectEditRadiusOutcome(feature, shape, names, targetFace, N) {
-  const support = exactCylindricalFaceSupport(targetFace, 'Change Radius');
+  const support = exactCylindricalFaceSupport(targetFace, 'Change Radius', true);
   if (support.classification !== 'internal') {
-    throw new Error('Change Radius requires a complete cylindrical hole with two perpendicular planar ends.');
+    throw new Error('Change Radius requires an internal cylindrical hole.');
   }
   const radius = evaluatedFeatureValue(feature.radius, N, 'DIRECT_EDIT_RADIUS_INVALID', 'New hole radius');
   if (!Number.isFinite(radius) || radius <= 1e-9 || radius > STUDIO_DIRECT_EDIT_MAX_DISTANCE_MM) {
@@ -3498,70 +3648,46 @@ function studioDirectEditRadiusOutcome(feature, shape, names, targetFace, N) {
   let distanceTool = null;
   let progress = null;
   try {
-    const circles = boundary.filter((edge) => edge.geomType === 'CIRCLE');
-    if (boundary.length !== 3 || circles.length !== 2
-        || circles.some((edge) => Math.abs(edge.length - 2 * Math.PI * support.radius) > 1e-6)) {
-      throw new Error('Change Radius does not support split or partially trimmed cylindrical holes.');
-    }
-    const ends = [];
-    for (const face of faces) {
-      if (exactWrappedMatch(face, targetFace)) continue;
-      const edges = offsetFeatureHistory.exactEdges(face);
-      try {
-        const shared = circles.filter((circle) => edges.some((edge) => exactWrappedMatch(edge, circle)));
-        if (!shared.length) continue;
-        const plane = studioDirectEditPlane(face, 'Hole end');
-        if (shared.length !== 1 || Math.abs(studioV5VectorMath.dot(plane.normal, support.axisDirection))
-            < STUDIO_DIRECT_EDIT_PARALLEL_DOT) {
-          throw new Error('Change Radius requires two perpendicular planar hole ends.');
-        }
-        const station = studioV5VectorMath.dot(
-          studioV5VectorMath.subtract(plane.origin, support.axisPoint), support.axisDirection);
-        if (Math.min(Math.abs(station - support.start), Math.abs(station - support.end)) > 1e-6) {
-          throw new Error('The planar hole ends do not match the complete cylindrical support.');
-        }
-        ends.push({ face, station });
-      } finally {
-        offsetFeatureHistory.disposeWrappers(edges);
-      }
-    }
-    if (ends.length !== 2 || Math.abs(ends[0].station - ends[1].station) < support.length - 1e-6) {
-      throw new Error('Change Radius requires two distinct perpendicular planar hole ends.');
-    }
+    const { ends, intersecting, length } = directEditHoleBoundary(targetFace, support, faces, boundary);
     const oc = rc.getOC();
     distanceTool = new oc.BRepExtrema_DistShapeShape_1();
     progress = new oc.Message_ProgressRange_1();
     distanceTool.LoadS1(targetFace.wrapped);
     for (const face of faces) {
-      if (exactWrappedMatch(face, targetFace) || ends.some((end) => exactWrappedMatch(end.face, face))) continue;
+      if (exactWrappedMatch(face, targetFace) || ends.some(end => end.face === face) || intersecting.includes(face)) continue;
       distanceTool.LoadS2(face.wrapped);
       distanceTool.Perform(progress);
       if (!distanceTool.IsDone()) throw new Error('The exact clearance to a neighbouring face could not be measured.');
       const clearance = distanceTool.Value();
       if (!Number.isFinite(clearance)) throw new Error('The exact clearance to a neighbouring face could not be measured.');
-      if (clearance <= Math.abs(delta) + 1e-6) {
+      if (clearance <= Math.abs(delta) / Math.abs(ends[0].alignment) + 1e-6) {
         throw new Error('This local edit requires a radius change smaller than the available clearance to other faces.');
       }
     }
     tables = completePatternTopologyTables(shape, names);
     tables.faces.diagnostics = [...(names?.diagnostics || [])];
-    outcome = offsetFeatureHistory.faceOffsetWithHistory({
+    outcome = intersecting.length ? rebuildCrossingHole(shape,names,targetFace,support,radius,ends,intersecting,feature.id)
+      : offsetFeatureHistory.faceOffsetWithHistory({
       shape, targetFace, faceTable: tables.faces, edgeTable: tables.edges, vertexTable: tables.vertices,
       distance: -delta,
     });
     const after = bodyGeometry(outcome.shape);
-    const expectedVolume = before.volume - Math.PI * (radius ** 2 - support.radius ** 2) * support.length;
+    const expectedVolume = before.volume - Math.PI * (radius ** 2 - support.radius ** 2) * length;
+    const tolerance = Math.max(1e-5, Math.abs(expectedVolume) * 1e-9);
+    const volumeValid = intersecting.length
+      ? (before.volume - after.volume) * Math.sign(delta) > 1e-6
+        && Math.abs(before.volume - after.volume) < Math.abs(before.volume - expectedVolume) + tolerance
+      : Math.abs(after.volume - expectedVolume) <= tolerance;
     if (!after.valid || after.shellCount !== before.shellCount || after.faceCount !== before.faceCount
         || after.edgeCount !== before.edgeCount || after.vertexCount !== before.vertexCount
-        || Math.abs(after.volume - expectedVolume) > Math.max(1e-5, Math.abs(expectedVolume) * 1e-9)
+        || !volumeValid
         || after.bounds.flat().some((value, index) => Math.abs(value - before.bounds.flat()[index]) > 1e-6)) {
       throw new Error('The local radius edit did not preserve the solid topology, bounds, and exact expected material volume.');
     }
     const targetName = tables.faces.find((entry) => exactWrappedMatch(entry.face, targetFace))?.name;
     const changedFace = outcome.names.find((entry) => entry.name === targetName)?.face;
-    const changed = exactCylindricalFaceSupport(changedFace, 'Changed hole');
+    const changed = exactCylindricalFaceSupport(changedFace, 'Changed hole', true);
     if (changed.classification !== 'internal' || Math.abs(changed.radius - radius) > 1e-7
-        || Math.abs(changed.length - support.length) > 1e-7
         || changed.axisPoint.some((value, index) => Math.abs(value - support.axisPoint[index]) > 1e-7)
         || studioV5VectorMath.dot(changed.axisDirection, support.axisDirection) < STUDIO_DIRECT_EDIT_PARALLEL_DOT) {
       throw new Error('The resulting cylindrical face does not match the requested radius and original hole axis.');
@@ -3578,6 +3704,45 @@ function studioDirectEditRadiusOutcome(feature, shape, names, targetFace, N) {
       disposeNameTable(outcome.names);
     }
     patternFeatureHistory.disposeTables(tables);
+    offsetFeatureHistory.disposeWrappers(boundary);
+    offsetFeatureHistory.disposeWrappers(faces);
+  }
+}
+
+function healThroughHole(feature,shape,names,targetFace,patchFace) {
+  const faces=offsetFeatureHistory.exactFaces(shape);
+  const boundary=offsetFeatureHistory.exactEdges(targetFace);
+  const temporary=[];
+  const keep=item=>{temporary.push(item);return item;};
+  let healed;
+  try {
+    const support=exactCylindricalFaceSupport(targetFace,'Delete Face',true);
+    if (support.classification!=='internal') throw new Error('刪面修補須指定完整的圓柱孔內壁。');
+    const {ends,length,intersecting}=directEditHoleBoundary(targetFace,support,faces,boundary);
+    if (intersecting.length || !ends.some(end=>exactWrappedMatch(end.face,patchFace))) {
+      throw new Error('請選擇此通孔的端面，交叉孔無法獨立封孔。');
+    }
+    const wire=keep(rc.assembleWire(ends[0].ring));
+    if (!wire.isClosed) throw new Error('通孔邊界未封閉。');
+    const cap=keep(rc.makeFace(wire));
+    const vector=keep(new rc.Vector(support.axisDirection.map(v=>v*length)));
+    const plug=keep(rc.basicFaceExtrusion(cap,vector));
+    const before=bodyGeometry(shape);
+    healed=shape.fuse(plug);
+    const after=bodyGeometry(healed);
+    const expected=before.volume+Math.PI*support.radius**2*length;
+    if (!after.valid || !after.brepValid || after.faceCount!==before.faceCount-1
+        || Math.abs(after.volume-expected)>Math.max(1e-5,Math.abs(expected)*1e-9)
+        || after.bounds.flat().some((v,i)=>Math.abs(v-before.bounds.flat()[i])>1e-6)) {
+      throw new Error('封孔未能保留其他邊界，已取消修補。');
+    }
+    const resultNames=completeModifiedSolidNames(healed,shape,names,feature.id,'heal');
+    return {shape:healed,names:resultNames};
+  } catch(error) {
+    safeDelete(healed);
+    throw error;
+  } finally {
+    temporary.reverse().forEach(item=>safeDelete(item));
     offsetFeatureHistory.disposeWrappers(boundary);
     offsetFeatureHistory.disposeWrappers(faces);
   }
@@ -3608,8 +3773,37 @@ function buildStudioDirectEditModifier(feature, shape, names, N, evaluateBody) {
     const targetFace = resolveModifierTopologyReference(feature.targetFace, 'face', targetLookups);
     const targetFaceName = targetLookups.getFaceName(targetFace);
     if (!targetFaceName) throw new Error('Direct Edit target face has no current persistent name.');
+    if (feature.operation === 'offset-face') {
+      if (!['CYLINDRE','SPHERE','CONE'].includes(targetFace.geomType)) throw new Error('Select one cylindrical, conical or spherical face.');
+      const distance = studioDirectEditDistance(evaluatedFeatureValue(feature.distance,N,'DIRECT_EDIT_DISTANCE_INVALID','Face offset'),'Face offset');
+      const before = bodyGeometry(shape);
+      if (!before.valid) throw new Error('A curved face needs one valid source solid.');
+      if (targetFace.geomType === 'CYLINDRE') {
+        const support = exactCylindricalFaceSupport(targetFace,'Offset face',true);
+        if (support.classification === 'internal' && Math.abs(targetFace.UVBounds.uMax-targetFace.UVBounds.uMin-2*Math.PI)<1e-6) {
+          return studioDirectEditRadiusOutcome({...feature,radius:support.radius-distance},shape,names,targetFace,N);
+        }
+      }
+      completeTables = completePatternTopologyTables(shape, names);
+      outcome = offsetFeatureHistory.faceOffsetWithHistory({shape,targetFace,distance,
+        faceTable:completeTables.faces,edgeTable:completeTables.edges,vertexTable:completeTables.vertices});
+      const after = bodyGeometry(outcome.shape);
+      const adjusted = outcome.names.find(entry=>entry.name===targetFaceName)?.face;
+      if (!after.valid || !after.brepValid || adjusted?.geomType !== targetFace.geomType
+          || after.shellCount!==before.shellCount || (after.volume-before.volume)*Math.sign(distance)<=1e-8) {
+        throw new Error('The requested offset does not preserve a single valid solid and its curved support.');
+      }
+      assertCompleteFeatureTopology(outcome.shape,outcome.names,'Curved face offset ' + feature.id);
+      const result = outcome;
+      outcome = null;
+      return result;
+    }
     if (feature.operation === 'change-radius') {
       return studioDirectEditRadiusOutcome(feature, shape, names, targetFace, N);
+    }
+    if (feature.operation === 'delete-face' && targetFace.geomType === 'CYLINDRE') {
+      const patchFace=resolveModifierTopologyReference(feature.patchFace,'face',targetLookups);
+      return healThroughHole(feature,shape,names,targetFace,patchFace);
     }
     const targetPlane = studioDirectEditPlane(targetFace, 'Direct Edit target');
 
@@ -5309,8 +5503,52 @@ function sheetMetalBooleanOutcome(kind, feature, shape, names, tool, label) {
   }
 }
 
+function buildStudioSheetStrip(feature, { recipe, plan }) {
+  const { strip } = recipe;
+  const { origin, thickness, flat } = strip;
+  if (flat && plan.bends.length) {
+    const formed = buildStudioSheetStrip(feature, { recipe: { ...recipe, strip: { ...strip, flat: false } }, plan });
+    safeDelete(formed.shape);
+    disposeNameTable(formed.names);
+  }
+  let base = null;
+  let tool = null;
+  let result = null;
+  try {
+    base = sheetMetalProfilePrism({
+      featureId: feature.id, origin, xDirection: [1, 0, 0], normal: [0, 0, 1],
+      entities: flat ? plan.entities : plan.baseShape, extent: thickness,
+    });
+    if (flat || !plan.section.length) {
+      result = base;
+      base = null;
+    } else {
+      tool = sheetMetalProfilePrism({
+        featureId: feature.id + ':bends', entities: plan.section,
+        origin: [origin[0], origin[1] + strip.width - strip.right, origin[2]],
+        xDirection: [1, 0, 0], normal: [0, -1, 0], extent: plan.span,
+      });
+      sheetMetalExpectedVolume(tool.shape, plan.foldedVolume - plan.base * strip.width * thickness, 'Multi-bend section', feature.id);
+      result = sheetMetalBooleanOutcome('fuse', feature, base.shape, base.names, tool, 'Multi-bend strip');
+    }
+    sheetMetalExpectedVolume(result.shape, flat ? plan.flatVolume : plan.foldedVolume, flat ? 'Developed blank' : 'Folded strip', feature.id);
+    const published = result;
+    result = null;
+    return published;
+  } catch (error) {
+    throw codedFeatureError('SHEET_STRIP_INVALID', '無法建立連續鈑金，請檢查折彎方向、直段長度和自相交。' + String(error?.message || error), { featureId: feature.id });
+  } finally {
+    for (const entry of [base, tool, result]) {
+      if (!entry) continue;
+      safeDelete(entry.shape);
+      disposeNameTable(entry.names);
+    }
+  }
+}
+
 function buildStudioSheetMetalNewBody(document, part, feature, N) {
   const checked = checkedStudioSheetMetal(part, feature, N);
+  if (checked.recipe.kind === 'bend-strip') return buildStudioSheetStrip(feature, checked);
   if (checked.recipe.kind !== 'base-flange' && checked.recipe.kind !== 'flat-pattern') {
     throw codedFeatureError(
       'SHEET_METAL_EVIDENCE_INVALID',
@@ -5626,6 +5864,121 @@ function buildStudioSheetMetalModifier(document, part, feature, shape, names, N)
   }
 }
 
+function nameRevolvePoleEdges(outcome) {
+  const { names, shape } = outcome;
+  if (!names.length || outcome.diagnostics?.some(entry => entry.severity === 'error')) return;
+  const table = topo.deriveEdgeTable(shape, names);
+  let retained = false;
+  try {
+    if (!table.diagnostics?.length) return;
+    const oc = rc.getOC();
+    for (const issue of table.diagnostics) {
+      if (issue.reason !== 'multiple-exact-candidates-without-provenance' || issue.candidateCount !== 2) return;
+      const owner = names.find(entry => 'E(' + entry.name + '|' + entry.name + ')' === issue.persistentBaseName);
+      if (!owner) return;
+      const edges = topo.exactEdges(owner.face);
+      const vertices = [];
+      try {
+        const unresolved = edges.filter(edge => !table.some(entry => entry.edge.wrapped.IsSame(edge.wrapped)));
+        if (unresolved.length !== 2) return;
+        const counts = [0, 0];
+        const explorer = new oc.TopExp_Explorer_2(owner.face.wrapped, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+        try {
+          while (explorer.More()) {
+            const raw = explorer.Current();
+            try {
+              const i = unresolved.findIndex(edge => edge.wrapped.IsSame(raw));
+              if (i >= 0) counts[i]++;
+            } finally { safeDelete(raw); }
+            explorer.Next();
+          }
+        } finally { safeDelete(explorer); }
+        const seam = unresolved[counts.indexOf(2)];
+        const pole = unresolved[counts.indexOf(1)];
+        if (!seam || !pole) return;
+        const tip = topo.exactVertices(pole);
+        vertices.push(...tip);
+        const ends = topo.exactVertices(seam);
+        vertices.push(...ends);
+        if (tip.length !== 1 || ends.length !== 2 || !ends.some(vertex => vertex.wrapped.IsSame(tip[0].wrapped))) return;
+        if (typeof oc.BRep_Tool.Degenerated === 'function' && !oc.BRep_Tool.Degenerated(pole.wrapped)) return;
+        table.push({ name: issue.persistentBaseName + ':seam', edge: seam.clone() });
+        table.push({ name: issue.persistentBaseName + ':pole', edge: pole.clone() });
+      } finally {
+        topo.disposeWrappers(vertices);
+        topo.disposeWrappers(edges);
+      }
+    }
+    const allEdges = topo.exactEdges(shape);
+    try {
+      if (allEdges.length !== table.length || !allEdges.every(edge => table.filter(entry => entry.edge.wrapped.IsSame(edge.wrapped)).length === 1)) return;
+      names.explicitEdgeTable = [...table];
+      retained = true;
+    } finally { topo.disposeWrappers(allEdges); }
+  } finally {
+    if (!retained) for (const entry of table) safeDelete(entry.edge);
+  }
+}
+
+function nameRevolveCrossHole(shape, names, toolNames) {
+  if (names.explicitEdgeTable || !names.some(entry => entry.name.includes(':revolve:side:'))) return;
+  const table = topo.deriveEdgeTable(shape, names);
+  const owned = [];
+  const collect = wrappers => { owned.push(...wrappers); return wrappers; };
+  let retained = false;
+  try {
+    const issues = table.diagnostics;
+    if (issues.length !== 2 || issues.some(issue => issue.reason !== 'multiple-exact-candidates-without-provenance')) return;
+    const seamIssue = issues.find(issue => issue.candidateCount === 2);
+    const crossIssue = issues.find(issue => issue.candidateCount === 3);
+    if (!seamIssue || !crossIssue) return;
+    const sleeve = names.find(entry => 'E(' + entry.name + '|' + entry.name + ')' === seamIssue.persistentBaseName);
+    if (!sleeve || sleeve.face.geomType !== 'CYLINDRE' && sleeve.face.geomType !== 'CYLINDER') return;
+    const cut = names.find(entry => toolNames.some(tool => tool.name === entry.name)
+      && 'E(' + [entry.name, sleeve.name].sort().join('|') + ')' === crossIssue.persistentBaseName);
+    if (!cut || cut.face.geomType !== sleeve.face.geomType) return;
+    const same = (a, b) => a.wrapped.IsSame(b.wrapped);
+    const allEdges = collect(topo.exactEdges(shape));
+    const boreEdges = collect(topo.exactEdges(cut.face));
+    const sides = collect(topo.exactEdges(sleeve.face)).map(edge => ({
+      edge, vertices: collect(topo.exactVertices(edge)), known: table.find(entry => same(entry.edge, edge))?.name,
+      bore: boreEdges.some(candidate => same(candidate, edge)),
+    }));
+    const rings = sides.filter(item => item.known && !item.bore && item.vertices.length === 1);
+    const seams = sides.filter(item => !item.known && !item.bore);
+    const intersections = sides.filter(item => !item.known && item.bore);
+    if (seams.length !== 2 || rings.length !== 2 || intersections.length !== 3) return;
+    const split = [];
+    for (const seam of seams) {
+      const neighbors = rings.filter(ring => seam.vertices.some(vertex => same(vertex, ring.vertices[0])));
+      if (seam.vertices.length !== 2 || neighbors.length !== 1) return;
+      const other = seam.vertices.find(vertex => !same(vertex, neighbors[0].vertices[0]));
+      const token = studioV5Sha256Hex(neighbors[0].known);
+      split.push({ other, token });
+      table.push({ name: seamIssue.persistentBaseName + ':from:' + token, edge: seam.edge.clone() });
+    }
+    for (const section of intersections) {
+      let suffix;
+      if (section.vertices.length === 1) suffix = 'unbroken';
+      else {
+        if (section.vertices.length !== 2 || !split.every(end => section.vertices.some(vertex => same(end.other, vertex)))) return;
+        const start = section.vertices.find(vertex => vertex.wrapped.Orientation_1().value === rc.getOC().TopAbs_Orientation.TopAbs_FORWARD.value);
+        const origin = start && split.find(end => same(end.other, start));
+        if (!origin) return;
+        suffix = 'from:' + origin.token;
+      }
+      table.push({ name: crossIssue.persistentBaseName + ':' + suffix, edge: section.edge.clone() });
+    }
+    if (allEdges.length !== table.length || new Set(table.map(entry => entry.name)).size !== table.length
+        || !allEdges.every(edge => table.filter(entry => same(entry.edge, edge)).length === 1)) return;
+    names.explicitEdgeTable = [...table];
+    retained = true;
+  } finally {
+    topo.disposeWrappers(owned);
+    if (!retained) for (const entry of table) safeDelete(entry.edge);
+  }
+}
+
 function buildStudioV5Revolve(document, part, feature, N) {
   if (!profileFeatureHistory || !topo) throw new Error('persistent profile topology history is unavailable for Revolve');
   const sketch = part.sketches.find((entry) => entry.id === feature.profileSketchId);
@@ -5649,6 +6002,7 @@ function buildStudioV5Revolve(document, part, feature, N) {
       axisDirection: frame.direction,
       angleDegrees: angle,
     });
+    nameRevolvePoleEdges(outcome);
     if (Math.abs(startAngle) > 1e-9) {
       const transformation = new rc.Transformation();
       try {
@@ -5738,7 +6092,7 @@ function assertCompleteFeatureTopology(shape, names, label) {
   }
 }
 
-function inlineProfileData(feature, shape, N) {
+function inlineProfileData(feature, shape, N, arcPoints) {
   const semantics = inlineProfileCreationSources([shape], N);
   if (!semantics.complete) {
     const first = semantics.diagnostics[0];
@@ -5760,8 +6114,10 @@ function inlineProfileData(feature, shape, N) {
     finally { safeDelete(world); }
   };
   try {
-    for (const entity of semantics.entities) {
-      const edge = entity.kind === 'circle'
+    for (const [index, entity] of semantics.entities.entries()) {
+      const mid = arcPoints?.get(index);
+      const edge = mid ? rc.makeThreePointArc(worldPoint(entity.a2), worldPoint(mid), worldPoint(entity.b2))
+        : entity.kind === 'circle'
         ? rc.makeCircle(entity.radius, worldPoint(entity.center2), plane.zDir.toTuple())
         : rc.makeLine(worldPoint(entity.a2), worldPoint(entity.b2));
       sourceEdges.push({
@@ -5823,11 +6179,27 @@ function buildInlineRevolve(feature, N) {
     'INLINE_REVOLVE_INVALID_ANGLE',
     'Basic Revolve',
   );
+  const curves = new Map();
+  const arcs = feature.extensions?.profileArcs ?? [];
+  if (!Array.isArray(arcs)) throw new Error('Revolve arcs must be a list.');
+  for (const item of arcs) {
+    const { shapeIndex, edgeIndex, mid } = item || {};
+    const shape = shapes[shapeIndex];
+    if (!Number.isSafeInteger(shapeIndex) || shape?.kind !== 'poly' || !Number.isSafeInteger(edgeIndex)
+        || edgeIndex < 0 || edgeIndex >= shape.pts.length || !Array.isArray(mid) || mid.length !== 2) {
+      throw new Error('Invalid revolve arc segment.');
+    }
+    if (!curves.has(shapeIndex)) curves.set(shapeIndex, new Map());
+    const edges = curves.get(shapeIndex);
+    const point = mid.map(value => N(value));
+    if (edges.has(edgeIndex) || !point.every(Number.isFinite) || point[0] < 0) throw new Error('Invalid revolve arc midpoint.');
+    edges.set(edgeIndex, point);
+  }
   let combinedShape = null;
   let combinedNames = null;
   try {
-    for (const shape of shapes) {
-      const profile = inlineProfileData(feature, shape, N);
+    for (const [index, shape] of shapes.entries()) {
+      const profile = inlineProfileData(feature, shape, N, curves.get(index));
       let outcome = null;
       try {
         outcome = profileFeatureHistory.revolveWithHistory({
@@ -5839,6 +6211,7 @@ function buildInlineRevolve(feature, N) {
           axisDirection: feature.reversed ? [0, 0, -1] : [0, 0, 1],
           angleDegrees: angle,
         });
+        nameRevolvePoleEdges(outcome);
         attachProfileHistoryDiagnostics(outcome);
         assertCompleteFeatureTopology(outcome.shape, outcome.names, 'Basic Revolve');
         if (!combinedShape) {
@@ -6074,6 +6447,7 @@ function studioV5FeatureOutcome(document, part, feature, zTop, accumulated, N, a
   if (feature.type === 'revolve' && feature.profileSketchId) return buildStudioV5Revolve(document, part, feature, N);
   feature = resolvedConstrainedExecutionFeature(part, feature, N) ?? feature;
   if (feature.type === 'revolve') return buildInlineRevolve(feature, N);
+  if (feature.extensions?.drillPoint) return pointedCut(feature,zTop,accumulated,N,accumulatedNames);
   if (feature.pattern) {
     return buildExactProfilePatternOutcome(feature, zTop, accumulated, N, accumulatedNames, part);
   }
@@ -7283,6 +7657,23 @@ async function buildV5Document(document, options = {}) {
             const outcome = topo.booleanWithNames(boolKind, shape, tool, names, toolNames);
             next = outcome.shape;
             nextNames = outcome.names;
+            if (feature.extensions?.drillPoint) {
+              const volumeRemoved=featureVolume(shape)-featureVolume(next);
+              try {
+                if (Math.abs(volumeRemoved-toolOutcome.volume)>Math.max(1e-5,toolOutcome.volume*1e-7)) {
+                  throw new Error('鑽尖會穿出工件、切到其他孔或超出有效材料。請縮短直段或鑽尖。');
+                }
+                nextNames=completeModifiedSolidNames(next,shape,names,feature.id,'drill',outcome.names);
+              } catch(error) {
+                safeDelete(next);
+                safeDelete(tool);
+                disposeNameTable(toolNames);
+                throw error;
+              } finally { disposeNameTable(outcome.names); }
+            }
+            if (feature.type === 'cut' && feature.through && feature.sketch?.shapes?.length === 1 && feature.sketch.shapes[0].kind === 'circle') {
+              nameRevolveCrossHole(next, nextNames, toolNames);
+            }
           } else {
             if (policy.kind === 'add') next = shape.fuse(tool);
             else if (policy.kind === 'intersect') next = shape.intersect(tool);
@@ -7678,7 +8069,8 @@ async function buildV5Document(document, options = {}) {
     patternResults,
     errors,
     warnings,
-    trace: { evaluatedBodyIds, reusedBodyIds, evaluatedFeatureIds, reusedFeatureIds, evaluatedPatternInstanceIds, reusedPatternInstanceIds },
+    trace: { evaluatedBodyIds, reusedBodyIds, evaluatedFeatureIds, reusedFeatureIds, evaluatedPatternInstanceIds, reusedPatternInstanceIds,
+      ...(consumedBodyIds.size ? { consumedBodyIds: [...consumedBodyIds.keys()] } : {}) },
   };
 }
 
@@ -7762,14 +8154,26 @@ function stepManifestFromText(text) {
   const encodedStart = start + STUDIO_V5_STEP_MANIFEST_PREFIX.length;
   const end = text.indexOf(STUDIO_V5_STEP_MANIFEST_SUFFIX, encodedStart);
   if (end < 0 || end - encodedStart > 8 * 1024 * 1024) throw new Error('PartMode STEP hierarchy manifest is invalid or too large');
-  const manifest = JSON.parse(base64ToUtf8(text.slice(encodedStart, end)));
+  const segments = [text.slice(encodedStart, end)];
+  let cursor = end + STUDIO_V5_STEP_MANIFEST_SUFFIX.length;
+  const continued = '\n/*PARTMODE_V8_CONT:';
+  while (text.startsWith(continued,cursor)) {
+    const offset = cursor + continued.length;
+    const next = text.indexOf(STUDIO_V5_STEP_MANIFEST_SUFFIX,offset);
+    if (next < 0 || next - offset > 4096 || next - start > 9 * 1024 * 1024) throw new Error('Invalid STEP metadata continuation.');
+    segments.push(text.slice(offset,next));
+    cursor = next + STUDIO_V5_STEP_MANIFEST_SUFFIX.length;
+  }
+  const manifest = JSON.parse(base64ToUtf8(segments.join('')));
   if (manifest?.format !== 'partmode-v8-step-assembly-1' || manifest.units !== 'mm') throw new Error('PartMode STEP hierarchy manifest is unsupported');
   return manifest;
 }
 
 async function withStepManifest(blob, manifest) {
   const text = await blob.text();
-  const marker = STUDIO_V5_STEP_MANIFEST_PREFIX + utf8ToBase64(JSON.stringify(manifest)) + STUDIO_V5_STEP_MANIFEST_SUFFIX;
+  const encoded = utf8ToBase64(JSON.stringify(manifest));
+  if (encoded.length > 8 * 1024 * 1024) throw new Error('STEP hierarchy manifest is too large.');
+  const marker = STUDIO_V5_STEP_MANIFEST_PREFIX + encoded.match(/.{1,4096}/g).join('*/\n/*PARTMODE_V8_CONT:') + STUDIO_V5_STEP_MANIFEST_SUFFIX;
   const insertion = text.indexOf('\n');
   const next = insertion < 0 ? text + '\n' + marker : text.slice(0, insertion + 1) + marker + '\n' + text.slice(insertion + 1);
   return new Blob([next], { type: 'application/STEP' });
@@ -10297,6 +10701,10 @@ async function rebuildV5(request) {
   for (const body of built.part.bodies) {
     request.onProgress?.('meshes', bodies.length, Math.max(1, built.part.bodies.length));
     const result = built.results.get(body.id);
+    if (result?.body?.extensions?.consumedByFeatureId && result.shape && !result.error) {
+      nextCache.set(body.id, result);
+      continue;
+    }
     let serialized = { mesh: null, transfer: [], exactBrep: null };
     let serializationError = null;
     try {
@@ -10472,6 +10880,7 @@ async function rebuildV5Assembly(request, effectiveDocumentHash = studioV5Canoni
   let serializationCompleted = false;
   try {
     for (const runtime of built.runtimeBodies) {
+      if (runtime.consumed) continue;
       request.onProgress?.('meshes', bodies.length, Math.max(1, built.runtimeBodies.length));
       const templateBodyId = templateBodyIds.get(runtime.sourceKey);
       let serialized = { mesh: null, transfer: [], exactBrep: null };
@@ -10556,7 +10965,7 @@ async function validateV5(request) {
   const preparedRequest = { ...request, document: context.authoredDocument };
   if (context.authoredDocument.rootDocument?.kind === 'assembly') return validateV5Assembly(preparedRequest);
   const built = await buildV5Document(context.effectiveDocument, { cache: currentBodyCache, onProgress: request.onProgress });
-  const bodies = built.part.bodies.map((body) => {
+  const bodies = built.part.bodies.filter(body => !built.results.get(body.id)?.body?.extensions?.consumedByFeatureId).map((body) => {
     const result = built.results.get(body.id);
     return {
       bodyId: body.id,
@@ -10598,7 +11007,7 @@ async function validateV5Assembly(request) {
     cache: currentBodyCache,
     previousSolutions: previousAssemblySolutionsFor(request.document),
   });
-  const bodies = built.runtimeBodies.map((runtime) => ({
+  const bodies = built.runtimeBodies.filter(runtime => !runtime.consumed).map((runtime) => ({
     bodyId: runtime.bodyId,
     bodyName: runtime.bodyName,
     sourceBodyId: runtime.sourceBodyId,
@@ -10794,7 +11203,7 @@ function disposeAssemblyFeatureOverlays(built) {
   if (built) built.ownedRuntimeResults = [];
 }
 
-function inspectTravelPair(built, pairBodyIds) {
+function inspectTravelPair(built, pairBodyIds, placements) {
   if (built.errors.length || built.solution.usedLastValid) throw new Error(built.errors[0]?.message || 'Current placement unavailable.');
   const shapes = [];
   try {
@@ -10804,13 +11213,59 @@ function inspectTravelPair(built, pairBodyIds) {
           !body.geometry?.valid || !body.geometry.brepValid || !(body.geometry.solidCount > 0)) {
         throw new Error('Travel inspection requires two current, valid B-rep solids.');
       }
-      const located = applyRigidMatrix(body.exactShape, body.exactPlacement);
+      const located = applyRigidMatrix(body.exactShape, placements?.get(id) || body.exactPlacement);
       try { shapes.push(flattenRootLocation(located)); } finally { safeDelete(located); }
     }
     return inspectSolidPair(shapes[0], shapes[1], 0, true);
   } finally {
     for (const shape of shapes) safeDelete(shape);
   }
+}
+
+function inspectContinuousPair(initial, document, travel, pairBodyIds, resolveBodyReference, onProgress) {
+  const motion = continuousMotion(initial.solution, travel);
+  const assembly = initial.solution.assembly;
+  if (document.partDefinitions.some(part => part.sketches.some(sketch => sketch.extensions?.externalProjection))) {
+    throw new Error('包含跨零件投影。 / External geometry may change during travel.');
+  }
+  const solids = pairBodyIds.map(id => {
+    const body = initial.runtimeBodies.find(entry => entry.bodyId === id);
+    const instance = body?.occurrenceInstance;
+    if (!body?.exactShape || instance?.patternInstance || !instance?.occurrencePath?.length) throw new Error('Unsupported travel body · ' + id);
+    const axis = motion.find(item => item.occurrenceId === instance.occurrencePath[0]);
+    const placed = applyRigidMatrix(body.exactShape, body.exactPlacement);
+    try { return { axis, body, bounds: optimalShapeBounds(placed) }; }
+    finally { safeDelete(placed); }
+  });
+  if (!solids.some(solid => solid.axis)) throw new Error('所選零件均未被驅動。 / Select at least one driven solid.');
+  const maxChecks = 257;
+  let checks = 0;
+  onProgress?.('interference', 0, maxChecks);
+  const result = inspectContinuousTravel({ motion, solids, maxChecks, inspect(t) {
+    if (t === 0 || t === 1) {
+      const drivers = new Map(travelPlacements(motion, t).map(entry => [entry.id, entry.matrix]));
+      const occurrences = assembly.occurrences.map(item => ({
+        ...item, baseTransform: drivers.get(item.id) || initial.solution.transforms.get(item.id) || item.baseTransform,
+      }));
+      const candidate = { ...document, assemblyDefinitions: document.assemblyDefinitions.map(item =>
+        item.id === assembly.id ? { ...item, occurrences } : item) };
+      const solved = solveStudioV5Assembly(candidate, assembly.id, { resolveBodyReference });
+      if (solved.errors.length || solved.usedLastValid || occurrences.some(item =>
+        !item.suppressed && item.baseTransform.some((x, i) => Math.abs(x - solved.transforms.get(item.id)[i]) > 1e-8))) {
+        throw new Error(solved.errors[0]?.message || '配合限制無法滿足。 / Travel violates a mate or limit.');
+      }
+    }
+    const placements = new Map();
+    for (const { body, axis } of solids) if (axis) {
+      const offset = t === 1 ? axis.end : axis.start + (axis.end - axis.start) * t;
+      placements.set(body.bodyId, studioV5MultiplyMatrices(travelDelta(axis, offset), body.exactPlacement));
+    }
+    const pair = inspectTravelPair(initial, pairBodyIds, placements);
+    onProgress?.('interference', ++checks, maxChecks);
+    return pair;
+  } });
+  onProgress?.('interference', maxChecks, maxChecks);
+  return result;
 }
 
 async function inspectTravel(request) {
@@ -10823,13 +11278,28 @@ async function inspectTravel(request) {
     if (initial.errors.length) throw new Error(initial.errors[0].message);
     const { driver, targets } = studioTravelPlan(initial.solution, travel);
     const resolveBodyReference = currentExactAssemblyBodyReferenceResolver(initial.partBuilds);
+    if (travel.continuous === true) {
+      let continuous;
+      try {
+        continuous = inspectContinuousPair(initial, document, travel, pairBodyIds, resolveBodyReference, request.onProgress);
+      } catch (error) {
+        continuous = { state: 'unknown', reason: String(error.message || error), interval: [travel.start, travel.end], samples: [] };
+      }
+      self.postMessage({ kind: 'inspection-result', requestId: request.requestId, projectId: request.projectId, revision: request.revision,
+        errors: [], inspection: { mode: 'travel', revisionKey: initial.trace.effectiveDocumentHash, driver, pairBodyIds, ...continuous } });
+      return;
+    }
     const samples = [];
     let pose = document;
+    let previous = 0;
     request.onProgress?.('interference', 0, targets.length);
     for (const { offset, transform } of targets) {
       let built;
       try {
-        pose = previewStudioAssemblyDrag(pose, driver.occurrenceId, transform, resolveBodyReference).project;
+        pose = driver.relative
+          ? relativeTravelPose(pose, driver, offset - previous, resolveBodyReference)
+          : previewStudioAssemblyDrag(pose, driver.occurrenceId, transform, resolveBodyReference).project;
+        previous = offset;
         built = await buildV5Assembly(pose, { cache: currentBodyCache });
         const pair = inspectTravelPair(built, pairBodyIds);
         const component = built.solution.solverComponents.find(entry => entry.mateIds.includes(driver.mateId));
@@ -13341,7 +13811,7 @@ async function drawingDocument(request) {
         disposeAll();
         return fail('A feature is failing (marked red) — fix or delete it first, so the drawing matches your design.');
       }
-      const selected = runtimeBodies.filter(({ body, result }) => body.visible && !body.suppressed && result?.shape && result.geometry?.valid);
+      const selected = runtimeBodies.filter(({ body, result }) => body.visible && !body.suppressed && !result?.body?.extensions?.consumedByFeatureId && result?.shape && result.geometry?.valid);
       if (!selected.length) {
         disposeAll();
         return fail('No visible body with valid exact geometry to draw.');
@@ -13833,7 +14303,7 @@ async function exportV5Document(request) {
   const runtimeBodies = [
     ...built.part.bodies.map((body) => ({ body, result: built.results.get(body.id) })),
     ...[...built.patternResults.values()].map((result) => ({ body: result.body, result })),
-  ];
+  ].filter(({ result }) => !result?.body?.extensions?.consumedByFeatureId);
   const requestedIds = Array.isArray(request.bodyIds) && request.bodyIds.length
     ? new Set(request.bodyIds)
     : new Set(runtimeBodies.filter(({ body }) => body.visible && !body.suppressed).map(({ body }) => body.id));

@@ -53,7 +53,9 @@ import {
   studioSheetMetalEdgeRecipe,
   studioSheetMetalFlatRecipe,
   studioSheetMetalFlatSketch,
+  studioSheetStripRecipe,
 } from './studio-sheet-metal.js';
+import { IMPORTED_TOPOLOGY_REGISTRY_SCHEMA } from './studio-imported-topology-registry.js';
 import {
   assertStudioWeldBeadFeature,
   assertStudioWeldBeadId,
@@ -1014,6 +1016,7 @@ export function createStudioV5ExternalSketch(project, input) {
     constrained: { entities: [], constraints: [], blockInstances: [], relations: [] },
     extensions: { externalProjection: {
       schema: STUDIO_EXTERNAL_SKETCH_SCHEMA,
+      ...(input.projectEllipse !== undefined ? { projectEllipse: input.projectEllipse } : {}),
       assemblyId: input.assemblyId,
       source: clone(input.source),
       targetOccurrencePath: clone(input.targetOccurrencePath),
@@ -1027,9 +1030,9 @@ export function updateStudioV5ExternalSketch(project, sketchId, patch) {
   const part = studioV5RootPart(candidate);
   const sketch = requireConstrainedSketch(part, sketchId);
   if (!sketch.extensions?.externalProjection) throw new Error('That sketch has no external projection link.');
-  assertSketchPatch(patch, ['name', 'plane', 'z', 'source', 'assemblyId', 'targetOccurrencePath'], 'External sketch');
+  assertSketchPatch(patch, ['name', 'plane', 'z', 'source', 'assemblyId', 'targetOccurrencePath', 'projectEllipse'], 'External sketch');
   for (const key of ['name', 'plane', 'z']) if (owns(patch, key)) sketch[key] = clone(patch[key]);
-  for (const key of ['source', 'assemblyId', 'targetOccurrencePath']) if (owns(patch, key)) sketch.extensions.externalProjection[key] = clone(patch[key]);
+  for (const key of ['source', 'assemblyId', 'targetOccurrencePath', 'projectEllipse']) if (owns(patch, key)) sketch.extensions.externalProjection[key] = clone(patch[key]);
   for (const feature of part.features.filter((entry) => entry.sketchId === sketch.id)) feature.plane = { kind: 'base', plane: sketch.plane };
   return finishSketchInstanceCandidate(candidate);
 }
@@ -1913,6 +1916,7 @@ function assertStudioSheetMetalPartState(project, part, feature, label) {
 }
 
 const SHEET_METAL_DEFAULT_NAMES = Object.freeze({
+  'bend-strip': '多段折彎',
   'base-flange': 'Base flange',
   'edge-flange': 'Edge flange',
   'corner-relief': 'Corner relief',
@@ -1958,7 +1962,13 @@ export function createStudioSheetMetalFeature(project, input) {
   if (allIds.has(id)) throw new Error('Sheet-metal feature ID "' + id + '" is already in use.');
   let feature;
   let insertIndex = null;
-  if (input?.kind === 'base-flange') {
+  if (input?.kind === 'bend-strip') {
+    feature = {
+      id, name, type: STUDIO_SHEET_METAL_FEATURE_TYPE, suppressed: false, inputRefs: [],
+      resultPolicy: { kind: 'new-body', bodyName: name },
+      extensions: { sheetMetal: studioSheetStripRecipe(id, input.strip) },
+    };
+  } else if (input?.kind === 'base-flange') {
     const kFactor = studioSheetMetalResolvedFactor(
       bendTable, input, input?.thickness, input?.bendRadius, undefined, 'Base flange',
     );
@@ -2051,7 +2061,7 @@ export function createStudioSheetMetalFeature(project, input) {
       extensions: { sheetMetal: recipe },
     };
   } else {
-    throw new Error('Sheet-metal kind must be base-flange, edge-flange, corner-relief, or flat-pattern.');
+    throw new Error('Sheet-metal kind must be base-flange, edge-flange, corner-relief, flat-pattern, or bend-strip.');
   }
   if (insertIndex === null) part.features.push(feature);
   else part.features.splice(insertIndex, 0, feature);
@@ -2069,8 +2079,18 @@ export function updateStudioSheetMetalFeature(project, featureId, patch = {}) {
   const previous = assertStudioSheetMetalPartState(candidate, part, feature, 'sheetMetal[' + featureId + ']').recipe;
   const name = String(owns(patch, 'name') ? patch.name : feature.name).trim();
   if (!name || name.length > 200) throw new Error('Sheet-metal feature name must contain 1 to 200 characters.');
+  if (previous.kind === 'bend-strip' && feature.name !== name) {
+    const body = part.bodies.find(entry => entry.createdByFeatureId === feature.id);
+    if (body?.name === feature.name) {
+      body.name = name;
+      feature.resultPolicy.bodyName = name;
+    }
+  }
   feature.name = name;
-  if (previous.kind === 'base-flange') {
+  if (previous.kind === 'bend-strip') {
+    if (Object.keys(patch).some(key => key !== 'name' && key !== 'strip')) throw new Error('請使用多段折彎參數編輯此特徵。');
+    feature.extensions.sheetMetal = studioSheetStripRecipe(feature.id, owns(patch, 'strip') ? patch.strip : previous.strip);
+  } else if (previous.kind === 'base-flange') {
     const patched = studioSheetMetalBasePatch(previous, patch);
     patched.kFactor = studioSheetMetalResolvedFactor(
       bendTable, owns(patch, 'kFactor') ? patch : null, patched.thickness, patched.bendRadius, patched.kFactor, 'Base flange',
@@ -2152,7 +2172,7 @@ export function deleteStudioSheetMetalFeature(project, featureId) {
         + '. Delete those dependent sheet-metal features first.');
     }
   }
-  if (recipe.kind === 'base-flange' || recipe.kind === 'flat-pattern') {
+  if (recipe.kind === 'base-flange' || recipe.kind === 'flat-pattern' || recipe.kind === 'bend-strip') {
     const body = part.bodies.find((entry) => entry.createdByFeatureId === feature.id);
     if (!body) throw new Error('Sheet-metal feature body is missing.');
     return deleteStudioV5Body(candidate, body.id);
@@ -3598,6 +3618,7 @@ export function collectImportedAppearanceIds(value, ids = new Set()) {
 }
 
 export function remapImportedIds(value, replacements, key = '', ownedIdScope = true) {
+  if (key === 'topologyRegistry' && value?.schema === IMPORTED_TOPOLOGY_REGISTRY_SCHEMA) return structuredClone(value);
   if (typeof value === 'string') {
     return ((ownedIdScope && IMPORTED_OWNED_ID_FIELDS.has(key)) || IMPORTED_REFERENCE_ID_FIELDS.has(key))
       ? replacements.get(value) || value
@@ -4268,6 +4289,7 @@ export function exitStudioV5AssemblyContext(project) {
 }
 
 function directEditDefaultName(operation, bodyName) {
+  if (operation === 'offset-face') return 'Offset Face ' + bodyName;
   if (operation === 'push-pull') return 'Push/Pull ' + bodyName;
   if (operation === 'change-radius') return 'Change Radius ' + bodyName;
   if (operation === 'replace-face') return 'Replace Face ' + bodyName;
@@ -4280,9 +4302,9 @@ function buildStudioV5DirectEditFeature(candidate, part, input, updatingId = nul
   }
   if (input.id !== updatingId) requireUniquePartId(part, input.id, 'Direct-edit feature');
   if (!STUDIO_DIRECT_EDIT_OPERATIONS.includes(input.operation)) {
-    throw new Error('Direct-edit operation must be push-pull, change-radius, replace-face, or delete-face.');
+    throw new Error('Direct-edit operation must be one of ' + STUDIO_DIRECT_EDIT_OPERATIONS.join(', ') + '.');
   }
-  const allowedFields = input.operation === 'push-pull'
+  const allowedFields = input.operation === 'push-pull' || input.operation === 'offset-face'
     ? new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'distance', 'suppressed'])
     : input.operation === 'change-radius'
       ? new Set(['id', 'name', 'operation', 'targetBodyId', 'targetFace', 'radius', 'suppressed'])
@@ -4314,7 +4336,7 @@ function buildStudioV5DirectEditFeature(candidate, part, input, updatingId = nul
     resultPolicy: { kind: 'add', targetBodyIds: [targetBody.id] },
     extensions: { directEdit: studioDirectEditExtension(input.operation) },
   };
-  if (input.operation === 'push-pull') {
+  if (input.operation === 'push-pull' || input.operation === 'offset-face') {
     feature.distance = input.distance;
   } else if (input.operation === 'change-radius') {
     feature.radius = input.radius;
@@ -4353,7 +4375,7 @@ export function updateStudioV5DirectEditFeature(project, featureId, patch = {}) 
     throw new Error('Direct-edit patch must be a non-empty object.');
   }
   const previous = part.features[index];
-  const allowed = previous.operation === 'push-pull'
+  const allowed = previous.operation === 'push-pull' || previous.operation === 'offset-face'
     ? new Set(['name', 'targetFace', 'distance', 'suppressed'])
     : previous.operation === 'change-radius'
       ? new Set(['name', 'targetFace', 'radius', 'suppressed'])
@@ -4375,7 +4397,7 @@ export function updateStudioV5DirectEditFeature(project, featureId, patch = {}) 
     targetFace: owns(patch, 'targetFace') ? clone(patch.targetFace) : clone(previous.targetFace),
     suppressed: owns(patch, 'suppressed') ? patch.suppressed : previous.suppressed,
   };
-  if (previous.operation === 'push-pull') {
+  if (previous.operation === 'push-pull' || previous.operation === 'offset-face') {
     input.distance = owns(patch, 'distance') ? patch.distance : previous.distance;
   } else if (previous.operation === 'change-radius') {
     input.radius = owns(patch, 'radius') ? patch.radius : previous.radius;
