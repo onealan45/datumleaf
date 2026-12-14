@@ -405,6 +405,38 @@ export function createStudioProfileFeatureHistory(rc) {
     }
   }
 
+  function orderedSideChain(faces, state) {
+    const start = state.names.find(entry => entry.name.includes(':cap:start:'));
+    const end = state.names.find(entry => entry.name.includes(':cap:end:'));
+    if (!start || !end) return null;
+    const edges = new Map();
+    try {
+      for (const face of [start.face, ...faces, end.face]) edges.set(face, exactEdges(face));
+      const touches = (a, b) => edges.get(a).some(left => edges.get(b).some(right => left.wrapped.IsSame(right.wrapped)));
+      if (faces.length === 3) {
+        const first = faces.filter(face => touches(face, start.face));
+        const last = faces.filter(face => touches(face, end.face));
+        if (first.length === 1 && last.length === 1 && first[0] !== last[0]) {
+          const middle = faces.find(face => face !== first[0] && face !== last[0]);
+          if (touches(middle, first[0]) && touches(middle, last[0])) return [first[0], middle, last[0]];
+        }
+      }
+      const remaining = new Set(faces);
+      const ordered = [];
+      let current = start.face;
+      while (remaining.size) {
+        const next = [...remaining].filter(face => touches(face, current));
+        if (next.length !== 1 || touches(current, end.face)) return null;
+        current = next[0];
+        ordered.push(current);
+        remaining.delete(current);
+      }
+      return touches(current, end.face) ? ordered : null;
+    } finally {
+      for (const group of edges.values()) disposeWrappers(group);
+    }
+  }
+
   function assignSimpleLateralNames(operation, featureId, sources, builder, state, fallbackScope, historyOptions = {}) {
     const { resultFaces, names, diagnostics, claimedFaces, diagnosedFaces } = state;
     const bySource = new Map();
@@ -460,6 +492,14 @@ export function createStudioProfileFeatureHistory(rc) {
             names.push({ name: segmentName, face: entry.face.clone() });
             claimedFaces.add(entry.face);
           }
+          continue;
+        }
+        const chain = operation === 'sweep' && orderedSideChain(usable, state);
+        if (chain) {
+          chain.forEach((face, index) => {
+            names.push({ name: baseName + ':span:' + index, face: face.clone() });
+            claimedFaces.add(face);
+          });
           continue;
         }
         diagnoseIndistinguishableFaces(operation, baseName, usable, diagnostics, diagnosedFaces);
@@ -523,6 +563,15 @@ export function createStudioProfileFeatureHistory(rc) {
     }
     for (const [baseName, candidates] of byName) {
       if (candidates.length > 1) {
+        const chain = candidates.length === sections.length - 1 && orderedSideChain(candidates, state);
+        if (chain) {
+          chain.forEach((face, index) => {
+            const span = encoded(sections[index].id) + '>' + encoded(sections[index + 1].id);
+            names.push({ name: baseName + ':span:' + span, face: face.clone() });
+            claimedFaces.add(face);
+          });
+          continue;
+        }
         diagnoseIndistinguishableFaces('loft', baseName, candidates, diagnostics, diagnosedFaces);
         continue;
       }
@@ -749,7 +798,7 @@ export function createStudioProfileFeatureHistory(rc) {
     if (options.auxiliarySpine) {
       builder.SetMode_5(options.auxiliarySpine.wrapped, false, oc.BRepFill_TypeOfContact.BRepFill_NoContact);
     } else if (options.fixedDirection) {
-      resources.direction = rc.makeDirection(options.fixedDirection);
+      resources.direction = new oc.gp_Dir_4(...options.fixedDirection);
       builder.SetMode_3(resources.direction);
     } else {
       builder.SetMode_1(options.frenet === true);

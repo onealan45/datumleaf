@@ -216,7 +216,7 @@
 .formcad-offline .datum-tree:empty { padding: 0; }
 .formcad-offline .ws-tree .wsp-head, .formcad-offline .ws-side .wsp-head { background: var(--dl-raised); padding-inline: 11px; }
 .formcad-offline .ws-tree .wsp-head > span, .formcad-offline .ws-side .wsp-head > span { min-width: 0; }
-.formcad-offline .cadstudio-app :is(#bw-param-add,#bw-body-new) {
+.formcad-offline .cadstudio-app :is(#bw-param-add,#bw-param-local,#bw-body-new) {
   border: 1px solid #467077;
   border-radius: 4px;
   background: #173b42;
@@ -225,7 +225,13 @@
   height: 25px;
   font-size: 16px;
 }
-.formcad-offline .cadstudio-app :is(#bw-param-add,#bw-body-new):hover { border-color: var(--dl-accent); }
+.formcad-offline .cadstudio-app :is(#bw-param-add,#bw-param-local,#bw-body-new):hover { border-color: var(--dl-accent); }
+.formcad-offline .cadstudio-app :is(#bw-param-add,#bw-param-local) {
+  width: auto;
+  padding-inline: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .formcad-offline .cadstudio-app .assembly-leaf-row > button[data-runtime-occurrence-action] {
   display: block;
   width: 100%;
@@ -304,6 +310,17 @@
 .formcad-offline .cadstudio-app[data-mode=sketching] :is(.ws-viewcube,.ws-nav-rail) { display: none; }
 .formcad-offline .sk-top { max-height: 45%; overflow: auto; scrollbar-width: thin; }
 .formcad-offline #bw-sketch-canvas { min-height: 0; }
+@media (min-width: 1100px) {
+  .formcad-offline .sk-bottom:not(:has(.sk-constraint-editor)) {
+    box-sizing: border-box;
+    height: 84px;
+    align-content: center;
+    gap: 6px;
+  }
+  .formcad-offline #bw-sk-dims [data-dim] {
+    width: 72px;
+  }
+}
 .formcad-offline #bw-transition-status :is(strong,small) { font-size: 12px; }
 .formcad-offline .ws-welcome {
   padding: clamp(12px, 2vw, 32px);

@@ -103,7 +103,7 @@ function transformedFrame(frame, matrix) {
   const localDirection = normalize(frameDirection(frame));
   const localXDirection = frame.xDirection || perpendicular(localDirection);
   return {
-    geometryKind: frame.geometryKind || 'plane',
+    geometryKind: frame.geometryKind || 'plane', radius: frame.radius,
     origin: studioV5TransformPoint(matrix, frame.origin || [0, 0, 0]),
     direction: normalize(studioV5TransformVector(matrix, localDirection)),
     xDirection: normalize(studioV5TransformVector(matrix, localXDirection)),
@@ -132,13 +132,13 @@ function bodyMateFrame(signature) {
     if (kind === 'conical-face' && !(Number(signature.semiAngle) > 0 && Number(signature.semiAngle) < Math.PI / 2)) {
       throw new Error('mate conical-face semi-angle must be between zero and pi over two');
     }
-    return { geometryKind: label === 'cylindrical' ? 'cylinder' : 'cone', origin, direction, xDirection: perpendicular(direction) };
+    return { geometryKind: label === 'cylindrical' ? 'cylinder' : 'cone', radius: Number(signature.r), origin, direction, xDirection: perpendicular(direction) };
   }
   if (kind === 'spherical-face') {
     const origin = finiteMateVector(signature.c, 'mate spherical-face center');
     if (!(Number(signature.r) > 0)) throw new Error('mate spherical-face radius must be positive');
     const direction = normalize(finiteMateVector(signature.n || [0, 0, 1], 'mate spherical-face orientation'));
-    return { geometryKind: 'sphere', origin, direction, xDirection: perpendicular(direction) };
+    return { geometryKind: 'sphere', radius: Number(signature.r), origin, direction, xDirection: perpendicular(direction) };
   }
   throw new Error('mate body reference must contain a planar, cylindrical, conical, or spherical face topology signature');
 }

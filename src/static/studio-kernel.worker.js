@@ -36,7 +36,7 @@ import {
   studioV5TransformPoint,
   studioV5TransformVector,
 } from '/static/studio-v5-assembly.js';
-import { previewStudioAssemblyDrag, relativeTravelPose, studioTravelPlan } from '/static/studio-assembly-drag.js';
+import { previewStudioAssemblyDrag, relativeTravelPose, studioTravelPlan, feedTravelAxes, applyTravelPlacements } from '/static/studio-assembly-drag.js';
 import { continuousMotion, inspectContinuousTravel, travelDelta, travelPlacements } from '/static/studio-continuous-travel.js';
 import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js';
 import { loadLocalExactDefinitions, storeLocalExactDefinitions } from '/static/studio-local-exact-cache.js';
@@ -78,7 +78,7 @@ import { normalizeStepExportBlob } from '/static/studio-step-normalization.js';
 import { evaluateStudioExpression } from '/static/studio-expression.js';
 import { createStudioAnalyticMateSignature } from '/static/studio-analytic-mate-reference.js';
 import { studioAssemblyEditContextDisplayProject } from '/static/studio-assembly-edit-context.js';
-import { assertStudioHoleWizardFeature } from '/static/studio-hole-wizard.js';
+import { assertStudioHoleWizardFeature, getStudioHoleWizardRow } from '/static/studio-hole-wizard.js';
 import {
   createStandardPartProject,
   selectStandardFastenerCatalogStack,
@@ -1620,7 +1620,7 @@ function cloneThreadEvidence(value) {
       || !definition.requestedSpan
       || !resolvedValid
       || (evidence.mode === 'cosmetic' && resolved.turnCount > STUDIO_THREAD_COSMETIC_TURN_LIMIT + 1e-9)
-      || !close(support.radiusMm * 2, basicSupportDiameter, support.radiusMm)
+      || !threadSupportMatches(evidence.threadKind, definition.designation, support.radiusMm * 2, basicSupportDiameter)
       || !close(support.modeledSupportRadiusMm * 2, modeledSupportDiameter, support.radiusMm)
       || !representationValid
       || !topology
@@ -1925,10 +1925,13 @@ function exactVolumeProperties(shape, { includeCenterOfMass = false, includeIner
     faces = shape.faces;
     const needsBoundaryIntegration = faces.some(face => face.geomType === 'EXTRUSION_SURFACE');
     const tolerance = needsBoundaryIntegration ? 1e-10 : 1e-12;
-    const relativeError = needsBoundaryIntegration
+    let relativeError = needsBoundaryIntegration
       ? oc.BRepGProp.VolumePropertiesGK_1(shape.wrapped, properties, tolerance, false, true,
         includeCenterOfMass || includeInertia, includeInertia, false)
       : oc.BRepGProp.VolumeProperties_2(shape.wrapped, properties, tolerance, false, false);
+    if (!needsBoundaryIntegration && relativeError > tolerance) {
+      relativeError = oc.BRepGProp.VolumeProperties_2(shape.wrapped, properties, tolerance / 100, false, false);
+    }
     if (!Number.isFinite(relativeError) || relativeError < 0 || relativeError > tolerance
         || !Number.isFinite(properties.Mass())) {
       throw new Error('Exact volume integration did not reach its required precision.');
@@ -2738,6 +2741,12 @@ function assertCurrentThreadFaceReference(reference, face) {
   return currentSignature;
 }
 
+function threadSupportMatches(kind, designation, diameter, basic) {
+  const tolerance = Math.max(2e-5, basic * 1e-7);
+  if (Math.abs(diameter - basic) <= tolerance) return true;
+  return kind === 'internal' && Math.abs(diameter - getStudioHoleWizardRow(designation)?.tapDrill) <= tolerance;
+}
+
 function threadProfileGeometry(definition, support) {
   const profile = definition.profile;
   const tolerance = definition.tolerance;
@@ -2769,8 +2778,7 @@ function threadProfileGeometry(definition, support) {
   const rootDiameter = definition.threadKind === 'external'
     ? representative.minorDiameter
     : representative.majorDiameter;
-  const dimensionTolerance = Math.max(2e-5, supportDiameter * 1e-7);
-  if (Math.abs(support.radius * 2 - supportDiameter) > dimensionTolerance) {
+  if (!threadSupportMatches(definition.threadKind, definition.designation, support.radius * 2, supportDiameter)) {
     throw new Error(
       `Thread target diameter ${support.radius * 2} mm does not match ${definition.designation} `
         + `${definition.threadKind} basic support diameter ${supportDiameter} mm.`,
@@ -4076,6 +4084,35 @@ function applyBodyModifier(document, part, feature, shape, N, names = [], evalua
       const shellFaces = (feature.faces || []).map((reference) =>
         resolveModifierTopologyReference(reference, 'face', lookups));
       if (!shellFaces.length) throw new Error('the picked faces no longer exist — edit or delete this feature');
+      const thickness = positiveFeatureValue(feature.t, N, STUDIO_V5_FEATURE_INPUT_ERROR_CODES.shellThickness, 'Shell thickness');
+      const splineLoft = shellFaces.length === 1 && shellFaces[0].geomType === 'PLANE'
+        && names.some(entry => entry.name.includes(':loft:side:') && entry.face.geomType === 'BSPLINE_SURFACE')
+        && names.every(entry => entry.name.includes(':loft:'));
+      if (splineLoft) {
+        const oc = rc.getOC();
+        const sewing = new oc.BRepBuilderAPI_Sewing(1e-6, true, true, true, false);
+        const progress = new oc.Message_ProgressRange_1();
+        const builder = new oc.BRepOffsetAPI_MakeThickSolid();
+        let skin, raw, solid;
+        try {
+          for (const { face } of names) if (!face.wrapped.IsSame(shellFaces[0].wrapped)) sewing.Add(face.wrapped);
+          sewing.Perform(progress);
+          skin = sewing.SewedShape();
+          builder.MakeThickSolidBySimple(skin, thickness);
+          if (!builder.IsDone()) throw new Error('Cannot thicken the open shell.');
+          raw = builder.Shape();
+          solid = rc.cast(raw);
+          if (shapeVolume(solid) < 0) solid.wrapped.Reverse();
+          const geometry = bodyGeometry(solid);
+          if (!geometry.valid || geometry.solidCount !== 1) throw new Error('薄殼無法形成單一有效實體。');
+          const table = formcadSurfaceTopologyNames(solid, feature.id);
+          const outcome = { shape: solid, names: table };
+          solid = null;
+          return outcome;
+        } finally {
+          for (const item of [solid, raw, skin, builder, progress, sewing]) safeDelete(item);
+        }
+      }
       return offsetFeatureHistory.shellWithHistory({
         shape,
         openingFaces: shellFaces,
@@ -4083,12 +4120,7 @@ function applyBodyModifier(document, part, feature, shape, N, names = [], evalua
         edgeTable: lookups.edgeTable,
         propagateExplicitTopology: topo.propagateExplicitTopology,
         featureId: feature.id,
-        thickness: -positiveFeatureValue(
-          feature.t,
-          N,
-          STUDIO_V5_FEATURE_INPUT_ERROR_CODES.shellThickness,
-          'Shell thickness',
-        ),
+        thickness: -thickness,
       });
     } finally {
       lookups.dispose();
@@ -7508,20 +7540,26 @@ async function buildV5Document(document, options = {}) {
                   if (!boundsOverlap(source.shape, tool.shape)) throw new Error('the splitting tool does not intersect the target body');
                   const sourceInput = privateShapeWithNames(source.shape, source.names || []);
                   const toolInput = privateShapeWithNames(tool.shape, tool.names || []);
+                  let scopedNames;
                   try {
                     if (!topo) return feature.side === 'inside'
                       ? sourceInput.shape.intersect(toolInput.shape)
                       : sourceInput.shape.cut(toolInput.shape);
+                    const sourceNames = new Set(sourceInput.names.map(entry => entry.name));
+                    if (toolInput.names.some(entry => sourceNames.has(entry.name))) {
+                      scopedNames = topo.prefixTable(toolInput.names, 'body:' + toolBodyId + '/');
+                    }
                     const outcome = topo.booleanWithNames(
                       feature.side === 'inside' ? 'common' : 'cut',
                       sourceInput.shape,
                       toolInput.shape,
                       sourceInput.names,
-                      toolInput.names,
+                      scopedNames || toolInput.names,
                     );
                     propagatedNames = outcome.names;
                     return outcome.shape;
                   } finally {
+                    if (scopedNames) disposeNameTable(scopedNames);
                     safeDelete(sourceInput.shape);
                     disposeNameTable(sourceInput.names);
                     safeDelete(toolInput.shape);
@@ -7811,10 +7849,6 @@ async function buildV5Document(document, options = {}) {
     if (feature.suppressed || !enabledFeatureIds.has(feature.id) || feature.type !== 'boolean' || feature.resultPolicy?.keepTools !== false) continue;
     for (const toolBodyId of feature.toolBodyIds || []) consumedBodyIds.set(toolBodyId, feature.id);
   }
-  for (const [bodyId, featureId] of consumedBodyIds) {
-    const result = results.get(bodyId);
-    if (result) result.body = { ...result.body, visible: false, extensions: { ...(result.body.extensions || {}), consumedByFeatureId: featureId } };
-  }
   const patternResults = new Map();
   for (const pattern of options.skipBodyPatterns ? [] : (part.bodyPatterns || [])) {
     if (pattern.suppressed) continue;
@@ -8037,7 +8071,8 @@ async function buildV5Document(document, options = {}) {
         fusedTables = fusedOutcome.names;
         const geometry = bodyGeometry(fused);
         if (!geometry.valid || geometry.solidCount !== 1) throw new Error('pattern fusion must produce exactly one connected valid solid');
-        for (const entry of generated) entry.body.visible = false;
+        consumedBodyIds.set(pattern.sourceBodyId, pattern.id);
+        for (const entry of generated) consumedBodyIds.set(entry.body.id, pattern.id);
         const bodyId = pattern.id + '-fused';
         const body = {
           id: bodyId, name: pattern.name + ' fused result', kind: source.body.kind,
@@ -8062,6 +8097,10 @@ async function buildV5Document(document, options = {}) {
       }
     }
     patternFeatureHistory.disposeTables(sourceTables);
+  }
+  for (const [bodyId, featureId] of consumedBodyIds) {
+    const result = results.get(bodyId) || patternResults.get(bodyId);
+    if (result) result.body = { ...result.body, visible: false, extensions: { ...result.body.extensions, consumedByFeatureId: featureId } };
   }
   return {
     part,
@@ -9393,6 +9432,7 @@ async function buildV5Assembly(document, options = {}) {
         bodyName: occurrence.name + ' / ' + result.body.name,
         kind: result.body.kind,
         visible: occurrence.visible && result.body.visible,
+        consumed: Boolean(result.body.extensions?.consumedByFeatureId),
         suppressed: occurrence.suppressed || result.body.suppressed,
         occurrenceInstance: {
           occurrenceId: occurrence.id,
@@ -10701,7 +10741,8 @@ async function rebuildV5(request) {
   for (const body of built.part.bodies) {
     request.onProgress?.('meshes', bodies.length, Math.max(1, built.part.bodies.length));
     const result = built.results.get(body.id);
-    if (result?.body?.extensions?.consumedByFeatureId && result.shape && !result.error) {
+    const consumedBy = result?.body?.extensions?.consumedByFeatureId;
+    if (consumedBy && !built.part.bodyPatterns?.some(pattern => pattern.id === consumedBy) && result.shape && !result.error) {
       nextCache.set(body.id, result);
       continue;
     }
@@ -10733,7 +10774,7 @@ async function rebuildV5(request) {
       sourceKey: built.part.id + ':' + body.id,
       renderSourceKey: built.part.id + ':' + body.id,
       kind: body.kind,
-      visible: body.visible,
+      visible: body.visible && !consumedBy,
       suppressed: body.suppressed,
       mesh: serialized.mesh,
       ...(request.includeExactBrep === true && serialized.exactBrep ? { exactBrep: serialized.exactBrep } : {}),
@@ -10976,6 +11017,7 @@ async function validateV5(request) {
     };
   });
   for (const result of built.patternResults.values()) {
+    if (result.body.extensions?.consumedByFeatureId) continue;
     bodies.push({
       bodyId: result.body.id,
       bodyName: result.body.name,
@@ -11243,12 +11285,18 @@ function inspectContinuousPair(initial, document, travel, pairBodyIds, resolveBo
   onProgress?.('interference', 0, maxChecks);
   const result = inspectContinuousTravel({ motion, solids, maxChecks, inspect(t) {
     if (t === 0 || t === 1) {
-      const drivers = new Map(travelPlacements(motion, t).map(entry => [entry.id, entry.matrix]));
+      const placements = travelPlacements(motion, t);
+      const drivers = new Map(placements.map(entry => [entry.id, entry.matrix]));
       const occurrences = assembly.occurrences.map(item => ({
         ...item, baseTransform: drivers.get(item.id) || initial.solution.transforms.get(item.id) || item.baseTransform,
       }));
       const candidate = { ...document, assemblyDefinitions: document.assemblyDefinitions.map(item =>
         item.id === assembly.id ? { ...item, occurrences } : item) };
+      if (motion.some(axis => axis.feed)) {
+        const index = candidate.assemblyDefinitions.findIndex(item => item.id === assembly.id);
+        candidate.assemblyDefinitions[index] = structuredClone(candidate.assemblyDefinitions[index]);
+        applyTravelPlacements(candidate.assemblyDefinitions[index], placements);
+      }
       const solved = solveStudioV5Assembly(candidate, assembly.id, { resolveBodyReference });
       if (solved.errors.length || solved.usedLastValid || occurrences.some(item =>
         !item.suppressed && item.baseTransform.some((x, i) => Math.abs(x - solved.transforms.get(item.id)[i]) > 1e-8))) {
@@ -11290,17 +11338,26 @@ async function inspectTravel(request) {
       return;
     }
     const samples = [];
+    const feed = feedTravelAxes(initial.solution.assembly, driver, travel.start, travel.end);
+    const motion = feed?.map(axis => ({ ...axis, initial: initial.solution.transforms.get(axis.occurrenceId) }));
     let pose = document;
     let previous = 0;
     request.onProgress?.('interference', 0, targets.length);
     for (const { offset, transform } of targets) {
       let built;
       try {
-        pose = driver.relative
-          ? relativeTravelPose(pose, driver, offset - previous, resolveBodyReference)
-          : previewStudioAssemblyDrag(pose, driver.occurrenceId, transform, resolveBodyReference).project;
+        if (motion) {
+          pose = structuredClone(document);
+          const root = pose.assemblyDefinitions.find(entry => entry.id === pose.rootDocument.assemblyId);
+          applyTravelPlacements(root, travelPlacements(motion, (offset - travel.start) / (travel.end - travel.start)));
+        } else {
+          pose = driver.relative
+            ? relativeTravelPose(pose, driver, offset - previous, resolveBodyReference)
+            : previewStudioAssemblyDrag(pose, driver.occurrenceId, transform, resolveBodyReference).project;
+        }
         previous = offset;
         built = await buildV5Assembly(pose, { cache: currentBodyCache });
+        if (built.errors.length) throw new Error(built.errors[0].message);
         const pair = inspectTravelPair(built, pairBodyIds);
         const component = built.solution.solverComponents.find(entry => entry.mateIds.includes(driver.mateId));
         samples.push({ offset, ...pair, degreesOfFreedom: component.degreesOfFreedom, rank: component.rank,
@@ -11347,7 +11404,7 @@ async function inspectV5(request) {
       ...[...built.patternResults.values()].map((result) => ({
         bodyId: result.body.id, bodyName: result.body.name, sourceBodyId: result.body.patternInstance.sourceBodyId,
         sourceKey: built.part.id + ':' + ((result.body.patternInstance?.fused || result.rendersOwnGeometry === true) ? result.body.id : result.body.patternInstance.sourceBodyId),
-        visible: result.body.visible, suppressed: result.body.suppressed, exactShape: result.shape, exactNames: result.names, lastValid: Boolean(result.lastValid), exactPlacement: assemblyIdentityMatrix(),
+        visible: result.body.visible, suppressed: result.body.suppressed, consumed: Boolean(result.body.extensions?.consumedByFeatureId), exactShape: result.shape, exactNames: result.names, lastValid: Boolean(result.lastValid), exactPlacement: assemblyIdentityMatrix(),
         renderShape: (result.body.patternInstance?.fused || result.rendersOwnGeometry === true) ? result.shape : built.results.get(result.body.patternInstance.sourceBodyId)?.shape,
         renderTransform: (result.body.patternInstance?.fused || result.rendersOwnGeometry === true) ? assemblyIdentityMatrix() : result.renderTransform || assemblyIdentityMatrix(),
         geometry: result.geometry, error: result.error,
@@ -14156,6 +14213,38 @@ function amfXml(entries, modelName = 'PartMode model') {
     + '</metadata>' + objects.join('') + '</amf>';
 }
 
+function closedExchangeMesh(entry) {
+  const vertices = [];
+  const triangles = [];
+  const indices = new Map();
+  const edges = new Map();
+  const remap = [];
+  for (let i = 0; i < entry.vertices.length; i += 3) {
+    const point = entry.vertices.slice(i, i + 3);
+    const key = point.map(value => Math.round(value * 1e8)).join(',');
+    if (!indices.has(key)) {
+      indices.set(key, vertices.length / 3);
+      vertices.push(...point);
+    }
+    remap.push(indices.get(key));
+  }
+  for (let i = 0; i < entry.triangles.length; i += 3) {
+    const face = entry.triangles.slice(i, i + 3).map(index => remap[index]);
+    if (new Set(face).size < 3) continue;
+    triangles.push(...face);
+    for (let j = 0; j < 3; j++) {
+      const a = face[j], b = face[(j + 1) % 3];
+      const key = Math.min(a, b) + ':' + Math.max(a, b);
+      const direction = a < b ? 1 : -1;
+      const previous = edges.get(key);
+      if (previous !== undefined && previous !== -direction) throw new Error('3MF 網格有重複或方向不一致的邊。');
+      edges.set(key, previous === undefined ? direction : 0);
+    }
+  }
+  if (!triangles.length || [...edges.values()].some(value => value !== 0)) throw new Error('3MF 網格未封閉，請檢查實體。');
+  return { ...entry, vertices, triangles };
+}
+
 function threeMfModelXml(entries, modelName = 'PartMode model') {
   const objects = entries.map((entry, objectIndex) => {
     const vertices = [];
@@ -14265,7 +14354,7 @@ function threeMfBlob(entries, modelName) {
   const bytes = storedZip([
     { name: '[Content_Types].xml', data: contentTypes },
     { name: '_rels/.rels', data: relationships },
-    { name: '3D/3dmodel.model', data: threeMfModelXml(entries, modelName) },
+    { name: '3D/3dmodel.model', data: threeMfModelXml(entries.map(closedExchangeMesh), modelName) },
   ]);
   return new Blob([bytes], { type: 'model/3mf' });
 }

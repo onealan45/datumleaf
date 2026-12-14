@@ -1,6 +1,6 @@
 # Datumleaf 操作指南
 
-適用於 [Datumleaf 0.1.0-engineering.6](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.6)。
+適用於 [Datumleaf 0.1.0-engineering.7](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.7)。
 
 [零件與組合件教學](../TUTORIAL.md)示範如何建立分檔、修改共用零件、更新多份組合件及處理缺檔。
 

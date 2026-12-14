@@ -88,6 +88,7 @@ function normalizedFrame(frame, occurrenceId, label, strictGeometry = false) {
   return {
     occurrenceId,
     geometryKind: SUPPORTED_GEOMETRY_KINDS.has(frame.geometryKind) ? frame.geometryKind : 'plane',
+    radius: frame.radius,
     origin: finiteVector(strictGeometry ? frame.origin : frame.origin || [0, 0, 0], label + '.origin'),
     direction,
     xDirection,
@@ -98,7 +99,7 @@ function worldFrame(local, transforms) {
   const transform = transforms.get(local.occurrenceId);
   if (!transform) throw new Error('Mate frame occurrence "' + local.occurrenceId + '" is missing.');
   return {
-    geometryKind: local.geometryKind,
+    geometryKind: local.geometryKind, radius: local.radius,
     origin: transformPoint(transform, local.origin),
     direction: normalize(transformVector(transform, local.direction), 'transformed frame direction'),
     xDirection: normalize(transformVector(transform, local.xDirection), 'transformed frame x direction'),
@@ -347,8 +348,18 @@ function mateRows(mate, transforms) {
       }
       return rows;
     }
+    case 'tangent': {
+      const [plane, curved] = anchor.geometryKind === 'plane' ? [anchor, moving] : [moving, anchor];
+      if (plane.geometryKind !== 'plane' || !['cylinder', 'sphere'].includes(curved.geometryKind)
+          || !(curved.radius > 0) || !Number.isFinite(curved.radius)) {
+        throw new Error('相切配合需要一個平面與一個圓柱面或球面。');
+      }
+      const distance = dot(subtract(curved.origin, plane.origin), plane.direction);
+      const rows = [row(distance - sign * (curved.radius + value), 'linear', 'surface-clearance')];
+      if (curved.geometryKind === 'cylinder') rows.push(row(dot(plane.direction, curved.direction), 'angular', 'axis-in-plane'));
+      return rows;
+    }
     case 'coincident':
-    case 'tangent':
       return [
         row(dot(offset, targetDirection) - value, 'linear', 'plane-offset'),
         ...aligned(),

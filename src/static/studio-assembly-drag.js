@@ -71,6 +71,48 @@ export function studioTravelDrivers(assembly) {
   return drivers;
 }
 
+export function feedTravelAxes(assembly, driver, start, end) {
+  const feed = assembly.extensions?.feed;
+  const mate = assembly.mates.find(item => item.id === driver.mateId);
+  if (!mate?.extensions?.feedJoint) return null;
+  const source = feed?.members.find(item => item.mateId === driver.mateId);
+  if (!source || source.id !== driver.occurrenceId) throw new Error('進給配合與零件不一致。');
+  const rotationOnly = source.role === 'spindle' && feed.lead === 0;
+  const mm = source.role === 'spindle' ? feed.lead / 360 : 1;
+  for (const offset of [start, end]) {
+    const position = feed.position + offset * mm;
+    if (!Number.isFinite(position) || position < feed.minimum || position > feed.maximum) throw new Error('超出同步進給行程範圍。');
+  }
+  const direction = [0, 1, 2].map(i => Number(i === feed.axis));
+  return [source, ...feed.members.filter(item => item !== source && !rotationOnly)]
+    .filter(item => ['slide', 'spindle'].includes(item.role)).map(item => {
+      const joint = assembly.mates.find(entry => entry.id === item.mateId);
+      if (!joint?.extensions?.feedJoint || joint.suppressed || joint.occurrenceIds[1] !== item.id) throw new Error('請重新設定同步進給。');
+      const degrees = item.role !== 'spindle' ? 0 : rotationOnly ? 1 : feed.lead ? mm * 360 / feed.lead : 0;
+      return { occurrenceId: item.id, mateId: item.mateId, direction, origin: feed.centre, start, end,
+        unit: driver.unit, feed: { mm, degrees, rotationOnly } };
+    });
+}
+
+export function applyTravelPlacements(assembly, placements) {
+  let update;
+  for (const { id, matrix, feedStep } of placements) {
+    const part = assembly.occurrences.find(entry => entry.id === id);
+    if (!part || part.fixed || part.suppressed) throw new Error('Invalid travel target.');
+    part.baseTransform = [...matrix];
+    if (!feedStep) continue;
+    update = feedStep;
+    const joint = assembly.mates.find(entry => entry.id === feedStep.mateId);
+    if (joint.kind === 'revolute') joint.value = Number(joint.value) + feedStep.distance;
+    joint.extensions.feedJoint.drive += joint.kind === 'slider' ? feedStep.distance : feedStep.angle * Math.PI / 180;
+  }
+  if (update) {
+    const feed = assembly.extensions.feed;
+    feed.position += update.distance;
+    if (update.rotationOnly) feed.rotation += update.angle;
+  }
+}
+
 export function studioTravelPlan(solution, travel) {
   const { mateId, start, end, count } = travel || {};
   const driver = studioTravelDrivers(solution.assembly).find(entry => entry.mateId === mateId);

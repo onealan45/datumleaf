@@ -67,7 +67,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Fillet':'圓角', 'Fillet edge':'邊線圓角', 'Chamfer':'倒角', 'Chamfer edge':'邊線倒角',
     'Shell':'薄殼', 'Shell body':'薄殼', 'Draft':'拔模', 'Boolean':'布林運算',
     'Mirror':'鏡射', 'Pattern':'陣列', 'Linear pattern':'線性陣列', 'Circular pattern':'環狀陣列',
-    'Hole':'孔', 'Hole wizard':'異型孔', 'Thread':'螺紋', 'Press / Pull':'推拉面',
+    'Hole':'孔', 'Hole wizard':'異型孔', 'Thread':'螺紋', 'Press / Pull':'推拉面', 'Press / Pull ↕':'拖曳伸長 ↕',
     'Move face':'移動面', 'Offset face':'偏移面', 'Delete face':'刪面修補', 'Replace face':'取代面',
     'Split body':'分割實體', 'Direct edit':'直接建模', 'Structural member':'結構構件',
     'Sheet metal':'鈑金', 'Base flange':'基板', 'Edge flange':'邊緣翻邊', 'Flat pattern':'展開',
@@ -184,7 +184,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Unfinished edit':'編輯尚未完成', 'Finish this edit?':'要完成這次編輯嗎？', 'Apply the unfinished edit before continuing, discard only the draft, or keep editing.':'可選擇套用目前變更、捨棄這份草稿，或繼續編輯。',
     'Keep editing':'繼續編輯', 'Discard draft':'捨棄草稿', 'Apply and continue':'套用並繼續', 'Ready to edit.':'現在可以編輯模型。',
     'Your previous part was saved to Recover.':'前一份零件已存入復原記錄。', 'Local recovery is unavailable — use Undo now.':'本機復原功能無法使用，請立即按「復原」。',
-    'Start designing':'開始設計', 'New sketch':'新增草圖', 'Draw a profile on the base plane':'在基準面繪製封閉輪廓',
+    'Start designing':'開始設計', 'Sketch and extrude':'草圖伸長', 'Draw a profile, then drag or enter height':'繪製輪廓，再拖曳或輸入高度',
     'Open a file':'開啟檔案', 'Ctrl+O or drop files here':'按 Ctrl+O 或拖入檔案',
     'Focus':'專注模式', 'Toggle the model tree and inspector (F8)':'收合或顯示模型樹與屬性欄 (F8)',
     'Dismiss notification':'關閉通知', 'Previous part restored':'已還原先前的零件',
@@ -238,7 +238,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Cable comb blank':'理線梳毛坯', 'Bench-dog plate':'工作臺定位板', 'Exploded turbofan assembly':'渦扇引擎爆炸組合圖',
     'ISO 4017 hexagon head screw':'ISO 4017 六角頭螺絲', 'ISO 4032 hexagon regular nut':'ISO 4032 六角螺帽', 'ISO 7089 plain washer':'ISO 7089 平墊圈',
     'plate, mount, enclosure…':'輸入四孔、滑軌、plate 等名稱', 'Command name / 指令名稱':'輸入工具名稱，例如基準面、圓角',
-    'Use + to add a parameter. Enter its name in a dimension to reuse it.':'按 ＋ 新增參數，在尺寸欄引用參數名稱。',
+    'Use + to add a parameter. Enter its name in a dimension to reuse it.':'選「＋零件」建立可用於尺寸組態的參數。「＋全域」供整份專案使用。',
     'No saved orientations':'尚未儲存視角', 'No saved display states':'尚未儲存顯示狀態', 'Nothing selected.':'尚未選取圖形。', 'Delete shape':'刪除圖形',
     'Draw on the top plane, millimetres. Click-click to place; type exact numbers below.':'基準面草圖 · 依序點選定位，也可在下方輸入尺寸（mm）。',
     'Profile sketch':'輪廓草圖',
@@ -314,7 +314,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     parts: '<path d="m3 7 5-3 5 3v6l-5 3-5-3zM3 7l5 3 5-3m-5 3v6M16 9l5 3v6l-5 3-5-3v-1m3-3 2 1 5-3m-5 3v6"/>',
   };
   for (const [button, icon, name, detail] of [
-    [byId('bw-welcome-start'), 'sketch', 'New sketch', 'Draw a profile on the base plane'],
+    [byId('bw-welcome-start'), 'sketch', 'Sketch and extrude', 'Draw a profile, then drag or enter height'],
     [byId('bw-welcome-open'), 'open', 'Open a file', 'Ctrl+O or drop files here'],
     [files, 'parts', 'Parts and assemblies', 'Link part files to an assembly'],
   ]) {
@@ -412,7 +412,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       .replace(/^(Extrude|Circle|Sketch) ([Ø\d].*)$/, (_, op, value) => translations.get(op) + ' ' + value)
       .replace(/^Cut (Ø\d+) through$/, '切出 $1 通孔')
       .replace(/^(Extrude|Cut|Revolve) · click a flat face, or use the base plane$/, (_, op) => translations.get(op) + ' · 選取平面或使用基準面')
-      .replace(/^New (extrude|cut|revolve)$/, (_, op) => '新增' + translations.get(op[0].toUpperCase() + op.slice(1)))
+      .replace(/^(New|Edit) (extrude|cut|revolve|shell)$/, (_, verb, op) => (verb === 'New' ? '新增' : '編輯') + translations.get(op[0].toUpperCase() + op.slice(1)))
+      .replace(/^Body (\d+)$/, '實體 $1')
       .replace(/^Opened “(.+)”$/, (_, name) => '已開啟「' + name + '」')
       .replace(/^“(.+)” remains available in Recover\.$/, '仍可在復原記錄開啟「$1」。')
       .replace(/^Created by: /, '建立特徵 · ').replace(/^Owned features: /, '所屬特徵 · ').replace(/^Exact solids: /, '精確實體 · ')
@@ -478,7 +479,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   const lists = new Map([
     ['bw-sk-dims','.sk-note,button'],['bw-orientation-list','li:only-child'],['bw-display-state-list','li:only-child'],
     ['bw-template-recipe','li'],['bw-template-list','b,small'],['bw-template-categories','b'],
-    ['bw-v6-revision-history','.hi-n,[aria-current] small'],['bw-bodies','.body-select small,.body-actions button'],
+    ['bw-v6-revision-history','.hi-n,[aria-current] small'],['bw-bodies','.body-select,.body-select small,.body-actions button'],
     ['bw-context','.ctx-body-actions button,.ctx-actions button,.ctx-body-name,.ctx-body-name ~ .ctx-stat,.ctx-sub:has(+ .ctx-body-name),label:has([data-cx]),.ctx-check:has([data-cxthrough])'],
     ['bw-command-search-results','button > span,button > small'],
     ['bw-history','.hi-a button,.hist-item:not([data-feature=thread],[data-feature=weld-bead],[data-feature=direct-edit]) .hi-n,.hist-item:is([data-feature=extrude],[data-feature=cut]) .hi-d'],
@@ -561,7 +562,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       <p>Datumleaf 使用內嵌的 OpenCascade 幾何核心。設計資料留在這台電腦上。</p>
       <h3>開始設計</h3>
       <ol>
-        <li>選「新增草圖」建立零件，或從「零件庫」開啟可編輯的範例。</li>
+        <li>選「草圖伸長」建立零件，或從「零件庫」開啟可編輯的範例。</li>
         <li>已有檔案時，按 <kbd>Ctrl+O</kbd> 或拖入檔案。可開啟 .mcad、分檔專案、STEP、IGES、BREP 或 DXF。</li>
         <li>畫草圖、標註尺寸，再用伸長、除料或旋轉建立特徵。要修改尺寸，可回到特徵歷程編輯。</li>
         <li>在組合件中插入零組件，設定固定件與配合，再檢查自由度、行程、間隙及干涉。</li>

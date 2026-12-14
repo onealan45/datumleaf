@@ -3493,6 +3493,7 @@ export function duplicateStudioV5LinkedOccurrence(project, occurrenceId, input) 
 }
 
 function remapDefinitionIds(value, replacements, key = '') {
+  if (key === 'holeWizard') return structuredClone(value);
   if (typeof value === 'string') return replacements.get(value) || value;
   if (Array.isArray(value)) return value.map((entry) => remapDefinitionIds(entry, replacements, key));
   if (!value || typeof value !== 'object') return value;
@@ -3773,6 +3774,7 @@ export function makeStudioV5OccurrenceIndependent(project, occurrenceId, input) 
       replacements.set(value, replacement);
       usedIds.add(replacement);
     }
+    else if (key === 'holeWizard') return;
     else if (Array.isArray(value)) value.forEach((entry) => collect(entry));
     else if (value && typeof value === 'object') Object.entries(value).forEach(([childKey, child]) => collect(child, childKey));
   };

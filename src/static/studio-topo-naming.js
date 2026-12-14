@@ -214,7 +214,7 @@ export function createStudioTopoNaming(rc) {
   const stripSplitSuffix = (name) => name.replace(/#\d+$/, '');
 
   function splitFaceNames(base, outputs, anchors) {
-    if (!outputs.every(face=>face.geomType==='PLANE') || !anchors.length) return null;
+    if (!anchors.length) return null;
     const ownership = [];
     try {
       for (const anchor of anchors) {
@@ -427,6 +427,7 @@ export function createStudioTopoNaming(rc) {
           } finally {
             for (const raw of modified) safeDelete(raw);
           }
+          if (modifiedMatches.length > 1 && kind === 'edge' && history.rederiveSplitEdges) continue;
           if (modifiedMatches.length > 1) {
             throw new TopologyNamingError(
               TOPOLOGY_NAMING_ERROR_CODES.ambiguousSuffix,
@@ -703,6 +704,7 @@ export function createStudioTopoNaming(rc) {
       resultShape = rc.cast(rawResult);
       if (!resultShape) throw new Error('Could not ' + kind + ' as a 3d shape');
       const history = historyOf(builder, true);
+      history.rederiveSplitEdges = true;
       const names = propagateTables(history, [targetTable, toolTable], resultShape, {boolean:true});
       try {
         attachExplicitTopology(names, history, [targetTable, toolTable], resultShape);
@@ -1028,6 +1030,16 @@ export function createStudioTopoNaming(rc) {
           continue;
         }
         const supports = [...entries[0].faceNames];
+        if (supports.length === 1 && entries.length === 2 && faceTable.find(item => item.name === supports[0])?.face.geomType === 'SPHERE') {
+          const roles = entries.map(entry => oc.BRep_Tool.Degenerated(entry.edge.wrapped) ? 'pole' : 'seam');
+          if (new Set(roles).size === 2) {
+            entries.forEach((entry, i) => {
+              table.push({ name: key + ':' + roles[i], edge: entry.edge });
+              entry.retained = true;
+            });
+            continue;
+          }
+        }
         if (supports.length===2 && supports.every(name=>faceTable.some(entry=>entry.name===name))) {
           const suffixes = [];
           for (const entry of entries) {

@@ -1,7 +1,7 @@
 import {
   rotateAround, studioV5MultiplyMatrices, studioV5RotationMatrix, studioV5TranslationMatrix,
 } from './studio-v5-assembly.js';
-import { studioTravelDrivers } from './studio-assembly-drag.js';
+import { studioTravelDrivers, feedTravelAxes } from './studio-assembly-drag.js';
 
 const margin = 2e-6;
 const axes = [0, 1, 2];
@@ -10,6 +10,10 @@ const at = (axis, t) => lerp(axis.start, axis.end, t);
 const radians = degrees => degrees * Math.PI / 180;
 
 export function travelDelta(axis, offset) {
+  if (axis.feed) {
+    const translation = studioV5TranslationMatrix(axis.direction.map(x => x * offset * axis.feed.mm));
+    return studioV5MultiplyMatrices(translation, rotateAround(studioV5RotationMatrix(axis.direction, offset * axis.feed.degrees), axis.origin));
+  }
   return axis.unit === 'mm' ? studioV5TranslationMatrix(axis.direction.map(x => x * offset))
     : rotateAround(studioV5RotationMatrix(axis.direction, offset), axis.origin);
 }
@@ -17,10 +21,15 @@ export function travelDelta(axis, offset) {
 export function continuousMotion(solution, travel) {
   const { assembly } = solution;
   const drivers = studioTravelDrivers(assembly);
-  const motion = [travel, ...(travel.secondary ? [travel.secondary] : [])].map(spec => {
+  const motion = [travel, ...(travel.secondary ? [travel.secondary] : [])].flatMap(spec => {
     const driver = drivers.find(entry => entry.mateId === spec.mateId);
     if (!driver || driver.relative) throw new Error('連續檢查需要固定軸配合。 / Continuous travel requires a fixed axis.');
     if (![spec.start, spec.end, spec.end - spec.start].every(Number.isFinite) || spec.start === spec.end) throw new Error('Invalid travel range.');
+    const axes = feedTravelAxes(assembly, driver, spec.start, spec.end);
+    if (axes) {
+      if (travel.secondary) throw new Error('同步進給會帶動整組零件，請勿另選第二軸。');
+      return axes.map(axis => ({ ...axis, initial: solution.transforms.get(axis.occurrenceId) }));
+    }
     const { origin, direction } = solution.motionAxes.get(driver.mateId)[driver.anchorIndex];
     return { ...driver, origin, direction, start: spec.start, end: spec.end, initial: solution.transforms.get(driver.occurrenceId) };
   });
@@ -34,7 +43,7 @@ export function continuousMotion(solution, travel) {
   for (const mate of assembly.mates) if (!mate.suppressed && mate.kind === 'fixed') fixed.add(mate.occurrenceIds[0]);
   for (const mate of assembly.mates) {
     if (mate.suppressed || !mate.occurrenceIds.some(id => driven.has(id)) || motion.some(axis => axis.mateId === mate.id)) continue;
-    if (['limit-distance', 'linear-coupler', 'distance'].includes(mate.kind)
+    if (!motion.some(axis => axis.feed) && ['limit-distance', 'linear-coupler', 'distance'].includes(mate.kind)
         && mate.occurrenceIds.every(id => slides.has(id) || fixed.has(id))) continue;
     throw new Error('無法界定連動範圍，請改用抽樣。 / Unbounded linkage, use samples. · ' + mate.name);
   }
@@ -42,7 +51,12 @@ export function continuousMotion(solution, travel) {
 }
 
 export function travelPlacements(motion, t) {
-  return motion.map(axis => ({ id: axis.occurrenceId, matrix: studioV5MultiplyMatrices(travelDelta(axis, at(axis, t)), axis.initial) }));
+  return motion.map(axis => {
+    const offset = at(axis, t);
+    return { id: axis.occurrenceId, matrix: studioV5MultiplyMatrices(travelDelta(axis, offset), axis.initial),
+      ...(axis.feed ? { feedStep: { mateId: axis.mateId, distance: offset * axis.feed.mm,
+        angle: offset * axis.feed.degrees, rotationOnly: axis.feed.rotationOnly } } : {}) };
+  });
 }
 
 function motionBounds({ bounds, axis }) {
@@ -50,6 +64,12 @@ function motionBounds({ bounds, axis }) {
       || axes.some(i => bounds[0][i] > bounds[1][i])) throw new Error('Invalid solid bounds.');
   if (!axis) return { bounds, speed: 0 };
   const span = Math.abs(axis.end - axis.start);
+  if (axis.feed) {
+    const radius = Math.hypot(...axes.map(i => Math.max(...bounds.map(p => Math.abs(p[i] - axis.origin[i])))));
+    const distance = Math.max(Math.abs(axis.start), Math.abs(axis.end)) * Math.abs(axis.feed.mm);
+    return { speed: span * (Math.abs(axis.feed.mm) + radius * radians(Math.abs(axis.feed.degrees))),
+      bounds: [-1, 1].map(sign => axis.origin.map(x => x + sign * (radius + distance))) };
+  }
   if (axis.unit === 'mm') {
     return { speed: span * Math.hypot(...axis.direction), bounds: bounds.map((corner, side) => corner.map((x, i) =>
       x + (side ? Math.max : Math.min)(axis.start * axis.direction[i], axis.end * axis.direction[i]))) };

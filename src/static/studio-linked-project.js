@@ -190,6 +190,19 @@ export function splitTree(split, rootName, previous = new Map(), paths = new Map
   return { files, modules, rootName, links: [...links.values()] };
 }
 
+function mapAssemblyReferences(assembly, ids) {
+  const mapped = remapImportedIds(assembly, ids);
+  for (const mate of mapped.mates) {
+    for (const reference of mate.references || []) {
+      const path = reference.semanticPath;
+      if (reference.ownerKind !== 'body' || !path?.name?.startsWith('F')) continue;
+      const prefix = [...ids.keys()].filter(id => path.name.startsWith('F' + id + ':')).sort((a, b) => b.length - a.length)[0];
+      if (prefix) path.name = 'F' + ids.get(prefix) + path.name.slice(prefix.length + 1);
+    }
+  }
+  return mapped;
+}
+
 export function openTree(files, rootName) {
   const index = new Map(), parsed = new Map(), expected = new Map(), renamed = [], changed = new Set();
   const modules = new Map(), partFiles = new Map(), links = new Map(), assemblies = new Map(), chain = [];
@@ -232,6 +245,8 @@ export function openTree(files, rootName) {
     if (!expected.has(name)) expected.set(name, digest(files.get(name)));
     return expected.get(name);
   }
+  const occupied = new Set();
+  const linkedFiles = new Map();
   function visit(name) {
     const record = get(name);
     if (record.kind !== 'assembly') error('子組合件必須是 .dasm。');
@@ -248,22 +263,43 @@ export function openTree(files, rootName) {
     const hash = track(name);
     modules.set(id, { fileId: record.fileId, fileName: name, definitionId: id, hash, metadata: entry.metadata, extensions: entry.extensions, header:entry });
     chain.push(name);
+    const replacements = new Map();
+    for (const link of record.links) {
+      const path = find(link);
+      const prior = linkedFiles.get(link.fileId);
+      if (prior && (prior.fileName !== path || prior.sourcePartId !== link.sourcePartId)) {
+        error('共用零件來源或識別碼對照不一致。', 'LINK_CONFLICT');
+      }
+      const targets = new Map(prior?.ids);
+      const ids = link.ids.map(([local, original]) => {
+        let target = targets.get(local);
+        if (!target) {
+          if (prior) error('共用零件的識別碼對照不完整。', 'LINK_CONFLICT');
+          target = links.has(link.partId) && occupied.has(original)
+            ? 'id-' + digest(new TextEncoder().encode(JSON.stringify([link.fileId, local]))).slice(0, 40)
+            : original;
+          if (links.has(link.partId) && occupied.has(target)) error('零件識別碼衝突。', 'LINK_CONFLICT');
+          occupied.add(target);
+        }
+        replacements.set(original, target);
+        return [local, target];
+      });
+      if (!prior) {
+        const partId = replacements.get(link.partId) || link.partId;
+        const mapped = { ...link, partId, ids, fileName: path };
+        links.set(partId, mapped);
+        linkedFiles.set(link.fileId, mapped);
+      }
+      partFiles.set(link.fileId, files.get(path));
+    }
     for (const child of record.children) {
       const path = find(child);
       if (get(path).document?.rootDocument?.assemblyId !== child.definitionId) error('子組合件的定義已被替換。', 'WRONG_MODEL');
       visit(path);
     }
-    for (const link of record.links) {
-      const path = find(link);
-      const prior = links.get(link.partId);
-      if (prior && (prior.fileId !== link.fileId || prior.fileName !== path || prior.sourcePartId !== link.sourcePartId
-          || JSON.stringify(prior.ids) !== JSON.stringify(link.ids))) error('共用零件來源或識別碼對照不一致。', 'LINK_CONFLICT');
-      if (!prior) links.set(link.partId, { ...link, fileName: path });
-      partFiles.set(link.fileId, files.get(path));
-    }
     for (const assembly of entry.assemblyDefinitions) {
       if (assemblies.has(assembly.id)) error('組合件定義衝突。', 'DUPLICATE_LINK');
-      assemblies.set(assembly.id, assembly);
+      assemblies.set(assembly.id, [...replacements].some(([from, to]) => from !== to) ? mapAssemblyReferences(assembly, replacements) : assembly);
     }
     chain.pop();
   }
@@ -330,7 +366,7 @@ export function assembleModule(project, previous, source, position, replaceId = 
     target.materials.push(...bundle.materials);
   }
   for (const assembly of source.document.assemblyDefinitions) {
-    const entry = remapImportedIds(assembly, ids);
+    const entry = mapAssemblyReferences(assembly, ids);
     const prior = existing.get(entry.id);
     if (prior && JSON.stringify(prior) !== JSON.stringify(entry)) error('模組已變更，請先更新連結。', 'LINK_CONFLICT');
     if (!prior) target.assemblyDefinitions.push(entry);
