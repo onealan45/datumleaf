@@ -23,6 +23,9 @@
   const appEl = document.querySelector('.cadstudio-app');
   const projectFileStatus = { projectId: null, currentHash: null, savedHash: null, receipt: null };
   let linkedWorkspace = null;
+  let documentsUi = null;
+  const { createDocumentTabs } = await import('/static/studio-document-tabs.js');
+  const inplace = await import('/static/studio-inplace.js');
   let statusConstraintTrace = null, statusConstraintSummary = null;
   const helpDialog = $('bw-help');
   const { createStudioCommandSearch } = await import('/static/studio-command-search.js');
@@ -1828,6 +1831,7 @@
 
   function renderProjectFileStatus() {
     const chinese = offlineEdition && document.documentElement.lang !== 'en';
+    documentsUi?.draw();
     const matches = Boolean(projectFileStatus.savedHash && projectFileStatus.savedHash === projectFileStatus.currentHash);
     const state = matches ? projectFileStatus.receipt : 'unsaved';
     const labels = chinese
@@ -10053,7 +10057,7 @@
   function sketchEntryUnavailableReason() {
     if (!studioReadyForProjects) return 'Studio is still starting.';
     const isAssemblyDocument = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
-    if (isAssemblyDocument) return 'Open or create a part document before starting a sketch.';
+    if (isAssemblyDocument && currentV6Selection()?.expectedGeometry !== 'plane') return '請先選取直屬零件的平面，再按草圖建立新零件。';
     return '';
   }
   function supportForSelection(ref) {
@@ -10138,6 +10142,143 @@
     return project;
   }
 
+  let creatingComponent = null;
+
+  function selectedAssemblyPart(ref = currentV6Selection()) {
+    if (doc.rootDocument.kind !== 'assembly') return null;
+    const body = lastBodyResults.find(entry=>entry.bodyId === (ref?.owner?.id || ref?.id));
+    const instance = body?.occurrenceInstance;
+    if (instance && (instance.occurrencePath.length !== 1 || instance.patternInstance)) return null;
+    const id = instance?.occurrenceId || (ref?.kind === 'occurrence' ? ref.id : selectedOccurrenceId);
+    return v5RuntimeTools.studioV5RootAssembly(doc).occurrences.find(item=>item.id===id && item.definition.kind==='part' && !item.suppressed);
+  }
+
+  function supportGeometry(ref) {
+    const result = lastBodyResults.find(item=>item.occurrenceInstance?.occurrenceId === ref.occurrenceId && item.sourceBodyId === ref.bodyId);
+    const mesh = bodyMeshes.get(result?.bodyId);
+    const face = mesh && [...displayFaces(mesh).planarFaces.values()].find(item=>item.name===ref.face);
+    if (!face || !mesh || result.error || result.lastValid) throw new Error('無法定位支撐面，請檢查來源零件。');
+    const matrix = new THREE.Matrix4().fromArray(mesh.userData.solvedMatrix).multiply(new THREE.Matrix4().fromArray(inplace.frameMatrix(face.frame)));
+    return {face,matrix,profiles:inplace.faceProfiles(face),name:result.bodyName.split(' / ')[0]};
+  }
+
+  function mountedGeometry() {
+    const context = assemblyEditContextTools.studioAssemblyEditContext(doc);
+    const ref = context?.occurrence.extensions?.datumleafSupport;
+    return ref ? supportGeometry(ref) : null;
+  }
+
+  function updateMountedPart(occurrence, part) {
+    const live = supportGeometry(occurrence.extensions.datumleafSupport);
+    occurrence.baseTransform = live.matrix.toArray();
+    inplace.refreshProfiles(part, live.profiles);
+    for (const sketch of part.sketches) {
+      const profile = sketch.extensions?.datumleafProfile;
+      if (profile?.shapes.some(shape=>shape.datumleafLink)) sketch.entities = planarEntities(profile.shapes);
+    }
+  }
+
+  function returnFromComponent() {
+    const next = v5RuntimeTools.exitStudioV5AssemblyContext(doc);
+    const assembly = v5RuntimeTools.studioV5RootAssembly(next);
+    if (latestAppliedRevision === documentRevision && !lastKernelErrors.length) {
+      for (const occurrence of assembly.occurrences) {
+        if (!occurrence.extensions?.datumleafSupport || occurrence.suppressed) continue;
+        const part = next.partDefinitions.find(entry=>entry.id===occurrence.definition.partId);
+        updateMountedPart(occurrence,part);
+      }
+    }
+    commit('返回組合件',next);
+    showWorkspace('assembly',true);
+  }
+
+  function editAssemblyPart(occurrence) {
+    if (!occurrence) return say('請先選取直屬零件。');
+    const next = v5RuntimeTools.enterStudioV5AssemblyContext(doc, occurrence.id);
+    const context = assemblyEditContextTools.studioAssemblyEditContext(next);
+    if (occurrence.extensions?.datumleafSupport) updateMountedPart(context.occurrence,context.part);
+    commit('編輯零件 ' + occurrence.name, next);
+    showWorkspace('solid',true);
+  }
+
+  async function createOnFace(ref = currentV6Selection()) {
+    if (mode.kind !== 'idle' || latestAppliedRevision !== documentRevision) return say('請先完成目前的操作。');
+    const parent = selectedAssemblyPart(ref);
+    if (!parent || ref?.expectedGeometry !== 'plane' || currentV6Selections().length !== 1) return say('請在組合件選取一個直屬零件的平面。');
+    const {face} = supportForSelection(ref);
+    const result = lastBodyResults.find(entry=>entry.bodyId===ref.owner.id);
+    if (!face.name || !result?.sourceBodyId || result.patternInstance) return say('這個面沒有穩定參照，請改選其他平面。');
+    const support = {occurrenceId:parent.id,partId:parent.definition.partId,bodyId:result.sourceBodyId,face:face.name};
+    const {matrix} = supportGeometry(support);
+    let name, number = doc.partDefinitions.length;
+    do { name='零件 ' + (++number); } while(doc.partDefinitions.some(part=>part.name===name));
+    const blank = v5RuntimeTools.createEmptyStudioV5RuntimePartProject({projectId:makeProjectId(),name,units:doc.units});
+    const candidate = v5RuntimeTools.canonicalStudioV5Project(doc);
+    const part = blank.partDefinitions[0];
+    candidate.partDefinitions.push(part);
+    const id = 'occurrence-' + newId();
+    const added = v5RuntimeTools.createStudioV5ComponentOccurrence(candidate, {
+      id,name,definition:{kind:'part',partId:part.id},fixed:true,baseTransform:matrix.toArray(),extensions:{datumleafSupport:support},
+    });
+    const next = v5RuntimeTools.enterStudioV5AssemblyContext(added,id);
+    const prior = {id,undo:[...undoStack],redo:[...redoStack],doc};
+    const mutation = commit('在面上新增零件',next);
+    if (!mutation?.kernelPromise) return;
+    creatingComponent = prior;
+    try {
+      await mutation.kernelPromise;
+      if (latestDocumentMutation !== mutation || creatingComponent !== prior) {
+        if (creatingComponent === prior) creatingComponent = null;
+        return;
+      }
+      if (lastKernelErrors.length) throw new Error(failureText(lastKernelErrors[0]));
+      openPlanarSketch();
+      if (mode.kind !== 'sketching') throw new Error('無法開啟新零件的草圖。');
+    } catch(error) {
+      if (latestDocumentMutation === mutation) cancelNewComponent();
+      say('建立零件失敗。' + error.message,true);
+    }
+  }
+
+  function cancelNewComponent() {
+    const prior = creatingComponent;
+    creatingComponent = null;
+    if (!prior || doc.metadata?.editContext?.occurrencePath[0] !== prior.id) return;
+    undoStack.splice(0,undoStack.length,...prior.undo);
+    redoStack.splice(0,redoStack.length,...prior.redo);
+    doc = prior.doc;
+    commandRevision++;
+    afterDocumentChange('取消新增零件');
+    synchronizeAgentAfterHostChange('取消新增零件');
+    showWorkspace('assembly',true);
+  }
+
+  function detachComponent(occurrence) {
+    const base = v5RuntimeTools.canonicalStudioV5Project(doc);
+    const entry = v5RuntimeTools.studioV5RootAssembly(base).occurrences.find(item=>item.id===occurrence.id);
+    const part = base.partDefinitions.find(item=>item.id===entry.definition.partId);
+    const mesh = bodyMeshes.get(lastBodyResults.find(row=>row.occurrenceInstance?.occurrenceId===entry.id)?.bodyId);
+    if (mesh) entry.baseTransform = [...mesh.userData.solvedMatrix];
+    try {
+      const live = supportGeometry(entry.extensions.datumleafSupport);
+      inplace.refreshProfiles(part, live.profiles);
+      entry.baseTransform = live.matrix.toArray();
+    } catch {
+      return say('請先修復來源面，再解除參照以保留目前尺寸。',true);
+    }
+    delete entry.extensions.datumleafSupport;
+    for (const f of part.features) for (const shape of f.sketch?.shapes || []) delete shape.datumleafLink;
+    for (const s of part.sketches) {
+      const shapes = s.extensions?.datumleafProfile?.shapes;
+      if (shapes?.some(shape=>shape.datumleafLink)) {
+        for (const shape of shapes) delete shape.datumleafLink;
+        s.entities = planarEntities(shapes);
+      }
+    }
+    commit('解除零件面參照',base);
+  }
+
+  $('dl-create-on-face').onclick = () => runOperation(createOnFace);
   function startSketchFromRibbon() {
     const unavailableReason = sketchEntryUnavailableReason();
     if (unavailableReason) {
@@ -10145,6 +10286,10 @@
       return false;
     }
     if (!$('bw-welcome')?.hidden) finishWelcome();
+    if (doc.rootDocument.kind === 'assembly') {
+      runOperation(createOnFace);
+      return true;
+    }
     const refs = currentV6Selections();
     const faces = refs.filter(ref => ref.topologySignature?.kind === 'face');
     if (faces.length > 1 || (faces.length && refs.length !== 1)) return say('請只選取一個平面。');
@@ -12772,8 +12917,18 @@
     const token = ++savedPartDefinitionLoad;
     const savedProjects = new Map();
     v5Dialog.__savedPartProjects = savedProjects;
+    const open = document.createElement('optgroup');
+    open.label = '已開啟的零件分頁（插入副本）';
+    for (const source of documentsUi?.openParts() || []) {
+      if (!v5RuntimeTools.studioV5RootPart(source).bodies.length) continue;
+      savedProjects.set(source.projectId, source);
+      const option = new Option(source.name,'saved-project:' + source.projectId);
+      option.dataset.partName = source.name;
+      open.append(option);
+    }
+    if (open.children.length) select.append(open);
     const group = document.createElement('optgroup');
-    group.label = 'Saved local parts';
+    group.label = '本機儲存的零件';
     const loading = document.createElement('option');
     loading.disabled = true;
     loading.textContent = 'Loading local parts…';
@@ -12785,7 +12940,7 @@
       const records = await journal.listProjects();
       const entries = [];
       for (const record of records) {
-        if (!record?.document || record.projectId === projectId) continue;
+        if (!record?.document || record.projectId === projectId || savedProjects.has(record.projectId)) continue;
         try {
           const source = normalizeDoc(record.document);
           if (source.rootDocument?.kind !== 'part') continue;
@@ -13329,7 +13484,8 @@
     v5Error.textContent = '';
     if (command === 'create') {
       const part = v5RuntimeTools.studioV5RootPart(candidate);
-      v5Fields.innerHTML = field('Assembly name', 'name', part.name + ' assembly', { wide: true }) + field('First occurrence name', 'occurrenceName', part.name + ':1', { wide: true }) +
+      const title = part.name === 'Untitled part' ? (doc.name === 'Untitled part' ? '零件 1' : doc.name) : part.name;
+      v5Fields.innerHTML = field('Assembly name', 'name', title + booleanText(' 組合件',' assembly'), { wide: true }) + field('First occurrence name', 'occurrenceName', title + ':1', { wide: true }) +
         '<label class="is-wide"><input type="checkbox" name="fixed" checked /> Fix first component at its current origin</label>';
     } else if (command === 'insert') {
       v5Fields.innerHTML = selectField('Definition', 'definition', definitions, definitions[0]?.id, true) + field('Occurrence name', 'name', 'Component:' + (occurrences.length + 1), { wide: true }) +
@@ -15101,6 +15257,10 @@
   document.querySelectorAll('[data-assembly-command]').forEach((button) => button.addEventListener('click', async () => {
     const command = button.dataset.assemblyCommand;
     try {
+      if (command === 'edit-context') return editAssemblyPart(selectedAssemblyPart());
+      if (command === 'exit-context' && doc.metadata?.editContext) {
+        return returnFromComponent();
+      }
       if (command === 'smart-fastener') {
         const targetOccurrenceId = smartFastenerTargetOccurrenceId();
         await prepareSmartFastenerCommand(targetOccurrenceId);
@@ -15314,7 +15474,7 @@
     const previousAssemblyTreeResult = assemblyTreeResultFingerprint();
     latestRequestedRevision = revision;
     if (mode.kind === 'idle' || mode.kind === 'rebuilding') setMode({ kind: 'rebuilding' });
-    if (!partFeatures().length && !(v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly')) {
+    if (!partFeatures().length && !doc.metadata?.editContext && !(v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly')) {
       const retiringWorker = kernelWorker && kernelWorkerProjectId === projectId
         && lastBodyResults.some(body => body.occurrenceInstance) ? kernelWorker : null;
       const release = retiringWorker ? kernelCall('release', revision).catch(() => null) : null;
@@ -17621,6 +17781,8 @@
     if ($('bw-document-suffix')) $('bw-document-suffix').textContent = isAssembly ? '— Assembly Design' : editContext ? '— In-context Part Design' : '— Part Design';
     if ($('bw-tree-document-kind')) $('bw-tree-document-kind').textContent = isAssembly ? 'Solved component structure' : editContext ? 'Parametric body · assembly context' : 'Parametric body';
     const editContextBanner = $('bw-edit-context-banner');
+    $('dl-create-on-face').disabled = !isAssembly;
+    $('dl-mounted-holes').hidden = !editContext?.occurrence.extensions?.datumleafSupport || !editContext.part.bodies.length;
     const sharedTarget = activeSharedDefinition();
     if ($('bw-shared-definition-banner')) $('bw-shared-definition-banner').hidden = !sharedTarget;
     if ($('bw-shared-definition-name')) $('bw-shared-definition-name').textContent = sharedTarget
@@ -17628,7 +17790,8 @@
         : doc.assemblyDefinitions.find(assembly => assembly.id === sharedTarget.assemblyId)?.name || sharedTarget.assemblyId) : '';
     if (editContextBanner) editContextBanner.hidden = !editContext;
     if ($('bw-edit-context-name')) $('bw-edit-context-name').textContent = editContext
-      ? editContext.occurrence.name + ' in ' + editContext.assembly.name
+      ? editContext.occurrence.name + ' · ' + editContext.assembly.name +
+        (editContext.assembly.occurrences.filter(item=>item.definition.partId===editContext.partId).length > 1 ? ' · 正在修改共用零件' : '')
       : '';
     if ($('bw-status-mode')) $('bw-status-mode').textContent = isAssembly ? 'ASSEMBLY DESIGN' : 'PART DESIGN';
     if ($('bw-command-help')) $('bw-command-help').textContent = isAssembly
@@ -18408,6 +18571,7 @@
     const occurrenceId = select.closest('[data-occurrence-id]')?.dataset.occurrenceId;
     const occurrence = v5RuntimeTools.studioV5RootAssembly(doc).occurrences.find(entry => entry.id === occurrenceId);
     if (occurrence?.definition.kind === 'assembly') openSharedDefinition(occurrence.definition);
+    else if (occurrence?.definition.kind === 'part') startOperation(()=>editAssemblyPart(occurrence));
   });
 
   $('bw-assembly-tree')?.addEventListener('click', async (event) => {
@@ -19888,11 +20052,13 @@
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'before-pre-open-save');
     const importedDocument = normalizeDoc(imported.document);
+    if (!preserveAgent && !imported.stagedOpen && documentsUi?.hasProject(importedDocument.projectId)) importedDocument.projectId = makeProjectId();
     const preview = imported.preview?.documentHash === v5RuntimeTools.studioV5CanonicalHash(importedDocument) ? imported.preview : null;
     const previewRejected = Boolean(imported.preview && !preview) || Boolean(imported.warnings?.length);
     if (!rejectedActiveProjectLoad) await preserveBeforeOpen(filename, preserveAgent, expectedTarget);
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'after-pre-open-save');
+    if (!preserveAgent && documentsUi) documentsUi.park();
     releaseRejectedActiveProjectProtection();
     projectId = importedDocument.projectId || makeProjectId();
     doc = importedDocument;
@@ -19981,6 +20147,16 @@
     openProjectFiles(files);
   });
   async function openProjectFiles(files) {
+    if (files.length > 1 && files.every(entry => /\.(mcad|json|step|stp|brep|igs|iges|dpart)$/i.test(entry.name))) {
+      return startOperation(async () => {
+        for (const entry of files) {
+          const before = documentRevision;
+          await openProjectFiles([entry]);
+          if (before === documentRevision) break;
+          await latestDocumentMutation?.kernelPromise;
+        }
+      });
+    }
     const file = files[0];
     if (!file) return;
     pendingFileOpenController?.abort(new Error('An earlier import was superseded by a newer file selection.'));
@@ -19993,8 +20169,7 @@
         : '無法直接讀取 ' + kind + '。請從原設計軟體匯出 ' + alternative + ' 後再開啟。', true);
     }
     if (linkedWorkspace && (files.length > 1 || /\.(dpart|dasm|ddrw|zip)$/i.test(file.name))) {
-      linkedWorkspace.openFiles(files);
-      return;
+      return linkedWorkspace.openFiles(files);
     }
     const controller = new AbortController();
     pendingFileOpenController = controller;
@@ -20020,10 +20195,11 @@
       const imported = await prepareImportedProject(bytes, format, file.name);
       controller.signal.throwIfAborted();
       assertLiveImportTarget(selectedTarget, 'after-import-preparation');
-      startOperation(() => activateImportedProject(imported, file.name, {
-        expectedTarget: currentLiveImportTarget(),
-        signal: controller.signal,
-      }), { nextLabel: 'open “' + file.name + '”' });
+      const open = () => activateImportedProject(imported, file.name, {
+        expectedTarget: currentLiveImportTarget(), signal:controller.signal,
+      });
+      if (!isWorking(mode.kind) && !dock.active()) return await open();
+      startOperation(open, { nextLabel: 'open “' + file.name + '”' });
     } catch (error) {
       say((format !== 'project' ? 'Could not import ' + format.toUpperCase() + ': ' : 'Could not open project: ') + String(error?.message || error));
     }
@@ -22353,7 +22529,21 @@
       savedId = opts?.savedId || planarSourceId(f) || null;
       const bodyId = f.inputRefs?.find(ref => ref.semanticPath?.role === 'support-face')?.ownerId || (f.onFace ? f.resultPolicy?.targetBodyIds?.[0] : null);
       const supportMesh = bodyId && bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(bodyId));
-      sketchPlacement = supportMesh?.matrix.clone() || null;
+      const context = assemblyEditContextTools.studioAssemblyEditContext(doc);
+      const active = context && lastBodyResults.find(item=>item.occurrenceInstance?.occurrenceId===context.occurrence.id);
+      const attachment = context?.occurrence.extensions?.datumleafSupport && !f.onFace && !reusableMemberTarget && f.type !== 'revolve' ? mountedGeometry() : null;
+      sketchPlacement = supportMesh?.matrix.clone() || attachment?.matrix ||
+        (active && bodyMeshes.get(active.bodyId)?.matrix.clone()) || (context ? new THREE.Matrix4().fromArray(context.occurrence.baseTransform) : null);
+      $('dl-inplace').hidden = !attachment;
+      $('dl-part-name-row').hidden = !creatingComponent;
+      if (attachment) {
+        refOutline = deepCopy(attachment.face.outline);
+        $('dl-inplace-source').textContent = '參照 ' + attachment.name;
+        $('dl-part-name').value = context.part.name;
+        $('dl-copy-outline').disabled = !attachment.profiles.outer;
+        $('dl-copy-holes').disabled = !attachment.profiles.holes.length || !context.part.bodies.length;
+        $('dl-inplace-status').textContent = '來源有 ' + attachment.profiles.holes.length + ' 個圓孔。先伸長，再用「沿用孔位除料」。';
+      }
       if (f.onFace && !supportFrame && supportMesh) {
         const original = [...displayFaces(supportMesh).planarFaces.values()].find(face => topologyNameOf(face) === topologyNameOf(f.onFace));
         supportFrame = original?.frame || f.extensions?.sketchFrame || v5RuntimeTools.studioV5RootPart(doc).sketches.find(item => item.id === savedId)?.extensions?.datumleafProfile?.frame || null;
@@ -22377,7 +22567,7 @@
       wrap.hidden = false;
       $('bw-sk-apply').textContent = sketchOnly ? '✓ 完成草圖' : booleanText('✓ 套用', '✓ Apply');
       if (operationControls) operationControls.hidden = Boolean(reusableMemberTarget) || sketchOnly;
-      $('bw-sk-title').textContent = sketchOnly ? (supportFrame ? '面上草圖' : '基準面草圖') : reusableMemberTarget
+      $('bw-sk-title').textContent = sketchOnly ? (attachment ? '組合件面上草圖' : supportFrame ? '面上草圖' : '基準面草圖') : reusableMemberTarget
         ? (reusableMemberTarget.kind === 'sketch-create' ? 'New ' : 'Edit ')
           + reusableMemberTarget.name + (reusableMemberTarget.kind === 'definition-update' ? ' block members' : ' sketch members')
         : (isNew ? 'New ' : 'Edit ') + OP_LABEL[f.type].toLowerCase();
@@ -22419,7 +22609,7 @@
         syncResultFields();
       }
       syncAdvancedOptions();
-      $('bw-sk-hint').textContent = reusableMemberTarget
+      $('bw-sk-hint').textContent = attachment ? '直接繪製，或按「參照外框」沿用支撐面的輪廓。' : reusableMemberTarget
         ? 'Draw and constrain reusable members on the exact sketch plane. Apply commits through the typed document transaction; Cancel leaves the project unchanged.'
         : f.type === 'revolve'
           ? 'Lathe profile: x is radius from the axis (keep shapes at x ≥ 0), y is height. It spins around the left edge.'
@@ -22799,6 +22989,7 @@
     function useProfile(type) {
       if (!feature || !sketchOnly || !['extrude','cut'].includes(type)) return false;
       const target = $('bw-sk-target').value;
+      if (type === 'extrude' && feature.sketch.shapes.some(shape=>shape.datumleafLink?.role==='hole')) return say('參照孔位請使用伸長除料。');
       if (type === 'cut' && !target) { say('請先建立要除料的實體。'); return true; }
       if (pending) { say('請先完成正在繪製的圖形。'); return true; }
       savedId ||= 'sketch-' + newId();
@@ -22821,8 +23012,16 @@
       return true;
     }
     for (const button of document.querySelectorAll('[data-sketch-intent]')) button.onclick = () => useProfile(button.dataset.sketchIntent);
+    function applyComponentName(base) {
+      if (!creatingComponent) return base;
+      const context = assemblyEditContextTools.studioAssemblyEditContext(base);
+      const name = $('dl-part-name').value.trim();
+      if (!name) throw new Error('請輸入新零件名稱。');
+      context.occurrence.name = context.part.name = name;
+      return base;
+    }
     function candidateFor(draft) {
-      const base = v5RuntimeTools.canonicalStudioV5Project(doc);
+      const base = applyComponentName(v5RuntimeTools.canonicalStudioV5Project(doc));
       if (savedId) {
         storePlanarSketch(base, savedId, draft, supportFrame, refOutline);
         if (!planarSourceId(draft)) (draft.inputRefs ||= []).push({ ownerKind: 'sketch', ownerId: savedId, semanticPath: { role: 'planar-profile' }, signature: { role: 'profile' } });
@@ -22865,7 +23064,7 @@
         if (isConstrained() && solvedConstrained?.status !== 'ok') return say('請先解除草圖約束衝突。');
         const id = savedId || 'sketch-' + newId();
         try {
-          const base = storePlanarSketch(v5RuntimeTools.canonicalStudioV5Project(doc), id, feature, supportFrame, refOutline);
+          const base = storePlanarSketch(applyComponentName(v5RuntimeTools.canonicalStudioV5Project(doc)), id, feature, supportFrame, refOutline);
           normalizeDoc(base);
           const linked = v5RuntimeTools.studioV5RootPart(base).features.some(item => planarSourceId(item) === id);
           if (linked && !await validateDraft(base)) return;
@@ -22994,7 +23193,14 @@
       openerEl = null;
       setMode({ kind: 'idle' });
       focusTarget?.focus();
+      if (!applyIt && creatingComponent) return cancelNewComponent();
       if (deferredCommit) {
+        if (creatingComponent) {
+          undoStack.splice(0,undoStack.length,...creatingComponent.undo);
+          const previous = creatingComponent.doc;
+          creatingComponent = null;
+          doc = previous;
+        }
         const run = deferredCommit;
         deferredCommit = null;
         run();
@@ -23016,6 +23222,37 @@
     $('bw-sk-apply').addEventListener('click', () => close(true));
     $('bw-sk-cancel').addEventListener('click', () => close(false));
     $('bw-sk-project')?.addEventListener('click', () => projectReferenceOutline());
+    function projectMounted(role) {
+      if (!feature || pending || isConstrained()) return say('請先完成正在繪製的圖形，並使用一般草圖。');
+      const attachment = mountedGeometry();
+      if (!attachment) return;
+      const shapes = role === 'outer' ? [attachment.profiles.outer].filter(Boolean) : attachment.profiles.holes;
+      if (!shapes.length) return say('這個平面沒有可連動的' + (role === 'outer' ? '封閉直線外框或圓形外框。' : '完整圓孔。'), true);
+      if (feature.sketch.shapes.some(shape=>shape.datumleafLink?.role === role)) return say('此輪廓已參照。');
+      if (role === 'hole' && feature.sketch.shapes.length) return say('請另開空白草圖來參照孔位並除料。');
+      if (role === 'outer' && feature.sketch.shapes.some(shape=>shape.datumleafLink?.role === 'hole')) return say('請分開建立伸長和孔位除料。');
+      feature.sketch.shapes.push(...deepCopy(shapes));
+      selShape = feature.sketch.shapes.at(-1);
+      setTool('select');
+      syncShapePanel();
+      draw2d();
+      say('已連動 ' + shapes.length + ' 個輪廓。修改來源後會一起重建。');
+    }
+    $('dl-copy-outline').onclick = () => projectMounted('outer');
+    $('dl-copy-holes').onclick = () => projectMounted('hole');
+    $('dl-detach-profile').onclick = () => {
+      for (const shape of feature.sketch.shapes) delete shape.datumleafLink;
+      syncShapePanel();
+      draw2d();
+      say('這張草圖將保留目前尺寸，不再跟隨來源輪廓。');
+    };
+    $('dl-mounted-holes').onclick = () => startOperation(() => {
+      const attachment = mountedGeometry();
+      if (!attachment?.profiles.holes.length) return say('支撐面沒有可參照的圓孔。');
+      openPlanarSketch();
+      projectMounted('hole');
+      useProfile('cut');
+    });
 
     function setTool(t) {
       if (activeSketchDrag) cancelActiveSketchDrag('Sketch drag cancelled because the active tool changed.', false);
@@ -23319,7 +23556,7 @@
     let dimensionOwner;
     function drawDimensionHandles() {
       const shape = selShape;
-      const visible = shape && !pending && !isConstrained() && ['rect', 'circle'].includes(shape.kind) && tool !== 'pan';
+      const visible = shape && !shape.datumleafLink && !pending && !isConstrained() && ['rect', 'circle'].includes(shape.kind) && tool !== 'pan';
       sketchDimensions.hidden = !visible;
       if (!visible) return;
       const x = NS(shape.x, 0), y = NS(shape.y, 0);
@@ -25066,6 +25303,11 @@
         return;
       }
       const s = selShape;
+      if (s.datumleafLink) {
+        p.textContent = '參照輪廓 · 修改來源或先解除輪廓連動';
+        scheduleResize();
+        return;
+      }
       const escAttr = (v) => String(v).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
       const dimensionControlIds = {
         w: 'sketch.shape.dimension.w',
@@ -25207,6 +25449,7 @@
       },
       isDirty: () => Boolean(feature) && (
         Boolean(pending)
+        || Boolean(creatingComponent)
         || JSON.stringify(feature) !== openedJson
         || (!reusableMemberTarget && opFieldsNow() !== openedFields)
       ),
@@ -27515,6 +27758,12 @@
     const planes = all('face') && refs.every(ref => ref.expectedGeometry === 'plane');
     const cylinders = all('face') && refs.every(ref => ref.expectedGeometry === 'cylinder');
     if (doc.rootDocument.kind === 'assembly') {
+      const component = single && selectedAssemblyPart(first);
+      if (component) {
+        if (planes) add('new-component','在此面新增零件','New part on face',()=>createOnFace(first));
+        add('edit-component','編輯零件','Edit part',()=>editAssemblyPart(component));
+        if (component.extensions?.datumleafSupport) add('detach-component','解除面參照','Detach from face',()=>detachComponent(component));
+      }
       if (refs.length === 2 && !same && all('face')) {
         const mate = (id, zh, en) => add(id, zh, en, () => openAssemblyCommand('mate', id));
         if (planes) {
@@ -27910,10 +28159,10 @@
       const nearest = selectionTools.studioSelectOther(candidates).candidate;
       if (!nearest) return;
       applySelectionCandidate(nearest, false);
-      const occurrence = selectedDirectOccurrence();
+      const occurrence = selectedAssemblyPart(nearest.ref);
       const body = lastBodyResults.find(entry => entry.bodyId === (nearest.runtimeBodyId || selectedBodyId));
       if (occurrence?.definition.kind === 'part' && body?.occurrenceInstance?.occurrencePath?.length === 1) {
-        commitHumanOperations('Edit ' + occurrence.name + ' in context', [{ kind: 'assembly.context.enter', input: { occurrenceId: occurrence.id } }]);
+        runOperation(()=>editAssemblyPart(occurrence));
       } else {
         const partId = body?.occurrenceInstance?.definition?.partId;
         if (!partId) return say('Select a part body to edit its definition.');
@@ -29523,7 +29772,55 @@
       notify: say,
     });
   }
+  function activateDocumentTab(snapshot) {
+    const next = normalizeDoc(snapshot.doc);
+    pendingFileOpenController?.abort();
+    featureTimeline.exit();
+    if (!$('bw-bom-workspace')?.hidden) $('bw-bom-close')?.click();
+    if ($('bw-drawing-pdf')?.open) $('bw-drawing-pdf-close')?.click();
+    resetAgentForProjectChange('切換文件');
+    doc = next;
+    projectId = doc.projectId;
+    commandRevision = snapshot.revision || 0;
+    undoStack.splice(0,undoStack.length,...(snapshot.undo || []));
+    redoStack.splice(0,redoStack.length,...(snapshot.redo || []));
+    sharedDefinitionReturn = snapshot.shared || null;
+    Object.assign(projectFileStatus,{projectId,savedHash:null,receipt:null},snapshot.file);
+    finishWelcome();
+    const mutation = afterDocumentChange();
+    linkedWorkspace?.restore(snapshot.binding);
+    showWorkspace(snapshot.workspace || (doc.rootDocument.kind === 'assembly' ? 'assembly' : 'solid'),true);
+    if (snapshot.camera) {
+      v6DisplayModeOverride = snapshot.style;
+      restoreViewportCamera(snapshot.camera);
+      mutation.kernelPromise?.then(() => {
+        if (mutation === latestDocumentMutation) syncDisplayControls();
+      }).catch(() => {});
+    } else setView('iso');
+    say('已切換至「' + doc.name + '」。');
+  }
   await load();
+  documentsUi = createDocumentTabs({
+    operate: action => {
+      if (creatingComponent && mode.kind === 'rebuilding') return say('正在定位新零件，請稍候。');
+      if (linkedWorkspace?.busy()) return say('正在處理分檔，請稍候。');
+      startOperation(action,{ nextLabel:'切換文件' });
+    },
+    read(full) {
+      const empty = !doc.metadata?.editContext && !documentHasContent() && !undoStack.length && !redoStack.length && !projectFileStatus.savedHash && !linkedWorkspace?.snapshot().active;
+      const dirty = !empty && projectFileStatus.savedHash !== projectFileStatus.currentHash;
+      const name = doc.name === 'Untitled part' ? '未命名零件' : doc.name;
+      if (!full) return {empty,dirty,name};
+      return {empty,dirty,name,doc,revision:commandRevision,undo:[...undoStack],redo:[...redoStack],
+        file:{...projectFileStatus},binding:linkedWorkspace?.snapshot(),shared:sharedDefinitionReturn,
+        camera:cameraTools.studioCameraState(camera,orbit.target),style:activeV6DisplayMode(),
+        workspace:document.querySelector('[data-workspace][aria-selected=true]')?.dataset.workspace};
+    },
+    create: serial => activateDocumentTab({doc:v5RuntimeTools.createEmptyStudioV5RuntimePartProject({
+      projectId:makeProjectId(),name:'零件 ' + serial,units:'mm',
+    })}),
+    restore:activateDocumentTab,
+  });
   restoreSavedViewStateRuntime();
   studioReadyForProjects = true;
   refreshModeLabel();

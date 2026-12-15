@@ -42,6 +42,7 @@ import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js
 import { loadLocalExactDefinitions, storeLocalExactDefinitions } from '/static/studio-local-exact-cache.js';
 import { applyStudioPartConfiguration, studioEffectivePartDefinition } from '/static/studio-part-configurations.js';
 import { prepareStudioV5Project, STUDIO_V5_PROJECT_LIMITS } from '/static/studio-project-v5.js';
+import { resolveMounts } from '/static/studio-inplace.js';
 import { resolveStudioExternalSketchPart } from '/static/studio-external-sketch.js';
 import {
   STUDIO_V5_FEATURE_INPUT_ERROR_CODES,
@@ -886,8 +887,9 @@ function faceMatches(signature, face) {
   }
 }
 
-function faceSketchData(face) {
+function faceSketchData(face, names) {
   const polygons = [];
+  const boundaries = [];
   const plane = rc.makePlaneFromFace(face);
   const xyz = vector => [vector.x, vector.y, vector.z];
   const frame = { origin: xyz(plane.origin), x: xyz(plane.xDir), y: xyz(plane.yDir), z: xyz(plane.zDir) };
@@ -900,8 +902,9 @@ function faceSketchData(face) {
         const first = curve.wrapped.FirstParameter();
         const span = curve.wrapped.LastParameter() - first;
         const points = [];
-        for (let i = 0; i <= 8; i++) {
-          const point = curve.wrapped.Value(first + span * (i / 8));
+        const samples = edge.geomType === 'CIRCLE' ? 48 : 8;
+        for (let i = 0; i <= samples; i++) {
+          const point = curve.wrapped.Value(first + span * (i / samples));
           let local = null;
           try {
             local = point.Transformed(plane.globalToLocal.wrapped);
@@ -912,6 +915,7 @@ function faceSketchData(face) {
           }
         }
         polygons.push(points);
+        if (names) boundaries.push({type:edge.geomType,name:names.getEdgeName(edge) || null});
       } finally {
         safeDelete(curve);
       }
@@ -922,7 +926,7 @@ function faceSketchData(face) {
     safeDelete(plane.globalToLocal);
     safeDelete(plane);
   }
-  return { outline: polygons, frame };
+  return { outline: polygons, frame, boundaries };
 }
 
 function pocketSweep(zTop, depth, feature, accumulated) {
@@ -9317,7 +9321,39 @@ function restoreLocalBody(checkpoint, signature) {
   return null;
 }
 
+function mountedFace(owner, name) {
+  const names = topo.nameLookups(owner.exactShape,owner.exactNames || []);
+  try {
+    const faces = names.faceCandidates.filter(face => names.getFaceName(face) === name);
+    if (faces.length !== 1 || faces[0].geomType !== 'PLANE') throw new Error('支撐面已改變，請還原原始平面或解除零件參照。');
+    return faceSketchData(faces[0],names);
+  } finally { names.dispose(); }
+}
+
 async function buildV5Assembly(document, options = {}) {
+  const assembly = document.assemblyDefinitions.find(item=>item.id===document.rootDocument.assemblyId);
+  const mounts = assembly?.occurrences.filter(item=>item.extensions?.datumleafSupport && !item.suppressed);
+  if (!mounts?.length) return buildAssemblyPass(document,options);
+  const settings = {...options,effectiveDocumentHash:options.effectiveDocumentHash ?? studioV5CanonicalHash(document)};
+  let current = document;
+  for (let pass=0;pass<=mounts.length;pass++) {
+    const built = await buildAssemblyPass(current,settings);
+    let keep = false;
+    try {
+      const next = resolveMounts(current,built.runtimeBodies,mountedFace,studioV5MultiplyMatrices);
+      if (!next) {
+        keep = true;
+        return built;
+      }
+      current = next;
+    } finally {
+      if (!keep) disposeV5Build(built);
+    }
+  }
+  throw new Error('組合件的面參照無法穩定重建，請檢查循環參照。');
+}
+
+async function buildAssemblyPass(document, options = {}) {
   await loadKernel();
   options.assertCurrent?.();
   if (document.rootDocument?.kind !== 'assembly') throw new Error('This worker request requires a schema-5 assembly document.');
@@ -10441,7 +10477,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
       const signature = faceSignature(face);
       topologyFaces.push({ faceId: displayHash, sig: signature, geomType: face.geomType || 'OTHER', ...(name ? { name } : {}) });
       if (face.geomType === 'PLANE') {
-        planarFaces.push({ faceId: displayHash, sig: structuredClone(signature), ...faceSketchData(face), ...(name ? { name } : {}) });
+        planarFaces.push({ faceId: displayHash, sig: structuredClone(signature), ...faceSketchData(face, wireNames), ...(name ? { name } : {}) });
       }
     }
     const edges = [];
@@ -11103,6 +11139,10 @@ async function validateV5(request) {
   const context = effectiveConfiguredRootDocument(request.document);
   const preparedRequest = { ...request, document: context.authoredDocument };
   if (context.authoredDocument.rootDocument?.kind === 'assembly') return validateV5Assembly(preparedRequest);
+  if (context.authoredDocument.metadata?.editContext && (!request.mode || request.mode === 'spatial-preview')) {
+    const assembly = studioAssemblyEditContextDisplayProject(context.effectiveDocument);
+    return validateV5Assembly({...preparedRequest,document:assembly,editing:context.authoredDocument.metadata.editContext});
+  }
   const built = await buildV5Document(context.effectiveDocument, { cache: currentBodyCache, onProgress: request.onProgress });
   const bodies = built.part.bodies.filter(body => !built.results.get(body.id)?.body?.extensions?.consumedByFeatureId).map((body) => {
     const result = built.results.get(body.id);
@@ -11188,13 +11228,29 @@ async function validateV5Assembly(request) {
     geometry: runtime.geometry,
     error: runtime.error,
   }));
-  disposeV5Build(built);
+  const previewBodies = [];
+  const transfer = [];
+  try {
+    if (request.mode === 'spatial-preview' && !built.errors.length) {
+      for (const body of built.runtimeBodies) {
+        if (!body.visible || body.suppressed || body.consumed || !body.renderShape || body.error) continue;
+        const data = body.renderShape.mesh({tolerance:.06, angularTolerance:.3});
+        const vertices = new Float32Array(data.vertices);
+        const triangles = new Uint32Array(data.triangles);
+        const normals = data.normals ? new Float32Array(data.normals) : null;
+        const ghost = !!request.editing && body.occurrenceInstance.occurrenceId !== request.editing.occurrencePath[0];
+        transfer.push(vertices.buffer,triangles.buffer);
+        if (normals) transfer.push(normals.buffer);
+        previewBodies.push({vertices,triangles,normals,ghost,changed:!ghost,placement:body.renderTransform});
+      }
+    }
+  } finally { disposeV5Build(built); }
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
   self.postMessage({
-    kind: 'validation-result', requestId: request.requestId, projectId: request.projectId, revision: request.revision,
+    kind: 'validation-result', previewBodies, requestId: request.requestId, projectId: request.projectId, revision: request.revision,
     bodies, errors: built.errors, warnings: built.warnings || [], evaluation: built.trace,
     effectiveDocumentHash: built.trace.effectiveDocumentHash,
-  });
+  },transfer);
 }
 
 function inspectionMaterial(document, runtime) {

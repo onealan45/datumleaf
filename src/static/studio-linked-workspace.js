@@ -1169,6 +1169,7 @@ export function mountLinkedWorkspace(host) {
     if (!files.length || files.some(file => !allowed.has(file.name.toLowerCase().slice(file.name.lastIndexOf('.'))))) {
       return host.notify(tr('請拖入設計檔案，或使用「開啟資料夾」。', 'Drop a supported file or use Open folder.'), true);
     }
+    if (files.length > 1 && files.every(file => /\.(mcad|json|step|stp|brep|igs|iges)$/i.test(file.name))) return host.openFiles(files);
     if (files.length > 1 && !files.every(file => isPart(file.name) || isAssembly(file.name) || isDrawing(file.name))) {
       return host.notify(tr('一次可開啟一份組合件或多份零件。', 'Drop one assembly with its parts or multiple parts.'), true);
     }
@@ -1192,11 +1193,13 @@ export function mountLinkedWorkspace(host) {
     const action = element('button', tr('開啟檔案', 'Open file'), 'dl-primary');
     action.id = 'dl-drop-open';
     action.onclick = () => {
-      if (files.length > 1 || /\.(dpart|dasm|ddrw|zip)$/i.test(selected.name)) show();
+      if (batch) dialog.close();
+      else if (files.length > 1 || /\.(dpart|dasm|ddrw|zip)$/i.test(selected.name)) show();
       else dialog.close();
       host.openFiles(files);
     };
-    if (!batch) actions.append(action);
+    if (batch) action.textContent = tr('在不同分頁開啟','Open in separate tabs');
+    actions.append(action);
     if (allowInsert) {
       const add = element('button', batch ? tr('插入 ' + files.length + ' 個零件', 'Insert ' + files.length + ' parts') : tr('插入目前設計', 'Insert into current design'), batch ? 'dl-primary' : '');
       add.id = 'dl-drop-insert';
@@ -1241,6 +1244,15 @@ export function mountLinkedWorkspace(host) {
     },
     saveActive,
     progress: text => { if (calculation) summary(text); },
+    busy: () => busy,
+    snapshot: () => ({ active, paths, modules, sourceWarning }),
+    restore(saved) {
+      setActive(null);
+      if (saved) {
+        ({ active, paths, modules, sourceWarning } = saved);
+        updateLauncher();
+      }
+    },
     reset: () => setActive(null),
     isLinkedPart: () => active?.kind === 'part',
     createFromPart: settings => run((state, check) => convert(state, check, settings)),

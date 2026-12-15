@@ -3483,8 +3483,10 @@ export function duplicateStudioV5LinkedOccurrence(project, occurrenceId, input) 
   const assembly = studioV5RootAssembly(project);
   const source = assembly.occurrences.find((entry) => entry.id === occurrenceId);
   if (!source) throw new Error('That component occurrence no longer exists.');
+  const instance = clone(source);
+  if (instance.extensions) delete instance.extensions.datumleafSupport;
   return createStudioV5ComponentOccurrence(project, {
-    ...source,
+    ...instance,
     id: input.id,
     name: input.name || source.name + ' linked',
     baseTransform: input.baseTransform || source.baseTransform,

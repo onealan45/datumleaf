@@ -5270,7 +5270,7 @@ body > #bw-kernel-operation:not([hidden]) {
   background: transparent;
 }
 .cadstudio-app #bw-sketch[hidden], .cadstudio-app .dl-model-dock[hidden] { display: none; }
-#bw-sketch .dl-sketch-plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+#bw-sketch .dl-sketch-plane { max-width:none; max-height:none; position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 #bw-sketch #bw-sketch-canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; }
 .cadstudio-app #bw-studio :is(.ws-viewcube,.ws-nav-rail) { z-index: 12; }
 .cadstudio-app #bw-studio .ws-viewcube { display: block; }
@@ -5466,3 +5466,29 @@ dialog.dl-model-panel :is(.ws-sketch-reuse-grid, .ws-sketch-reuse-target) { grid
 #dl-section-slide { flex:1 1 110px; max-width:210px; }
 #dl-zoom-box { pointer-events:none; position:absolute; z-index:24; background:#3edfc424; border:1px solid #50e3d4; box-shadow:0 0 0 1px #204857; }
 #bw-studio.dl-zooming > canvas { cursor:zoom-in; }
+.cadstudio-app .ws-document-tabs #dl-documents {
+  display:flex; flex:1 1 336px; width:0; min-width:112px; max-width:680px; padding:0; gap:2px; background:transparent;
+}
+#dl-documents::after,#dl-documents > :is(span,i) { display:none; }
+#dl-documents [role=tablist] { display:flex; min-width:0; height:100%; overflow-x:auto; scrollbar-width:thin; scrollbar-color:#459999 transparent; }
+#dl-documents .dl-document { display:flex; align-items:center; flex:none; border-right:1px solid #364958; border-bottom:2px solid transparent; }
+#dl-documents .dl-document:has([aria-selected=true]) { background:#233846; border-bottom-color:#56dfcd; }
+#dl-documents .dl-document button,#dl-documents #dl-new-document { height:100%; background:none; border:0; color:#c0d6e7; cursor:pointer; padding:0 6px; }
+#dl-documents .dl-document [role=tab] { display:block; padding-left:11px; max-width:min(18vw,175px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; }
+#dl-documents .dl-document [aria-selected=true] { color:#65efdc; }
+#dl-documents #dl-new-document { color:#a8dbe6; font-size:18px; min-width:28px; }
+#dl-documents .dl-document button:hover,#dl-documents #dl-new-document:hover { color:white; background:#30546a; }
+#dl-inplace:not([hidden]) { display:grid; gap:7px; width:100%; min-width:0; border-bottom:1px solid #345263; padding:6px 0 10px; }
+#dl-inplace b { color:#6ee8d3; overflow-wrap:anywhere; white-space:normal; }
+#dl-inplace > div { display:flex; flex-wrap:wrap; gap:5px; }
+#dl-inplace small { line-height:1.5; white-space:normal; color:#aac6da; }
+#dl-part-name-row:not([hidden]) { display:grid; grid-template-columns:auto 1fr; gap:6px; }
+#dl-inplace #dl-part-name { min-width:0; width:100%; }
+#bw-edit-context-banner { top:12px; max-width:calc(100% - 152px); flex-wrap:wrap; gap:5px 9px; }
+#bw-edit-context-banner :is(button,b,small) { font:12px/1.4 system-ui,sans-serif; }
+#bw-edit-context-banner b { color:#78ead6; }
+.cadstudio-app:is([data-mode=sketching],[data-mode=press-pull]) #bw-edit-context-banner { display:none; }
+@media(max-width:760px) {
+  .cadstudio-app .ws-document-tabs #dl-documents { width:100%; min-width:0; }
+  #dl-documents .dl-document [role=tab] { max-width:28vw; }
+}

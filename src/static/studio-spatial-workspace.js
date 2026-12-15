@@ -178,6 +178,15 @@ export function createModelPreview({ THREE, scene, partGroup, request, revision,
         color: data.changed ? 0x62cbbb : 0x96abbe, roughness: 0.56, metalness: 0.15, side: THREE.DoubleSide
       });
       const solid = new THREE.Mesh(geometry, material);
+      if (data.placement) {
+        solid.matrix.fromArray(data.placement);
+        solid.matrixAutoUpdate = false;
+      }
+      if (data.ghost) {
+        material.transparent = true;
+        material.opacity = .16;
+        material.depthWrite = false;
+      }
       solid.userData.modelSolid = true;
       group.add(solid);
     }

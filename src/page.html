@@ -53,7 +53,7 @@
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-file" title="Download project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>Save</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-open-btn" title="Open project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="open"></span><span>Open</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-lightweight" title="Save the editable project with a lightweight display preview"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 3.5h10l3 3V12M4 3.5V20h5M7 3.5v5h7v-5"/><path d="M10 17s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4Z"/><circle cx="16" cy="17" r="1.5"/></svg></span><span id="bw-save-lightweight-label">Save with preview</span></button>
-            <input type="file" id="bw-open-file" accept=".mcad,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
+            <input type="file" id="bw-open-file" multiple accept=".mcad,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-recover-open" title="Recover a local project state"><span class="ws-quick-icon" aria-hidden="true" data-icon="recover"></span><span>Recover</span></button>
             <button type="button" class="ws-quick-btn" id="bw-clear" title="Clear part" aria-label="Clear part"><span class="ws-quick-icon" aria-hidden="true" data-icon="clear"></span><span class="ws-clear-label">Clear</span></button>
             <span class="ws-action-divider" aria-hidden="true"></span>
@@ -228,6 +228,7 @@
           </div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-assembly" role="tabpanel" data-workspace-panel="assembly" hidden>
+          <button type="button" class="wsr-btn is-large" id="dl-create-on-face" data-icon="extrude">在面上新增零件</button>
           <button type="button" class="wsr-btn is-large" id="bw-feed" data-icon="move">Synchronized feed</button>
           <div class="ws-group">
             <span class="wsg-title">Structure</span>
@@ -384,7 +385,7 @@
       </section>
       <div class="ws-document-tabs" role="navigation" aria-label="Open documents">
         <a class="ws-doc-menu" href="/" aria-label="Open PartMode start page">☰</a>
-        <div class="ws-doc-tab is-active" aria-current="page"><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
+        <div class="ws-doc-tab is-active" id="dl-documents" aria-current="page"><div role="tablist" aria-label="開啟的文件"></div><button type="button" id="dl-new-document" title="新增零件分頁" aria-label="新增零件分頁">＋</button><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
         <button type="button" class="ws-doc-tab" id="bw-drawing-workspace-open" aria-label="Open Drawing workspace">Drawing</button>
         <span class="ws-doc-spacer"></span>
         <button type="button" class="ws-command-search-open" id="bw-command-search-open" title="Search commands (Ctrl+K)">Search commands <kbd>Ctrl K</kbd></button>
@@ -474,6 +475,7 @@
           <p id="bw-mode" class="mode-label" role="status" aria-live="polite"><span aria-hidden="true"></span>Ready</p>
           <div id="bw-edit-context-banner" class="ws-edit-context-banner" role="status" hidden>
             <span><b>Editing in assembly context</b><small id="bw-edit-context-name"></small></span>
+            <button type="button" id="dl-mounted-holes" hidden>沿用孔位除料</button>
             <button type="button" data-assembly-command="exit-context">Return to assembly</button>
           </div>
           <div id="bw-shared-definition-banner" class="ws-edit-context-banner" role="status" hidden>
@@ -631,6 +633,12 @@
             <div class="sk-top">
               <b id="bw-sk-title"></b>
               <button type="button" id="dl-normal" title="Ctrl+8">正視草圖</button>
+              <div id="dl-inplace" hidden>
+                <label id="dl-part-name-row">新零件名稱<input id="dl-part-name" maxlength="120"></label>
+                <b id="dl-inplace-source"></b>
+                <div><button type="button" id="dl-copy-outline">參照外框</button><button type="button" id="dl-copy-holes">參照孔位</button><button type="button" id="dl-detach-profile">解除輪廓連動</button></div>
+                <small id="dl-inplace-status"></small>
+              </div>
               <span id="dl-sketch-intent" hidden><button type="button" data-sketch-intent="extrude">伸長</button><button type="button" data-sketch-intent="cut">伸長除料</button></span>
               <span class="sk-op">
                 <label id="bw-sk-h-row">Height <input type="text" inputmode="decimal" id="bw-sk-op-h" value="20" /> mm</label>
@@ -880,6 +888,9 @@
             <button type="button" id="bw-scene-apply">Apply scene</button>
           </div>
       </div>
+      <dialog id="dl-close-document" class="ws-decision" aria-label="關閉分頁">
+        <form method="dialog" class="ws-decision-card"><h2>關閉分頁</h2><p></p><footer><button value="cancel">繼續編輯</button><button value="discard" class="ws-decision-discard">捨棄並關閉</button></footer></form>
+      </dialog>
       <dialog id="bw-draft-decision" class="ws-decision" aria-labelledby="bw-draft-decision-title" aria-describedby="bw-draft-decision-copy">
         <section class="ws-decision-card">
           <header>

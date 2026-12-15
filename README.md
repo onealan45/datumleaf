@@ -2,7 +2,7 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.9/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.9 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.9)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.10/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.10 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.10)
 
 ## 第一次使用
 
@@ -13,6 +13,10 @@
 需要共用零件時，按 **分檔**。每種零件保存為一份 `.dpart`，組合件用 `.dasm` 記錄放置位置和配合。可下載 ZIP 一起搬移，或儲存一份獨立的 `.mcad` 快照。清除瀏覽器資料前，先確認專案已存到磁碟。
 
 按 **Ctrl+O** 開檔，**Ctrl+K** 搜尋中英文指令，**F8** 收起或還原側欄。多選零件檔後可依 X 間距整批插入，按一次 **Ctrl+Z** 即可復原。
+
+用 **開啟** 一次選取多份零件，或按 **＋** 新增分頁。切換分頁會保留各自的視角與復原紀錄。關閉瀏覽器前請逐份儲存。
+
+在組合件選取直屬零件的平面，按右鍵選 **在此面新增零件**。繪製草圖後伸長，或用 **參照外框** 和 **沿用孔位除料** 建立連動的支架。雙擊零件可在組合件內編輯。[查看步驟](TUTORIAL.md#在組合件內畫新零件)
 
 預設使用正交投影。從視窗上方的 **顯示樣式** 可切換純著色、僅外輪廓或顯示隱藏線。要看圓角的分界，請在 **相切邊線** 選「顯示相切線」。
 
