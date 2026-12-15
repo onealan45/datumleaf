@@ -88,9 +88,6 @@ export const CAD_UI_ACTION_KINDS = Object.freeze([
   'diagnostics.show',
   'control.invoke',
   'control.setValue',
-  'template.select',
-  'template.filter',
-  'template.use',
   'project.newBlank',
   'recovery.open',
   'recovery.list',
@@ -490,18 +487,6 @@ Object.assign(ACTION_INPUT_SCHEMAS, {
     type: 'object', required: ['kind', 'controlId', 'value'], additionalProperties: false,
     properties: { kind: { const: 'control.setValue' }, controlId: BOUNDED_ID_SCHEMA, value: CONTROL_VALUE_SCHEMA },
   },
-  'template.select': {
-    type: 'object', required: ['kind', 'templateId'], additionalProperties: false,
-    properties: { kind: { const: 'template.select' }, templateId: BOUNDED_ID_SCHEMA },
-  },
-  'template.filter': {
-    type: 'object', required: ['kind', 'category'], additionalProperties: false,
-    properties: { kind: { const: 'template.filter' }, category: { type: 'string', minLength: 1, maxLength: 200 } },
-  },
-  'template.use': {
-    type: 'object', required: ['kind', 'templateId'], additionalProperties: false,
-    properties: { kind: { const: 'template.use' }, templateId: BOUNDED_ID_SCHEMA },
-  },
   'project.newBlank': kindOnlySchema('project.newBlank'),
   'recovery.list': kindOnlySchema('recovery.list'),
   'recovery.restore': {
@@ -763,24 +748,6 @@ const releasedActionCapabilities = [
     narration: ({ controlId }) => `Setting ${controlId}`,
   },
   {
-    id: 'template.select',
-    permission: 'ui.navigate',
-    description: 'Select an advertised editable template in the normal template library.',
-    narration: ({ templateId }) => `Selecting template ${templateId}`,
-  },
-  {
-    id: 'template.filter',
-    permission: 'ui.navigate',
-    description: 'Filter the normal template library by an advertised semantic category.',
-    narration: ({ category }) => `Filtering templates to ${category}`,
-  },
-  {
-    id: 'template.use',
-    permission: 'project.edit',
-    description: 'Replace the active project with an advertised editable template through the normal visible transition.',
-    narration: ({ templateId }) => `Opening template ${templateId}`,
-  },
-  {
     id: 'project.newBlank',
     permission: 'project.edit',
     description: 'Start a canonical blank part and open the normal first Extrude editor.',
@@ -990,9 +957,6 @@ const actionScopes = new Map([
   ['history.redo', ['document', 'selection', 'tree', 'panels', 'viewport', 'command', 'preview']],
   ['control.invoke', ['surfaces', 'workspace', 'command', 'preview']],
   ['control.setValue', ['surfaces']],
-  ['template.select', ['surfaces']],
-  ['template.filter', ['surfaces']],
-  ['template.use', ['document', 'selection', 'tree', 'panels', 'viewport', 'command', 'preview', 'surfaces']],
   ['project.newBlank', ['document', 'selection', 'tree', 'panels', 'viewport', 'command', 'preview', 'surfaces']],
   ['recovery.open', ['surfaces']],
   ['recovery.list', ['surfaces']],
@@ -1028,7 +992,6 @@ const actionScopes = new Map([
 ]);
 
 const TERMINAL_PROJECT_ACTIONS = new Set([
-  'template.use',
   'project.newBlank',
   'recovery.restore',
   'transition.undo',
@@ -3177,15 +3140,6 @@ function validateActionShape(action) {
       if (typeof action.value === 'string' && action.value.length > 20_000) {
         throw new CadUiError('UI_CAPABILITY_DISABLED', 'control.setValue text is limited to 20,000 characters.');
       }
-      break;
-    case 'template.select':
-      requireBoundedId(action.templateId, 'template.select');
-      break;
-    case 'template.filter':
-      requireBoundedId(action.category, 'template.filter');
-      break;
-    case 'template.use':
-      requireBoundedId(action.templateId, 'template.use');
       break;
     case 'recovery.restore':
       requireBoundedId(action.snapshotId, 'recovery.restore');

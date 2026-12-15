@@ -48,54 +48,6 @@ export const PARTMODE_UX_NAVIGATION_CONTRACT: PartModeUxNavigationContract = Obj
       [click('Blank sketch', '#bw-welcome-start')],
     ),
     path(
-      'templates.library.first-visit',
-      'first-visit',
-      'Open the template library',
-      [click('Browse all templates', '#bw-welcome-templates')],
-    ),
-    path(
-      'templates.library.existing-editor',
-      'existing-editor',
-      'Open the template library',
-      [
-        click('Home', '[data-workspace="home"]'),
-        click('Template library', '[data-workspace-panel="home"] [data-command-target="bw-templates-open"]'),
-      ],
-    ),
-    path(
-      'templates.exploded-turbofan.first-visit',
-      'first-visit',
-      'Open the exploded turbofan assembly',
-      [
-        click('Browse all templates', '#bw-welcome-templates'),
-        click('Exploded turbofan assembly', '[data-template-id="jet-engine-exploded-assembly"]'),
-        click('Open editable template', '#bw-template-use'),
-      ],
-    ),
-    path(
-      'templates.exploded-turbofan.existing-editor',
-      'existing-editor',
-      'Open the exploded turbofan assembly',
-      [
-        click('Home', '[data-workspace="home"]'),
-        click('Template library', '[data-workspace-panel="home"] [data-command-target="bw-templates-open"]'),
-        click('Exploded turbofan assembly', '[data-template-id="jet-engine-exploded-assembly"]'),
-        click('Open editable template', '#bw-template-use'),
-      ],
-    ),
-    path(
-      'templates.iso4017-screw.existing-editor',
-      'existing-editor',
-      'Open the configured ISO 4017 screw family',
-      [
-        click('Home', '[data-workspace="home"]'),
-        click('Template library', '[data-workspace-panel="home"] [data-command-target="bw-templates-open"]'),
-        click('Standard parts', '[data-template-category="Standard parts"]'),
-        click('ISO 4017 hexagon head screw', '[data-template-id="iso4017-hex-screw"]'),
-        click('Open editable template', '#bw-template-use'),
-      ],
-    ),
-    path(
       'configurations.existing-editor',
       'existing-editor',
       'Open part configurations',

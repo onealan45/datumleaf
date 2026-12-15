@@ -1,4 +1,5 @@
 window.__FORMCAD_OFFLINE__ = true;
+window.addEventListener('contextmenu', event => event.preventDefault(), { capture: true });
 let kernelSource = null;
 let kernelModule = null;
 let packedWasm = null;
@@ -80,9 +81,17 @@ async function startStudio(entry) {
     return;
   }
   try {
-    const [main, wasm] = await Promise.all([verifiedAsset(entry), verifiedAsset('formcad-kernel-wasm')]);
+    const [main, wasm, worker] = await Promise.all([
+      verifiedAsset(entry).then(inflate),
+      verifiedAsset('formcad-kernel-wasm'),
+      verifiedAsset('formcad-kernel-source').then(inflate),
+    ]);
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const source = document.getElementById('formcad-kernel-source');
+    source.type = 'text/plain';
+    source.textContent = decoder.decode(worker);
     const script = document.createElement('script');
-    script.textContent = new TextDecoder('utf-8', { fatal: true }).decode(await inflate(main));
+    script.textContent = decoder.decode(main);
     packedWasm = wasm;
     installAssets();
     document.body.inert = false;

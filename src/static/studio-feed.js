@@ -61,7 +61,7 @@ function configure(project, settings) {
   return document;
 }
 
-export function openFeed(project,apply) {
+export function openFeed(project,apply,showPanel = panel => panel.show()) {
   const root=studioV5RootAssembly(project);
   const anchor=root.occurrences.find(item=>item.fixed&&!item.suppressed);
   if (!anchor) throw new Error(tr('需要一個固定的基準零件。','Fix one component first.'));
@@ -125,5 +125,5 @@ export function openFeed(project,apply) {
   footer.append(cancel,accept);dialog.append(header,fields,help,list,message,footer);
   dialog.onkeydown=event=>event.stopPropagation();
   dialog.onclose=()=>dialog.remove();
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);showPanel(dialog);
 }

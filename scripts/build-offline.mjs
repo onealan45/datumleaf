@@ -63,6 +63,7 @@ const scriptFiles = [...html.matchAll(/<script\b[^>]*\bsrc="(\/static\/[^"?]+)(?
 if (!scriptFiles.includes('/static/studio.js')) throw new Error('App entry script is absent.');
 const bootstrap = await build({ ...options, entryPoints: [resolve(staticRoot, 'offline-assets.js')] });
 const main = await build({ ...options, stdin: { contents: scriptFiles.map((path) => `import ${JSON.stringify(path)};`).join('\n'), resolveDir: root, sourcefile: 'offline-entry.js', loader: 'js' } });
+new Script(workerSource, { filename: 'CAD-kernel.js' });
 new Script(main.outputFiles[0].text, { filename: 'CAD-main.js' });
 const stylesheetFiles = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="(\/static\/[^"?]+)(?:\?[^\"]*)?"[^>]*>/g)].map((m) => m[1]);
 for (const path of stylesheetFiles) {
@@ -82,7 +83,7 @@ html = html.replace('</head>', () => `<script data-entry="formcad-main">${escape
 html = html.replace('<body ', '<body inert ');
 html = html.replace('<head>', () => '<head>\n<meta http-equiv="Content-Security-Policy" content="' + contentSecurityPolicy + '">');
 html = html.replace('</body>', () => [
-  `<script id="formcad-kernel-source" type="text/plain">${escapeScript(workerSource)}</script>`,
+  packedScript('formcad-kernel-source', workerSource),
   packedScript('formcad-kernel-wasm', wasm),
   `<script id="formcad-license-notices" type="application/json">${escapeScript(JSON.stringify(notices))}</script>`,
   packedScript('formcad-main', main.outputFiles[0].contents),
@@ -102,7 +103,7 @@ const manifest = {
   inputFingerprint, inputs, schema: 'formcad.offline-build/v1', output: outputFile,
   bytes: Buffer.byteLength(html), sha256: sha256(html), contentSecurityPolicy,
   wasm: { path: 'src/static/vendor/replicad_single.wasm', bytes: wasm.length, sha256: sha256(wasm) },
-  workerBytes: Buffer.byteLength(workerSource), mainBytes: main.outputFiles[0].contents.length,
+  workerBytes: Buffer.byteLength(workerSource), workerSha256: sha256(workerSource), mainBytes: main.outputFiles[0].contents.length,
   mainSha256: sha256(main.outputFiles[0].contents), stylesheets: stylesheetFiles, scriptFiles, transforms, sources,
 };
 await writeFile(resolve(out, 'offline-build.json'), JSON.stringify(manifest, null, 2)+'\n');

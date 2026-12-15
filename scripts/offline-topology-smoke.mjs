@@ -178,7 +178,7 @@ try {
   await clickVisible('#bw-history [data-diagnose-feature="ambiguous-fillet"]');
   await page.locator('#bw-v6-diagnostics').waitFor({ state: 'visible' });
   const diagnosis = await page.locator('#bw-v6-diagnostics-body').textContent();
-  assert.match(diagnosis, /TOPOLOGY_REFERENCE_AMBIGUOUS/); assert.match(diagnosis, /reselect/i);
+  assert.match(diagnosis, /TOPOLOGY_REFERENCE_AMBIGUOUS/); assert.match(diagnosis, /重新選取|reselect/i);
   await page.screenshot({ path: resolve(output, 'topology-ambiguity-diagnosis.png') });
   report.checks.ambiguityDiagnostic = { code: diagnosis.match(/TOPOLOGY_REFERENCE_AMBIGUOUS/)[0],
     featureId: 'ambiguous-fillet', noPublishedSolid: true, visibleDiagnosis: diagnosis };
@@ -196,11 +196,11 @@ try {
   const preselectedCount = await page.locator('#bw-pick-count').textContent();
   report.checks.ambiguousPicker = { actualCandidateCount: candidates.length,
     candidateStableIds: candidates.map(entry => entry.stableId), preselectedCount };
-  assert.equal(preselectedCount, '0 picked', 'One ambiguous stored reference must never silently become multiple selected edges');
+  assert.match(preselectedCount, /^0 (picked|個已選取)$/, 'One ambiguous stored reference must never silently become multiple selected edges');
   await page.locator('#bw-pick-apply').click();
   assert.equal(await page.locator('#bw-pick').isVisible(), true, 'Apply must require an explicit replacement edge');
   const repairMessage = await page.locator('#bw-studio-msg').textContent();
-  assert.match(repairMessage, /reselect|ambiguous|choose.*edge/i);
+  assert.match(repairMessage, /重新選取|reselect|ambiguous|choose.*edge/i);
   assert.deepEqual((await state()).document, rolledBack.document);
   report.checks.ambiguousPicker.applyWithoutReselect = { rejected: true, message: repairMessage, documentUnchanged: true };
 

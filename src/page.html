@@ -48,7 +48,6 @@
             <button type="button" class="ws-quick-btn" id="bw-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><span class="ws-quick-icon" aria-hidden="true" data-icon="redo"></span></button>
           </div>
           <div class="ws-file-actions" id="bw-project-actions" aria-label="Project and export">
-            <button type="button" class="ws-quick-btn ws-quick-labeled ws-template-open" id="bw-templates-open" title="Open the Template library"><span class="ws-quick-icon" aria-hidden="true" data-icon="library"></span><span>Template library</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled ws-configurations-open" id="bw-configurations-open" title="Manage part configurations and design table"><span class="ws-quick-icon" aria-hidden="true" data-icon="configurations"></span><span>Configurations</span><small id="bw-configuration-active-short">CFG · None</small></button>
             <span id="bw-configurations-reason" class="ws-visually-hidden">Manage part configurations and design table.</span>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-file" title="Download project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>Save</span></button>
@@ -107,7 +106,6 @@
           <div class="ws-group">
             <span class="wsg-title">Project</span>
             <div class="wsg-tools wsg-stack">
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-templates-open" data-icon="library">Template library</button>
               <button type="button" class="wsr-btn is-compact" data-command-target="bw-save-file" data-icon="save">Save project</button>
               <button type="button" class="wsr-btn is-compact" data-command-target="bw-open-btn" data-icon="open">Open project</button>
             </div>
@@ -190,7 +188,6 @@
           <div class="ws-group">
             <span class="wsg-title">Project</span>
             <div class="wsg-tools wsg-stack">
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-templates-open" data-icon="library">Template library</button>
               <button type="button" class="wsr-btn is-compact" data-command-target="bw-save-file" data-icon="save">Save project</button>
               <button type="button" class="wsr-btn is-compact" data-command-target="bw-open-btn" data-icon="open">Open project</button>
             </div>
@@ -363,7 +360,6 @@
           <div class="ws-group">
             <span class="wsg-title">Project</span>
             <div class="wsg-tools">
-              <button type="button" class="wsr-btn is-large" data-command-target="bw-templates-open" data-icon="library">Template library</button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-configurations-open" data-icon="configurations">Configurations</button>
               <button type="button" class="wsr-btn is-large" data-command-target="bw-save-file" data-icon="save">Save</button>
               <button type="button" class="wsr-btn is-large" id="bw-save-copy" hidden><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2M11 14.5h7M14.5 11v7"/></svg></span><span class="wsr-label">Save a copy</span></button>
@@ -407,9 +403,7 @@
       </section>
       <div class="ws-document-tabs" role="navigation" aria-label="Open documents">
         <a class="ws-doc-menu" href="/" aria-label="Open PartMode start page">☰</a>
-        <a class="ws-doc-start" href="/">Start</a>
         <div class="ws-doc-tab is-active" aria-current="page"><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
-        <button type="button" class="ws-doc-new" data-command-target="bw-templates-open" aria-label="Open Template library">＋</button>
         <button type="button" class="ws-doc-tab" id="bw-drawing-workspace-open" aria-label="Open Drawing workspace">Drawing</button>
         <span class="ws-doc-spacer"></span>
         <button type="button" class="ws-command-search-open" id="bw-command-search-open" title="Search commands (Ctrl+K)">Search commands <kbd>Ctrl K</kbd></button>
@@ -538,17 +532,8 @@
             <div class="ws-welcome-card">
               <div class="ws-welcome-heading">
                 <div><p class="ws-welcome-kicker">New part</p><h1 id="bw-welcome-title">Choose a starting point</h1></div>
-                <span class="ws-welcome-count">30 editable templates</span>
-              </div>
-              <p class="ws-welcome-lede">Open a proven feature recipe, change its dimensions, and make it yours. Every starter is normal editable CAD — never a locked mesh.</p>
-              <div class="ws-welcome-popular" aria-label="Popular starter parts">
-                <button type="button" data-welcome-template="jet-engine-exploded-assembly" data-welcome-boot-disabled disabled><span class="ws-template-mini" data-shape="engine" aria-hidden="true"></span><b>Exploded turbofan</b><small>6 mated modules · 394 exact bodies</small></button>
-                <button type="button" data-welcome-template="starter-plate" data-welcome-boot-disabled disabled><span class="ws-template-mini" data-shape="plate" aria-hidden="true"></span><b>Starter plate</b><small>2 features · 3 parameters</small></button>
-                <button type="button" data-welcome-template="electronics-tray" data-welcome-boot-disabled disabled><span class="ws-template-mini" data-shape="tray" aria-hidden="true"></span><b>Electronics tray</b><small>2 features · 5 parameters</small></button>
-                <button type="button" data-welcome-template="four-hole-plate" data-welcome-boot-disabled disabled><span class="ws-template-mini" data-shape="mount" aria-hidden="true"></span><b>Mounting plate</b><small>2 features · 4 parameters</small></button>
               </div>
               <div class="ws-welcome-actions">
-                <button type="button" class="ws-primary" id="bw-welcome-templates" data-welcome-boot-disabled disabled>Browse all templates <span aria-hidden="true">→</span></button>
                 <button type="button" id="bw-welcome-start" data-welcome-boot-disabled disabled>Blank sketch</button>
                 <button type="button" id="bw-welcome-open" data-welcome-boot-disabled disabled>Open a project</button>
               </div>
@@ -592,6 +577,7 @@
           <div id="bw-shell" class="pick-bar" hidden>
             <b id="bw-shell-title"></b>
             <span class="sk-note">Click the faces to open up (or step through them)</span>
+            <span id="dl-shell-status" role="status"></span>
             <span id="bw-shell-count" class="sk-note">0 openings</span>
             <button type="button" id="bw-shell-next">Next face</button>
             <button type="button" id="bw-shell-toggle">Toggle this face</button>
@@ -603,7 +589,9 @@
             <b id="bw-pick-title"></b>
             <span class="sk-note">Click edges on the part to pick them</span>
             <span id="bw-pick-count" class="sk-note">0 picked</span>
-            <label>Radius <input type="text" inputmode="decimal" id="bw-pick-r" value="2" /> mm</label>
+            <label><span id="bw-pick-dimension">Radius</span> <input type="text" inputmode="decimal" id="bw-pick-r" value="2" /> mm</label>
+            <input type="range" id="bw-pick-size" min="0.1" max="10" step="0.1" aria-labelledby="bw-pick-dimension" />
+            <span id="bw-pick-status" role="status"></span>
             <label id="bw-pick-tangent-label"><input type="checkbox" id="bw-pick-tangent" name="tangentPropagation" /> Propagate exact tangent chain</label>
             <button type="button" class="sr-accent" id="bw-pick-apply">✓ Apply</button>
             <button type="button" id="bw-pick-cancel">Cancel</button>
@@ -629,8 +617,12 @@
           <div id="bw-sketch" hidden>
             <div class="sk-top">
               <b id="bw-sk-title"></b>
+              <button type="button" id="dl-normal" title="Ctrl+8">正視草圖</button>
+              <span id="dl-sketch-intent" hidden><button type="button" data-sketch-intent="extrude">伸長</button><button type="button" data-sketch-intent="cut">伸長除料</button></span>
               <span class="sk-op">
                 <label id="bw-sk-h-row">Height <input type="text" inputmode="decimal" id="bw-sk-op-h" value="20" /> mm</label>
+                <label id="dl-reverse-row"><input type="checkbox" id="dl-reverse" />反轉方向</label>
+                <label id="dl-angle-row" hidden>角度 <input type="number" id="dl-angle" min="0.01" max="360" step="any" value="360">°</label>
                 <label id="bw-sk-through-row"><input type="checkbox" id="bw-sk-through" /> through all</label>
                 <label id="bw-sk-tip-row" hidden>孔底<select id="bw-sk-tip" aria-label="孔底形式"><option value="flat">平底</option><option value="angle">鑽尖頂角 °</option><option value="depth">鑽尖深度 mm</option></select></label>
                 <label id="bw-sk-tip-value-row" hidden><input id="bw-sk-tip-value" type="number" min="0.000001" step="any" value="118" aria-label="鑽尖角度或深度" /><span id="bw-sk-tip-readout"></span></label>
@@ -660,11 +652,13 @@
                 </span>
               </span>
               <span class="sk-actions">
+                <span id="dl-preview-message" role="status"></span>
+                <button type="button" id="dl-sk-preview">預覽</button>
                 <button type="button" class="sr-accent" id="bw-sk-apply">✓ Apply</button>
                 <button type="button" id="bw-sk-cancel">Cancel</button>
               </span>
             </div>
-            <canvas id="bw-sketch-canvas" tabindex="0" aria-label="2D sketch canvas"></canvas>
+            <canvas id="bw-sketch-canvas" tabindex="0" aria-label="草圖平面"></canvas>
             <div class="sk-bottom">
               <span id="bw-sk-dof" class="sk-dof" hidden></span>
               <label id="bw-sk-auto-row" hidden><input type="checkbox" id="bw-sk-auto" checked /><span id="bw-sk-auto-label">自動畫線約束</span></label>
@@ -677,14 +671,17 @@
             <div class="pp-card">
               <span class="pp-kicker">Closed profile recognised</span>
               <b id="bw-presspull-title">Press / Pull</b>
-              <p>Drag on the shaded solid, or type an exact distance.</p>
-              <label>Distance <input type="number" inputmode="decimal" id="bw-presspull-h" value="20" min="0.5" max="10000" step="0.5" /> mm</label>
+              <p>拖曳箭頭調整深度。按住中鍵旋轉，Ctrl＋中鍵平移。</p>
+              <label><input type="checkbox" id="dl-pull-reverse">反轉方向</label>
+              <label id="dl-pull-through-row"><input type="checkbox" id="dl-pull-through">完全貫穿</label>
+              <label>Distance <input type="number" inputmode="decimal" id="bw-presspull-h" value="20" min="0.001" max="1000000" step="any" /> mm</label>
+              <span id="dl-pull-message" role="status"></span>
               <div class="pp-actions">
                 <button type="button" class="sr-accent" id="bw-presspull-apply">Finish solid</button>
                 <button type="button" id="bw-presspull-back">Back to sketch</button>
               </div>
             </div>
-            <div class="pp-drag-cue" aria-hidden="true"><i></i><b id="bw-presspull-readout">20 mm</b><span>DRAG</span></div>
+            <button type="button" class="dl-depth-grip" id="dl-depth-grip" aria-label="拖曳深度"><span>➜</span><b id="bw-presspull-readout">20 mm</b></button>
           </section>
           <noscript><p class="mv-error">The studio needs JavaScript.</p></noscript>
         </div>
@@ -700,6 +697,7 @@
               <ol id="bw-agent-flight-recorder-log" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Structured agent and CAD runtime activity"></ol>
             </div>
           </section>
+          <section id="bw-selection-list" hidden></section>
           <div class="ws-inspector-empty" id="bw-inspector-empty">
             <span class="ws-inspector-empty-icon" aria-hidden="true" data-icon="select"></span>
             <b>No feature or body selected</b>
@@ -755,7 +753,7 @@
           <div class="ws-help-body">
       <section class="cs-learn" data-help-audience="human">
         <h3>For people</h3>
-        <div class="cs-help-actions"><button type="button" id="bw-help-tour">Show guided walkthrough</button><button type="button" id="bw-help-templates">Open Template library</button><a id="bw-help-full" href="/help">Open full Help</a><a id="bw-help-about" href="/about">About PartMode</a></div>
+        <div class="cs-help-actions"><button type="button" id="bw-help-tour">Show guided walkthrough</button><a id="bw-help-full" href="/help">Open full Help</a><a id="bw-help-about" href="/about">About PartMode</a></div>
         <ol class="cs-steps" id="bw-help-part-steps">
           <li><b>Start a sketch.</b> Choose <i>Sketch</i> for the base plane, or choose <i>Extrude</i> to select a supported flat face.</li>
           <li><b>Draw a closed profile.</b> Place a rectangle, circle, or polygon. Select it to type exact dimensions.</li>
@@ -824,35 +822,6 @@
         <p><b>Need the complete workflow?</b> Open <a href="/help">PartMode Help</a>. Agents can read the same release-versioned corpus through MCP resources.</p>
         <p><b>Made something worth keeping?</b> Save the editable project or export STEP, STL, AMF, 3MF, and SVG files directly to your device.</p>
       </section>
-          </div>
-        </div>
-      </dialog>
-      <dialog id="bw-templates" class="ws-templates" aria-labelledby="bw-templates-title">
-        <div class="ws-template-shell">
-          <header class="ws-template-head">
-            <div><span>New part</span><h2 id="bw-templates-title">Template library</h2></div>
-            <button type="button" id="bw-templates-close" aria-label="Close template library">×</button>
-          </header>
-          <div class="ws-template-workbench">
-            <aside class="ws-template-filter" aria-label="Template categories">
-              <p>PARTS CABINET</p>
-              <nav id="bw-template-categories"></nav>
-              <div class="ws-template-note"><b>Editable by design</b><span>Each part opens with named dimensions and a normal feature history.</span></div>
-            </aside>
-            <main class="ws-template-browser">
-              <label class="ws-template-search"><span>Search components</span><input type="search" id="bw-template-search" placeholder="plate, mount, enclosure…" autocomplete="off" /></label>
-              <div class="ws-template-results"><span id="bw-template-count">30 templates</span><span>Click a card to inspect its recipe</span></div>
-              <div id="bw-template-list" class="ws-template-list" role="listbox" aria-label="Editable component templates"></div>
-            </main>
-            <aside class="ws-template-detail" id="bw-template-detail" aria-live="polite">
-              <div id="bw-template-preview" class="ws-template-preview" aria-hidden="true"></div>
-              <p class="ws-template-eyebrow" id="bw-template-category">Template</p>
-              <h3 id="bw-template-name">Choose a part</h3>
-              <p id="bw-template-description">Select a component to see its parameters and feature recipe.</p>
-              <dl class="ws-template-facts"><div><dt>Envelope</dt><dd id="bw-template-size">—</dd></div><div><dt>Level</dt><dd id="bw-template-level">—</dd></div></dl>
-              <div class="ws-template-recipe"><b>FEATURE RECIPE</b><ol id="bw-template-recipe"></ol></div>
-              <button type="button" class="ws-primary" id="bw-template-use" disabled>Open editable template <span aria-hidden="true">→</span></button>
-            </aside>
           </div>
         </div>
       </dialog>

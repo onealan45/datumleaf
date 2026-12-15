@@ -1,7 +1,7 @@
 import { studioV5RootPart } from './studio-v5-runtime-document.js';
 import { appendFormcadSurfaceFeature, assertFormcadSurfaceFeature, FORMCAD_SURFACE_SCHEMA } from './formcad-surfaces.js';
 
-export function mountSurfaceTools({ getProject, commitProject, beginOperation, notify, newId }) {
+export function mountSurfaceTools({ showPanel = panel => panel.show(), getProject, commitProject, beginOperation, notify, newId }) {
   const anchor = document.querySelector('[data-v5-command="loft"]');
   if (!anchor) return;
   const button = document.createElement('button');
@@ -214,7 +214,7 @@ export function mountSurfaceTools({ getProject, commitProject, beginOperation, n
     try {
       const current=part(getProject()); $('fc-surface-existing').replaceChildren(new Option('新增特徵',''));
       for(const feature of current.features.filter(entry=>entry.type==='surface'))$('fc-surface-existing').append(new Option(feature.name,feature.id));
-      $('fc-surface-operation').disabled=false; $('fc-surface-input-mode').value='basic'; $('fc-surface-json').value=''; $('fc-surface-error').textContent=''; updateFields(); dialog.showModal();
+      $('fc-surface-operation').disabled=false; $('fc-surface-input-mode').value='basic'; $('fc-surface-json').value=''; $('fc-surface-error').textContent=''; updateFields(); showPanel(dialog);
       if(featureId) { $('fc-surface-existing').value=featureId; $('fc-surface-existing').dispatchEvent(new Event('change')); }
     } catch(error) { notify(error.message); }
   }

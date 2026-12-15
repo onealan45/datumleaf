@@ -1,6 +1,6 @@
 import { studioTravelDrivers } from './studio-assembly-drag.js';
 
-export function openTravelInspection({ assembly, bodies, selectedOccurrenceId, selectedBodies, inspect, applyPose }) {
+export function openTravelInspection({ showPanel = panel => panel.show(), assembly, bodies, selectedOccurrenceId, selectedBodies, inspect, applyPose }) {
   const text = (zh, en) => document.documentElement.lang === 'en' ? en : zh;
   const dialog = document.createElement('dialog');
   dialog.id = 'bw-travel-dialog';
@@ -47,7 +47,7 @@ export function openTravelInspection({ assembly, bodies, selectedOccurrenceId, s
     run.remove();
     error.textContent = text('請先建立含兩個有效實體的組合件，並設定滑動或旋轉配合。',
       'Use an assembly with two valid solids and a slider or revolute mate.');
-    dialog.showModal();
+    showPanel(dialog);
     return;
   }
   const names = new Map(assembly.occurrences.map(entry => [entry.id, entry.name]));
@@ -185,5 +185,5 @@ export function openTravelInspection({ assembly, bodies, selectedOccurrenceId, s
       updateFields();
     }
   };
-  dialog.showModal();
+  showPanel(dialog);
 }

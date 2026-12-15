@@ -60,7 +60,7 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
   const button = document.createElement('button');
   button.type = 'button'; button.id = 'bw-bom-open'; button.className = 'ws-doc-tab'; button.textContent = 'BOM';
   button.setAttribute('aria-controls', 'bw-bom-workspace'); button.setAttribute('aria-expanded', 'false');
-  tabs.querySelector('.ws-doc-new').before(button);
+  modelTab.after(button);
   const panel = document.createElement('section');
   panel.id = 'bw-bom-workspace'; panel.hidden = true; panel.setAttribute('aria-labelledby', 'bw-bom-title');
   panel.innerHTML = `<header class="bom-header"><div><h2 id="bw-bom-title" data-bom-word="title"></h2><p data-bom-word="scope"></p></div><button id="bw-bom-close" type="button" data-bom-word="close"></button></header>

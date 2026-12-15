@@ -582,7 +582,6 @@ const projectControls = [
   control('history.undo', 'Undo', 'project', [idBinding('bw-undo'), attributeBinding('data-command-target', 'bw-undo')], { semanticAction: 'history.undo', adapter: 'available', permission: 'project.edit' }),
   control('history.redo', 'Redo', 'project', [idBinding('bw-redo'), attributeBinding('data-command-target', 'bw-redo')], { semanticAction: 'history.redo', adapter: 'available', permission: 'project.edit' }),
   control('diagnostics.design-check', 'Design check and feature diagnosis', 'project', [idBinding('bw-design-check')], { semanticAction: 'diagnostics.show', adapter: 'available', permission: 'ui.navigate', adapterTool: 'cad_ui' }),
-  control('project.templates', 'Template library', 'project', [idBinding('bw-templates-open'), attributeBinding('data-command-target', 'bw-templates-open')], { adapter: 'available' }),
   control('project.rename', 'Rename project', 'project', [idBinding('bw-project-name'), idBinding('bw-project-rename-name'), idBinding('bw-project-rename-apply')], {
     semanticAction: 'document.previewCommit', adapter: 'available', permission: 'project.edit',
     adapterTool: 'cad_preview', completionTool: 'cad_commit', operationKinds: ['project.rename'],
@@ -1209,8 +1208,6 @@ const dialogControls = [
   ['dialog.draft.keep', 'Keep editing draft', 'control.invoke'],
   ['dialog.draft.discard', 'Discard draft', 'control.invoke'],
   ['dialog.draft.apply', 'Apply draft and continue', 'command.commit'],
-  ['dialog.template.close', 'Close templates', 'control.invoke', { elementId: 'bw-templates-close' }],
-  ['dialog.template.use', 'Use template', 'template.use'],
   ['dialog.help.close', 'Close help', 'control.invoke'],
   ['dialog.recovery.close', 'Close recovery', 'control.invoke', { elementId: 'bw-recover-close' }],
   ['dialog.addins.open', 'Open add-in manager', 'control.invoke'],
@@ -1421,7 +1418,7 @@ const dialogControls = [
           completionTool: 'cad_commit',
           operationKinds: ['project.clear'],
         }
-      : id === 'dialog.template.use' || id === 'dialog.transition.undo'
+      : id === 'dialog.transition.undo'
         ? { permission: 'project.edit', adapterTool: 'cad_ui' }
       : {}),
   }));
@@ -1602,11 +1599,6 @@ const panelControls = [
       familyDocumentEditVariant('parameter.row', 'delete', 'Delete parameter', 'parameter.delete'),
     ],
   }),
-  control('template.card', 'Template selection', 'template', [dynamicBinding('template.card')], {
-    semanticAction: 'template.select',
-    adapter: 'available',
-    variants: [familyVariant('template.card', 'select', 'Select template')],
-  }),
   control('recovery.entry', 'Recovery entry actions', 'recovery', [dynamicBinding('recovery.entry')], {
     semanticAction: 'recovery.restore',
     permission: 'project.recover',
@@ -1716,12 +1708,6 @@ const auxiliaryControls = [
     adapterTool: 'cad_ui',
     operationKinds: ['sketch.drag'],
   }),
-  control('welcome.template.jet-engine-exploded-assembly', 'Exploded turbofan assembly template', 'welcome', [attributeBinding('data-welcome-template', 'jet-engine-exploded-assembly')], { semanticAction: 'template.use', adapter: 'available', permission: 'project.edit', adapterTool: 'cad_ui', templateId: 'jet-engine-exploded-assembly' }),
-  control('welcome.template.starter-plate', 'Starter plate template', 'welcome', [attributeBinding('data-welcome-template', 'starter-plate')], { semanticAction: 'template.use', adapter: 'available', permission: 'project.edit', adapterTool: 'cad_ui', templateId: 'starter-plate' }),
-  control('welcome.template.electronics-tray', 'Electronics tray template', 'welcome', [attributeBinding('data-welcome-template', 'electronics-tray')], { semanticAction: 'template.use', adapter: 'available', permission: 'project.edit', adapterTool: 'cad_ui', templateId: 'electronics-tray' }),
-  control('welcome.template.four-hole-plate', 'Four-hole plate template', 'welcome', [attributeBinding('data-welcome-template', 'four-hole-plate')], { semanticAction: 'template.use', adapter: 'available', permission: 'project.edit', adapterTool: 'cad_ui', templateId: 'four-hole-plate' }),
-  control('welcome.template.turned-knob', 'Turned knob template', 'welcome', [attributeBinding('data-welcome-template', 'turned-knob')], { semanticAction: 'template.use', adapter: 'available', permission: 'project.edit', adapterTool: 'cad_ui', templateId: 'turned-knob' }),
-  control('welcome.templates', 'Browse templates from welcome', 'welcome', [idBinding('bw-welcome-templates')], { semanticAction: 'control.invoke', adapter: 'available' }),
   control('welcome.blank-sketch', 'Start blank sketch', 'welcome', [idBinding('bw-welcome-start')], { semanticAction: 'project.newBlank', adapter: 'available', permission: 'project.edit', adapterTool: 'cad_ui', operationKinds: ['feature.extrude'] }),
   control('welcome.open', 'Open project from welcome', 'welcome', [idBinding('bw-welcome-open')], {
     semanticAction: 'artifact.import',
@@ -1731,7 +1717,6 @@ const auxiliaryControls = [
   }),
   control('welcome.help', 'Open help from welcome', 'welcome', [idBinding('bw-welcome-help')], { semanticAction: 'control.invoke', adapter: 'available' }),
   control('help.tour', 'Start guided tour', 'help', [idBinding('bw-help-tour')], { semanticAction: 'control.invoke', adapter: 'available' }),
-  control('help.templates', 'Browse templates from help', 'help', [idBinding('bw-help-templates')], { semanticAction: 'control.invoke', adapter: 'available' }),
   control('help.full', 'Open full PartMode Help', 'help', [idBinding('bw-help-full')], {
     semanticAction: 'application.navigate',
     adapter: 'contextual',
@@ -1753,7 +1738,6 @@ const auxiliaryControls = [
     permission: 'session.connect',
     contextualReasonCode: 'HUMAN_AUTHORITY_BOUNDARY',
   }),
-  control('template.search', 'Search templates', 'template', [idBinding('bw-template-search')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available' }),
   control('model.shell.thickness', 'Shell wall thickness', 'modeling-field', [idBinding('bw-shell-t')], { kind: 'field', semanticAction: 'command.setInput', adapter: 'available', permission: 'ui.command-draft' }),
   control('model.edge.radius', 'Edge radius', 'modeling-field', [idBinding('bw-pick-r')], { kind: 'field', semanticAction: 'command.setInput', adapter: 'available', permission: 'ui.command-draft' }),
   control('sketch.operation.height', 'Sketch operation height', 'sketch-field', [idBinding('bw-sk-op-h')], { kind: 'field', semanticAction: 'command.setInput', adapter: 'available', permission: 'ui.command-draft' }),
@@ -1803,7 +1787,6 @@ const auxiliaryControls = [
   control('sketch.point.fixed', 'Fix or release sketch point', 'sketch-field', [controlIdBinding('sketch.point.fixed')], { permission: 'ui.command-draft' }),
   control('sketch.point.merge', 'Merge two sketch points', 'sketch-field', [controlIdBinding('sketch.point.merge')], { permission: 'ui.command-draft' }),
   control('dialog.command.field', 'Normal command dialog fields', 'dialog-field', [controlIdBinding('dialog.command.field')], { kind: 'field', semanticAction: 'command.setInput', adapter: 'available', permission: 'ui.command-draft' }),
-  control('dialog.template.category', 'Template category', 'template', [controlIdBinding('dialog.template.category')], { semanticAction: 'template.filter', adapter: 'available' }),
   control('tree.search', 'Search model tree', 'model-tree', [idBinding('bw-tree-search')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.navigate' }),
   control('tree.search.clear', 'Clear model tree search', 'model-tree', [idBinding('bw-tree-search-clear')], { semanticAction: 'control.invoke', adapter: 'available', permission: 'ui.navigate' }),
   ...[

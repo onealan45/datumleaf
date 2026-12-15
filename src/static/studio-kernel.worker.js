@@ -886,9 +886,11 @@ function faceMatches(signature, face) {
   }
 }
 
-function faceOutline(face) {
+function faceSketchData(face) {
   const polygons = [];
   const plane = rc.makePlaneFromFace(face);
+  const xyz = vector => [vector.x, vector.y, vector.z];
+  const frame = { origin: xyz(plane.origin), x: xyz(plane.xDir), y: xyz(plane.yDir), z: xyz(plane.zDir) };
   let faceEdges = [];
   try {
     faceEdges = face.edges;
@@ -920,10 +922,14 @@ function faceOutline(face) {
     safeDelete(plane.globalToLocal);
     safeDelete(plane);
   }
-  return polygons;
+  return { outline: polygons, frame };
 }
 
-function pocketSweep(zTop, depth) {
+function pocketSweep(zTop, depth, feature, accumulated) {
+  if (feature.reversed) {
+    const bottom = optimalShapeBounds(accumulated, 'Cut target')[0][2];
+    return { originDistance: bottom + depth, extent: -depth - 1000 };
+  }
   return { originDistance: (zTop ?? 0) - depth, extent: depth + 1000 };
 }
 
@@ -1026,7 +1032,7 @@ function featureSolid(feature, zTop, accumulated, N, accumulatedNames = []) {
           const origin = normal.map((value) => value * originDistance);
           solids.push(drawing.sketchOnPlane(plane, origin).extrude(feature.symmetric ? depth : signedDepth));
         } else {
-          const pocket = pocketSweep(zTop, depth);
+          const pocket = pocketSweep(zTop, depth, feature, accumulated);
           solids.push(drawing.sketchOnPlane('XY', pocket.originDistance).extrude(pocket.extent));
         }
       }
@@ -1041,7 +1047,7 @@ function featureSolid(feature, zTop, accumulated, N, accumulatedNames = []) {
         const origin = normal.map((value) => value * originDistance);
         solids.push(drawing.sketchOnPlane(plane, origin).extrude(feature.symmetric ? depth : feature.reversed ? -depth : depth));
       } else {
-        solids.push(drawing.sketchOnPlane('XY', sketchPlaneOffset(feature, N)).extrude(depth));
+        solids.push(drawing.sketchOnPlane('XY', sketchPlaneOffset(feature, N)).extrude(feature.reversed ? -depth : depth));
       }
     }
     }
@@ -1291,7 +1297,7 @@ function creationNameTable(feature, solid, N, part = null, accumulated = null, a
       originDistance = (feature.symmetric ? -depth / 2 : 0) + planeOffset;
       extent = feature.symmetric ? depth : signedDepth;
     } else {
-      ({ originDistance, extent } = pocketSweep(topOf(accumulated), depth));
+      ({ originDistance, extent } = pocketSweep(topOf(accumulated), depth, feature, accumulated));
       plane = rc.makePlane('XY', originDistance);
       normal = basePlaneNormal('XY');
     }
@@ -6963,7 +6969,7 @@ function completePatternTopologyTables(shape, faceTable) {
     }
     if (lookups.diagnostics.some((entry) => entry.severity === 'error')
       || lookups.edgeTable.length !== lookups.edgeCandidates.length) {
-      throw new Error('pattern source edge provenance is incomplete or ambiguous');
+      throw new Error(lookups.diagnostics[0]?.message || 'pattern source edge provenance is incomplete or ambiguous');
     }
     tables.edges = lookups.edgeTable.map((entry) => ({ name: entry.name, edge: entry.edge.clone() }));
     vertices = patternFeatureHistory.exactVertices(shape);
@@ -10398,7 +10404,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
       const signature = faceSignature(face);
       topologyFaces.push({ faceId: displayHash, sig: signature, geomType: face.geomType || 'OTHER', ...(name ? { name } : {}) });
       if (face.geomType === 'PLANE') {
-        planarFaces.push({ faceId: displayHash, sig: structuredClone(signature), outline: faceOutline(face), ...(name ? { name } : {}) });
+        planarFaces.push({ faceId: displayHash, sig: structuredClone(signature), ...faceSketchData(face), ...(name ? { name } : {}) });
       }
     }
     const edges = [];
@@ -11001,6 +11007,59 @@ async function rebuildV5Assembly(request, effectiveDocumentHash = studioV5Canoni
   }, transfer);
 }
 
+async function previewFeatureHistory(request) {
+  await loadKernel();
+  const { effectiveDocument, effectiveDocumentHash } = effectiveConfiguredRootDocument(request.document);
+  const part = effectiveDocument.partDefinitions.find(item => item.id === effectiveDocument.rootDocument.partId);
+  const { step } = request.selection;
+  if (!part || !Number.isInteger(step) || step < 1 || step > part.featureOrder.length) throw new Error('無法定位此歷程步驟。');
+  const ids = new Set(part.featureOrder.slice(0, step));
+  const active = part.features.filter(item => ids.has(item.id) && !item.suppressed);
+  const enabled = new Set(active.map(item => item.id));
+  const currentId = part.featureOrder[step - 1];
+  const current = active.find(item => item.id === currentId);
+  const consumed = new Set(active.filter(item => item.type === 'boolean' && item.resultPolicy?.keepTools === false)
+    .flatMap(item => item.toolBodyIds));
+  const items = part.bodies.filter(body => !body.suppressed && !consumed.has(body.id))
+    .map(body => ({ body, lastId: body.featureIds.findLast(id => enabled.has(id)) }))
+    .filter(item => item.lastId);
+  const meshes = [];
+  const buffers = [];
+  let rebuilt;
+  let results = currentBodyCache;
+  const checkpoint = item => results.get(item.body.id)?.featureCheckpoints?.find(entry => entry.featureId === item.lastId);
+  const readShape = entry => rc.deserializeShape((entry.topologyCarrier || entry.surfaceCarrier).sourceBrep);
+  const append = (shape, role) => {
+    const data = shape.mesh({ tolerance: 0.05, angularTolerance: 0.3 });
+    if (!data.triangles.length) throw new Error('此步驟沒有可顯示的網格。');
+    const vertices = new Float32Array(data.vertices);
+    const triangles = new Uint32Array(data.triangles);
+    const normals = data.normals ? new Float32Array(data.normals) : null;
+    buffers.push(vertices.buffer, triangles.buffer);
+    if (normals) buffers.push(normals.buffer);
+    meshes.push({ vertices, triangles, normals, role });
+  };
+  try {
+    if (currentRevision !== request.revision || currentExactSourceHash !== effectiveDocumentHash || items.some(item => !checkpoint(item))) {
+      part.metadata = { ...part.metadata, rollbackFeatureId: currentId };
+      rebuilt = await buildV5Document(effectiveDocument, { skipBodyPatterns: true, onProgress: request.onProgress });
+      results = rebuilt.results;
+    }
+    for (const item of items) {
+      const entry = checkpoint(item);
+      if (!entry) throw new Error(results.get(item.body.id)?.error?.message || '此步驟缺少可用的精確幾何。');
+      const shape = readShape(entry);
+      try {
+        append(shape, item.lastId === currentId ? 'selected' : 'base');
+      } finally { safeDelete(shape); }
+    }
+    self.postMessage({ kind: 'history-result', requestId: request.requestId, projectId: request.projectId,
+      revision: request.revision, meshes, suppressed: !current }, buffers);
+  } finally {
+    if (rebuilt) disposeUncachedV5Build(rebuilt);
+  }
+}
+
 async function validateV5(request) {
   const context = effectiveConfiguredRootDocument(request.document);
   const preparedRequest = { ...request, document: context.authoredDocument };
@@ -11027,10 +11086,36 @@ async function validateV5(request) {
       error: result.error || null,
     });
   }
-  disposeV5Build(built);
+  let previewMesh, previewBodies;
+  const transfer = [];
+  try {
+    if (request.mode === 'spatial-preview' && !built.errors.length) {
+      previewBodies = [];
+      for (const result of [...built.results.values(), ...built.patternResults.values()]) {
+        const body = result.body;
+        if (body.visible === false || body.suppressed || body.extensions?.consumedByFeatureId || !result.shape || result.error || result.lastValid) continue;
+        const data = result.shape.mesh({ tolerance: 0.06, angularTolerance: 0.3 });
+        const vertices = new Float32Array(data.vertices);
+        const triangles = new Uint32Array(data.triangles);
+        const normals = data.normals ? new Float32Array(data.normals) : null;
+        transfer.push(vertices.buffer, triangles.buffer);
+        if (normals) transfer.push(normals.buffer);
+        previewBodies.push({vertices, triangles, normals, changed: !result.reused});
+      }
+    }
+    if (request.mode === 'edge-preview' && !built.errors.length) {
+      const result = built.results.get(request.bodyIds?.[0]);
+      if (result?.shape && result.geometry?.valid && !result.lastValid && !result.reused) {
+        const data = result.shape.mesh({ tolerance: 0.05, angularTolerance: 0.3 });
+        previewMesh = { vertices: new Float32Array(data.vertices), triangles: new Uint32Array(data.triangles),
+          normals: data.normals ? new Float32Array(data.normals) : null };
+      }
+    }
+  } finally { disposeV5Build(built); }
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
   self.postMessage({
     kind: 'validation-result',
+    previewMesh, previewBodies,
     requestId: request.requestId,
     projectId: request.projectId,
     revision: request.revision,
@@ -11040,7 +11125,7 @@ async function validateV5(request) {
     evaluation: built.trace,
     configuration: context.configuration,
     effectiveDocumentHash: context.effectiveDocumentHash,
-  });
+  }, transfer);
 }
 
 async function validateV5Assembly(request) {
@@ -11053,6 +11138,7 @@ async function validateV5Assembly(request) {
     bodyId: runtime.bodyId,
     bodyName: runtime.bodyName,
     sourceBodyId: runtime.sourceBodyId,
+    ...(request.mode === 'mate-preview' ? { previewTransform: runtime.renderTransform || runtime.exactPlacement } : {}),
     visible: runtime.visible,
     occurrenceInstance: runtime.occurrenceInstance,
     patternInstance: runtime.patternInstance || null,
@@ -15285,6 +15371,8 @@ self.addEventListener('message', (event) => {
       ? saveLocalExact(request)
     : request.kind === 'definition-snapshot-v5'
       ? snapshotIndependentDefinition(request)
+    : request.kind === 'feature-history'
+      ? previewFeatureHistory(request)
     : request.kind === 'validate-v5'
       ? validateV5(request)
     : request.kind === 'hydrate-part-v5'

@@ -1,7 +1,7 @@
 import { studioV5RootPart } from './studio-v5-runtime-document.js';
 import { createFlatPatternWithBendLines } from './formcad-sheetmetal.js';
 
-export function mountSheetMetalTools({ getProject, commitOperations, notify, newId }) {
+export function mountSheetMetalTools({ showPanel = panel => panel.show(), getProject, commitOperations, notify, newId }) {
   const sourceButton = document.getElementById('bw-sheet-metal-open');
   if (!sourceButton) return;
   const button = document.createElement('button');
@@ -65,7 +65,7 @@ export function mountSheetMetalTools({ getProject, commitOperations, notify, new
         const option = document.createElement('option'); option.value = base.id; option.textContent = base.name; baseSelect.append(option);
       }
       if (!baseSelect.options.length) throw new Error('請使用「鈑金」建立基板。若要展開多段折彎，請編輯該特徵並選「套用展開」。');
-      error.textContent = ''; refresh(); dialog.showModal();
+      error.textContent = ''; refresh(); showPanel(dialog);
     } catch (reason) { notify(String(reason?.message || reason)); }
   });
   baseSelect.addEventListener('change', () => { try { refresh(); error.textContent = ''; } catch (reason) { error.textContent = reason.message; } });

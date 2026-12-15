@@ -1040,7 +1040,9 @@ export function createStudioTopoNaming(rc) {
             continue;
           }
         }
-        if (supports.length===2 && supports.every(name=>faceTable.some(entry=>entry.name===name))) {
+        const splitSeam = supports.length === 1 && faceTable.some(item => item.name === supports[0]
+          && ['REVOLUTION_SURFACE', 'CYLINDRE', 'CYLINDER', 'CONE', 'TORUS'].includes(item.face.geomType));
+        if ((supports.length === 2 || splitSeam) && supports.every(name => faceTable.some(entry => entry.name === name))) {
           const suffixes = [];
           for (const entry of entries) {
             const endpoints=exactVertices(entry.edge);

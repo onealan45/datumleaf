@@ -54,6 +54,14 @@ check('selected exact edge count is absent', exactDiagnosis.inputs.some((input: 
 check('repair guidance is missing', exactDiagnosis.suggestions.length === 3 && exactDiagnosis.actions.some((action: JsonRecord) => action.kind === 'edit'));
 check('diagnosis mutated the document', invalid.parameters.find((parameter: JsonRecord) => parameter.name === 'fillet_r').value === 100);
 
+const sharedEdge = { ...exactDiagnosis, code: 'TOPOLOGY_NAMING_AMBIGUOUS_SUFFIX', category: 'lost-reference',
+  explanation: 'Ambiguous shared edges E(base|base) · CIRCLE, CIRCLE · PLANE. Try a smaller radius' };
+const translated = diagnostics.chineseDiagnosis(sharedEdge, invalid);
+check('shared-edge diagnosis lacks specific Chinese guidance', translated.headline.includes('邊線')
+  && translated.explanation.includes('圓形邊線') && translated.suggestions.some((text: string) => text.includes('重新選取'))
+  && translated.inputs.some((text: string) => text.includes('半徑') && text.includes('fillet_r')));
+check('original diagnostic was mutated during translation', sharedEdge.explanation.startsWith('Ambiguous shared edges'));
+
 const lostReferenceReport = diagnostics.diagnoseStudioProject(source, { errors: [{
   featureId: 'feature-housing-tool-subtract', bodyId: 'body-feature-housing', featureType: 'boolean',
   code: 'TOPOLOGY_REFERENCE_MISSING', stage: 'rebuild',
@@ -105,8 +113,8 @@ check('production runtime does not retain exact worker records', studio.includes
 check('production feature and pattern failures do not share stable fallback codes', worker.includes('function featureFailureCode(')
   && worker.includes('code: featureFailureCode(currentFeature')
   && worker.match(/code: featureFailureCode\(\{ type: 'pattern' \}/g)?.length === 3);
-check('production diagnosis cards omit authored inputs or repair path', studio.includes("inputHeading.textContent = 'Authored inputs'")
-  && studio.includes("repairHeading.textContent = 'Repair path'"));
+check('production diagnosis cards omit authored inputs or repair path', studio.includes("inputHeading.textContent = booleanText('輸入設定', 'Authored inputs')")
+  && studio.includes("repairHeading.textContent = booleanText('修復步驟', 'Repair path')"));
 check('failed feature rows have no direct explanation action', studio.includes('data-diagnose-feature=')
   && studio.includes('Explain this exact rebuild failure'));
 check('typed agent snapshot omits diagnoses', studio.includes('diagnostics: deepCopy(diagnosis)'));

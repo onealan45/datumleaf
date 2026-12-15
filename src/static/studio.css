@@ -1046,17 +1046,6 @@ body > #bw-kernel-operation:not([hidden]) {
   justify-content: space-between;
   gap: 20px;
 }
-.ws-welcome-count {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  padding: 6px 8px;
-  border: 1px solid #3c5a75;
-  background: #1b2b3b;
-  color: #9fc8ef;
-  font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
 .ws-welcome-kicker {
   margin: 0 0 8px;
   color: #8fc1f5;
@@ -1075,83 +1064,10 @@ body > #bw-kernel-operation:not([hidden]) {
   line-height: 1.1;
   letter-spacing: -0.025em;
 }
-.ws-welcome-lede {
-  max-width: 610px;
-  margin: 9px 0 18px;
-  color: #b9c7d4;
-  font-size: 13px;
-  line-height: 1.5;
-}
 .ws-welcome-status {
   color: #9db6cd;
   font-size: 13px;
   margin: 14px 0 0;
-}
-.ws-welcome-popular {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
-  margin: 0 0 16px;
-}
-.ws-welcome-popular button {
-  display: grid;
-  grid-template-rows: 72px auto auto;
-  gap: 4px;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid #354e67;
-  border-radius: 2px;
-  background: #1a2a39;
-  color: #dce6ef;
-  text-align: left;
-  cursor: pointer;
-}
-.ws-welcome-popular button:hover,
-.ws-welcome-popular button:focus-visible {
-  border-color: #75afe5;
-  background: #20364a;
-}
-.ws-welcome-popular b { font-size: 11px; }
-.ws-welcome-popular small { overflow: hidden; color: #8298ad; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.ws-template-mini {
-  position: relative;
-  display: block;
-  overflow: hidden;
-  border: 1px solid #283e52;
-  background-color: #13202c;
-  background-image: linear-gradient(#1d3041 1px, transparent 1px), linear-gradient(90deg, #1d3041 1px, transparent 1px);
-  background-size: 10px 10px;
-}
-.ws-template-mini::before,
-.ws-template-mini::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  box-sizing: border-box;
-  transform: translate(-50%, -50%);
-}
-.ws-template-mini::before { width: 64px; height: 38px; border: 2px solid #78a8d3; background: rgba(67, 126, 180, .16); transform: translate(-50%, -45%) skewY(-10deg); }
-.ws-template-mini[data-shape="plate"]::after { width: 14px; height: 9px; border: 2px solid #8fc1ef; border-radius: 50%; }
-.ws-template-mini[data-shape="tray"]::before { border-width: 7px 5px; }
-.ws-template-mini[data-shape="mount"]::after { width: 48px; height: 25px; background: radial-gradient(circle at 3px 3px, #8fc1ef 0 2px, transparent 2.5px) 0 0 / 42px 19px; }
-.ws-template-mini[data-shape="knob"]::before { width: 42px; height: 42px; border-radius: 50%; transform: translate(-50%, -50%); }
-.ws-template-mini[data-shape="knob"]::after { width: 19px; height: 19px; border: 2px solid #8fc1ef; border-radius: 50%; }
-.ws-template-mini[data-shape="engine"]::before {
-  width: 62px;
-  height: 8px;
-  border: 1px solid #7891a8;
-  background: #586d80;
-  box-shadow: -17px 0 0 5px #71879b, 0 0 0 7px #52697e, 18px 0 0 6px #9b6a36, 33px 0 0 4px #687d90;
-  transform: translate(-42%, -50%);
-}
-.ws-template-mini[data-shape="engine"]::after {
-  left: 26%;
-  width: 40px;
-  height: 40px;
-  border: 2px solid #a9bbc9;
-  border-radius: 50%;
-  background: repeating-conic-gradient(from 4deg, #91a6b8 0 4deg, transparent 4deg 15deg);
 }
 .ws-welcome-actions {
   display: grid;
@@ -1170,160 +1086,6 @@ body > #bw-kernel-operation:not([hidden]) {
   cursor: pointer;
 }
 
-.ws-templates {
-  width: min(1180px, calc(100vw - 32px));
-  height: min(820px, calc(100dvh - 32px));
-  max-width: none;
-  max-height: none;
-  margin: auto;
-  padding: 0;
-  border: 1px solid #45617d;
-  border-radius: 3px;
-  background: #14212d;
-  color: #dce6ef;
-  box-shadow: 0 26px 80px rgba(0, 0, 0, .58);
-}
-.ws-templates::backdrop { background: rgba(5, 10, 16, .76); }
-.ws-template-shell { display: flex; flex-direction: column; height: 100%; }
-.ws-template-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 0 0 auto;
-  min-height: 62px;
-  padding: 10px 14px 10px 18px;
-  border-bottom: 1px solid #30485f;
-  background: #111b25;
-}
-.ws-template-head span,
-.ws-template-filter > p,
-.ws-template-eyebrow {
-  color: #7691aa;
-  font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-}
-.ws-template-head h2 { margin: 4px 0 0; color: #f1f6fa; font-size: 18px; letter-spacing: -.01em; }
-.ws-template-head button {
-  width: 44px;
-  height: 44px;
-  border: 1px solid #3b5670;
-  border-radius: 2px;
-  background: #1b2b3b;
-  color: #eef5fa;
-  font: 24px/1 system-ui, sans-serif;
-  cursor: pointer;
-}
-.ws-template-workbench { display: grid; grid-template-columns: 176px minmax(360px, 1fr) 318px; min-height: 0; flex: 1; }
-.ws-template-filter { display: flex; flex-direction: column; padding: 18px 12px; border-right: 1px solid #2d4357; background: #111c27; }
-.ws-template-filter > p { margin: 0 8px 12px; }
-.ws-template-filter nav { display: grid; gap: 3px; }
-.ws-template-filter nav button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 40px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 2px;
-  background: transparent;
-  color: #aebdcb;
-  font: inherit;
-  font-size: 11px;
-  text-align: left;
-  cursor: pointer;
-}
-.ws-template-filter nav button span { color: #657e94; font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ws-template-filter nav button:hover { background: #1a2a39; color: #eef5fa; }
-.ws-template-filter nav button[aria-pressed="true"] { border-color: #356b9e; background: #173653; color: #9fd0ff; }
-.ws-template-note { display: grid; gap: 6px; margin-top: auto; padding: 12px 9px; border-top: 1px solid #2d4357; }
-.ws-template-note b { color: #b9d9f5; font-size: 10px; }
-.ws-template-note span { color: #71869a; font-size: 9.5px; line-height: 1.45; }
-.ws-template-browser { min-width: 0; min-height: 0; padding: 16px; overflow: hidden; }
-.ws-template-search { display: grid; gap: 5px; }
-.ws-template-search span { color: #91a5b9; font-size: 10px; font-weight: 700; }
-.ws-template-search input {
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid #3c5872;
-  border-radius: 2px;
-  background: #0f1923;
-  color: #eef5fa;
-  font: inherit;
-  font-size: 12px;
-}
-.ws-template-results { display: flex; justify-content: space-between; gap: 10px; padding: 10px 1px; color: #71879b; font-size: 9px; }
-.ws-template-results span:first-child { color: #abc0d3; font-weight: 700; }
-.ws-template-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: start;
-  gap: 7px;
-  height: calc(100% - 83px);
-  overflow-y: auto;
-  padding: 0 3px 14px 0;
-}
-.ws-template-list,
-.ws-template-detail,
-.ws-template-workbench {
-  scrollbar-width: thin;
-  scrollbar-color: #526d84 #101a24;
-}
-.ws-template-list::-webkit-scrollbar,
-.ws-template-detail::-webkit-scrollbar,
-.ws-template-workbench::-webkit-scrollbar { width: 8px; height: 8px; }
-.ws-template-list::-webkit-scrollbar-track,
-.ws-template-detail::-webkit-scrollbar-track,
-.ws-template-workbench::-webkit-scrollbar-track { background: #101a24; }
-.ws-template-list::-webkit-scrollbar-thumb,
-.ws-template-detail::-webkit-scrollbar-thumb,
-.ws-template-workbench::-webkit-scrollbar-thumb { border: 2px solid #101a24; border-radius: 8px; background: #526d84; }
-.ws-template-card {
-  display: grid;
-  grid-template-rows: 84px auto auto;
-  gap: 5px;
-  min-height: 138px;
-  padding: 8px;
-  border: 1px solid #2e465c;
-  border-radius: 2px;
-  background: #172634;
-  color: #dce6ef;
-  text-align: left;
-  cursor: pointer;
-}
-.ws-template-card:hover { border-color: #507a9f; background: #1a2d3e; }
-.ws-template-card[aria-selected="true"] { border-color: #58a2e7; box-shadow: inset 0 0 0 1px #2f76b8; background: #19334b; }
-.ws-template-card .ws-template-mini { height: 84px; }
-.ws-template-card b { overflow: hidden; font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
-.ws-template-card small { color: #7c91a5; font-size: 8.5px; }
-.ws-template-detail { min-width: 0; overflow-y: auto; padding: 16px 18px 18px; border-left: 1px solid #2d4357; background: #152432; }
-.ws-template-preview {
-  height: 180px;
-  margin: 0 0 15px;
-  border: 1px solid #314b63;
-  background-color: #101a24;
-  background-image: linear-gradient(#1e3040 1px, transparent 1px), linear-gradient(90deg, #1e3040 1px, transparent 1px);
-  background-size: 14px 14px;
-}
-.ws-template-preview svg { width: 100%; height: 100%; color: #86b5df; }
-.ws-template-preview .solid { fill: rgba(58, 119, 171, .22); stroke: currentColor; stroke-width: 2; }
-.ws-template-preview .edge { fill: none; stroke: #b6d5f2; stroke-width: 1.5; }
-.ws-template-preview .hidden-edge { fill: none; stroke: #557b9f; stroke-width: 1; stroke-dasharray: 4 4; }
-.ws-template-eyebrow { margin: 0 0 7px; color: #79afe1; }
-.ws-template-detail h3 { margin: 0; color: #f2f6fa; font-size: 20px; letter-spacing: -.02em; }
-.ws-template-detail > p:not(.ws-template-eyebrow) { min-height: 45px; margin: 8px 0 14px; color: #9dafc0; font-size: 11px; line-height: 1.45; }
-.ws-template-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 15px; }
-.ws-template-facts div { padding: 8px; border: 1px solid #2d465d; background: #111d28; }
-.ws-template-facts dt { color: #6f879c; font-size: 8px; text-transform: uppercase; }
-.ws-template-facts dd { margin: 4px 0 0; color: #cdd9e4; font: 700 9px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ws-template-recipe { margin: 0 0 16px; }
-.ws-template-recipe > b { color: #718aa0; font: 700 8px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; }
-.ws-template-recipe ol { margin: 8px 0 0; padding: 0; list-style: none; counter-reset: recipe; }
-.ws-template-recipe li { position: relative; min-height: 31px; padding: 0 0 9px 32px; color: #c4d1dd; font-size: 10px; counter-increment: recipe; }
-.ws-template-recipe li::before { content: counter(recipe, decimal-leading-zero); position: absolute; left: 0; top: -2px; display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid #3b6387; border-radius: 50%; background: #142a3d; color: #8fc4f3; font: 700 8px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ws-template-recipe li:not(:last-child)::after { content: ''; position: absolute; left: 11px; top: 21px; width: 1px; height: 12px; background: #3b6387; }
-.ws-template-detail > .ws-primary,
 .cs-help-actions button,
 .cs-help-actions a,
 .ws-tour .ws-primary {
@@ -1337,8 +1099,6 @@ body > #bw-kernel-operation:not([hidden]) {
   font-weight: 700;
   cursor: pointer;
 }
-.ws-template-detail > .ws-primary { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 12px; }
-.ws-template-detail > .ws-primary:disabled { border-color: #3b4d5d; background: #263542; color: #738493; cursor: default; }
 .cs-help-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 14px; }
 .cs-help-actions button,
 .cs-help-actions a { display: inline-flex; align-items: center; padding: 0 12px; text-decoration: none; }
@@ -2186,9 +1946,6 @@ body > #bw-kernel-operation:not([hidden]) {
     overflow-y: auto;
     padding: 19px 18px 16px;
   }
-  .ws-welcome-lede {
-    margin-bottom: 14px;
-  }
   .ws-welcome-actions {
     grid-template-columns: 1fr 1fr;
   }
@@ -2196,39 +1953,6 @@ body > #bw-kernel-operation:not([hidden]) {
     grid-column: 1 / -1;
   }
   .ws-welcome-heading { gap: 8px; }
-  .ws-welcome-count { display: none; }
-  .ws-welcome-popular { grid-template-columns: 1fr 1fr; }
-  .ws-welcome-popular button { grid-template-rows: 46px auto auto; }
-  .ws-welcome-popular button:nth-child(n + 3) { display: none; }
-  .ws-template-mini { min-height: 46px; }
-  .ws-templates {
-    width: 100vw;
-    height: 100dvh;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-  }
-  .ws-template-head { min-height: 58px; padding-left: 13px; }
-  .ws-template-head h2 { font-size: 15px; }
-  .ws-template-workbench { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow-y: auto; }
-  .ws-template-filter { padding: 8px 10px; overflow-x: auto; border: 0; border-bottom: 1px solid #2d4357; }
-  .ws-template-filter { scrollbar-width: none; }
-  .ws-template-filter::-webkit-scrollbar { display: none; }
-  .ws-template-filter > p,
-  .ws-template-note { display: none; }
-  .ws-template-filter nav { display: flex; min-width: max-content; }
-  .ws-template-filter nav button { min-height: 44px; gap: 7px; }
-  .ws-template-browser { min-height: 430px; padding: 12px 10px 0; }
-  .ws-template-list { grid-template-columns: 1fr 1fr; height: calc(100% - 110px); }
-  .ws-template-card { grid-template-rows: 64px auto auto; min-height: 119px; }
-  .ws-template-card .ws-template-mini { height: 64px; }
-  .ws-template-detail { overflow: visible; padding: 12px; border: 0; border-top: 1px solid #2d4357; }
-  .ws-template-preview { display: none; }
-  .ws-template-detail > p:not(.ws-template-eyebrow) { min-height: 0; }
-  .ws-template-recipe ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .ws-template-recipe li { min-height: 26px; }
-  .ws-template-recipe li::after { display: none; }
-  .ws-template-detail > .ws-primary { position: sticky; bottom: 0; min-height: 48px; }
   .ws-tour-card { bottom: 12px; }
   .ws-tour-target { box-shadow: 0 0 0 9999px rgba(4, 9, 14, .42), 0 0 18px rgba(69, 157, 236, .65) !important; }
   .ws-help {
@@ -4964,12 +4688,6 @@ body > #bw-kernel-operation:not([hidden]) {
   width: 37px;
   font-size: 15px !important;
 }
-.cadstudio-app .ws-doc-start {
-  display: grid;
-  place-items: center;
-  min-width: 58px;
-  padding: 0 12px;
-}
 .cadstudio-app .ws-doc-tab {
   position: relative;
   display: flex;
@@ -5007,10 +4725,6 @@ body > #bw-kernel-operation:not([hidden]) {
 .cadstudio-app .ws-doc-cube {
   color: #91c7e8;
   font-size: 15px;
-}
-.cadstudio-app .ws-doc-new {
-  width: 35px;
-  font-size: 18px !important;
 }
 .cadstudio-app .ws-document-tabs a:hover,
 .cadstudio-app .ws-document-tabs button:hover {
@@ -5191,7 +4905,6 @@ body > #bw-kernel-operation:not([hidden]) {
     flex-basis: 32px;
     min-height: 32px;
   }
-  .cadstudio-app .ws-doc-start,
   .cadstudio-app .ws-projection-control > span {
     display: none;
   }
@@ -5352,3 +5065,345 @@ body > #bw-kernel-operation:not([hidden]) {
     width: 56px;
   }
 }
+
+.ft-hud button, .ft-info button {
+  font: 12px/1.3 system-ui;
+  color: #d3e7f4;
+  background: #1b3346;
+  border: 1px solid #38566a;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 5px 6px;
+}
+.ft-info button:hover, .ft-hud button:hover {
+  background: #224f56;
+  border-color: #54dcc6;
+  color: #f4fffe;
+}
+.ft-hud button { color: #65e6cd; }
+.wsp-history > .wsp-body .hist { flex-shrink: 0; }
+.cadstudio-app #bw-history .hist-item {
+  grid-template-columns: 17px minmax(0,1fr) auto;
+  padding-inline: 1px 4px;
+}
+.cadstudio-app #bw-history .hist-item.sel { grid-template-columns: 17px minmax(0,1fr); }
+.cadstudio-app #bw-history .hist-item .hi-sel { grid-column: 2; grid-row: 1; }
+.cadstudio-app #bw-history .hist-item .hi-n { font-weight: 550; line-height: 1.45; }
+.cadstudio-app #bw-history .hist-item .hi-d { color: #a0bbcd; line-height: 1.4; }
+.cadstudio-app #bw-history .hist-item .hi-a { grid-column: 3; grid-row: 1; }
+.cadstudio-app #bw-history .hist-item.sel .hi-a { grid-column: 1 / -1; grid-row: 2; }
+.ft-expand { background: none; border: none; color: #a4cadc; cursor: pointer; padding: 0; height: 28px; }
+.ft-info { grid-column: 2 / -1; padding: 5px 6px 4px 9px; margin: 5px 0 2px 7px; border-left: 1px solid #3b6374; color: #d3e6ef; font-size: 11px; }
+.ft-info div { display: flex; gap: 7px; line-height: 1.7; overflow-wrap: anywhere; }
+.ft-info span { flex: none; color: #88b4c4; }
+.ft-info button { margin-top: 5px; padding: 3px 6px; }
+#bw-history .ft-future { opacity: .42; }
+#bw-history .ft-current { border-bottom: 3px solid #54dcc6; background: #163f48; opacity: 1; }
+.ft-hud:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  gap: 24px;
+  padding: 10px 12px 10px 16px;
+  width: max-content;
+  max-width: 90%;
+  border: 1px solid #386972;
+  border-radius: 7px;
+  background: #101f2ef5;
+  box-shadow: 0 6px 24px #030c1766;
+  color: #e2f2f9;
+  font: 13px/1.55 system-ui;
+}
+.ft-hud div { min-width: 0; overflow-wrap: anywhere; }
+.ft-hud span { display: block; color: #b5d1e1; font-size: 12px; }
+.ft-hud button { flex: none; }
+
+#bw-history .hist-item { position: relative; }
+.ft-handle {
+  position: absolute;
+  z-index: 1;
+  bottom: -7px;
+  left: 0;
+  right: 0;
+  height: 12px;
+  cursor: ns-resize;
+  touch-action: none;
+  background: linear-gradient(transparent 4px,#54dcc6 4px 7px,transparent 7px);
+}
+.ft-handle::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 1px;
+  width: 30px;
+  height: 8px;
+  margin-left: -15px;
+  border: 1px solid #64efda;
+  border-radius: 3px;
+  background: repeating-linear-gradient(90deg,#206460 0 3px,#54dcc6 3px 4px);
+}
+.ft-handle.ft-first { bottom: auto; top: -6px; }
+#bw-history .ft-future:has(.ft-handle) { opacity: 1; }
+#bw-history .ft-future:has(.ft-handle) > :not(.ft-handle) { opacity: .42; }
+.ft-handle:hover, .ft-handle:focus { filter: brightness(1.4); }
+
+#bw-selection-list:not([hidden]) {
+  display: grid;
+  gap: 7px;
+  flex: none;
+  padding: 10px;
+  background: #132737;
+  border-bottom: 1px solid #365369;
+  font: 12px/1.4 system-ui;
+  color: #d7edf6;
+}
+#bw-selection-list > div:first-child, #bw-selection-list .selection-items button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#bw-selection-list button, #bw-context-toolbar button {
+  padding: 5px 8px;
+  background: #1d3648;
+  border: 1px solid #38566a;
+  color: #d7edf6;
+  border-radius: 4px;
+  font: 12px/1.35 system-ui;
+  cursor: pointer;
+}
+#bw-selection-list .selection-items { max-height: 120px; overflow: auto; }
+#bw-selection-list .selection-items button {
+  width: 100%;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  color: #accedf;
+  text-align: left;
+  background: transparent;
+}
+#bw-selection-list .selection-items span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bw-selection-list .selection-origin { text-align: left; color: #83ddf7; }
+#bw-selection-list .selection-commands { display: flex; flex-wrap: wrap; gap: 4px; }
+#bw-selection-list:not([hidden]) + #bw-inspector-empty { display: none; }
+#bw-context-toolbar {
+  max-width: min(430px, calc(100% - 20px));
+  flex-wrap: wrap;
+  border-color: #436576;
+  background: #112232fa;
+  border-radius: 7px;
+  padding: 5px;
+}
+#bw-context-toolbar button { white-space: nowrap; border-color: transparent; background: transparent; }
+#bw-context-toolbar button[data-quick-command]:first-child, #bw-selection-list .selection-commands button:first-child {
+  border-color: #417c7e;
+  color: #72f1d7;
+  background: #173f47;
+}
+#bw-context-toolbar button:hover, #bw-selection-list button:hover, #bw-selection-list .selection-items button:hover {
+  color: white;
+  border-color: #55dac6;
+  background: #255264;
+}
+#bw-pick-size { width: 100px; accent-color: #5adcc7; cursor: ew-resize; }
+#bw-pick-status { color: #87dfcc; font: 12px/1.45 system-ui; max-width: 260px; overflow-wrap: anywhere; }
+#bw-sketch-tree .is-agent-selected { background: #18435a; }
+#bw-history li.selection-owner:not(.sel) { box-shadow: inset 3px 0 #52cdbc; }
+@media (max-width: 880px) {
+  .cadstudio-app:not(.m-open-params) #bw-selection-list { display: none; }
+}
+
+@media (min-width: 881px) {
+  .cadstudio-app :is(#bw-pick,#bw-shell,#bw-face) {
+    top: 50px;
+    left: 12px;
+    right: 75px;
+    max-width: none;
+    min-width: 0;
+    width: fit-content;
+    gap: 8px;
+  }
+}
+.sketch-dimensions input {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 82px;
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid #528fac;
+  background: #152e40ed;
+  color: #a5e8fa;
+  text-align: center;
+  font: 12px system-ui;
+  touch-action: none;
+}
+.sketch-dimensions input:read-only { cursor: ew-resize; user-select: none; }
+.sketch-dimensions input[data-sketch-size=h]:read-only { cursor: ns-resize; }
+.sketch-dimensions input:is(:hover,:focus) { border-color: #64e1ca; color: white; }
+
+.cadstudio-app #bw-history .hist-item.err .hi-a {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.cadstudio-app #bw-history .hist-item.err .hi-a button {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 5px;
+}
+#bw-v6-diagnostics .v6-diagnostic { min-width: 0; font-size: 12px; line-height: 1.55; }
+#bw-v6-diagnostics .v6-diagnostic-heading { align-items: flex-start; flex-wrap: nowrap; }
+#bw-v6-diagnostics .v6-diagnostic-heading > b { overflow-wrap: anywhere; font-size: 14px; }
+#bw-v6-diagnostics .v6-diagnostic-heading > span { white-space: nowrap; font-size: 11px; }
+#bw-v6-diagnostics .v6-diagnostic-section-title { font-size: 12px; }
+#bw-v6-diagnostics .v6-diagnostic-actions button { font-size: 12px; white-space: nowrap; }
+#bw-v6-diagnostics .v6-diagnostic summary { cursor: pointer; }
+
+.cadstudio-app #bw-sketch {
+  overflow: hidden;
+  display: block;
+  background: transparent;
+}
+.cadstudio-app #bw-sketch[hidden], .cadstudio-app .dl-model-dock[hidden] { display: none; }
+#bw-sketch .dl-sketch-plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+#bw-sketch #bw-sketch-canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; }
+.cadstudio-app #bw-studio :is(.ws-viewcube,.ws-nav-rail) { z-index: 12; }
+.cadstudio-app #bw-studio .ws-viewcube { display: block; }
+.cadstudio-app #bw-studio .ws-nav-rail { display: flex; }
+.cadstudio-app.dl-editing #bw-side > :not(.dl-model-dock,.ws-panel-cap) { display: none; }
+.dl-model-dock {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: #142535;
+  color: #dbeaf3;
+  font: 13px/1.5 system-ui;
+}
+.dl-model-dock.is-floating { position: fixed; z-index: 45; }
+.dl-model-dock :is(.sk-top,.sk-bottom,.sk-op,.sk-actions,.pp-card,.pick-bar) {
+  position: static !important;
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 12px;
+  gap: 10px;
+  align-items: center;
+  overflow: visible;
+  box-sizing: border-box;
+  background: #142535;
+  color: #dce9f5;
+  border: 0;
+  box-shadow: none;
+  font-size: 12px;
+}
+.dl-model-dock :is(.sk-actions,.sk-op) { padding: 0; }
+.dl-model-dock .sk-actions { order: -1; }
+.dl-model-dock :is(.sk-op,.sk-bottom) { border-top: 1px solid #314b60; padding-top: 10px; }
+.dl-model-dock :is(label,button,select,input) { min-width: 0; max-width: 100%; }
+.dl-model-dock label { display: flex; gap: 6px; align-items: center; }
+.dl-model-dock input:not([type=checkbox],[type=range]) { width: 88px; }
+.dl-model-dock :is(button,select,input:not([type=checkbox])) { border: 1px solid #416079; border-radius: 4px; padding: 5px 7px; color: #dce9f5; background: #102030; font: 12px/1.4 system-ui; }
+.dl-model-dock button { cursor: pointer; }
+.dl-model-dock button:is(:hover,.sr-accent), .dl-model-dock #dl-sk-preview { color: #7ff7dc; border-color: #4cbba8; background: #184449; }
+.dl-model-dock button:disabled { opacity: .55; cursor: default; }
+.dl-model-dock [hidden] { display: none !important; }
+.dl-model-dock :is(#bw-sk-result-row,#bw-sk-pat-row,#bw-sk-dims,#dl-sketch-intent,#bw-sk-pat-nums):not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.dl-model-dock :is(#dl-preview-message,#dl-pull-message) { color: #89daca; width: 100%; overflow-wrap: anywhere; }
+.dl-model-dock :is(#dl-preview-message,#dl-pull-message):empty { display: none; }
+.dl-model-dock .pp-card > :is(span,p,b) { width: 100%; margin: 0; }
+.dl-model-dock .sk-note { white-space: normal; }
+.dl-model-dock .sk-constraint-editor { max-width: 100%; overflow-x: auto; }
+#bw-presspull::before { display: none; }
+#bw-presspull .dl-depth-grip {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex; align-items: center; gap: 6px;
+  background: #122d40ed; color: #affff1;
+  padding: 3px 9px; border: 1px solid #65e1c5;
+  box-shadow: 0 3px 10px #06132166;
+  cursor: grab;
+  border-radius: 6px;
+}
+#bw-presspull .dl-depth-grip[hidden] { display: none; }
+#bw-presspull .dl-depth-grip span { font-size: 28px; display: inline-block; line-height: 1.1; }
+#bw-presspull .dl-depth-grip:active { cursor: grabbing; }
+dialog.dl-model-panel[open] {
+  position: fixed !important; z-index: 40; margin: 0 !important; transform: none !important;
+  bottom: auto; right: auto; min-width: 0; max-width: none !important;
+  box-sizing: border-box; overflow: auto; border: 1px solid #36536a;
+  color: #dfedf7; background: #142535; border-radius: 0;
+  box-shadow: -5px 0 16px #08131b44;
+}
+dialog.dl-model-panel[open] form { width: 100%; min-width: 0; max-height: none; height: auto; box-sizing: border-box; }
+dialog.dl-model-panel[open] :is(.ws-v5-command-fields,.ws-direct-fields,fieldset,.dl-feed-controls) { grid-template-columns: minmax(0,1fr); min-width: 0; max-height: none; overflow: visible; }
+dialog.dl-model-panel[open] :is(label,input,select,textarea,button) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+dialog.dl-model-panel[open] :is(header,footer) { flex-wrap: wrap; padding: 10px; }
+dialog.dl-model-panel[open] footer { position: sticky; bottom: 0; z-index: 1; background: #142535; }
+dialog.dl-model-panel[open] header { cursor: default; }
+dialog.dl-model-panel[open] p { overflow-wrap: anywhere; }
+dialog.dl-model-panel[open] .ws-v5-command-fields { padding: 10px; gap: 10px; }
+
+.dl-scene-handles { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.dl-angle-ring {
+  position: absolute;
+  width: 80px; height: 80px;
+  left: 24px; top: 70px;
+  display: grid; place-items: center;
+  box-sizing: border-box;
+  border: 2px solid #50d7be;
+  border-radius: 50%;
+  background: #102634ce;
+  color: #aefdec;
+  font: 13px system-ui;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.dl-angle-ring button {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid #bcfff1; background: #2eaea0; cursor: grab;
+}
+.dl-pattern-axis {
+  position: absolute;
+  pointer-events: auto; touch-action: none; cursor: grab;
+  transform: translate(-50%,-50%);
+  padding: 7px 10px;
+  color: #e6f7ff;
+  background: #183348;
+  border: 1px solid #4c8ba9;
+  border-radius: 15px;
+}
+.dl-pattern-axis[aria-pressed=true] { color: #64f6cf; border-color: currentColor; }
+.dl-panel-status { padding: 5px 12px; font-size: 12px; color: #8ce8d6; }
+.dl-model-dock input[type=checkbox] { width: 16px; height: 16px; min-height: 16px; margin: 0; }
+.cadstudio-app:is([data-mode=picking-edges],[data-mode=picking-faces]) #bw-side #bw-selection-list:not([hidden]) {
+  display: grid;
+}
+.dl-model-dock .pick-bar { align-content: flex-start; }
+.dl-model-dock :is(.sk-op, .pp-card, .pick-bar) label:not([hidden]) { width: 100%; }
+.dl-model-dock .pp-card input[type=checkbox] { width: 16px; height: 16px; }
+.cadstudio-app #bw-side > .dl-model-dock { flex: 0 1 auto; }
+.cadstudio-app.dl-editing #bw-side > .ws-panel-cap { order: -1; }
+#bw-side .dl-model-dock .sk-bottom { overflow-x: auto; }
+dialog.dl-model-panel .ws-v5-command-fields > *, dialog.dl-model-panel fieldset { min-width: 0; max-width: 100%; }
+dialog.dl-model-panel[open] #bw-v5-command-fields { grid-template-columns: minmax(0,1fr); }
+dialog.dl-model-panel[open] #bw-v5-command-fields > * { grid-column: 1 / -1; }
+dialog.dl-model-panel[open] :is(header,footer,div) { overflow-wrap: anywhere; }
+#bw-selection-list .dl-sketch-action { font-size: 12px; }
+@media (min-width: 881px) {
+  .cadstudio-app.dl-panel-active .ws-side { flex-basis: clamp(286px,23vw,390px); }
+}
+dialog.dl-model-panel .ws-sketch-reuse-shell { display: block; max-height: none; }
+dialog.dl-model-panel :is(.ws-sketch-reuse-grid, .ws-sketch-reuse-target) { grid-template-columns: minmax(0,1fr); overflow: visible; }

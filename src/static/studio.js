@@ -2,6 +2,7 @@
   const stage = document.getElementById('bw-studio');
   if (!stage) return;
   const offlineEdition = window.__FORMCAD_OFFLINE__ === true;
+  if (!offlineEdition) window.addEventListener('contextmenu', event => event.preventDefault(), { capture: true });
   const $ = (id) => document.getElementById(id);
   const CAD_EXPORT_KERNEL_KINDS = Object.freeze({
     step: 'export-step',
@@ -26,14 +27,12 @@
   const helpDialog = $('bw-help');
   const { createStudioCommandSearch } = await import('/static/studio-command-search.js');
   const { studioDisplayUnits, formatStudioQuantity } = await import('/static/studio-units.js');
-  const { ASSEMBLY_EQUIPMENT, EQUIPMENT_SERIES, createEquipmentProject, changeEquipmentSeries, setEquipmentIdentity } = await import('/static/formcad-equipment.js');
   const equipmentSeries = await import('/static/studio-equipment-series.js');
   let commandSearchUi = null;
   let sharedDefinitionReturn = null;
   const SEEDED = 'bw-studio-v2-seeded';
   const WELCOME = 'bw-studio-welcome-v1';
   const TOUR_SEEN = 'bw-studio-tour-v1';
-  const templatesReady = import('/static/studio-templates.js');
   const storageStateEl = $('bw-storage-state');
   const setStorageState = (state, detail = '') => {
     if (!storageStateEl) return;
@@ -58,6 +57,9 @@
       return null;
     });
   const v5RuntimeTools = await import('/static/studio-v5-runtime-document.js');
+  const { createSketchPlane, createViewportDock, createModelPreview } = await import('/static/studio-spatial-workspace.js');
+  const { mountFeatureTimeline } = await import('/static/studio-feature-timeline.js');
+  let featureTimeline;
   const { watchKernelRequest, KERNEL_IDLE_TIMEOUT_MS } = await import('/static/studio-kernel-request.js');
   const { resolveTopologyReference } = await import('/static/studio-topology-reference-resolver.js');
   const modelTreeTools = await import('/static/studio-model-tree.js');
@@ -216,7 +218,6 @@
     ['[data-pname]', 'parameter.row.rename'],
     ['[data-pval]', 'parameter.row.set-value'],
     ['[data-pdel]', 'parameter.row.delete'],
-    ['.ws-template-card', 'template.card.select'],
     ['[data-recover]', 'recovery.entry.restore'],
     ['[data-inspection-context="clear"]', 'inspector.context.inspection.clear'],
     ['[data-mate-context="edit"]', 'inspector.context.mate.edit'],
@@ -254,7 +255,6 @@
     ['[data-cxedit]', 'inspector.context.feature.edit'],
     ['[data-cxdel]', 'inspector.context.feature.delete'],
     ['#bw-v5-command-form input, #bw-v5-command-form select, #bw-v5-command-form textarea', 'dialog.command.field'],
-    ['[data-template-category]', 'dialog.template.category'],
   ]);
   function labelV6DynamicControls(root = document) {
     for (const [selector, controlId] of V6_DYNAMIC_CONTROL_BINDINGS) {
@@ -357,10 +357,6 @@
   $('bw-help-tour')?.addEventListener('click', () => {
     closeHelp();
     startTour(partFeatures().length ? 'part' : 'empty');
-  });
-  $('bw-help-templates')?.addEventListener('click', () => {
-    closeHelp();
-    openTemplateLibrary();
   });
   helpDialog?.addEventListener('click', (e) => {
     if (e.target === helpDialog) closeHelp();
@@ -750,7 +746,7 @@
   scene.add(grid);
   function syncConstructionGridVisibility() {
     const assemblyRoot = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
-    grid.visible = !assemblyRoot;
+    grid.visible = !assemblyRoot && !spatialSketch;
   }
   let activeSceneRenderState = sceneSettingsTools.studioSceneRenderState(sceneSettingsTools.defaultStudioSceneSettings());
   let camera = new THREE.PerspectiveCamera(45, 1, 0.5, 8000);
@@ -762,6 +758,70 @@
   orbit.maxZoom = 1e6;
   orbit.target.set(0, 15, 0);
   let orbitCameraUp = camera.up.clone();
+  let spatialSketch = null, positionHandles;
+  const mateObjects = new Map();
+  const dock = createViewportDock(stage, $('bw-side'), closeModelPanel);
+  function closeModelPanel(panel = dock.active()) {
+    if (!panel) return;
+    modelPreview.clear(panel);
+    const cancel = panel.querySelector('button[id$="-cancel"],button[id$="-close"]');
+    if (cancel) cancel.click();
+    else panel.close();
+  }
+
+  function showModelPanel(panel) {
+    if (!panel.dataset.spatial) {
+      panel.dataset.spatial = 'true';
+      panel.addEventListener('close', () => {
+        if (!panel.open) {
+          modelPreview.clear(panel);
+          if (!dock.active()) appEl.classList.remove('dl-panel-active');
+        }
+      });
+      const form = panel.querySelector('form');
+      form?.addEventListener('submit', event => {
+        if (Number(panel.dataset.openRevision) !== documentRevision) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          say('文件已變更，請重新開啟指令再套用。', true);
+        }
+      }, true);
+    }
+    panel.dataset.version = newId();
+    panel.querySelector('.dl-panel-status')?.remove();
+    panel.dataset.openRevision = String(documentRevision);
+    appEl.classList.add('dl-panel-active');
+    dock.show(panel);
+  }
+
+  function operationCandidate(operation) {
+    return agentTools.applyCadTransaction(doc, {transactionId:'preview-' + newId(), label:'模型預覽',
+      expectedRevision:commandRevision, atomic:true, operations:[operation], metadata:{actor:'human',clientLabel:'Studio UI'}}).project;
+  }
+
+  function previewPanel(panel, build) {
+    if (!panel.open || v6AgentCommandDraft || panel.dataset.openRevision !== String(documentRevision)) return;
+    let status = panel.querySelector('.dl-panel-status');
+    if (!status) {
+      status = document.createElement('p');
+      status.className = 'dl-panel-status';
+      status.setAttribute('role', 'status');
+      (panel.querySelector('footer') || panel.lastElementChild).before(status);
+    }
+    modelPreview.schedule(panel, build, text => status.textContent = text);
+  }
+
+  function setOrbitSurface(surface, left) {
+    if (orbit.domElement !== surface) {
+      orbit.disconnect();
+      orbit.connect(surface);
+    }
+    orbit.mouseButtons.LEFT = left;
+    orbit.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
+    orbit.mouseButtons.RIGHT = null;
+    orbit.zoomToCursor = true;
+  }
+  setOrbitSurface(renderer.domElement, THREE.MOUSE.ROTATE);
   const transformControls = new TransformControls(camera, renderer.domElement);
   const transformHelper = transformControls.getHelper();
   transformControls.enabled = false;
@@ -799,7 +859,8 @@
       const previous = orbit;
       previous.dispose();
       camera = next;
-      orbit = new OrbitControls(camera, renderer.domElement);
+      orbit = new OrbitControls(camera, previous.domElement || renderer.domElement);
+      orbit.zoomToCursor = true;
       orbit.enabled = previous.enabled;
       orbit.enableDamping = previous.enableDamping;
       orbit.dampingFactor = previous.dampingFactor;
@@ -841,6 +902,11 @@
   const partGroup = new THREE.Group();
   partGroup.rotation.x = -Math.PI / 2;
   scene.add(partGroup);
+  const modelPreview = createModelPreview({
+    THREE, scene, partGroup, invalidate: () => requestSceneRender(), revision: () => documentRevision,
+    request: candidate => kernelCall('validate-v5', documentRevision, {document: candidate, mode: 'spatial-preview'}),
+    report: failureText,
+  });
   const lightweightRenderer = lightweightPreviewTools.createStudioLightweightPreview(THREE, partGroup);
   const MAT = new THREE.MeshStandardMaterial({ color: 0xa7b8c9, metalness: 0.16, roughness: 0.56, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x30475c });
@@ -876,7 +942,7 @@
   }
 
   function renderScene() {
-    const useBatches = sceneBatchObjects.length > 0 && !transformPreview && mode.kind !== 'picking-edges';
+    const useBatches = sceneBatchObjects.length > 0 && !mateObjects.size && !transformPreview && mode.kind !== 'picking-edges';
     if (!useBatches) {
       renderer.render(scene, camera);
       completeRenderedFrame();
@@ -988,7 +1054,9 @@
   renderer.setAnimationLoop(() => {
     if (!stageVisible || $('bw-bom-workspace')?.hidden === false) return;
     const controlsChanged = orbit.update();
+    if ((controlsChanged || sceneRenderDirty) && spatialSketch) spatialSketch.updateView();
     if (!sceneRenderDirty && !controlsChanged) return;
+    positionHandles?.();
     sceneRenderDirty = false;
     renderScene();
   });
@@ -4117,6 +4185,11 @@
     }
   }
 
+  function toggleTreeSelection(ref) {
+    const refs = currentV6Selections().filter(entry => entry.kind === ref.kind);
+    setV6SemanticSelection(refs.some(entry => entry.id === ref.id) ? refs.filter(entry => entry.id !== ref.id) : [...refs, ref]);
+  }
+
   function setV6SemanticSelection(selection) {
     const unique = [];
     const seen = new Set();
@@ -4133,6 +4206,12 @@
       && (owner.kind === 'body' || owner.kind === 'occurrence');
     selectV6Entity(unique[0], { deferRefresh });
     v6SemanticSelection = unique;
+    if (owner.kind === 'sketch') {
+      renderAdvancedSketches();
+      for (const row of $('bw-sketch-tree').querySelectorAll('[data-sketch-id]')) {
+        row.classList.toggle('is-agent-selected', unique.some(ref => ref.id === row.dataset.sketchId));
+      }
+    }
     const label = topologySelectionLabel();
     if (label) {
       lastInspection = null;
@@ -4325,12 +4404,6 @@
       projectRename: { open: Boolean($('bw-project-rename')?.open), name: String($('bw-project-rename-name')?.value || '') },
       commandSearch: { open: Boolean($('bw-command-search')?.open), query: String($('bw-command-search-input')?.value || '') },
       modelTree: { query: modelTreeSearch },
-      templates: {
-        open: Boolean(templateDialog?.open),
-        selectedTemplateId: selectedTemplate?.id || null,
-        category: templateCategory,
-        search: String($('bw-template-search')?.value || ''),
-      },
       recovery: {
         open: Boolean(recoveryDialog?.open),
         entryIds: [...recoveryEntries.keys()].slice(0, 200),
@@ -4600,7 +4673,6 @@
     }
     if (action.kind === 'control.invoke') {
       const supported = new Set([
-        'project.templates',
         'project.clear',
         'body.create',
         'app.help',
@@ -4612,43 +4684,23 @@
         'dialog.command-search.close',
         'dialog.draft.keep',
         'dialog.draft.discard',
-        'dialog.template.close',
         'dialog.help.close',
         'dialog.recovery.close',
         'dialog.tour.back',
         'dialog.tour.next',
         'dialog.tour.skip',
-        'welcome.templates',
         'welcome.help',
         'help.tour',
-        'help.templates',
       ]);
       if (!supported.has(action.controlId)) {
         throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'The requested normal Studio control is not released through control.invoke.');
       }
     }
-    if (action.kind === 'control.setValue' && !['template.search', 'viewport.projection', 'command.search', 'tree.search'].includes(action.controlId)) {
+    if (action.kind === 'control.setValue' && !['viewport.projection', 'command.search', 'tree.search'].includes(action.controlId)) {
       throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'The requested normal Studio field is not released through control.setValue.');
     }
     if (action.kind === 'control.setValue' && action.controlId === 'viewport.projection' && !['perspective', 'orthographic'].includes(action.value)) {
       throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'Choose perspective or orthographic projection.');
-    }
-    if (action.kind === 'template.select' && templateLibrary.length && !templateLibrary.some((entry) => entry.id === action.templateId)) {
-      throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template is not present in the loaded template library.');
-    }
-    if (action.kind === 'template.filter' && templateCategories.length && !['All parts', ...templateCategories].includes(action.category)) {
-      throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template category is not advertised.');
-    }
-    if (action.kind === 'template.use') {
-      if (v6AgentCommandDraft || isWorking(mode.kind) || v5Dialog?.open) {
-        throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'Finish or cancel the active command before opening a template.');
-      }
-      if (!templateDialog?.open && $('bw-welcome')?.hidden) {
-        throw new v6InteractionTools.CadUiError('COMMAND_BLOCKED', 'Open the normal template library or welcome surface before using a template.');
-      }
-      if (templateLibrary.length && !templateLibrary.some((entry) => entry.id === action.templateId)) {
-        throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template is not present in the loaded template library.');
-      }
     }
     if (action.kind === 'project.newBlank') {
       if ($('bw-welcome')?.hidden) {
@@ -4850,9 +4902,27 @@
     });
   }
 
+  function failureText(error, type) {
+    const source = typeof error === 'string' ? { message: error } : error;
+    if (!offlineEdition || document.documentElement.lang === 'en') return source.message;
+    return featureDiagnosticsTools.chineseFailure({
+      code: source.code, featureType: source.featureType || type, severity: source.severity, message: source.message,
+    });
+  }
+
+  function rebuildMessage(record) {
+    if (!record) return '';
+    const name = OP_LABEL[record.featureType] || 'Body';
+    if (!offlineEdition || document.documentElement.lang === 'en') return name + ' failed: ' + record.message;
+    const title = featureTimeline?.title(record.featureId) || '模型';
+    return title + '重建失敗。' + failureText(record);
+  }
+
   function renderV6Diagnostics(diagnosticId = null) {
     const body = $('bw-v6-diagnostics-body');
     if (!body) return [];
+    body.dataset.filter = diagnosticId || '';
+    const chinese = offlineEdition && document.documentElement.lang !== 'en';
     const report = currentFeatureDiagnosisReport();
     const diagnostics = report.diagnoses.filter((entry) => !diagnosticId || entry.id === diagnosticId || entry.entity.id === diagnosticId);
     body.replaceChildren();
@@ -4867,6 +4937,11 @@
         : report.status === 'checking'
           ? 'Design Check is waiting for the current exact-kernel result.'
           : 'No feature, body, mate, or topology errors were reported by the current exact rebuild.';
+      if (chinese) {
+        heading.textContent = diagnosticId ? '找不到對應的診斷' : report.status === 'checking' ? '模型重建中' : '模型重建成功';
+        message.textContent = diagnosticId ? '這個項目目前沒有對應的錯誤紀錄。' : report.status === 'checking'
+          ? '正在等候幾何核心完成計算。' : '未發現特徵、實體、配合或幾何參照錯誤。';
+      }
       empty.append(heading, message);
       body.appendChild(empty);
     } else {
@@ -4874,48 +4949,59 @@
         const item = document.createElement('article');
         item.className = 'v6-diagnostic is-' + diagnostic.severity;
         item.dataset.diagnosticId = diagnostic.id;
+        const localized = chinese ? featureDiagnosticsTools.chineseDiagnosis(diagnostic, doc) : null;
         const heading = document.createElement('div');
         heading.className = 'v6-diagnostic-heading';
         const title = document.createElement('b');
-        title.textContent = diagnostic.headline;
+        title.textContent = localized?.headline || diagnostic.headline;
         const badge = document.createElement('span');
-        badge.textContent = diagnostic.severity.toUpperCase();
+        badge.textContent = chinese ? (diagnostic.severity === 'warning' ? '警告' : '錯誤') : diagnostic.severity.toUpperCase();
         heading.append(title, badge);
         const entity = document.createElement('p');
         entity.className = 'v6-diagnostic-entity';
-        entity.textContent = diagnostic.entity.label + ' · ' + diagnostic.entity.kind + ' · ' + diagnostic.code;
+        entity.textContent = chinese
+          ? (diagnostic.entity.kind === 'feature' && featureTimeline?.title(diagnostic.entity.id) || localized.entity)
+          : diagnostic.entity.label + ' · ' + diagnostic.entity.kind + ' · ' + diagnostic.code;
         const explanation = document.createElement('p');
         explanation.className = 'v6-diagnostic-explanation';
-        explanation.textContent = diagnostic.explanation;
+        explanation.textContent = localized?.explanation || diagnostic.explanation;
         item.append(heading, entity, explanation);
-        if (diagnostic.inputs.length) {
+        const inputTexts = localized?.inputs || diagnostic.inputs.map(input =>
+          input.label + ': ' + (input.entity ? input.entity.kind + ' ' + input.entity.id : String(input.value)));
+        if (inputTexts.length) {
           const inputHeading = document.createElement('b');
           inputHeading.className = 'v6-diagnostic-section-title';
-          inputHeading.textContent = 'Authored inputs';
+          inputHeading.textContent = booleanText('輸入設定', 'Authored inputs');
           const inputs = document.createElement('div');
           inputs.className = 'v6-diagnostic-inputs';
-          for (const input of diagnostic.inputs) {
+          for (const text of inputTexts) {
             const chip = document.createElement('span');
-            chip.textContent = input.label + ': ' + (input.entity ? input.entity.kind + ' ' + input.entity.id : String(input.value));
+            chip.textContent = text;
             inputs.appendChild(chip);
           }
           item.append(inputHeading, inputs);
         }
         const repairHeading = document.createElement('b');
         repairHeading.className = 'v6-diagnostic-section-title';
-        repairHeading.textContent = 'Repair path';
+        repairHeading.textContent = booleanText('修復步驟', 'Repair path');
         const repairs = document.createElement('ol');
-        for (const suggestion of diagnostic.suggestions) {
+        for (const suggestion of localized?.suggestions || diagnostic.suggestions) {
           const repair = document.createElement('li');
           repair.textContent = suggestion;
           repairs.appendChild(repair);
         }
         item.append(repairHeading, repairs);
-        if (diagnostic.details.length) {
+        if (chinese || diagnostic.details.length) {
           const details = document.createElement('details');
           const summary = document.createElement('summary');
-          summary.textContent = 'Exact topology details (' + diagnostic.details.length + ')';
+          summary.textContent = chinese ? '技術資料與錯誤碼' + (diagnostic.details.length ? '（' + diagnostic.details.length + ' 筆明細）' : '')
+            : 'Exact topology details (' + diagnostic.details.length + ')';
           details.appendChild(summary);
+          if (chinese) {
+            const raw = document.createElement('p');
+            raw.textContent = diagnostic.code + ' · ' + diagnostic.entity.id + ' · ' + diagnostic.explanation;
+            details.appendChild(raw);
+          }
           for (const detail of diagnostic.details) {
             const line = document.createElement('p');
             line.textContent = detail.code + ': ' + detail.message;
@@ -4933,7 +5019,8 @@
             button.dataset.entityKind = action.entity.kind;
             button.dataset.entityId = action.entity.id;
           }
-          button.textContent = action.kind === 'select' ? 'Select' : action.kind === 'edit' ? 'Edit / repair' : 'Undo last edit';
+          button.textContent = action.kind === 'select' ? booleanText('選取', 'Select') : action.kind === 'edit'
+            ? booleanText('編輯修復', 'Edit / repair') : booleanText('復原上一步', 'Undo last edit');
           actions.appendChild(button);
         }
         item.appendChild(actions);
@@ -8073,10 +8160,6 @@
       }
       if (action.kind === 'control.invoke') {
         switch (action.controlId) {
-          case 'project.templates':
-          case 'welcome.templates':
-            await openTemplateLibrary();
-            break;
           case 'project.clear':
             startOperation(openClearDecision, { nextLabel: 'clear the project', controlId: 'project.clear' });
             break;
@@ -8099,9 +8182,6 @@
             break;
           case 'tree.search.clear':
             setModelTreeSearch('');
-            break;
-          case 'dialog.template.close':
-            closeTemplateLibrary();
             break;
           case 'dialog.help.close':
             closeHelp();
@@ -8139,10 +8219,6 @@
             closeHelp();
             startTour(partFeatures().length ? 'part' : 'empty');
             break;
-          case 'help.templates':
-            closeHelp();
-            await openTemplateLibrary();
-            break;
           default:
             throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'Unsupported normal Studio control.');
         }
@@ -8162,44 +8238,7 @@
           setCameraProjection(action.value);
           return { controlId: action.controlId, value: cameraTools.studioCameraProjection(camera), camera: cameraTools.studioCameraState(camera, orbit.target) };
         }
-        $('bw-template-search').value = String(action.value);
-        renderTemplateLibrary();
-        return { controlId: action.controlId, value: String(action.value), surfaces: v6SurfaceState() };
-      }
-      if (action.kind === 'template.select') {
-        await ensureTemplateLibrary();
-        const template = templateLibrary.find((entry) => entry.id === action.templateId);
-        if (!template) {
-          throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template is not present in the loaded template library.');
-        }
-        setTemplateSelection(template);
-        return { templateId: selectedTemplate?.id || null, surfaces: v6SurfaceState() };
-      }
-      if (action.kind === 'template.filter') {
-        await ensureTemplateLibrary();
-        if (!['All parts', ...templateCategories].includes(action.category)) {
-          throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template category is not advertised.');
-        }
-        templateCategory = action.category;
-        renderTemplateLibrary();
-        return { category: templateCategory, surfaces: v6SurfaceState() };
-      }
-      if (action.kind === 'template.use') {
-        await ensureTemplateLibrary();
-        const template = templateLibrary.find((entry) => entry.id === action.templateId);
-        if (!template) {
-          throw new v6InteractionTools.CadUiError('SELECTION_AMBIGUOUS', 'The requested template is not present in the loaded template library.');
-        }
-        setTemplateSelection(template);
-        await openTemplateNow(template, { preserveAgent: true });
-        return {
-          templateId: template.id,
-          projectId,
-          revision: commandRevision,
-          title: doc.name,
-          documentHash: v5RuntimeTools.studioV5CanonicalHash(doc),
-          surfaces: v6SurfaceState(),
-        };
+        throw new v6InteractionTools.CadUiError('UI_CAPABILITY_DISABLED', 'Unsupported Studio field.');
       }
       if (action.kind === 'project.newBlank') {
         return startBlankProject({ preserveAgent: true, context });
@@ -8397,18 +8436,6 @@
         if (surfaces.modelTree) setModelTreeSearch(surfaces.modelTree.query || '');
         if (surfaces.help?.open) openHelp();
         else closeHelp();
-        if (surfaces.templates?.open) {
-          await openTemplateLibrary();
-          if (surfaces.templates.category && ['All parts', ...templateCategories].includes(surfaces.templates.category)) {
-            templateCategory = surfaces.templates.category;
-          }
-          if ($('bw-template-search')) $('bw-template-search').value = String(surfaces.templates.search || '');
-          renderTemplateLibrary();
-          const selected = templateLibrary.find((entry) => entry.id === surfaces.templates.selectedTemplateId);
-          if (selected) setTemplateSelection(selected);
-        } else {
-          closeTemplateLibrary(true);
-        }
         if (surfaces.recovery?.open) await openRecovery();
         else closeRecovery();
         if (surfaces.clear?.open) openClearDecision();
@@ -9798,6 +9825,11 @@
   }
 
   function afterDocumentChange(recoveryLabel = null, { preview = null, stagedOpen = null } = {}) {
+    featureTimeline?.exit();
+    modelPreview.clear();
+    clearMatePreview();
+    hideContextToolbar();
+    clearSelectOtherState();
     cancelScheduledKernelRestart();
     if (preview) beginLightweightProject(preview);
     else clearLightweightProject();
@@ -9819,6 +9851,7 @@
     pendingGeneratedArtifacts.clear();
     const nextSelectionScope = JSON.stringify([doc.projectId, doc.rootDocument]);
     if (selectionDocumentScope !== null && selectionDocumentScope !== nextSelectionScope) {
+      lastModelCommand = null;
       v6DisplayModeOverride = undefined;
       v6SemanticSelection = [];
       selectedFeatureId = selectedBodyId = selectedOccurrenceId = selectedMateId = null;
@@ -9965,9 +9998,9 @@
     },
     'choose-face': (m) => OP_LABEL[m.feat] + ' · click a flat face, or use the base plane',
     sketching: (m) => m.prompt || ('Sketch · ' + m.tool + ' — click to place, type exact numbers below'),
-    'press-pull': (m) => 'Press / Pull · ' + m.height + ' mm — drag the solid or type a distance · Enter to finish',
-    'picking-edges': (m) => OP_LABEL[m.feat] + ' · click edges on the part (' + m.count + ' picked)',
-    'picking-faces': (m) => 'Shell · pick the opening faces (' + m.count + ' picked)',
+    'press-pull': () => booleanText('推拉預覽 · 拖曳箭頭調整深度，中鍵旋轉', 'Press / Pull · Drag the arrow or type a distance'),
+    'picking-edges': (m) => booleanText((m.feat === 'fillet' ? '圓角' : '倒角') + ' · 已選 ' + m.count + ' 條邊線', OP_LABEL[m.feat] + ' · click edges on the part (' + m.count + ' picked)'),
+    'picking-faces': (m) => booleanText('薄殼 · 已選 ' + m.count + ' 個開口面', 'Shell · pick the opening faces (' + m.count + ' picked)'),
     rebuilding: () => 'Rebuilding…',
   };
   const isWorking = (k) => k !== 'idle' && k !== 'rebuilding';
@@ -10010,15 +10043,89 @@
     if (isAssemblyDocument) return 'Open or create a part document before starting a sketch.';
     return '';
   }
+  function supportForSelection(ref) {
+    const match = v6TopologyInventory(new Set([ref.owner.id])).find(entry => v6TopologySelectionMatches(entry, ref));
+    const range = match && rangeForFace(v6TopologyRuntimeBodyId(match), match._faceId);
+    const face = faceForRange(range);
+    if (!face?.frame) throw new Error('請選取一個可編輯的實體平面，曲面無法直接建立平面草圖。');
+    return { face, reference: v6StoredTopologyReference(ref), input: {
+      ownerKind: 'body', ownerId: ref.owner.id, semanticPath: { role: 'support-face', name: face.name }, signature: deepCopy(ref.topologySignature)
+    } };
+  }
+
+  function openPlanarSketch(record = null, type = null, selected = null) {
+    const part = v5RuntimeTools.studioV5RootPart(doc);
+    const source = record?.extensions?.datumleafProfile;
+    const picked = selected && supportForSelection(selected);
+    const support = record?.support || picked?.input;
+    const bodyId = support?.ownerId || part.metadata?.activeBodyId;
+    const faceRef = source?.onFace || picked?.reference;
+    if (bodyId && !part.bodies.some(body => body.id === bodyId && !body.suppressed)) return say('請選擇可編輯的實體平面。');
+    const mesh = bodyId && bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(bodyId));
+    const face = picked?.face || (faceRef && mesh && [...displayFaces(mesh).planarFaces.values()].find(item => topologyNameOf(item) === faceRef.name));
+    if (faceRef && !face?.frame && !source?.frame) return say('支撐面已變更，請重新選取。');
+    const id = newId();
+    const policy = bodyId ? { kind: type === 'cut' ? 'subtract' : 'add', targetBodyIds: [bodyId], ...(type === 'cut' ? {keepTools:false} : {}) }
+      : { kind: 'new-body', bodyName: '實體 ' + (part.bodies.length + 1) };
+    if (type === 'cut' && !bodyId) return say('請先建立要除料的實體。');
+    const draft = { id, type: type || 'extrude', h: 10, through: type === 'cut', resultPolicy: policy,
+      inputRefs: support ? [deepCopy(support)] : [],
+      sketch: { z: source?.z ?? 0, shapes: deepCopy(source?.shapes || []),
+        ...(source?.constrained ? { constrained: deepCopy(source.constrained) } : {}) },
+      ...(faceRef ? {onFace: deepCopy(faceRef)} : {}) };
+    sketch.open(draft, { sketchOnly: !type, savedId: record?.id, supportFrame: face?.frame || source?.frame,
+      refOutline: deepCopy(face?.outline || source?.outline || []) });
+  }
+
+  function planarSourceId(feature) {
+    return feature.inputRefs?.find(ref => ref.ownerKind === 'sketch' && ref.semanticPath?.role === 'planar-profile')?.ownerId;
+  }
+
+  function storePlanarSketch(project, id, draft, frame, outline) {
+    const part = v5RuntimeTools.studioV5RootPart(project);
+    const support = draft.inputRefs?.find(ref => ref.semanticPath?.role === 'support-face');
+    const prior = part.sketches.find(item => item.id === id);
+    const record = { id, name: prior?.name || '草圖 ' + (part.sketches.length + 1),
+      entities: draft.sketch.shapes.flatMap((shape, index) => {
+        const id = 'shape-' + index;
+        if (shape.kind === 'circle') return [{ id, kind: 'circle', center: [shape.x, shape.y], radius: shape.r }];
+        const points = shape.kind === 'rect' ? [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) =>
+          [N(shape.x) + a*N(shape.w)/2, N(shape.y) + b*N(shape.h)/2]) : shape.pts || [];
+        return points.map((a,i) => ({ id: id + '-' + i, kind:'line', a, b:points[(i+1)%points.length] }));
+      }), groups: [], constraints: [],
+      ...(support ? { support: deepCopy(support) } : {}),
+      extensions: { datumleafProfile: { z: draft.sketch.z ?? 0, shapes: deepCopy(draft.sketch.shapes),
+        ...(draft.sketch.constrained ? { constrained: deepCopy(draft.sketch.constrained) } : {}),
+        ...(draft.onFace ? { onFace: deepCopy(draft.onFace), frame: deepCopy(frame), outline: deepCopy(outline) } : {}) } } };
+    if (prior) Object.assign(prior, record);
+    else part.sketches.push(record);
+    for (const item of part.features) {
+      if (planarSourceId(item) !== id) continue;
+      const shapes = deepCopy(draft.sketch.shapes);
+      shapes.forEach((shape, index) => {
+        const old = item.sketch.shapes[index];
+        if (!old || old.kind !== shape.kind) return;
+        if (old.id) shape.id = old.id;
+        if (old.edgeIds && old.pts.length === shape.pts.length) shape.edgeIds = [...old.edgeIds];
+      });
+      item.sketch = { ...deepCopy(draft.sketch), shapes };
+    }
+    return project;
+  }
+
   function startSketchFromRibbon() {
     const unavailableReason = sketchEntryUnavailableReason();
     if (unavailableReason) {
       say(unavailableReason);
       return false;
     }
-    if (!$('bw-welcome')?.hidden) startBlankProject();
-    else document.querySelector('[data-feat="extrude"]')?.click();
-    if (mode.kind === 'choose-face') $('bw-face-base')?.click();
+    if (!$('bw-welcome')?.hidden) finishWelcome();
+    const refs = currentV6Selections();
+    const faces = refs.filter(ref => ref.topologySignature?.kind === 'face');
+    if (faces.length > 1 || (faces.length && refs.length !== 1)) return say('請只選取一個平面。');
+    if (refs.some(ref => ref.owner) && !faces.length) return say('請先選取一個平面。');
+    const record = refs[0]?.kind === 'sketch' && v5RuntimeTools.studioV5RootPart(doc).sketches.find(item => item.id === refs[0].id && item.extensions?.datumleafProfile);
+    openPlanarSketch(record || null, null, faces[0]);
     return mode.kind === 'sketching';
   }
   const workspaceTabs = [...document.querySelectorAll('[data-workspace]')];
@@ -10067,6 +10174,11 @@
     }),
   );
   function setMode(next) {
+    if (next.kind !== 'idle') {
+      featureTimeline?.exit();
+      hideContextToolbar();
+      clearPreselection();
+    }
     if (isWorking(next.kind) && next.kind !== mode.kind) hideTransitionToast(true);
     modeLog.push(next.kind);
     if (modeLog.length > 200) modeLog.shift();
@@ -10074,6 +10186,9 @@
       console.warn('mode conflict:', mode.kind, '->', next.kind);
     }
     mode = next;
+    const pickPanel = { 'picking-edges':'bw-pick', 'picking-faces':'bw-shell', 'choose-face':'bw-face' }[next.kind];
+    if (pickPanel) dock.place($(pickPanel));
+    else if (next.kind === 'idle') dock.restore();
     if (appEl) appEl.dataset.mode = mode.kind;
     const text = (MODE_TEXT[mode.kind] || (() => ''))(mode);
     const el = $('bw-mode');
@@ -10125,6 +10240,10 @@
   window.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || inField() || configurationDialog?.open) return;
     const k = e.key.toLowerCase();
+    if ((k === 'z' || k === 'y') && (dock.active() || isWorking(mode.kind))) {
+      e.preventDefault();
+      return openDraftDecision(() => k === 'z' && !e.shiftKey ? undo() : redo());
+    }
     if (k === 'z' && !e.shiftKey) {
       e.preventDefault();
       undo();
@@ -10304,8 +10423,7 @@
       $('bw-structural-member-title').textContent = existing ? 'Edit structural member' : 'Structural member';
       $('bw-structural-member-apply').textContent = existing ? 'Update member' : 'Create member';
       renderStructuralMemberChoice(recipe?.presetId || null);
-      if (typeof structuralMemberDialog.showModal === 'function') structuralMemberDialog.showModal();
-      else structuralMemberDialog.setAttribute('open', '');
+      showModelPanel(structuralMemberDialog);
     } catch (error) {
       say('Could not open Structural member: ' + String(error?.message || error));
     }
@@ -10513,8 +10631,7 @@
       $('bw-sheet-metal-title').textContent = derived ? sheetLabels[recipe.kind] : existing ? 'Edit sheet metal flange' : 'Sheet metal flange';
       $('bw-sheet-metal-apply').textContent = derived ? 'Update name' : existing ? 'Update flange' : 'Create flange';
       renderSheetMetalKind();
-      if (typeof sheetMetalDialog.showModal === 'function') sheetMetalDialog.showModal();
-      else sheetMetalDialog.setAttribute('open', '');
+      showModelPanel(sheetMetalDialog);
     } catch (error) {
       say('Could not open Sheet metal: ' + String(error?.message || error));
     }
@@ -10594,8 +10711,9 @@
   });
 
   const structuralTreatmentDialog = $('bw-structural-treatment');
-  formcadSheetMetalTools.mountSheetMetalTools({ getProject: () => doc, commitOperations: commitHumanOperations, notify: say, newId });
+  formcadSheetMetalTools.mountSheetMetalTools({ showPanel: showModelPanel, getProject: () => doc, commitOperations: commitHumanOperations, notify: say, newId });
   const sheetStripUi = sheetStripTools.mountStrip({
+    showPanel: showModelPanel,
     project: () => doc, notify: say, newId,
     begin: action => startOperation(action, { nextLabel: '多段折彎' }),
     allowOutput: () => linkedWorkspace?.allowOutput() ?? true,
@@ -10612,7 +10730,7 @@
       fitV6Bounds(new THREE.Box3(min, max)).catch(error => say(error.message));
     },
   });
-  const formcadSurfaceUi = formcadSurfaceTools.mountSurfaceTools({ getProject: () => doc, commitProject: (label, update) => commit(label, () => update(doc)), beginOperation: (action) => startOperation(() => { finishWelcome(); action(); }, { nextLabel: '曲面' }), notify: say, newId });
+  const formcadSurfaceUi = formcadSurfaceTools.mountSurfaceTools({ showPanel: showModelPanel, getProject: () => doc, commitProject: (label, update) => commit(label, () => update(doc)), beginOperation: (action) => startOperation(() => { finishWelcome(); action(); }, { nextLabel: '曲面' }), notify: say, newId });
   referenceMeshUi = referenceMeshTools.mountReferenceMeshTools({
     getProject: () => doc, getRevision: () => doc.projectId + ':' + commandRevision + ':' + currentDocumentHash(),
     commitProject: (label, update) => commit(label, () => update(doc)),
@@ -10771,8 +10889,7 @@
       structuralTreatmentApply.textContent = existing ? 'Update treatment' : 'Create treatment';
       if (structuralTreatmentError) structuralTreatmentError.textContent = '';
       renderStructuralTreatmentKind(kind, Boolean(existing));
-      if (typeof structuralTreatmentDialog.showModal === 'function') structuralTreatmentDialog.showModal();
-      else structuralTreatmentDialog.setAttribute('open', '');
+      showModelPanel(structuralTreatmentDialog);
     } catch (error) {
       say('Could not open Structural treatment: ' + String(error?.message || error));
     }
@@ -10884,7 +11001,7 @@
       if (commandRevision !== sourceCommandRevision || v5RuntimeTools.studioV5CanonicalHash(doc) !== sourceHash) {
         throw new Error('The project changed while this treatment was being checked. Reopen it on the current revision.');
       }
-      if (validation.errors?.length) throw new Error(validation.errors[0].message);
+      if (validation.errors?.length) throw new Error(failureText(validation.errors[0]));
       commitHumanOperations(label, [operation]);
       closeStructuralTreatment();
     } catch (error) {
@@ -11019,8 +11136,7 @@
         : 'Capture the four currently selected persistent subshapes';
       if (weldBeadError) weldBeadError.textContent = '';
       renderWeldBeadSupports();
-      if (typeof weldBeadDialog.showModal === 'function') weldBeadDialog.showModal();
-      else weldBeadDialog.setAttribute('open', '');
+      showModelPanel(weldBeadDialog);
     } catch (error) {
       say('Could not open Weld bead: ' + String(error?.message || error));
     }
@@ -11114,7 +11230,7 @@
       if (commandRevision !== sourceCommandRevision || v5RuntimeTools.studioV5CanonicalHash(doc) !== sourceHash) {
         throw new Error('The project changed while this weld bead was being checked. Reopen it on the current revision.');
       }
-      if (validation.errors?.length) throw new Error(validation.errors[0].message);
+      if (validation.errors?.length) throw new Error(failureText(validation.errors[0]));
       commitHumanOperations(label, [operation]);
       closeWeldBead();
     } catch (error) {
@@ -11167,25 +11283,30 @@
     if (prepared.rootDocument?.kind !== 'part') return say('Hole Wizard is available in a part document.');
     const existing = featureId ? partFeatures().find((entry) => entry.id === featureId) : null;
     const activeBody = v5RuntimeTools.studioV5ActiveBody(prepared);
-    const targetBodyId = existing?.resultPolicy?.targetBodyIds?.[0] || activeBody?.id;
+    const picked = !existing && currentV6Selection();
+    const targetBodyId = existing?.resultPolicy?.targetBodyIds?.[0] || picked?.owner?.id || selectedBodyId || activeBody?.id;
     if (!targetBodyId) return say('Build or select a target body before creating a Hole Wizard feature.');
+    if (!v5RuntimeTools.studioV5RootPart(doc).bodies.some(body => body.id === targetBodyId)) return say('請選取可編輯的零件實體。');
+    const face = picked?.topologySignature?.kind === 'face' ? picked.topologySignature : null;
+    if (face && (picked.expectedGeometry !== 'plane' || !(face.n?.[2] > 0.99999))) return say('異型孔需要朝上的水平面。其他平面請先畫圓再使用伸長除料。');
     const recipe = existing?.extensions?.holeWizard;
     if (existing && !recipe) return say('The selected feature is not a Hole Wizard feature.');
     holeWizardDialog.dataset.featureId = existing?.id || '';
     holeWizardDialog.dataset.targetBodyId = targetBodyId;
     holeWizardKind.value = recipe?.kind || 'clearance';
     holeWizardSize.value = recipe?.designation || 'M6';
-    holeWizardForm.elements.namedItem('x').value = recipe?.center?.[0] ?? 0;
-    holeWizardForm.elements.namedItem('y').value = recipe?.center?.[1] ?? 0;
-    holeWizardForm.elements.namedItem('sketchZ').value = existing?.sketch?.z ?? defaultHoleWizardPlane(targetBodyId);
+    holeWizardForm.elements.namedItem('x').value = recipe?.center?.[0] ?? face?.p?.[0] ?? 0;
+    holeWizardForm.elements.namedItem('y').value = recipe?.center?.[1] ?? face?.p?.[1] ?? 0;
+    holeWizardForm.elements.namedItem('sketchZ').value = existing?.sketch?.z ?? face?.p?.[2] ?? defaultHoleWizardPlane(targetBodyId);
     $('bw-hole-wizard-title').textContent = existing ? 'Edit Hole Wizard' : 'Hole Wizard';
     $('bw-hole-wizard-apply').textContent = existing ? 'Update hole' : 'Create hole';
     renderHoleWizardChoice();
-    if (typeof holeWizardDialog.showModal === 'function') holeWizardDialog.showModal();
-    else holeWizardDialog.setAttribute('open', '');
+    showModelPanel(holeWizardDialog);
+    queueHolePreview();
   }
 
   function closeHoleWizard() {
+    modelPreview.clear(holeWizardDialog);
     if (typeof holeWizardDialog.close === 'function') holeWizardDialog.close();
     else holeWizardDialog.removeAttribute('open');
     holeWizardDialog.dataset.featureId = '';
@@ -11196,44 +11317,23 @@
   holeWizardSize?.addEventListener('change', renderHoleWizardChoice);
   $('bw-hole-wizard-open')?.addEventListener('click', () => openHoleWizard());
   $('bw-hole-wizard-cancel')?.addEventListener('click', closeHoleWizard);
-  holeWizardForm?.addEventListener('submit', (event) => {
+  holeWizardForm.addEventListener('input', queueHolePreview);
+  holeWizardForm.addEventListener('change', queueHolePreview);
+  holeWizardForm.addEventListener('submit', async event => {
     event.preventDefault();
+    const revision = documentRevision;
+    const version = holeWizardDialog.dataset.version;
+    const fields = JSON.stringify([...new FormData(holeWizardForm)]);
     try {
-      const existingId = holeWizardDialog.dataset.featureId || null;
-      const feature = holeWizardTools.createStudioHoleWizardFeature({
-        id: existingId || 'hole-wizard-' + newId(),
-        bodyId: holeWizardDialog.dataset.targetBodyId,
-        kind: holeWizardKind.value,
-        designation: holeWizardSize.value,
-        center: [Number(holeWizardForm.elements.namedItem('x').value), Number(holeWizardForm.elements.namedItem('y').value)],
-        sketchZ: Number(holeWizardForm.elements.namedItem('sketchZ').value),
-      });
-      if (existingId) {
-        commitHumanOperations('Edit Hole Wizard', [{
-          kind: 'feature.update',
-          input: {
-            featureId: existingId,
-            patch: {
-              name: feature.name,
-              sketch: feature.sketch,
-              h: feature.h,
-              through: true,
-              resultPolicy: feature.resultPolicy,
-              inputRefs: feature.inputRefs,
-              extensions: feature.extensions,
-            },
-          },
-        }]);
-      } else {
-        commitHumanOperations('Create Hole Wizard', [{
-          kind: 'feature.cut',
-          input: holeWizardTools.studioHoleWizardOperationInput(feature),
-        }]);
-      }
+      const operation = holeOperation();
+      const candidate = operationCandidate(operation);
+      const validation = await kernelCall('validate-v5', revision, {document:candidate});
+      if (!holeWizardDialog.open || revision !== documentRevision || version !== holeWizardDialog.dataset.version
+          || fields !== JSON.stringify([...new FormData(holeWizardForm)])) return;
+      if (validation.errors?.length) throw new Error(failureText(validation.errors[0]));
+      commitHumanOperations(holeWizardDialog.dataset.featureId ? '修改異型孔' : '建立異型孔', [operation]);
       closeHoleWizard();
-    } catch (error) {
-      holeWizardError.textContent = String(error?.message || error);
-    }
+    } catch (error) { holeWizardError.textContent = failureText(error); }
   });
 
   const threadDialog = $('bw-thread');
@@ -11500,8 +11600,7 @@
       threadDelete.hidden = !existing;
       clearThreadPreview({ cancel: true });
       renderThreadChoice();
-      if (typeof threadDialog.showModal === 'function') threadDialog.showModal();
-      else threadDialog.setAttribute('open', '');
+      showModelPanel(threadDialog);
     } catch (error) {
       say('Could not open Thread: ' + String(error?.message || error));
     }
@@ -11740,7 +11839,12 @@
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of materials) material?.dispose?.();
     }
+    for (const copy of transformPreview?.copies || []) {
+      copy.removeFromParent();
+      copy.material.dispose();
+    }
     if (transformPreview?.anchor) partGroup.remove(transformPreview.anchor);
+    requestSceneRender();
     transformPreview = null;
     orbit.enabled = true;
   }
@@ -11789,27 +11893,74 @@
     endTransformPreview();
     if (!['move', 'copy', 'rotate'].includes(command)) return false;
     const previewBodyId = feature?.createdBodyId || feature?.sourceBodyId || v5Dialog.dataset.bodyId;
-    const object = bodyMeshes.get(previewBodyId);
-    if (!object) return false;
+    const source = bodyMeshes.get(previewBodyId);
+    if (!source) return false;
+    const targetIds = JSON.parse(v5Fields.querySelector('[data-move-ids]')?.dataset.moveIds || 'null') || [previewBodyId];
+    const original = [...bodyMeshes.values(), ...edgeLines].filter(item => targetIds.includes(item.userData.bodyId));
+    const copies = [];
+    const previewObjects = original.map(item => {
+      let object = item;
+      if (command === 'copy' && !feature) {
+        object = item.clone(false);
+        object.material = item.material.clone();
+        object.material.color.set(0x51c6b2);
+        partGroup.add(object);
+        copies.push(object);
+      }
+      return { object, matrix: item.matrix.clone() };
+    });
+    const anchor = new THREE.Object3D();
+    const center = new THREE.Box3().setFromObject(source).getCenter(new THREE.Vector3());
+    partGroup.worldToLocal(center);
+    anchor.position.copy(command === 'rotate' ? new THREE.Vector3() : center);
+    partGroup.add(anchor);
     transformPreview = {
-      command,
-      bodyId: previewBodyId,
-      object,
-      position: object.position.clone(),
-      quaternion: object.quaternion.clone(),
-      scale: object.scale.clone(),
-      baseTranslation: feature?.transform?.translation ? [...feature.transform.translation] : [0, 0, 0],
-      baseAngle: Number(feature?.transform?.angle || 0),
+      command, bodyId: previewBodyId, object: anchor, anchor, copies, previewObjects,
+      position: anchor.position.clone(), quaternion: anchor.quaternion.clone(), scale: anchor.scale.clone(),
+      baseTranslation: (feature?.transform?.translation || [0,0,0]).map(value => NS(value, 0)),
+      baseAngle: NS(feature?.transform?.angle, 0),
     };
     transformControls.setMode(command === 'rotate' ? 'rotate' : 'translate');
     transformControls.setSpace('local');
     const snap = Number(v5Fields.querySelector('[name="gizmoSnap"]')?.value || (command === 'rotate' ? 15 : 1));
     transformControls.setTranslationSnap(command === 'rotate' ? null : Math.max(0.001, snap));
     transformControls.setRotationSnap(command === 'rotate' ? Math.max(0.1, snap) * Math.PI / 180 : null);
-    transformControls.attach(object);
+    transformControls.attach(anchor);
     transformControls.enabled = true;
     transformHelper.visible = true;
+    syncTransformObjects();
     return true;
+  }
+
+  function syncTransformObjects() {
+    const preview = transformPreview;
+    if (!preview || !['rotate','move','copy'].includes(preview.command)) return;
+    const form = $('bw-v5-command-form');
+    const matrix = new THREE.Matrix4();
+    try {
+      if (preview.command === 'rotate') {
+        const frame = v5ModelingTools.resolveStudioV5Datums(v5Dialog.__candidate).resolve(form.elements.namedItem('axisDatumId').value);
+        const axis = new THREE.Vector3(...frame.direction);
+        const origin = new THREE.Vector3(...frame.origin);
+        const radians = (N(form.elements.namedItem('angle').value) - preview.baseAngle) * Math.PI / 180;
+        matrix.makeTranslation(...frame.origin).multiply(new THREE.Matrix4().makeRotationAxis(axis, radians))
+          .multiply(new THREE.Matrix4().makeTranslation(...origin.clone().negate().toArray()));
+        if (!gizmoPointerActive) {
+          preview.object.position.copy(origin);
+          preview.object.quaternion.setFromAxisAngle(axis, radians);
+        }
+      } else {
+        const delta = new THREE.Vector3(...['tx','ty','tz'].map((key,i) => N(form.elements.namedItem(key).value) - preview.baseTranslation[i]));
+        matrix.makeTranslation(...delta.toArray());
+        if (!gizmoPointerActive) preview.object.position.copy(preview.position).add(delta);
+      }
+      preview.object.updateMatrixWorld(true);
+      for (const entry of preview.previewObjects) {
+        entry.object.matrix.multiplyMatrices(matrix, entry.matrix);
+        entry.object.matrixWorldNeedsUpdate = true;
+      }
+      requestSceneRender();
+    } catch (error) { v5Error.textContent = failureText(error); }
   }
 
   transformControls.addEventListener('objectChange', () => {
@@ -11883,6 +12034,7 @@
       setV5FormValue('tx', preview.baseTranslation[0] + delta.x);
       setV5FormValue('ty', preview.baseTranslation[1] + delta.y);
       setV5FormValue('tz', preview.baseTranslation[2] + delta.z);
+      syncTransformObjects();
       return;
     }
     const delta = preview.quaternion.clone().invert().multiply(preview.object.quaternion).normalize();
@@ -11894,6 +12046,7 @@
     const axisInput = v5Fields.querySelector('[name="axisDatumId"]');
     if (axisInput) axisInput.value = axisId;
     setV5FormValue('angle', preview.baseAngle + angle * Math.sign(axis[dominant] || 1) * 180 / Math.PI);
+    syncTransformObjects();
   });
 
   v5Fields?.addEventListener('change', (event) => {
@@ -12251,8 +12404,11 @@
     const part = v5RuntimeTools.studioV5RootPart(candidate);
     const profiles = part.sketches.filter((entry) => entry.extensions?.studioRole === 'profile');
     const paths = part.sketches.filter((entry) => entry.extensions?.studioRole === 'path');
+    const selected = currentV6Selections().filter(entry => entry.kind === 'sketch').map(entry => entry.id);
+    const ordered = selected.filter(id => profiles.some(profile => profile.id === id));
+    const selectedPath = selected.find(id => paths.some(path => path.id === id));
     if (command === 'loft') {
-      const ids = feature?.sections?.map((entry) => entry.sketchId) || profiles.slice(0, 3).map((entry) => entry.id);
+      const ids = feature?.sections?.map((entry) => entry.sketchId) || (ordered.length ? ordered : profiles.slice(0, 3).map((entry) => entry.id));
       const continuity = feature?.continuity || {};
       v5Fields.innerHTML = field('Name', 'name', feature?.name || 'Loft', { wide: true }) +
         textareaField('Ordered profile sketch IDs — one per row', 'sectionIds', ids.join('\n')) +
@@ -12265,12 +12421,12 @@
     } else {
       const orientation = feature?.orientation || 'minimum-twist';
       v5Fields.innerHTML = field('Name', 'name', feature?.name || 'Sweep', { wide: true }) +
-        selectField('Profile', 'profileSketchId', profiles, feature?.profileSketchId || profiles[0]?.id) +
-        selectField('Path', 'pathSketchId', paths, feature?.pathSketchId || paths[0]?.id) +
+        selectField('Profile', 'profileSketchId', profiles, feature?.profileSketchId || ordered[0] || profiles[0]?.id) +
+        selectField('Path', 'pathSketchId', paths, feature?.pathSketchId || selectedPath || paths[0]?.id) +
         '<label>Orientation<select name="orientation">' + [
           ['path-normal', 'Path normal'], ['minimum-twist', 'Minimum twist'], ['fixed', 'Fixed direction'], ['reference', 'Selected reference'], ['guide', 'Guide rail'],
         ].map(([id, name]) => '<option value="' + id + '"' + (id === orientation ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>' +
-        optionalSketchSelect('Guide rail', 'guideSketchId', paths.filter((entry) => entry.id !== (feature?.pathSketchId || paths[0]?.id)), feature?.guideSketchId || '') +
+        optionalSketchSelect('Guide rail', 'guideSketchId', paths.filter((entry) => entry.id !== (feature?.pathSketchId || selectedPath || paths[0]?.id)), feature?.guideSketchId || '') +
         field('Twist angle (must be 0)', 'twistAngle', feature?.twistAngle ?? 0) + field('End scale', 'scaleEnd', feature?.scaleEnd ?? 1) +
         field('Reference X', 'rx', feature?.referenceDirection?.[0] ?? 0) + field('Reference Y', 'ry', feature?.referenceDirection?.[1] ?? 0) + field('Reference Z', 'rz', feature?.referenceDirection?.[2] ?? 1);
     }
@@ -12336,7 +12492,7 @@
     const planes = part.referenceGeometry.filter((entry) => entry.kind === 'plane');
     if (command === 'revolve-advanced') {
       v5Fields.innerHTML = field('Name', 'name', feature?.name || 'Partial revolve', { wide: true }) +
-        selectField('Profile', 'profileSketchId', profiles, feature?.profileSketchId || profiles[0]?.id) +
+        selectField('Profile', 'profileSketchId', profiles, feature?.profileSketchId || profiles.find(entry => entry.id === selectedSketchId)?.id || profiles[0]?.id) +
         selectField('Axis', 'axisDatumId', axes, feature?.axisDatumId || axes[0]?.id) +
         field('Sweep angle (deg)', 'angle', feature?.angle ?? 180) + field('Start angle (deg)', 'startAngle', feature?.startAngle ?? 0) +
         '<label class="is-wide"><input type="checkbox" name="symmetric"' + (feature?.symmetric ? ' checked' : '') + ' /> Symmetric about the profile plane start direction</label>';
@@ -12348,28 +12504,32 @@
     const stored = command === 'variable-fillet' ? (feature?.edges || []) : (feature?.faces || []);
     const kind = command === 'variable-fillet' ? 'edge' : 'face';
     const choices = bodyTopologyChoices(bodyId, kind, stored);
+    const preselected = feature ? stored : currentV6Selections()
+      .filter(ref => ref.owner?.id === bodyId && ref.topologySignature?.kind === kind)
+      .map(ref => v6InteractionTools.cadUiTopologyNameFromStableId(ref.stableId))
+      .map(name => choices.find(choice => name && topologyNameOf(choice) === name)).filter(Boolean);
     v5Dialog.__topologyChoices = choices;
     const common = field('Name', 'name', feature?.name || ({ draft: 'Draft', thicken: 'Thicken', 'variable-fillet': 'Variable fillet', 'face-fillet': 'Face fillet' })[command] + ' ' + (body?.name || 'body'), { wide: true }) +
       selectField('Body', 'bodyId', body ? [body] : [], bodyId, true);
     if (command === 'draft') {
       v5Fields.innerHTML = common + selectField('Neutral plane', 'neutralPlaneDatumId', planes, feature?.neutralPlaneDatumId || planes[0]?.id, true) +
         field('Draft angle (deg)', 'angle', feature?.angle ?? 5) +
-        topologySelect('Faces — use Command/Ctrl to select more than one', 'topology', choices, feature?.faces || [], true) +
+        topologySelect('Faces — use Command/Ctrl to select more than one', 'topology', choices, preselected, true) +
         '<label><input type="checkbox" name="flip"' + (feature?.flip ? ' checked' : '') + ' /> Flip angle</label>' +
         '<p class="is-wide">Select every face explicitly. Exact tangent-chain propagation is not available yet.</p>';
     } else if (command === 'thicken') {
       v5Fields.innerHTML = common + field('New body name', 'bodyName', part.bodies.find((entry) => entry.createdByFeatureId === feature?.id)?.name || feature?.resultPolicy?.bodyName || (body?.name || 'Body') + ' thickened face', { wide: true }) +
-        field('Thickness', 'thickness', feature?.thickness ?? 2) + topologySelect('One planar source face', 'topology', choices, feature?.faces || [], false) +
+        field('Thickness', 'thickness', feature?.thickness ?? 2) + topologySelect('One planar source face', 'topology', choices, preselected, false) +
         '<label><input type="checkbox" name="symmetric"' + (feature?.symmetric ? ' checked' : '') + ' /> Symmetric thickness</label>' +
         '<label><input type="checkbox" name="flip"' + (feature?.flip ? ' checked' : '') + ' /> Flip direction</label>';
     } else if (command === 'face-fillet') {
       v5Fields.innerHTML = common + field('Radius', 'radius', feature?.r ?? 2) +
-        topologySelect('Exactly two adjacent faces', 'topology', choices, feature?.faces || [], true) +
+        topologySelect('Exactly two adjacent faces', 'topology', choices, preselected, true) +
         '<p class="is-wide">The exact kernel shared edge is derived from the two faces. Non-adjacent or ambiguous pairs fail closed.</p>';
     } else {
       v5Fields.innerHTML = common + field('Start radius', 'startRadius', feature?.variableRadii?.[0]?.startRadius ?? 1) +
         field('End radius', 'endRadius', feature?.variableRadii?.[0]?.endRadius ?? 3) +
-        topologySelect('Edges — use Command/Ctrl to select more than one', 'topology', choices, feature?.edges || [], true) +
+        topologySelect('Edges — use Command/Ctrl to select more than one', 'topology', choices, preselected, true) +
         '<p class="is-wide">Select every edge explicitly. Exact tangent-chain propagation is not available yet.</p>';
     }
   }
@@ -12647,6 +12807,46 @@
     if (kind === 'part') return { kind, partId: id };
     if (kind === 'assembly') return { kind, assemblyId: id };
     throw new Error('Choose a reusable part or subassembly definition.');
+  }
+
+  let matePreviewId = 0, mateTimer;
+  function clearMatePreview() {
+    ++matePreviewId;
+    clearTimeout(mateTimer);
+    for (const [object, matrix] of mateObjects) {
+      object.matrix.copy(matrix);
+      object.matrixWorldNeedsUpdate = true;
+    }
+    mateObjects.clear();
+    requestSceneRender();
+  }
+  function queueMatePreview() {
+    if (!v5Dialog.open || v5Dialog.dataset.command !== 'assembly-mate' || v6AgentCommandDraft) return;
+    clearMatePreview();
+    const token = matePreviewId, revision = documentRevision;
+    const {mateKind, mateId, occurrenceId} = v5Dialog.dataset;
+    mateTimer = setTimeout(async () => {
+      try {
+        const candidate = applyAssemblyForm(v5Dialog.__candidate, 'mate', mateKind, occurrenceId, mateId || null, $('bw-v5-command-form'));
+        const result = await kernelCall('validate-v5', revision, { document: candidate, mode:'mate-preview' });
+        if (token !== matePreviewId || revision !== documentRevision || !v5Dialog.open) return;
+        if (result.errors?.length) throw new Error(failureText(result.errors[0]));
+        const transforms = new Map(result.bodies.map(body => [body.bodyId,body.previewTransform]));
+        for (const object of [...bodyMeshes.values(), ...edgeLines, ...cosmeticThreadLines]) {
+          const matrix = transforms.get(object.userData.bodyId);
+          if (!matrix) continue;
+          mateObjects.set(object, object.matrix.clone());
+          object.matrix.fromArray(matrix);
+          object.matrixWorldNeedsUpdate = true;
+        }
+        const field = v5Fields.querySelector('[name="' + v5Dialog.__activeMateReferenceName + '"]');
+        if (field) previewAssemblyReference(field.value);
+        v5Error.textContent = '';
+        requestSceneRender();
+      } catch (error) {
+        if (token === matePreviewId && v5Dialog.open) v5Error.textContent = failureText(error, 'mate');
+      }
+    }, 280);
   }
 
   let mateReferenceHighlight = null;
@@ -13114,18 +13314,8 @@
         '<label class="is-wide"><input type="checkbox" name="fixed" checked /> Fix first component at its current origin</label>';
     } else if (command === 'insert') {
       v5Fields.innerHTML = selectField('Definition', 'definition', definitions, definitions[0]?.id, true) + field('Occurrence name', 'name', 'Component:' + (occurrences.length + 1), { wide: true }) +
-        '<div class="is-wide" id="bw-equipment-spec" hidden></div>' +
         field('X', 'x', 0) + field('Y', 'y', 0) + field('Z', 'z', 0) + '<label class="is-wide"><input type="checkbox" name="fixed" /> Fix at base transform</label>';
       const definitionControl = v5Fields.querySelector('[name="definition"]');
-      const library = document.createElement('optgroup');
-      library.label = '設備零件庫 · Equipment';
-      for (const family of ASSEMBLY_EQUIPMENT) {
-        const option = new Option(family.name, 'equipment:' + family.id);
-        option.dataset.partName = family.name;
-        library.appendChild(option);
-      }
-      equipmentSeries.addFastenerOptions(library);
-      definitionControl.appendChild(library);
       void loadSavedPartDefinitionOptions(definitionControl);
       let suggested = v5Fields.querySelector('[name="name"]').value;
       definitionControl.addEventListener('change', () => {
@@ -13135,25 +13325,7 @@
           suggested = (partName || 'Component') + ':' + (occurrences.length + 1);
           occurrenceName.value = suggested;
         }
-        const family = ASSEMBLY_EQUIPMENT.find(item => definitionControl.value === 'equipment:' + item.id);
-        const spec = $('bw-equipment-spec');
-        const fastener = definitionControl.value.startsWith('catalog:');
-        spec.hidden = !family && !fastener;
-        spec.replaceChildren();
         v5Error.textContent = '';
-        if (fastener) return equipmentSeries.renderFastenerSelection(spec, definitionControl.value.slice(8), selectField);
-        if (!family) return;
-        const prefix = 'FC-' + family.id.toUpperCase();
-        const used = new Set(candidate.partDefinitions.map(part => part.metadata?.partNumber));
-        let number = prefix;
-        for (let i = 2; used.has(number); i++) number = prefix + '-' + i;
-        spec.innerHTML = '<p class="is-wide">' + attr(family.description) + ' · mm</p>' +
-          field('料號 PN', 'equipmentNumber', number, { wide: true }) +
-          Object.entries(family.parameters).filter(([,value]) => typeof value === 'number')
-            .map(([key, value]) => field(key, 'equipment-' + key, value)).join('') +
-          '<p class="is-wide">' + attr(family.limitations.join(' ')) + '</p>';
-        equipmentSeries.renderEquipmentSeries(spec, family.id, null, number, { field, selectField });
-        spec.oninput = () => { v5Error.textContent = ''; };
       });
     } else if (command === 'smart-fastener') {
       const plan = smartPrepared.plan;
@@ -13232,11 +13404,7 @@
       const rows = part.parameters.map((parameter) => parameter.name + ' = ' + (existing[parameter.name] ?? parameter.value));
       v5Fields.innerHTML = textareaField('Parameter overrides — one name = expression per line', 'parameterOverrides', rows.join('\n')) +
         '<p class="is-wide">Occurrences with the same overrides share one exact cached variant; other values remain independent.</p>';
-      const familyId = part.extensions?.formcadEquipment?.familyId;
-      if (EQUIPMENT_SERIES[familyId]) {
-        equipmentSeries.renderEquipmentSeries(v5Fields, familyId, part, part.metadata.partNumber, { field, selectField });
-        for (const input of v5Fields.querySelectorAll('input,select')) input.oninput = () => { v5Error.textContent = ''; };
-      } else if (part.extensions?.standardPartCatalog?.familyId) {
+      if (part.extensions?.standardPartCatalog?.familyId) {
         equipmentSeries.renderFastenerSelection(v5Fields, part.extensions.standardPartCatalog.familyId, selectField, existing);
       }
     } else if (command === 'transform') {
@@ -13263,8 +13431,13 @@
       const fixedMate = mateKind === 'fixed';
       const references = fixedMate ? [] : assemblyReferenceOptions(candidate);
       v5Dialog.__assemblyReferences = references;
-      const moving = editedMate?.occurrenceIds.at(-1) || selectedOccurrence?.id || occurrences[1]?.id || occurrences[0]?.id;
-      const anchor = editedMate?.occurrenceIds[0] || occurrences.find((entry) => entry.id !== moving)?.id || occurrences[0]?.id;
+      const picked = !editedMate && !fixedMate ? currentV6Selections()
+        .filter(ref => ref.topologySignature?.kind === 'face')
+        .map(ref => references.find(option => option.preview?.bodyId === ref.owner.id &&
+          option.reference?.semanticPath?.name === v6InteractionTools.cadUiTopologyNameFromStableId(ref.stableId))) : [];
+      const pair = picked.length === 2 && picked.every(Boolean) && picked[0].occurrenceId !== picked[1].occurrenceId ? picked : [];
+      const moving = editedMate?.occurrenceIds.at(-1) || pair[1]?.occurrenceId || selectedOccurrence?.id || occurrences[1]?.id || occurrences[0]?.id;
+      const anchor = editedMate?.occurrenceIds[0] || pair[0]?.occurrenceId || occurrences.find((entry) => entry.id !== moving)?.id || occurrences[0]?.id;
       const chooseOccurrence = (preferred, excluded = []) => {
         if (preferred && !excluded.includes(preferred) && occurrences.some((entry) => entry.id === preferred)) return preferred;
         return occurrences.find((entry) => !excluded.includes(entry.id))?.id || occurrences[0]?.id;
@@ -13400,7 +13573,7 @@
           ? selectField('Component to fix', 'movingOccurrenceId', occurrences, moving) +
             '<p class="is-wide">Locks this component at its current assembly position.</p>'
           : selectField('Anchor component', 'anchorOccurrenceId', occurrences, anchor) + selectField('Moving component', 'movingOccurrenceId', occurrences, moving) +
-            selectField('Anchor reference', 'anchorReference', references, storedReference(0, referenceFor(anchor))) + selectField('Moving reference', 'movingReference', references, storedReference(1, referenceFor(moving))) +
+            selectField('Anchor reference', 'anchorReference', references, storedReference(0, pair[0]?.id || referenceFor(anchor))) + selectField('Moving reference', 'movingReference', references, storedReference(1, pair[1]?.id || referenceFor(moving))) +
             field(mateKind === 'angle' ? 'Angle' : 'Offset / distance', 'value', editedMate?.value ?? 0) + '<label class="is-wide"><input type="checkbox" name="flip"' + (editedMate?.extensions?.flip ? ' checked' : '') + ' /> Flip alignment direction</label>' +
             '<p class="is-wide">Choose Anchor or Moving reference, then click a flat face in the viewport. The selected face is highlighted blue.</p>');
       if (!fixedMate) {
@@ -13446,16 +13619,12 @@
     v5Dialog.__candidate = candidate;
     const usesGizmo = command === 'transform';
     const usesViewportPick = command === 'mate' && mateKind !== 'fixed';
-    const usesModelessCandidate = usesGizmo || usesViewportPick;
-    v5Dialog.__modelessCandidateCommandRevision = usesModelessCandidate ? commandRevision : null;
-    v5Dialog.__modelessCandidateDocumentHash = usesModelessCandidate ? currentDocumentHash() : null;
+    v5Dialog.__modelessCandidateCommandRevision = commandRevision;
+    v5Dialog.__modelessCandidateDocumentHash = currentDocumentHash();
     v5Dialog.classList.toggle('with-gizmo', usesGizmo);
     v5Dialog.classList.toggle('with-viewport-pick', usesViewportPick);
-    if (!v5Dialog.open) {
-      if ((usesGizmo || usesViewportPick) && typeof v5Dialog.show === 'function') v5Dialog.show();
-      else if (typeof v5Dialog.showModal === 'function') v5Dialog.showModal();
-      else v5Dialog.setAttribute('open', '');
-    }
+    showModelPanel(v5Dialog);
+    if (command === 'mate') queueMatePreview();
     if (usesGizmo && !beginAssemblyTransformPreview(selectedOccurrence)) {
       v5Fields.insertAdjacentHTML('beforeend', '<p class="is-wide">The exact component geometry is still rebuilding; reopen Move / rotate when it is visible.</p>');
     }
@@ -13472,27 +13641,7 @@
     if (command === 'insert') {
       const selection = form.elements.namedItem('definition').value;
       let definition;
-      let parameterOverrides;
-      if (selection.startsWith('catalog:')) {
-        ({ definition, parameterOverrides } = equipmentSeries.insertFastenerDefinition(candidate, selection.slice(8), form.elements.namedItem('catalogSize').value));
-      } else if (selection.startsWith('equipment:')) {
-        const familyId = selection.slice('equipment:'.length);
-        const partNumber = form.elements.namedItem('equipmentNumber').value.trim();
-        if (!partNumber || candidate.partDefinitions.some(part => part.metadata?.partNumber === partNumber)) {
-          throw new Error('請輸入未使用的料號。要共用零件，請選取組合件中的既有定義。');
-        }
-        const overrides = {};
-        for (const input of form.querySelectorAll('#bw-equipment-spec input[name^="equipment-"]')) {
-          const key = input.name.slice('equipment-'.length);
-          if (!input.value.trim() || !Number.isFinite(Number(input.value))) throw new Error(key + ' 必須為數字。');
-          overrides[key] = Number(input.value);
-        }
-        const generated = createEquipmentProject(familyId, overrides, { partNumber });
-        const source = setEquipmentIdentity(generated, generated.rootDocument.partId, equipmentSeries.equipmentSelection(form));
-        const partId = 'part-equipment-' + newId();
-        candidate = v5RuntimeTools.importStudioV5PartDefinition(candidate, source, { partId });
-        definition = { kind: 'part', partId };
-      } else if (selection.startsWith('saved-project:')) {
+      if (selection.startsWith('saved-project:')) {
         const sourceProjectId = selection.slice('saved-project:'.length);
         const sourceProject = v5Dialog.__savedPartProjects?.get(sourceProjectId);
         if (!sourceProject) throw new Error('That saved part is no longer available. Reopen Insert component.');
@@ -13506,7 +13655,7 @@
       }
       return v5RuntimeTools.createStudioV5ComponentOccurrence(candidate, {
         id: 'occurrence-' + newId(), name: form.elements.namedItem('name').value.trim(),
-        definition, parameterOverrides,
+        definition,
         baseTransform: v5AssemblyTools.studioV5TranslationMatrix(['x', 'y', 'z'].map((name) => Number(form.elements.namedItem(name).value))),
         fixed: form.elements.namedItem('fixed').checked,
       });
@@ -13521,7 +13670,6 @@
     if (command === 'replace') return v5RuntimeTools.replaceStudioV5ComponentOccurrence(candidate, occurrenceId, documentReferenceFromOption(form.elements.namedItem('definition').value));
     if (command === 'variant') {
       const partId = v5RuntimeTools.studioV5RootAssembly(candidate).occurrences.find(entry => entry.id === occurrenceId).definition.partId;
-      if (form.elements.namedItem('catalogSeries')?.value) return changeEquipmentSeries(candidate, partId, equipmentSeries.equipmentSelection(form));
       const size = form.elements.namedItem('catalogSize');
       const catalog = candidate.partDefinitions.find(entry => entry.id === partId).extensions?.standardPartCatalog;
       const parameterOverrides = size ? Object.values(catalog.configurationData).find(row => row.designation === size.value).dimensions
@@ -13710,13 +13858,18 @@
         field('First station', 'start', numericStart) + field('Stage spacing', 'spacing', numericSpacing) +
         '<label class="is-wide"><input type="checkbox" name="visible" checked /> Show every stage in this group</label>';
     } else if (command === 'measure') {
-      const selected = inspectionResultsForSelection();
+      const geometry = currentV6Selections().filter(ref => ref.owner);
+      const selected = geometry.length ? lastBodyResults.filter(body => geometry.some(ref => ref.owner.id === body.bodyId))
+        : inspectionResultsForSelection();
       if (!selected.length && candidate.rootDocument.kind === 'part' && lastBodyResults.length === 1) selected.push(lastBodyResults[0]);
       if (!selected.length) return say('Select a body or component before saving a measurement.');
       if (selected.length > 2) return say('Select one or two bodies for a measurement.');
       const bodyIds = selected.map((entry) => entry.bodyId);
-      const defaultKind = bodyIds.length === 2 ? 'minimum-clearance' : 'bounding-box';
-      v5Fields.innerHTML = field('Measurement name', 'name', defaultKind === 'minimum-clearance' ? 'Component clearance' : 'Body envelope', { wide: true }) +
+      const suggested = geometry.length && v5InspectionTools.STUDIO_V5_MEASUREMENT_TYPES.find(type =>
+        type.references === geometry.length && geometry.every(ref => type.kinds.includes(ref.topologySignature.kind)
+          && (!type.geometries || type.geometries.includes(ref.expectedGeometry))));
+      const defaultKind = suggested?.id || (bodyIds.length === 2 ? 'minimum-clearance' : 'bounding-box');
+      v5Fields.innerHTML = field('Measurement name', 'name', suggested?.name || (defaultKind === 'minimum-clearance' ? 'Component clearance' : 'Body envelope'), { wide: true }) +
         selectField('Measurement type', 'measurementKind', v5InspectionTools.STUDIO_V5_MEASUREMENT_TYPES, defaultKind, true) +
         '<p class="is-wide">' + selected.map(body => escapeHtml(body.bodyName || body.name || 'Body')).join(' · ') + '</p>' +
         '<input type="hidden" name="bodyIds" />' +
@@ -13746,10 +13899,7 @@
         '<p class="is-wide">Density drives exact mass properties. Generic values remain explicitly editable placeholders.</p>';
     }
     v5Dialog.__candidate = candidate;
-    if (!v5Dialog.open) {
-      if (typeof v5Dialog.showModal === 'function') v5Dialog.showModal();
-      else v5Dialog.setAttribute('open', '');
-    }
+    showModelPanel(v5Dialog);
   }
 
   function applyInspectionForm(candidate, command, occurrenceId, form) {
@@ -13813,6 +13963,9 @@
   }
 
   function closeV5Command() {
+    clearMatePreview();
+    modelPreview.clear(v5Dialog);
+    clearSceneHandles();
     cancelV6AgentCommandFromHuman();
     endTransformPreview();
     smartFastenerPlanningGeneration += 1;
@@ -13995,19 +14148,359 @@
     }
     v5Dialog.__candidate = candidate;
     const usesGizmo = ['move', 'copy', 'rotate'].includes(command);
-    v5Dialog.__modelessCandidateCommandRevision = usesGizmo ? commandRevision : null;
-    v5Dialog.__modelessCandidateDocumentHash = usesGizmo ? currentDocumentHash() : null;
+    v5Dialog.__modelessCandidateCommandRevision = commandRevision;
+    v5Dialog.__modelessCandidateDocumentHash = currentDocumentHash();
     v5Dialog.classList.toggle('with-gizmo', usesGizmo);
-    if (!v5Dialog.open) {
-      if (usesGizmo && typeof v5Dialog.show === 'function') v5Dialog.show();
-      else if (typeof v5Dialog.showModal === 'function') v5Dialog.showModal();
-      else v5Dialog.setAttribute('open', '');
-    }
+    showModelPanel(v5Dialog);
+    v5Dialog.__initialPart = candidate;
+    mountSceneHandles(command);
+    queuePartPreview();
     if (usesGizmo && !beginTransformPreview(command, feature)) {
       v5Fields.insertAdjacentHTML('beforeend', '<p class="is-wide">The exact numeric controls remain available while this body is rebuilding.</p>');
     }
   }
 
+  const sceneHandles = document.createElement('div');
+  sceneHandles.className = 'dl-scene-handles';
+  stage.append(sceneHandles);
+  function clearSceneHandles() {
+    sceneHandles.replaceChildren();
+    positionHandles = null;
+  }
+  function mountSceneHandles(command) {
+    clearSceneHandles();
+    const get = name => v5Fields.querySelector('[name="' + name + '"]');
+    const pattern = command === 'pattern';
+    const inline = command === 'revolve';
+    const kind = pattern ? get('patternKind').value : command;
+    const write = (input, value) => {
+      input.value = String(value);
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    };
+    if (inline || command === 'revolve-advanced' || kind === 'circular') {
+      const degrees = inline ? $('dl-angle') : get(pattern ? 'totalAngle' : 'angle');
+      const ring = document.createElement('div');
+      ring.className = 'dl-angle-ring';
+      const knob = document.createElement('button');
+      knob.type = 'button';
+      knob.setAttribute('aria-label', '拖曳旋轉角度');
+      const readout = document.createElement('b');
+      ring.append(knob, readout);
+      sceneHandles.append(ring);
+      function update() {
+        const angle = NS(degrees.value, 360);
+        knob.style.transform = 'rotate(' + angle + 'deg) translateY(-40px)';
+        readout.textContent = Number(angle.toFixed(1)) + '°';
+      }
+      const move = event => {
+        const box = ring.getBoundingClientRect();
+        const rad = Math.atan2(event.clientX - box.left - box.width / 2, box.top + box.height / 2 - event.clientY);
+        const angle = Math.round((rad * 180 / Math.PI + 360) % 360) || 360;
+        if (pattern && get('distribution').value !== 'extent') {
+          get('distribution').value = 'extent';
+          get('distribution').dispatchEvent(new Event('input', {bubbles:true}));
+        }
+        if (!inline && !pattern && get('symmetric').checked) get('startAngle').value = -angle / 2;
+        write(degrees, angle);
+        update();
+      };
+      ring.onpointerdown = event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        ring.setPointerCapture(event.pointerId);
+        move(event);
+      };
+      ring.onpointermove = event => { if (ring.hasPointerCapture(event.pointerId)) move(event); };
+      positionHandles = update;
+      update();
+    }
+    if (kind !== 'linear') return;
+    const axes = ['x','y','z'].map(key => {
+      const arrow = document.createElement('button');
+      arrow.type = 'button';
+      arrow.className = 'dl-pattern-axis';
+      arrow.textContent = key.toUpperCase();
+      arrow.title = '點選方向或拖曳調整間距';
+      sceneHandles.append(arrow);
+      const id = 'datum-origin-' + key;
+      let drag;
+      arrow.onpointerdown = event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const dir = get('directionDatumId');
+        const other = get('directionDatumId2');
+        if (other.value === id) other.value = '';
+        dir.value = id;
+        get('distribution').value = 'spacing';
+        drag = { x:event.clientX, y:event.clientY, base:NS(get('spacing').value,10), dx:arrow.dx, dy:arrow.dy };
+        arrow.setPointerCapture(event.pointerId);
+        dir.dispatchEvent(new Event('input', {bubbles:true}));
+      };
+      arrow.onpointermove = event => {
+        if (!drag) return;
+        const delta = (event.clientX - drag.x) * drag.dx + (event.clientY - drag.y) * drag.dy;
+        write(get('spacing'), Math.max(.01, Math.round((drag.base + delta) * 100) / 100));
+      };
+      arrow.onlostpointercapture = () => { drag = null; };
+      return { id, arrow };
+    });
+    positionHandles = () => {
+      const mesh = bodyMeshes.get(get('sourceBodyId').value);
+      if (!mesh) return;
+      mesh.updateMatrixWorld();
+      const box = new THREE.Box3().setFromObject(mesh);
+      const origin = box.getCenter(new THREE.Vector3());
+      const [x,y] = screenPointForWorld(origin);
+      const rect = stage.getBoundingClientRect();
+      const scale = selectionPixelScale(camera.position.distanceTo(origin));
+      axes.forEach(({id, arrow}, index) => {
+        const axis = new THREE.Vector3().setComponent(index,1).applyQuaternion(partGroup.quaternion);
+        const [px,py] = screenPointForWorld(origin.clone().addScaledVector(axis, scale));
+        const length = Math.hypot(px-x, py-y);
+        const dx = length < .15 ? 0 : (px-x)/length;
+        const dy = length < .15 ? -1 : (py-y)/length;
+        arrow.dx = scale * dx / Math.max(length,.5);
+        arrow.dy = scale * dy / Math.max(length,.5);
+        const selected = get('directionDatumId').value === id;
+        const size = selected ? Math.max(65, Math.min(195, NS(get('spacing').value,10) * length / scale)) : 65;
+        arrow.style.left = Math.max(30, Math.min(rect.width-50, x-rect.left + dx*size)) + 'px';
+        arrow.style.top = Math.max(32, Math.min(rect.height-36, y-rect.top + dy*size)) + 'px';
+        arrow.setAttribute('aria-pressed', String(selected));
+        arrow.textContent = 'XYZ'[index] + (selected ? ' · ' + get('spacing').value : '');
+      });
+    };
+    positionHandles();
+  }
+
+  function pickModifierInput(event) {
+    const command = v5Dialog.dataset.command;
+    const topology = v5Fields.querySelector('[name="topology"]');
+    const selector = v5Fields.querySelector('[name="planeDatumId"]');
+    const mirror = command === 'mirror' || (command === 'pattern' && v5Fields.querySelector('[name="patternKind"]').value === 'mirror');
+    if (!topology && !mirror) return;
+    const filter = command === 'variable-fillet' ? 'edge' : 'face';
+    const {candidate} = selectionTools.studioSelectOther(selectableCandidatesAt(event.clientX, event.clientY, filter));
+    if (!candidate?.ref?.owner) return;
+    const ref = candidate.ref;
+    if (mirror) {
+      if (ref.expectedGeometry !== 'plane') return say('請點選一個平面。');
+      const { face } = supportForSelection(ref);
+      const id = 'datum-mirror-' + newId();
+      const { origin, z, x } = face.frame;
+      const name = '鏡射平面';
+      v5Dialog.__candidate = v5RuntimeTools.createStudioV5Datum(v5Dialog.__initialPart, { id, kind:'plane', name,
+        definition:{mode:'principal', origin, normal:z, xDirection:x} });
+      selector.querySelector('[data-picked]')?.remove();
+      const option = new Option(name + ' · 選取時的位置', id);
+      option.dataset.picked = 'true';
+      selector.add(option);
+      selector.value = id;
+      selector.dispatchEvent(new Event('change',{bubbles:true}));
+    } else {
+      if (ref.owner.id !== v5Dialog.dataset.bodyId) return say('請選取目前實體上的幾何。');
+      const name = v6InteractionTools.cadUiTopologyNameFromStableId(ref.stableId);
+      const index = v5Dialog.__topologyChoices.findIndex(item => name && topologyNameOf(item) === name);
+      if (index < 0) return say('此幾何不適用於目前操作。');
+      const option = topology.options[index];
+      option.selected = !topology.multiple || !option.selected;
+      topology.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }
+
+  const previewCommands = new Set(['pattern', 'loft', 'sweep', 'revolve-advanced', 'mirror', 'scale', 'align', 'draft',
+    'face-fillet', 'variable-fillet', 'thicken', 'ellipse', 'split', 'constrained-extrude', 'constrained-cut']);
+  function queuePartPreview() {
+    if (v5Dialog.dataset.command === 'assembly-mate') return queueMatePreview();
+    if (!v5Dialog.open || !previewCommands.has(v5Dialog.dataset.command) || v6AgentCommandDraft) return;
+    previewPanel(v5Dialog, () => partFormCandidate($('bw-v5-command-form')));
+  }
+  function chooseSection(id) {
+    const sketch = v5RuntimeTools.studioV5RootPart(doc).sketches.find(item => item.id === id);
+    const role = sketch?.extensions?.studioRole;
+    if (!['path','profile'].includes(role)) return say('請選擇截面輪廓或掃掠路徑。');
+    const form = $('bw-v5-command-form');
+    if (v5Dialog.dataset.command === 'loft') {
+      if (role !== 'profile') return say('疊層需要截面輪廓。');
+      const control = form.elements.namedItem('sectionIds');
+      const ids = control.value.split('\n').filter(Boolean);
+      control.value = (ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]).join('\n');
+      control.dispatchEvent(new Event('change', {bubbles:true}));
+    } else {
+      const control = form.elements.namedItem(role === 'path' ? 'pathSketchId' : 'profileSketchId');
+      control.value = id;
+      control.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+  }
+
+  function locateHole(event) {
+    const mesh = bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(holeWizardDialog.dataset.targetBodyId));
+    if (!mesh) return;
+    const hit = viewportRay(event.clientX, event.clientY).intersectObject(mesh, false)[0];
+    const face = hit && faceForRange(rangeForHit(hit));
+    if (!face || !(face.sig.n[2] > .99999)) return say('請點選朝上的水平面定位孔中心。');
+    const local = mesh.worldToLocal(hit.point.clone());
+    for (const [name, value] of [['x',local.x],['y',local.y],['sketchZ',local.z]]) {
+      holeWizardForm.elements.namedItem(name).value = Number(value.toFixed(5));
+    }
+    queueHolePreview();
+  }
+
+  function holeOperation() {
+    const existingId = holeWizardDialog.dataset.featureId;
+    const feature = holeWizardTools.createStudioHoleWizardFeature({
+      id: existingId || 'hole-wizard-' + newId(),
+      bodyId: holeWizardDialog.dataset.targetBodyId,
+      kind: holeWizardKind.value,
+      designation: holeWizardSize.value,
+      center: [formNumber(holeWizardForm, 'x'), formNumber(holeWizardForm, 'y')],
+      sketchZ: formNumber(holeWizardForm, 'sketchZ'),
+    });
+    if (!existingId) return {kind:'feature.cut', input:holeWizardTools.studioHoleWizardOperationInput(feature)};
+    const { name, sketch, h, resultPolicy, inputRefs, extensions } = feature;
+    return { kind:'feature.update', input:{featureId:existingId, patch:{name, sketch, h, through:true, resultPolicy, inputRefs, extensions}} };
+  }
+  function queueHolePreview() {
+    previewPanel(holeWizardDialog, () => operationCandidate(holeOperation()));
+  }
+
+  function partFormCandidate(form) {
+    const { command, datumId, featureId, patternId, sketchId, bodyId } = v5Dialog.dataset;
+    let candidate = v5Dialog.__candidate;
+    if (command === 'plane') {
+      const definition = planeDefinitionFromForm(form);
+      const name = form.elements.namedItem('name').value.trim();
+      candidate = datumId
+        ? v5RuntimeTools.updateStudioV5Datum(candidate, datumId, { name, definition })
+        : v5RuntimeTools.createStudioV5Datum(candidate, { id: 'datum-' + newId(), name, kind: 'plane', definition });
+    } else if (command === 'coordinate-system' || command === 'curve-point') {
+      const definition = command === 'coordinate-system'
+        ? coordinateSystemDefinitionFromForm(form)
+        : curvePointDefinitionFromForm(form);
+      const name = form.elements.namedItem('name').value.trim();
+      candidate = datumId
+        ? v5RuntimeTools.updateStudioV5Datum(candidate, datumId, { name, definition })
+        : v5RuntimeTools.createStudioV5Datum(candidate, {
+            id: 'datum-' + newId(),
+            name,
+            kind: command === 'coordinate-system' ? 'coordinate-system' : 'point',
+            definition,
+          });
+    } else if (command === 'reference-curve') {
+      const patch = {
+        name: form.elements.namedItem('name').value.trim(),
+        definition: referenceCurveDefinitionFromForm(form),
+      };
+      candidate = sketchId
+        ? v5RuntimeTools.updateStudioV5ReferenceCurve(candidate, sketchId, patch)
+        : v5RuntimeTools.createStudioV5ReferenceCurve(candidate, { id: 'sketch-reference-' + newId(), ...patch });
+    } else if (command === 'profile' || command === 'path') {
+      const patch = {
+        name: form.elements.namedItem('name').value.trim(), kind: form.elements.namedItem('curveKind').value,
+        points: parsePointRows(form.elements.namedItem('points').value, command === 'profile' ? 2 : 3, command === 'profile' ? 'Profile' : 'Path'),
+        ...(command === 'profile' ? { planeDatumId: form.elements.namedItem('planeDatumId').value } : {}),
+      };
+      candidate = sketchId
+        ? v5RuntimeTools.updateStudioV5AdvancedSketch(candidate, sketchId, patch)
+        : command === 'profile'
+          ? v5RuntimeTools.createStudioV5ProfileSketch(candidate, { id: 'sketch-profile-' + newId(), ...patch })
+          : v5RuntimeTools.createStudioV5PathSketch(candidate, { id: 'sketch-path-' + newId(), ...patch });
+    } else if (command === 'loft' || command === 'sweep') {
+      const patch = advancedFeatureFromForm(form, command);
+      candidate = featureId
+        ? v5RuntimeTools.updateStudioV5AdvancedFeature(candidate, featureId, patch)
+        : command === 'loft'
+          ? v5RuntimeTools.createStudioV5LoftFeature(candidate, { id: 'feature-loft-' + newId(), ...patch, bodyName: patch.name })
+          : v5RuntimeTools.createStudioV5SweepFeature(candidate, { id: 'feature-sweep-' + newId(), ...patch, bodyName: patch.name });
+    } else if (command === 'revolve-advanced') {
+      const patch = {
+        name: form.elements.namedItem('name').value.trim(), profileSketchId: form.elements.namedItem('profileSketchId').value,
+        axisDatumId: form.elements.namedItem('axisDatumId').value, angle: formNumber(form, 'angle'),
+        startAngle: formNumber(form, 'startAngle'), symmetric: form.elements.namedItem('symmetric').checked,
+      };
+      candidate = featureId
+        ? v5RuntimeTools.updateStudioV5AdvancedFeature(candidate, featureId, patch)
+        : v5RuntimeTools.createStudioV5RevolveFeature(candidate, { id: 'feature-revolve-' + newId(), ...patch, bodyName: patch.name });
+    } else if (command === 'draft' || command === 'thicken' || command === 'variable-fillet' || command === 'face-fillet') {
+      const patch = advancedModifierFromForm(form, command);
+      candidate = featureId
+        ? v5RuntimeTools.updateStudioV5AdvancedFeature(candidate, featureId, patch)
+        : command === 'draft'
+          ? v5RuntimeTools.createStudioV5DraftFeature(candidate, { id: 'feature-draft-' + newId(), ...patch })
+          : command === 'thicken'
+            ? v5RuntimeTools.createStudioV5ThickenFeature(candidate, { id: 'feature-thicken-' + newId(), ...patch })
+            : command === 'face-fillet'
+              ? v5RuntimeTools.createStudioV5FaceFilletFeature(candidate, { id: 'feature-face-fillet-' + newId(), ...patch })
+              : v5RuntimeTools.createStudioV5VariableFilletFeature(candidate, { id: 'feature-variable-fillet-' + newId(), ...patch });
+    } else if (command === 'ellipse') {
+      const previous = featureId ? v5RuntimeTools.studioV5RootPart(candidate).features.find(feature => feature.id === featureId) : null;
+      if (previous && !isEllipseFeature(previous)) throw new Error('The selected feature is no longer an ellipse.');
+      const name = form.elements.namedItem('name').value.trim();
+      const height = form.elements.namedItem('height').value.trim();
+      const value = key => form.elements.namedItem(key).value.trim();
+      for (const key of ['x', 'y', 'z', 'rx', 'ry', 'rotation', 'height']) {
+        if (!Number.isFinite(N(value(key))) || (['rx', 'ry', 'height'].includes(key) && N(value(key)) <= 0)) throw new Error(key + ' must be ' + (['rx', 'ry', 'height'].includes(key) ? 'a positive number or formula.' : 'a finite number or formula.'));
+      }
+      const cut = previous ? previous.type === 'cut' : value('ellipseOperation') === 'cut';
+      const shape = { ...(previous?.sketch?.shapes?.[0] || {}), kind: 'ellipse', x: value('x'), y: value('y'), rx: value('rx'), ry: value('ry'), rotation: value('rotation') };
+      const sketch = { z: value('z'), shapes: [shape] }, plane = value('plane');
+      const through = cut && form.elements.namedItem('through').checked;
+      const pattern = profilePatternFromForm(form);
+      const operation = previous
+        ? { kind: 'feature.update', input: { featureId, patch: { name, h: height, sketch, plane: { kind: 'base', plane }, through, pattern } } }
+        : { kind: cut ? 'feature.cut' : 'feature.extrude', input: {
+          id: 'ellipse-' + newId(), name, height, plane, sketch, ...(pattern ? { pattern } : {}), ...(cut ? { through } : {}),
+          resultPolicy: cut ? { kind: 'subtract', targetBodyIds: [value('targetBodyId')], keepTools: false } : { kind: 'new-body', bodyName: name },
+        } };
+      candidate = agentTools.applyCadTransaction(candidate, { transactionId: 'human-ellipse-' + newId(), expectedRevision: 0, atomic: true, label: name, operations: [operation] }).project;
+    } else if (command === 'constrained-extrude' || command === 'constrained-cut') {
+      const cut = command === 'constrained-cut';
+      const name = form.elements.namedItem('name').value.trim();
+      const height = form.elements.namedItem('height').value.trim();
+      if (!Number.isFinite(N(height)) || N(height) <= 0) throw new Error('Depth must be a positive length or a valid formula.');
+      const pattern = profilePatternFromForm(form);
+      candidate = agentTools.applyCadTransaction(candidate, {
+        transactionId: 'human-linked-solid-' + newId(), expectedRevision: 0, atomic: true,
+        label: name, operations: [{ kind: cut ? 'feature.cut' : 'feature.extrude', input: {
+          id: 'linked-' + (cut ? 'cut-' : 'extrude-') + newId(), name,
+          sketchId: form.elements.namedItem('sketchId').value, height, ...(pattern ? { pattern } : {}),
+          ...(cut ? { resultPolicy: { kind: 'subtract', targetBodyIds: [form.elements.namedItem('targetBodyId').value], keepTools: false }, through: form.elements.namedItem('through').checked }
+            : { resultPolicy: { kind: 'new-body', bodyName: name } }),
+        } }],
+      }).project;
+    } else if (command === 'split') {
+      candidate = v5RuntimeTools.createStudioV5BooleanSplit(candidate, {
+        id: 'split-' + newId(), name: form.elements.namedItem('name').value.trim(),
+        targetBodyId: form.elements.namedItem('targetBodyId').value, toolBodyId: form.elements.namedItem('toolBodyId').value,
+        keepOriginal: form.elements.namedItem('keepOriginal').checked, keepTools: form.elements.namedItem('keepTools').checked,
+      });
+    } else if (command === 'pattern') {
+      const patch = bodyPatternFromForm(form);
+      candidate = patternId
+        ? v5RuntimeTools.updateStudioV5BodyPattern(candidate, patternId, patch)
+        : v5RuntimeTools.createStudioV5BodyPattern(candidate, { id: 'pattern-' + newId(), ...patch });
+    } else {
+      const transform = transformFromForm(form, command);
+      if (featureId) candidate = v5RuntimeTools.updateStudioV5TransformFeature(candidate, featureId, { transform });
+      else for (const targetId of JSON.parse(v5Fields.querySelector('[data-move-ids]')?.dataset.moveIds || 'null') || [bodyId]) {
+        candidate = v5RuntimeTools.createStudioV5TransformFeature(candidate, {
+          id: 'transform-' + newId(), bodyId: targetId, mode: command, transform,
+          copy: command === 'copy',
+          ...(command === 'mirror' ? { moveOriginal: form.elements.namedItem('moveOriginal').checked } : {}),
+        });
+      }
+    }
+    return candidate;
+  }
+  v5Fields.addEventListener('input', () => {
+    syncTransformObjects();
+    queuePartPreview();
+    requestSceneRender();
+  });
+  v5Fields.addEventListener('change', event => {
+    if (event.target.name === 'patternKind') mountSceneHandles('pattern');
+    if (event.target.name === 'planeDatumId' && v5Dialog.__initialPart && !event.target.selectedOptions[0]?.dataset.picked) v5Dialog.__candidate = v5Dialog.__initialPart;
+    queuePartPreview();
+  });
   $('bw-v5-command-cancel')?.addEventListener('click', closeV5Command);
   $('bw-v5-command-preview')?.addEventListener('click', async () => {
     if (!v6AgentCommandDraft) return;
@@ -14077,133 +14570,14 @@
         }
       } else if (command.startsWith('inspection-')) {
         candidate = applyInspectionForm(candidate, command.slice('inspection-'.length), occurrenceId, form);
-      } else if (command === 'plane') {
-        const definition = planeDefinitionFromForm(form);
-        const name = form.elements.namedItem('name').value.trim();
-        candidate = datumId
-          ? v5RuntimeTools.updateStudioV5Datum(candidate, datumId, { name, definition })
-          : v5RuntimeTools.createStudioV5Datum(candidate, { id: 'datum-' + newId(), name, kind: 'plane', definition });
-      } else if (command === 'coordinate-system' || command === 'curve-point') {
-        const definition = command === 'coordinate-system'
-          ? coordinateSystemDefinitionFromForm(form)
-          : curvePointDefinitionFromForm(form);
-        const name = form.elements.namedItem('name').value.trim();
-        candidate = datumId
-          ? v5RuntimeTools.updateStudioV5Datum(candidate, datumId, { name, definition })
-          : v5RuntimeTools.createStudioV5Datum(candidate, {
-              id: 'datum-' + newId(),
-              name,
-              kind: command === 'coordinate-system' ? 'coordinate-system' : 'point',
-              definition,
-            });
-      } else if (command === 'reference-curve') {
-        const patch = {
-          name: form.elements.namedItem('name').value.trim(),
-          definition: referenceCurveDefinitionFromForm(form),
-        };
-        candidate = sketchId
-          ? v5RuntimeTools.updateStudioV5ReferenceCurve(candidate, sketchId, patch)
-          : v5RuntimeTools.createStudioV5ReferenceCurve(candidate, { id: 'sketch-reference-' + newId(), ...patch });
-      } else if (command === 'profile' || command === 'path') {
-        const patch = {
-          name: form.elements.namedItem('name').value.trim(), kind: form.elements.namedItem('curveKind').value,
-          points: parsePointRows(form.elements.namedItem('points').value, command === 'profile' ? 2 : 3, command === 'profile' ? 'Profile' : 'Path'),
-          ...(command === 'profile' ? { planeDatumId: form.elements.namedItem('planeDatumId').value } : {}),
-        };
-        candidate = sketchId
-          ? v5RuntimeTools.updateStudioV5AdvancedSketch(candidate, sketchId, patch)
-          : command === 'profile'
-            ? v5RuntimeTools.createStudioV5ProfileSketch(candidate, { id: 'sketch-profile-' + newId(), ...patch })
-            : v5RuntimeTools.createStudioV5PathSketch(candidate, { id: 'sketch-path-' + newId(), ...patch });
-      } else if (command === 'loft' || command === 'sweep') {
-        const patch = advancedFeatureFromForm(form, command);
-        candidate = featureId
-          ? v5RuntimeTools.updateStudioV5AdvancedFeature(candidate, featureId, patch)
-          : command === 'loft'
-            ? v5RuntimeTools.createStudioV5LoftFeature(candidate, { id: 'feature-loft-' + newId(), ...patch, bodyName: patch.name })
-            : v5RuntimeTools.createStudioV5SweepFeature(candidate, { id: 'feature-sweep-' + newId(), ...patch, bodyName: patch.name });
-      } else if (command === 'revolve-advanced') {
-        const patch = {
-          name: form.elements.namedItem('name').value.trim(), profileSketchId: form.elements.namedItem('profileSketchId').value,
-          axisDatumId: form.elements.namedItem('axisDatumId').value, angle: formNumber(form, 'angle'),
-          startAngle: formNumber(form, 'startAngle'), symmetric: form.elements.namedItem('symmetric').checked,
-        };
-        candidate = featureId
-          ? v5RuntimeTools.updateStudioV5AdvancedFeature(candidate, featureId, patch)
-          : v5RuntimeTools.createStudioV5RevolveFeature(candidate, { id: 'feature-revolve-' + newId(), ...patch, bodyName: patch.name });
-      } else if (command === 'draft' || command === 'thicken' || command === 'variable-fillet' || command === 'face-fillet') {
-        const patch = advancedModifierFromForm(form, command);
-        candidate = featureId
-          ? v5RuntimeTools.updateStudioV5AdvancedFeature(candidate, featureId, patch)
-          : command === 'draft'
-            ? v5RuntimeTools.createStudioV5DraftFeature(candidate, { id: 'feature-draft-' + newId(), ...patch })
-            : command === 'thicken'
-              ? v5RuntimeTools.createStudioV5ThickenFeature(candidate, { id: 'feature-thicken-' + newId(), ...patch })
-              : command === 'face-fillet'
-                ? v5RuntimeTools.createStudioV5FaceFilletFeature(candidate, { id: 'feature-face-fillet-' + newId(), ...patch })
-                : v5RuntimeTools.createStudioV5VariableFilletFeature(candidate, { id: 'feature-variable-fillet-' + newId(), ...patch });
-      } else if (command === 'ellipse') {
-        const previous = featureId ? v5RuntimeTools.studioV5RootPart(candidate).features.find(feature => feature.id === featureId) : null;
-        if (previous && !isEllipseFeature(previous)) throw new Error('The selected feature is no longer an ellipse.');
-        const name = form.elements.namedItem('name').value.trim();
-        const height = form.elements.namedItem('height').value.trim();
-        const value = key => form.elements.namedItem(key).value.trim();
-        for (const key of ['x', 'y', 'z', 'rx', 'ry', 'rotation', 'height']) {
-          if (!Number.isFinite(N(value(key))) || (['rx', 'ry', 'height'].includes(key) && N(value(key)) <= 0)) throw new Error(key + ' must be ' + (['rx', 'ry', 'height'].includes(key) ? 'a positive number or formula.' : 'a finite number or formula.'));
-        }
-        const cut = previous ? previous.type === 'cut' : value('ellipseOperation') === 'cut';
-        const shape = { ...(previous?.sketch?.shapes?.[0] || {}), kind: 'ellipse', x: value('x'), y: value('y'), rx: value('rx'), ry: value('ry'), rotation: value('rotation') };
-        const sketch = { z: value('z'), shapes: [shape] }, plane = value('plane');
-        const through = cut && form.elements.namedItem('through').checked;
-        const pattern = profilePatternFromForm(form);
-        const operation = previous
-          ? { kind: 'feature.update', input: { featureId, patch: { name, h: height, sketch, plane: { kind: 'base', plane }, through, pattern } } }
-          : { kind: cut ? 'feature.cut' : 'feature.extrude', input: {
-            id: 'ellipse-' + newId(), name, height, plane, sketch, ...(pattern ? { pattern } : {}), ...(cut ? { through } : {}),
-            resultPolicy: cut ? { kind: 'subtract', targetBodyIds: [value('targetBodyId')], keepTools: false } : { kind: 'new-body', bodyName: name },
-          } };
-        candidate = agentTools.applyCadTransaction(candidate, { transactionId: 'human-ellipse-' + newId(), expectedRevision: 0, atomic: true, label: name, operations: [operation] }).project;
-      } else if (command === 'constrained-extrude' || command === 'constrained-cut') {
-        const cut = command === 'constrained-cut';
-        const name = form.elements.namedItem('name').value.trim();
-        const height = form.elements.namedItem('height').value.trim();
-        if (!Number.isFinite(N(height)) || N(height) <= 0) throw new Error('Depth must be a positive length or a valid formula.');
-        const pattern = profilePatternFromForm(form);
-        candidate = agentTools.applyCadTransaction(candidate, {
-          transactionId: 'human-linked-solid-' + newId(), expectedRevision: 0, atomic: true,
-          label: name, operations: [{ kind: cut ? 'feature.cut' : 'feature.extrude', input: {
-            id: 'linked-' + (cut ? 'cut-' : 'extrude-') + newId(), name,
-            sketchId: form.elements.namedItem('sketchId').value, height, ...(pattern ? { pattern } : {}),
-            ...(cut ? { resultPolicy: { kind: 'subtract', targetBodyIds: [form.elements.namedItem('targetBodyId').value], keepTools: false }, through: form.elements.namedItem('through').checked }
-              : { resultPolicy: { kind: 'new-body', bodyName: name } }),
-          } }],
-        }).project;
-      } else if (command === 'split') {
-        candidate = v5RuntimeTools.createStudioV5BooleanSplit(candidate, {
-          id: 'split-' + newId(), name: form.elements.namedItem('name').value.trim(),
-          targetBodyId: form.elements.namedItem('targetBodyId').value, toolBodyId: form.elements.namedItem('toolBodyId').value,
-          keepOriginal: form.elements.namedItem('keepOriginal').checked, keepTools: form.elements.namedItem('keepTools').checked,
-        });
-      } else if (command === 'pattern') {
-        const patch = bodyPatternFromForm(form);
-        candidate = patternId
-          ? v5RuntimeTools.updateStudioV5BodyPattern(candidate, patternId, patch)
-          : v5RuntimeTools.createStudioV5BodyPattern(candidate, { id: 'pattern-' + newId(), ...patch });
-      } else {
-        const transform = transformFromForm(form, command);
-        if (featureId) candidate = v5RuntimeTools.updateStudioV5TransformFeature(candidate, featureId, { transform });
-        else for (const targetId of JSON.parse(v5Fields.querySelector('[data-move-ids]')?.dataset.moveIds || 'null') || [bodyId]) {
-          candidate = v5RuntimeTools.createStudioV5TransformFeature(candidate, {
-            id: 'transform-' + newId(), bodyId: targetId, mode: command, transform,
-            copy: command === 'copy',
-            ...(command === 'mirror' ? { moveOriginal: form.elements.namedItem('moveOriginal').checked } : {}),
-          });
-        }
-      }
+      } else candidate = partFormCandidate(form);
+      const version = v5Dialog.dataset.version;
+      const fields = JSON.stringify([...new FormData(form)]);
       const validation = await kernelCall('validate-v5', documentRevision, { document: candidate });
+      if (!v5Dialog.open || v5Dialog.dataset.version !== version || fields !== JSON.stringify([...new FormData(form)])) return;
       const currentHash = v5RuntimeTools.studioV5CanonicalHash(doc);
       if (documentRevision !== sourceRevision || currentHash !== sourceHash) throw new Error('The project changed during preview. Reopen the command on the current revision.');
-      if (validation.errors?.length) throw new Error(validation.errors[0].message);
+      if (validation.errors?.length) throw new Error(failureText(validation.errors[0]));
       const subject = command === 'ellipse' ? 'ellipse feature' : command.startsWith('constrained-') ? 'linked sketch feature' : command.startsWith('assembly-') ? command.slice('assembly-'.length).replace('-', ' ')
         : command.startsWith('inspection-') ? command.slice('inspection-'.length).replace('-', ' ')
         : command === 'plane' ? 'construction plane' : command === 'coordinate-system' ? 'coordinate system' : command === 'curve-point' ? 'point on curve' : command === 'reference-curve' ? 'reference curve' : command === 'profile' || command === 'path' ? command + ' sketch' : command === 'loft' || command === 'sweep' || command === 'revolve-advanced' || command === 'draft' || command === 'thicken' || command === 'variable-fillet' || command === 'face-fillet' ? command + ' feature' : command === 'pattern' ? 'body pattern' : command === 'split' ? 'Boolean Split' : command + ' transform';
@@ -14560,9 +14934,7 @@
     $('bw-direct-edit-apply').textContent = feature ? 'Update direct edit' : 'Apply direct edit';
     if (v5Dialog?.open) closeV5Command();
     directEditDialog.classList.add('with-gizmo');
-    if (operation === 'push-pull' && typeof directEditDialog.show === 'function') directEditDialog.show();
-    else if (typeof directEditDialog.showModal === 'function') directEditDialog.showModal();
-    else directEditDialog.setAttribute('open', '');
+    showModelPanel(directEditDialog);
     if (operation === 'push-pull') {
       if (!beginDirectPushPullPreview(feature)) {
         directEditError.textContent = 'The numeric signed-distance control remains available while the selected planar face is rebuilding.';
@@ -14572,6 +14944,7 @@
   }
 
   function closeDirectEdit() {
+    modelPreview.clear(directEditDialog);
     if (!directEditDialog) return;
     directEditGuides.splice(0).forEach(dropHighlight);
     requestSceneRender();
@@ -14694,7 +15067,7 @@
           v5RuntimeTools.studioV5CanonicalHash(doc) !== sourceHash) {
         throw new Error('The part changed during direct-edit validation. Reopen the command on the current revision.');
       }
-      if (validation.errors?.length) throw new Error(validation.errors[0].message);
+      if (validation.errors?.length) throw new Error(failureText(validation.errors[0]));
       commit((featureId ? 'Edit ' : 'Create ') + DIRECT_EDIT_LABELS[operation], () => candidate);
       closeDirectEdit();
     } catch (error) {
@@ -14731,6 +15104,7 @@
     const sourceHash = v5RuntimeTools.studioV5CanonicalHash(doc);
     const current = () => revision === documentRevision && sourceHash === v5RuntimeTools.studioV5CanonicalHash(doc);
     openTravelInspection({
+      showPanel: showModelPanel,
       assembly, bodies: lastBodyResults, selectedOccurrenceId, selectedBodies: inspectionResultsForSelection(),
       applyPose(placements) {
         if (!current()) throw new Error('專案已變更，請重新檢查行程。 / Project changed. Check travel again.');
@@ -14771,7 +15145,7 @@
     if (!response.inspection) throw new Error(response.errors?.[0]?.message || 'No inspection result was produced.');
     lastInspection = { ...response.inspection, errors: response.errors || [] };
     renderContext();
-    if (response.errors?.length) throw new Error(response.errors[0].message);
+    if (response.errors?.length) throw new Error(failureText(response.errors[0]));
     return lastInspection;
   }
 
@@ -14984,7 +15358,7 @@
         }];
         lastKernelWarnings = [];
         if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics();
-        say('The CAD kernel failed: ' + String(error?.message || error), true);
+        say(booleanText(rebuildMessage(lastKernelErrors[0]), 'The CAD kernel failed: ' + String(error?.message || error)), true);
         if (mode.kind === 'rebuilding') setMode({ kind: 'idle' });
       }
       if (strict) {
@@ -15082,7 +15456,7 @@
       }
     } catch (error) {
       projectionError = error;
-      say('Display meshing failed.', false);
+      say(booleanText('無法產生顯示網格，請重新載入模型。', 'Display meshing failed.'), false);
     }
     const canReusePreRenderedAssemblyTree = options.treePreRendered === true
       && v5RuntimeTools.isStudioV5Project(doc)
@@ -15096,12 +15470,13 @@
     if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics();
     const failed = (response.errors || [])[0];
     const errEl = $('bw-cmd-err');
-    if (errEl) errEl.textContent = failed ? (OP_LABEL[failed.featureType] || 'Body') + ' failed: ' + failed.message : '';
+    if (errEl) errEl.textContent = rebuildMessage(failed);
     if (mode.kind === 'idle' || mode.kind === 'rebuilding') setMode({ kind: 'idle' });
-    if (failed) say((OP_LABEL[failed.featureType] || 'Body') + ' failed: ' + failed.message);
+    if (mode.kind === 'idle' && doc.rootDocument.kind === 'part' && v5RuntimeTools.studioV5RootPart(doc).sketches.some(s => s.extensions?.datumleafProfile)) updateV6SelectionVisuals();
+    if (failed) say(rebuildMessage(failed));
     else if ((response.warnings || []).length) {
       const notice = response.warnings[0];
-      say('⚠ ' + (OP_LABEL[notice.featureType] || 'Pattern') + ': ' + notice.message);
+      say('⚠ ' + booleanText(failureText(notice), (OP_LABEL[notice.featureType] || 'Pattern') + ': ' + notice.message));
     }
     if (strict && failed) {
       throw new agentTools.CadAgentError('KERNEL_SETTLEMENT_FAILED', failed.message || 'The exact CAD kernel rebuild reported invalid geometry.', {
@@ -15899,7 +16274,21 @@
     }
   }
 
+  let hoverOverlay = null, hoverKey = null, hoverFrame = 0;
+  function clearPreselection() {
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = 0;
+    if (!hoverOverlay) return;
+    hoverOverlay.parent?.remove(hoverOverlay);
+    hoverOverlay.geometry.dispose();
+    hoverOverlay.material.dispose();
+    hoverOverlay = null;
+    hoverKey = null;
+    requestSceneRender();
+  }
+
   function clearV6SelectionOverlays() {
+    clearPreselection();
     for (const object of v6SelectionOverlayObjects) {
       object.parent?.remove(object);
       object.geometry?.dispose?.();
@@ -15913,9 +16302,113 @@
     return result ? activeSectionPlanes(result).planes : [];
   }
 
+  function selectionOverlay(match, color, opacity) {
+    const runtimeBodyId = v6TopologyRuntimeBodyId(match);
+    if (match.topologySignature.kind === 'face') {
+      const range = rangeForFace(runtimeBodyId, match._faceId);
+      const overlay = buildFaceHighlight(range, color, opacity);
+      if (overlay && range?.mesh) {
+        overlay.material.clippingPlanes = v6SelectionClippingPlanes(runtimeBodyId);
+        overlay.matrix.copy(range.mesh.matrix);
+        overlay.matrixAutoUpdate = false;
+        overlay.userData.v6SelectionKind = 'face';
+        return overlay;
+      }
+    } else if (match.topologySignature.kind === 'edge' && match._line && match._entry) {
+      const source = match._line.geometry?.getAttribute?.('position');
+      if (!source) return null;
+      const positions = [];
+      for (let index = match._entry.start; index < match._entry.start + match._entry.count; index++) {
+        positions.push(source.getX(index), source.getY(index), source.getZ(index));
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const material = new THREE.LineBasicMaterial({
+        color: color,
+        linewidth: 2,
+        clippingPlanes: v6SelectionClippingPlanes(runtimeBodyId),
+      });
+      const overlay = new THREE.LineSegments(geometry, material);
+      overlay.matrix.copy(match._line.matrix);
+      overlay.matrixAutoUpdate = false;
+      overlay.renderOrder = 5;
+      overlay.userData.v6SelectionKind = 'edge';
+      partGroup.add(overlay);
+      return overlay;
+    } else if (match.topologySignature.kind === 'vertex' && match._point) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(match._point, 3));
+      const material = new THREE.PointsMaterial({
+        color: color,
+        size: 11,
+        sizeAttenuation: false,
+        clippingPlanes: v6SelectionClippingPlanes(runtimeBodyId),
+      });
+      const overlay = new THREE.Points(geometry, material);
+      const owner = bodyMeshes.get(runtimeBodyId);
+      if (owner) overlay.matrix.copy(owner.matrix);
+      overlay.matrixAutoUpdate = false;
+      overlay.renderOrder = 6;
+      overlay.userData.v6SelectionKind = 'vertex';
+      partGroup.add(overlay);
+      return overlay;
+    }
+    return null;
+  }
+
   function updateV6SelectionVisuals() {
     clearV6SelectionOverlays();
-    const selectedTopology = currentV6Selections().filter((entry) => entry.owner);
+    if (mode.kind === 'idle' && doc.rootDocument?.kind === 'part') {
+      const part = v5RuntimeTools.studioV5RootPart(doc);
+      const held = currentV6Selections().filter(ref => ref.kind === 'sketch').map(ref => ref.id);
+      for (const sketch of part.sketches) {
+        const data = sketch.extensions?.datumleafProfile;
+        if (!data || (!held.includes(sketch.id) && part.features.some(feature => planarSourceId(feature) === sketch.id))) continue;
+        const owner = sketch.support && bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(sketch.support.ownerId));
+        const live = owner && [...displayFaces(owner).planarFaces.values()].find(face => topologyNameOf(face) === data.onFace?.name);
+        const frame = live?.frame || data.frame;
+        const positions = [];
+        const point = p => {
+          const [x,y] = p.map(N);
+          if (!frame) return [x,y,N(data.z || 0)];
+          return frame.origin.map((n,i) => n + frame.x[i] * x + frame.y[i] * y);
+        };
+        for (const entity of sketch.entities) {
+          if (entity.kind === 'line') positions.push(...point(entity.a), ...point(entity.b));
+          if (entity.kind === 'circle') {
+            const [cx,cy] = entity.center.map(N);
+            const radius = N(entity.radius);
+            const at = i => point([cx + radius*Math.cos(i*Math.PI/40), cy + radius*Math.sin(i*Math.PI/40)]);
+            for (let i=0; i<80; i++) positions.push(...at(i), ...at(i+1));
+          }
+        }
+        if (!positions.length) continue;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        const overlay = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: held.includes(sketch.id) ? 0x26f6be : 0x65b6ff, depthTest:false, depthWrite:false }));
+        if (owner) { overlay.matrix.copy(owner.matrix); overlay.matrixAutoUpdate = false; }
+        overlay.renderOrder = 12;
+        partGroup.add(overlay);
+        v6SelectionOverlayObjects.push(overlay);
+      }
+    }
+    if (selectedFeatureId && mode.kind === 'idle' && doc.rootDocument.kind === 'part') {
+      const prefix = 'F' + selectedFeatureId + ':';
+      for (const [bodyId, mesh] of bodyMeshes) {
+        if (!mesh.visible) continue;
+        for (const face of mesh.userData.topologyFaces || []) {
+          if (!face.name?.startsWith(prefix)) continue;
+          const range = rangeForFace(bodyId, face.faceId);
+          if (!range) continue;
+          const overlay = buildFaceHighlight(range, 0x36e3bd, 0.64);
+          overlay.matrix.copy(mesh.matrix);
+          overlay.matrixAutoUpdate = false;
+          overlay.material.clippingPlanes = v6SelectionClippingPlanes(bodyId);
+          v6SelectionOverlayObjects.push(overlay);
+        }
+      }
+    }
+    const selectedTopology = mode.kind === 'idle' ? currentV6Selections().filter((entry) => entry.owner) : [];
     if (!selectedTopology.length) {
       requestSceneRender();
       return;
@@ -15924,56 +16417,8 @@
     for (const ref of selectedTopology) {
       const match = topology.find((entry) => v6TopologySelectionMatches(entry, ref));
       if (!match) continue;
-      const runtimeBodyId = v6TopologyRuntimeBodyId(match);
-      if (match.topologySignature.kind === 'face') {
-        const range = rangeForFace(runtimeBodyId, match._faceId);
-        const overlay = buildFaceHighlight(range, 0x2ea8ff, 0.62);
-        if (overlay && range?.mesh) {
-          overlay.material.clippingPlanes = v6SelectionClippingPlanes(runtimeBodyId);
-          overlay.matrix.copy(range.mesh.matrix);
-          overlay.matrixAutoUpdate = false;
-          overlay.userData.v6SelectionKind = 'face';
-          v6SelectionOverlayObjects.push(overlay);
-        }
-      } else if (match.topologySignature.kind === 'edge' && match._line && match._entry) {
-        const source = match._line.geometry?.getAttribute?.('position');
-        if (!source) continue;
-        const positions = [];
-        for (let index = match._entry.start; index < match._entry.start + match._entry.count; index++) {
-          positions.push(source.getX(index), source.getY(index), source.getZ(index));
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        const material = new THREE.LineBasicMaterial({
-          color: 0x2ea8ff,
-          linewidth: 2,
-          clippingPlanes: v6SelectionClippingPlanes(runtimeBodyId),
-        });
-        const overlay = new THREE.LineSegments(geometry, material);
-        overlay.matrix.copy(match._line.matrix);
-        overlay.matrixAutoUpdate = false;
-        overlay.renderOrder = 5;
-        overlay.userData.v6SelectionKind = 'edge';
-        partGroup.add(overlay);
-        v6SelectionOverlayObjects.push(overlay);
-      } else if (match.topologySignature.kind === 'vertex' && match._point) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(match._point, 3));
-        const material = new THREE.PointsMaterial({
-          color: 0x2ea8ff,
-          size: 9,
-          sizeAttenuation: false,
-          clippingPlanes: v6SelectionClippingPlanes(runtimeBodyId),
-        });
-        const overlay = new THREE.Points(geometry, material);
-        const owner = bodyMeshes.get(runtimeBodyId);
-        if (owner) overlay.matrix.copy(owner.matrix);
-        overlay.matrixAutoUpdate = false;
-        overlay.renderOrder = 6;
-        overlay.userData.v6SelectionKind = 'vertex';
-        partGroup.add(overlay);
-        v6SelectionOverlayObjects.push(overlay);
-      }
+      const overlay = selectionOverlay(match, 0x2ea8ff, 0.62);
+      if (overlay) v6SelectionOverlayObjects.push(overlay);
     }
     requestSceneRender();
   }
@@ -16082,6 +16527,7 @@
       cosmeticLinesByBody.set(line.userData.bodyId, lines);
     }
     const semanticBodyIds = v6SelectedBodyIds();
+    const subshapeSelection = v6SemanticSelection.some(ref => ref.owner);
     const resultsByBody = new Map(lastBodyResults.map(entry => [entry.bodyId, entry]));
     const appearanceContext = {
       exploded: activeV6ExplodedTransforms(),
@@ -16110,7 +16556,7 @@
           (!isolatedBodyId || isolatedBodyId === bodyId || (instance && isolatedBodyId === source.id)));
       mesh.visible = shown;
       const appearance = syncInspectionDisplay(bodyId, mesh, result, editContextRole, appearanceContext);
-      const selected = bodyId === selectedBodyId || (selectedContextBodyId != null && selectedContextBodyId === selectedBodyId) || occurrenceSelected || semanticBodyIds.has(bodyId) || (selectedContextBodyId && semanticBodyIds.has(selectedContextBodyId));
+      const selected = !subshapeSelection && (bodyId === selectedBodyId || (selectedContextBodyId != null && selectedContextBodyId === selectedBodyId) || occurrenceSelected || semanticBodyIds.has(bodyId) || (selectedContextBodyId && semanticBodyIds.has(selectedContextBodyId)));
       mesh.userData.unselectedColor = bodyBuildErrors.has(bodyId) ? 0xc47168 : appearance?.baseColor || 0xa7b8c9;
       tintBody(mesh, selected);
       const line = linesByBody.get(bodyId);
@@ -16687,7 +17133,7 @@
     if (!sketchReusePart()) return say('Sketch reuse is available in a part document.');
     if (sketchReuseError) sketchReuseError.textContent = '';
     renderSketchReuseDialog({ sketchId, sync: 'all', resetMembers: true });
-    if (!sketchReuseDialog.open) sketchReuseDialog.showModal();
+    if (!sketchReuseDialog.open) showModelPanel(sketchReuseDialog);
   }
 
   function commitSketchReuse(label, operation, selection = {}) {
@@ -16762,9 +17208,9 @@
       return;
     }
     const part = v5RuntimeTools.studioV5RootPart(doc);
-    const sketches = part.sketches.filter((sketch) => ['profile', 'path', SKETCH_REUSE_ROLE].includes(sketch.extensions?.studioRole));
+    const sketches = part.sketches.filter((sketch) => sketch.extensions?.datumleafProfile || ['profile', 'path', SKETCH_REUSE_ROLE].includes(sketch.extensions?.studioRole));
     const definitions = part.sketchBlockDefinitions || [];
-    const inline = part.features.filter(feature => ['extrude', 'cut', 'revolve'].includes(feature.type) && feature.sketch?.shapes?.length && !feature.extensions?.holeWizard);
+    const inline = part.features.filter(feature => ['extrude', 'cut', 'revolve'].includes(feature.type) && feature.sketch?.shapes?.length && !feature.extensions?.holeWizard && !planarSourceId(feature));
     const count = sketches.length + inline.length;
     if (summary) summary.textContent = count + ' sketch' + (count === 1 ? '' : 'es') + (definitions.length ? ' · ' + definitions.length + ' block' + (definitions.length === 1 ? '' : 's') : '');
     for (const feature of inline) {
@@ -16791,7 +17237,7 @@
       const instances = sketch.constrained?.blockInstances || [];
       const relations = sketch.constrained?.relations || [];
       const source = derived ? part.sketches.find((entry) => entry.id === derived.sourceSketchId) : null;
-      const state = external ? 'external holes · linked read-only · ' + external.source.partId + ' / ' + external.source.featureId : role === SKETCH_REUSE_ROLE
+      const state = sketch.extensions?.datumleafProfile ? (sketch.support ? '面上草圖' : '基準面草圖') : external ? 'external holes · linked read-only · ' + external.source.partId + ' / ' + external.source.featureId : role === SKETCH_REUSE_ROLE
         ? (derived
           ? 'derived · linked read-only · ' + (source?.name || derived.sourceSketchId)
           : 'constrained 2D · ' + instances.length + ' block instance' + (instances.length === 1 ? '' : 's')
@@ -16838,7 +17284,7 @@
         hidden: pattern.visible === false, failed: buildErrors.has(pattern.id), count: generated.length + 1, label: pattern.name,
       });
       select.innerHTML = '<span>' + pattern.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</span><small>' +
-        (buildErrors.has(pattern.id) ? 'FAILED · Repair references' : pattern.kind + ' · ' + (pattern.outputMode === 'union' ? 'fused solid' : (generated.length + 1) + ' active instances')) + '</small>';
+        (buildErrors.has(pattern.id) ? booleanText('失敗 · 請修復參照', 'FAILED · Repair references') : pattern.kind + ' · ' + (pattern.outputMode === 'union' ? 'fused solid' : (generated.length + 1) + ' active instances')) + '</small>';
       const visibility = document.createElement('button');
       visibility.type = 'button'; visibility.dataset.patternAction = 'visibility'; visibility.textContent = pattern.visible === false ? '○' : '●'; visibility.title = pattern.visible === false ? 'Show pattern' : 'Hide pattern';
       const remove = document.createElement('button');
@@ -17267,7 +17713,7 @@
       detail.textContent = body.suppressed
         ? 'SUPPRESSED'
         : bodyBuildErrors.has(body.id)
-          ? 'FAILED · last valid shown'
+          ? booleanText('重建失敗', 'FAILED · last valid shown')
           : result?.geometry
             ? result.geometry.kind === 'surface'
               ? '曲面 · ' + formatStudioQuantity(result.geometry.surfaceArea, 'mm²', doc)
@@ -17321,6 +17767,8 @@
 
   function selectBody(bodyId, { deferRefresh = false } = {}) {
     if (!v6ApplyingSemanticAction) v6SemanticSelection = [];
+    selectedSketchId = null;
+    selectedDatumId = null;
     pulseInteractiveResolution();
     const result = lastBodyResults.find((entry) => entry.bodyId === bodyId);
     const contextBodyId = result
@@ -17444,7 +17892,10 @@
     const body = part.bodies.find((entry) => entry.id === bodyId);
     if (!body) return;
     const action = control.dataset.bodyAction;
-    if (action === 'select') return selectBody(body.id === selectedBodyId ? null : body.id);
+    if (action === 'select') {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return toggleTreeSelection({ kind: 'body', id: body.id });
+      return selectBody(body.id === selectedBodyId && !v6SemanticSelection.length ? null : body.id);
+    }
     if (action === 'isolate') {
       isolatedBodyId = isolatedBodyId === body.id ? null : body.id;
       renderBodies();
@@ -17494,10 +17945,17 @@
     const row = event.target.closest('[data-sketch-id]');
     const action = event.target.closest('[data-sketch-action]')?.dataset.sketchAction;
     if (!row || !action || !v5RuntimeTools.isStudioV5Project(doc)) return;
+    if (action === 'select') {
+      const ref = { kind: 'sketch', id: row.dataset.sketchId };
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return toggleTreeSelection(ref);
+      return setV6SemanticSelection([ref]);
+    }
+    v6SemanticSelection = [];
     selectedSketchId = row.dataset.sketchId;
     selectedDatumId = null; selectedBodyId = null; selectedFeatureId = null;
     if (action === 'edit') {
       const sketch = v5RuntimeTools.studioV5RootPart(doc).sketches.find((entry) => entry.id === selectedSketchId);
+      if (sketch?.extensions?.datumleafProfile) return startOperation(() => openPlanarSketch(sketch));
       if (sketch?.extensions?.referenceCurve) openV5Command('reference-curve', null, null, sketch.id);
       else if (sketch?.extensions?.studioRole === 'profile' || sketch?.extensions?.studioRole === 'path') openV5Command(sketch.extensions.studioRole, null, null, sketch.id);
       else if (sketch?.extensions?.studioRole === SKETCH_REUSE_ROLE) openSketchReuseDialog(sketch.id);
@@ -17766,7 +18224,7 @@
       if (documentRevision !== sourceRevision || v5RuntimeTools.studioV5CanonicalHash(doc) !== sourceHash) {
         throw new Error('The project changed while exact pattern bodies were being materialized. Run the command again.');
       }
-      if (response.errors?.length) throw new Error(response.errors[0].message);
+      if (response.errors?.length) throw new Error(failureText(response.errors[0]));
       const next = v5RuntimeTools.materializeStudioV5PatternOccurrences(doc, pattern.id, response.records, { dissolve });
       commit(dissolve ? 'Dissolve ' + pattern.name : 'Make pattern occurrence independent', () => next);
       const bodyId = response.records.at(-1)?.body?.id;
@@ -18005,6 +18463,14 @@
     }
   });
 
+  featureTimeline = mountFeatureTimeline({
+    THREE, scene, partGroup, canvas: renderer.domElement, invalidate: requestSceneRender, notify: say, failureText,
+    ready: () => mode.kind === 'idle' && !v5Dialog.open && !v6VisiblePreview && !lightweightProject
+      && latestAppliedRevision === documentRevision && !assemblyEditContextTools.studioAssemblyEditContext(doc),
+    fetchFrame: step => kernelCall('feature-history', documentRevision, { selection: { step } }),
+    select: id => selectFeature(id, true),
+  });
+
   function renderV6RevisionHistory() {
     const list = $('bw-v6-revision-history');
     if (!list) return;
@@ -18061,6 +18527,7 @@
     const directEditMark = { 'push-pull': 'PP', 'offset-face':'OF', 'change-radius': 'R', 'replace-face': 'RF', 'delete-face': 'DF' };
     const treatmentMark = { 'trim-extend': 'TE', corner: 'CT', gusset: 'GU', 'end-cap': 'EC' };
     const historyPart = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'part' ? v5RuntimeTools.studioV5RootPart(doc) : null;
+    featureTimeline.reset(historyPart, selectedFeatureId);
     const rollbackFeatureId = historyPart?.metadata?.rollbackFeatureId || null;
     const rollbackIndex = rollbackFeatureId ? partFeatures().findIndex((feature) => feature.id === rollbackFeatureId) : -1;
     partFeatures().forEach((f, i) => {
@@ -18152,8 +18619,10 @@
       if (weldBead || f.type === 'direct-edit' || f.type === 'thread') {
         li.querySelector('.hi-n').textContent = (i + 1) + '. ' + (f.name || featureLabel);
       }
+      featureTimeline.addRow(li, f, featureLabel, dims);
       list.appendChild(li);
     });
+    featureTimeline.finish();
     $('bw-hist-empty').hidden = partFeatures().length > 0;
     const st = $('bw-status-feat');
     if (st) {
@@ -18300,7 +18769,7 @@
       const result = commitHumanOperations(label, operations);
       if (!result?.blocked) return;
     } catch (error) {
-      say('參數未變更，請檢查引用的尺寸與公式。' + error.message, true);
+      say('參數未變更，請檢查引用的尺寸與公式。' + failureText(error), true);
     }
     if (input) {
       input.value = previous;
@@ -19657,7 +20126,7 @@
       openFeed(doc,next=>{
         assertLiveKernelDocumentTarget(target);
         commit(document.documentElement.lang==='en'?'Synchronized feed':'同步進給',next);
-      });
+      }, showModelPanel);
     } catch (error) { say(error.message,true); }
   });
 
@@ -21228,7 +21697,11 @@
   const sketch = (() => {
     const wrap = $('bw-sketch');
     const canvas = $('bw-sketch-canvas');
-    const ctx = canvas.getContext('2d');
+    const planeView = createSketchPlane(THREE, stage, canvas, () => camera, () => orbit, draw2d, requestSceneRender);
+    const paper = planeView.paper;
+    const ctx = paper.getContext('2d');
+    const topBar = wrap.querySelector('.sk-top');
+    const bottomBar = wrap.querySelector('.sk-bottom');
     const pressPull = $('bw-presspull');
     const operationControls = wrap.querySelector('.sk-op');
     wrap.addEventListener('input', captureV6HumanCommandInput);
@@ -21243,6 +21716,51 @@
     let view = { cx: 0, cy: 0, pxPerMm: 6 };
     let selShape = null;
     let refOutline = [];
+    let supportFrame = null;
+    let sketchCamera = null;
+    let sketchOnly = false, savedId = null, sketchPlacement = null;
+    let editingRevision = -1;
+    function basisFor(f) {
+      const z = NS(f.sketch?.z, 0);
+      if (f.type === 'revolve') return { origin: [0,0,0], x: [1,0,0], y: [0,0,1], z: [0,-1,0] };
+      if (f.plane?.plane === 'YZ') return { origin: [z,0,0], x: [0,1,0], y: [0,0,1], z: [1,0,0] };
+      if (f.plane?.plane === 'ZX') return { origin: [0,z,0], x: [0,0,1], y: [1,0,0], z: [0,1,0] };
+      return { origin: [0,0,z], x: [1,0,0], y: [0,1,0], z: [0,0,1] };
+    }
+    function normalView() {
+      if (!feature) return;
+      const { center, normal, up, radius } = planeView.normalView();
+      const damped = orbit.enableDamping;
+      orbit.enableDamping = false;
+      orbit.update();
+      orbit.enableDamping = damped;
+      camera.up.copy(up);
+      camera.position.copy(center).addScaledVector(normal, Math.max(radius * 3, 10));
+      adoptViewportCamera(camera, center);
+      frameViewportCamera(center, radius, normal);
+      syncViewPressed(null);
+      planeView.update();
+      drawDimensionHandles();
+    }
+    function updateView() {
+      if (!feature) return;
+      if (!wrap.hidden) {
+        planeView.update();
+        drawDimensionHandles();
+      }
+      if (!pressPull.hidden) updateGrip();
+    }
+    $('dl-normal').onclick = normalView;
+    function attachPlane() {
+      setOrbitSurface(canvas, tool === 'pan' ? THREE.MOUSE.PAN : null);
+      orbit.enabled = true;
+      planeView.update();
+      requestSceneRender();
+    }
+    function detachPlane() {
+      setOrbitSurface(renderer.domElement, THREE.MOUSE.ROTATE);
+      orbit.enabled = true;
+    }
     let previewGroup = null;
     let previewCamera = null;
     let pullDrag = null;
@@ -21392,13 +21910,13 @@
       syncShapePanel();
       return true;
     }
-    function projectReferenceOutline() {
+    function projectReferenceOutline(polylines = refOutline) {
       if (!feature) return;
       if (!isConstrained() && feature.sketch.shapes.length > 0) {
         say('Project works with constrained sketches — this sketch uses free shapes.');
         return;
       }
-      if (!refOutline.length) {
+      if (!polylines.length) {
         say('Nothing to project — this sketch is not on a body face.');
         return;
       }
@@ -21409,7 +21927,7 @@
           return;
         }
         const prefix = 'proj' + (existing ? existing.entities.length : 0);
-        const recipe = inferModule.projectOutline({ polylines: refOutline, idPrefix: prefix });
+        const recipe = inferModule.projectOutline({ polylines, idPrefix: prefix });
         if (!recipe) {
           say('Nothing to project on this face.');
           return;
@@ -21714,7 +22232,7 @@
       } else {
         const first = (solvedConstrained.diagnostics || [])[0];
         pill.className = 'sk-dof is-conflict';
-        pill.textContent = 'Conflict' + (first?.constraintId ? ': ' + first.constraintId : first?.constraintKind ? ': ' + first.constraintKind : '');
+        pill.textContent = booleanText('約束衝突', 'Conflict') + (first?.constraintId ? ': ' + first.constraintId : first?.constraintKind ? ': ' + first.constraintKind : '');
       }
     }
 
@@ -21740,6 +22258,8 @@
       JSON.stringify([
         $('bw-sk-op-h').value,
         $('bw-sk-through').checked,
+        $('dl-reverse').checked,
+        $('dl-angle').value,
         $('bw-sk-tip').value,
         $('bw-sk-tip-value').value,
         $('bw-sk-pat').value,
@@ -21768,10 +22288,38 @@
       liveReusableContextResolved = false;
       openedJson = JSON.stringify(feature);
       refOutline = opts?.refOutline || [];
+      supportFrame = opts?.supportFrame || null;
+      editingRevision = documentRevision;
+      $('dl-preview-message').textContent = '';
+      sketchOnly = Boolean(opts?.sketchOnly);
+      savedId = opts?.savedId || planarSourceId(f) || null;
+      const bodyId = f.inputRefs?.find(ref => ref.semanticPath?.role === 'support-face')?.ownerId || (f.onFace ? f.resultPolicy?.targetBodyIds?.[0] : null);
+      const supportMesh = bodyId && bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(bodyId));
+      sketchPlacement = supportMesh?.matrix.clone() || null;
+      if (f.onFace && !supportFrame && supportMesh) {
+        const original = [...displayFaces(supportMesh).planarFaces.values()].find(face => topologyNameOf(face) === topologyNameOf(f.onFace));
+        supportFrame = original?.frame || f.extensions?.sketchFrame || v5RuntimeTools.studioV5RootPart(doc).sketches.find(item => item.id === savedId)?.extensions?.datumleafProfile?.frame || null;
+        if (original?.outline) refOutline = deepCopy(original.outline);
+      }
+      if (f.onFace && !supportFrame) {
+        feature = null;
+        return say('無法定位原草圖平面。請回溯至支撐面仍存在的步驟後再編輯。', true);
+      }
+      sketchCamera = cameraTools.studioCameraState(camera, orbit.target);
+      dock.place(topBar, bottomBar);
+      clearV6SelectionOverlays();
+      $('dl-sketch-intent').hidden = !sketchOnly;
+      $('dl-sketch-intent').querySelector('[data-sketch-intent="cut"]').disabled = !f.resultPolicy?.targetBodyIds?.length;
+      $('dl-sk-preview').hidden = sketchOnly || !!reusableMemberTarget;
+      $('dl-angle-row').hidden = f.type !== 'revolve';
+      $('dl-angle').value = f.angle ?? 360;
+      $('dl-reverse').checked = !!f.reversed;
+      $('dl-reverse-row').hidden = f.type === 'cut' && !!f.through;
       selShape = feature.sketch.shapes[feature.sketch.shapes.length - 1] || null;
       wrap.hidden = false;
-      if (operationControls) operationControls.hidden = Boolean(reusableMemberTarget);
-      $('bw-sk-title').textContent = reusableMemberTarget
+      $('bw-sk-apply').textContent = sketchOnly ? '✓ 完成草圖' : booleanText('✓ 套用', '✓ Apply');
+      if (operationControls) operationControls.hidden = Boolean(reusableMemberTarget) || sketchOnly;
+      $('bw-sk-title').textContent = sketchOnly ? (supportFrame ? '面上草圖' : '基準面草圖') : reusableMemberTarget
         ? (reusableMemberTarget.kind === 'sketch-create' ? 'New ' : 'Edit ')
           + reusableMemberTarget.name + (reusableMemberTarget.kind === 'definition-update' ? ' block members' : ' sketch members')
         : (isNew ? 'New ' : 'Edit ') + OP_LABEL[f.type].toLowerCase();
@@ -21809,6 +22357,7 @@
           target.appendChild(option);
         }
         target.value = policy?.targetBodyIds?.[0] || activeBodyId || target.options[0]?.value || '';
+        target.disabled = !!f.onFace;
         syncResultFields();
       }
       syncAdvancedOptions();
@@ -21856,9 +22405,25 @@
         view.cx = 0;
         view.cy = 0;
       }
+      const radius = xs.length ? Math.max(1, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2) : 55;
+      planeView.begin(supportFrame || basisFor(f), sketchPlacement, view, { x: view.cx, y: view.cy, radius });
+      spatialSketch = { updateView, normalView };
+      if (f.type === 'revolve') mountSceneHandles('revolve');
+      syncConstructionGridVisibility();
+      attachPlane();
+      normalView();
       draw2d();
       syncShapePanel();
       openedFields = opFieldsNow();
+      if (opts?.projectEdges) {
+        const origin = new THREE.Vector3(...(supportFrame?.origin || [0, 0, 0]));
+        const x = new THREE.Vector3(...(supportFrame?.x || [1, 0, 0]));
+        const y = new THREE.Vector3(...(supportFrame?.y || [0, 1, 0]));
+        projectReferenceOutline(opts.projectEdges.map(path => path.map(point => {
+          const delta = new THREE.Vector3(...point).sub(origin);
+          return [delta.dot(x), delta.dot(y)];
+        })));
+      }
       requestAnimationFrame(() => {
         if (feature && !wrap.hidden && mode.kind === 'sketching') canvas.focus();
       });
@@ -21924,7 +22489,10 @@
       syncDrillPoint();
     });
     $('bw-sk-tip-value').addEventListener('input',syncDrillPoint);
-    $('bw-sk-through').addEventListener('change',syncDrillPoint);
+    $('bw-sk-through').addEventListener('change', () => {
+      syncDrillPoint();
+      $('dl-reverse-row').hidden = $('bw-sk-through').checked;
+    });
     $('bw-sk-op-h').addEventListener('input',syncDrillPoint);
     function syncAdvancedOptions() {
       const patternOptionsAvailable = feature?.type !== 'revolve';
@@ -22139,7 +22707,81 @@
       if (error && sketchReuseError) sketchReuseError.textContent = String(error?.message || error);
     }
 
-    function close(applyIt) {
+    let validationToken = 0;
+    async function validateDraft(candidate) {
+      const token = ++validationToken;
+      const source = feature;
+      const fingerprint = JSON.stringify([source, opFieldsNow()]);
+      modelPreview.clear();
+      $('bw-sk-apply').disabled = true;
+      try {
+        const result = await kernelCall('validate-v5', documentRevision, { document: candidate });
+        if (token !== validationToken || source !== feature || editingRevision !== documentRevision) return false;
+        if (fingerprint !== JSON.stringify([feature, opFieldsNow()])) {
+          say('輸入已變更，請重新套用。');
+          return false;
+        }
+        if (result.errors?.length) throw new Error(failureText(result.errors[0]));
+        return true;
+      } catch (error) {
+        if (source === feature) say('草圖已保留。' + failureText(error), true);
+        return false;
+      } finally {
+        if (token === validationToken) $('bw-sk-apply').disabled = false;
+      }
+    }
+    function previewDraft() {
+      if (!feature || sketchOnly || reusableMemberTarget || v6AgentCommandDraft || !feature.sketch.shapes.length) return;
+      modelPreview.schedule(wrap.hidden ? pressPull : wrap, () => candidateFor(snapshot()), message => {
+        if (previewGroup && !message.includes('計算')) dropPressPullPreview();
+        $('dl-preview-message').textContent = message;
+        if (!pressPull.hidden) $('dl-pull-message').textContent = message;
+      });
+    }
+    function useProfile(type) {
+      if (!feature || !sketchOnly || !['extrude','cut'].includes(type)) return false;
+      const target = $('bw-sk-target').value;
+      if (type === 'cut' && !target) { say('請先建立要除料的實體。'); return true; }
+      if (pending) { say('請先完成正在繪製的圖形。'); return true; }
+      savedId ||= 'sketch-' + newId();
+      sketchOnly = false;
+      feature.type = type;
+      currentOpType = type;
+      $('dl-sketch-intent').hidden = true;
+      $('dl-sk-preview').hidden = false;
+      operationControls.hidden = false;
+      $('bw-sk-title').textContent = type === 'cut' ? '伸長除料' : '伸長';
+      $('bw-sk-apply').textContent = booleanText('✓ 套用', '✓ Apply');
+      $('bw-sk-through-row').hidden = type !== 'cut';
+      $('bw-sk-through').checked = type === 'cut';
+      $('dl-reverse-row').hidden = type === 'cut';
+      for (const option of $('bw-sk-result').options) option.disabled = type === 'cut' && option.value !== 'subtract';
+      $('bw-sk-result').value = type === 'cut' ? 'subtract' : target ? 'add' : 'new-body';
+      syncResultFields();
+      syncShapePanel();
+      if (canPressPull()) startPressPull();
+      return true;
+    }
+    for (const button of document.querySelectorAll('[data-sketch-intent]')) button.onclick = () => useProfile(button.dataset.sketchIntent);
+    function candidateFor(draft) {
+      const base = v5RuntimeTools.canonicalStudioV5Project(doc);
+      if (savedId) {
+        storePlanarSketch(base, savedId, draft, supportFrame, refOutline);
+        if (!planarSourceId(draft)) (draft.inputRefs ||= []).push({ ownerKind: 'sketch', ownerId: savedId, semanticPath: { role: 'planar-profile' }, signature: { role: 'profile' } });
+      }
+      if (supportFrame) draft.extensions = { ...draft.extensions, sketchFrame: deepCopy(supportFrame) };
+      draft.reversed = $('dl-reverse').checked && !draft.through;
+      if (draft.type === 'revolve') {
+        draft.angle = Number($('dl-angle').value);
+        delete draft.h;
+        delete draft.through;
+      }
+      return v5RuntimeTools.configureStudioV5Feature(base, draft, {resultPolicy: draft.resultPolicy, bodyName: draft.resultPolicy?.bodyName});
+    }
+
+    async function close(applyIt) {
+      if (!feature) return;
+      if (applyIt && editingRevision !== documentRevision) return say('模型已變更，請重新開啟草圖。', true);
       if (activeSketchDrag) cancelActiveSketchDrag('Sketch drag cancelled because the sketch editor closed.', false);
       let editedFeatureId = null;
       if (applyIt && v6AgentCommandDraft) {
@@ -22159,7 +22801,23 @@
       }
       if (!pressPull.hidden) leavePressPull(false);
       const closingReusableTarget = reusableMemberTarget ? deepCopy(reusableMemberTarget) : null;
-      if (closingReusableTarget && applyIt) {
+      if (sketchOnly && applyIt) {
+        if (pending) return say('請先完成目前圖形，或按 Esc 取消未完成的線段。');
+        if (!feature.sketch.shapes.length && !feature.sketch.constrained?.entities?.length) return say('請先畫出草圖。');
+        if (isConstrained() && solvedConstrained?.status !== 'ok') return say('請先解除草圖約束衝突。');
+        const id = savedId || 'sketch-' + newId();
+        try {
+          const base = storePlanarSketch(v5RuntimeTools.canonicalStudioV5Project(doc), id, feature, supportFrame, refOutline);
+          normalizeDoc(base);
+          const linked = v5RuntimeTools.studioV5RootPart(base).features.some(item => planarSourceId(item) === id);
+          if (linked && !await validateDraft(base)) return;
+          deferredCommit = () => {
+            commit(savedId ? '修改草圖' : '建立草圖', base);
+            setV6SemanticSelection([{kind:'sketch', id}]);
+            say('草圖已儲存。選取草圖可繼續伸長或除料。');
+          };
+        } catch (error) { return say('草圖已保留。' + failureText(error), true); }
+      } else if (closingReusableTarget && applyIt) {
         if (!feature.sketch.constrained?.entities?.length) {
           return say('Draw at least one reusable sketch member before applying.');
         }
@@ -22250,23 +22908,27 @@
           editedFeatureId = wasNew ? null : draft.id;
           const label = (wasNew ? 'Add ' : 'Edit ') + OP_LABEL[draft.type].toLowerCase();
           try {
-            if (draft.pattern) {
-              const candidate = v5RuntimeTools.configureStudioV5Feature(normalizeDoc(deepCopy(doc)), draft, {
-                resultPolicy: draft.resultPolicy, bodyName: draft.resultPolicy?.bodyName,
-              });
-              deferredCommit = () => commit(label, candidate);
-            } else {
-              const prepared = prepareHumanOperations(label, [featureOperationForDraft(draft, wasNew)]);
-              if (typeof prepared !== 'function') return;
-              deferredCommit = prepared;
-            }
+            const candidate = candidateFor(deepCopy(draft));
+            if (!await validateDraft(candidate)) return;
+            deferredCommit = () => commit(label, candidate);
           } catch (error) {
-            return say('草圖已保留。' + error.message, true);
+            return say('草圖已保留。' + failureText(error), true);
           }
         }
       }
+      validationToken++;
+      $('bw-sk-apply').disabled = false;
+      modelPreview.clear();
       wrap.hidden = true;
       pressPull.hidden = true;
+      planeView.end();
+      clearSceneHandles();
+      spatialSketch = null;
+      syncConstructionGridVisibility();
+      detachPlane();
+      dock.restore();
+      if (sketchCamera) restoreViewportCamera(sketchCamera);
+      sketchCamera = null;
       feature = null;
       reusableMemberTarget = null;
       pending = null;
@@ -22295,11 +22957,12 @@
     }
     $('bw-sk-apply').addEventListener('click', () => close(true));
     $('bw-sk-cancel').addEventListener('click', () => close(false));
-    $('bw-sk-project')?.addEventListener('click', projectReferenceOutline);
+    $('bw-sk-project')?.addEventListener('click', () => projectReferenceOutline());
 
     function setTool(t) {
       if (activeSketchDrag) cancelActiveSketchDrag('Sketch drag cancelled because the active tool changed.', false);
       tool = t;
+      if (orbit.domElement === canvas) orbit.mouseButtons.LEFT = t === 'pan' ? THREE.MOUSE.PAN : null;
       pending = null;
       $('bw-sk-auto-row').hidden = !['line', 'construction'].includes(t) || (!isConstrained() && Boolean(feature?.sketch.shapes.length));
       $('bw-sk-auto-label').textContent = document.documentElement.lang === 'en' ? 'Auto constraints' : '自動畫線約束';
@@ -22326,13 +22989,7 @@
     $('bw-sk-finish-open')?.addEventListener('click', () => finishLineProfile(false));
     $('bw-sk-auto').addEventListener('change', () => { draw2d(); canvas.focus(); });
 
-    const toMm = (px, py) => {
-      const r = canvas.getBoundingClientRect();
-      return [
-        Math.round(view.cx + (px - r.left - r.width / 2) / view.pxPerMm),
-        Math.round(view.cy - (py - r.top - r.height / 2) / view.pxPerMm),
-      ];
-    };
+    const toMm = (px, py) => planeView.point(px, py)?.map(Math.round);
     const toPx = (x, y) => [
       canvas.width / 2 / dpr() + (x - view.cx) * view.pxPerMm,
       canvas.height / 2 / dpr() - (y - view.cy) * view.pxPerMm,
@@ -22353,11 +23010,16 @@
     function resize() {
       const r = canvas.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return;
-      const width = Math.max(50, Math.round(r.width * dpr()));
-      const height = Math.max(50, Math.round(r.height * dpr()));
+      const width = Math.max(50, Math.round(r.width * dpr() * 1.45));
+      const height = Math.max(50, Math.round(r.height * dpr() * 1.45));
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
+        paper.width = width;
+        paper.height = height;
+        paper.style.width = width / dpr() + 'px';
+        paper.style.height = height / dpr() + 'px';
+        planeView.update();
         draw2d();
       }
       recoverVisibleSketchFocus();
@@ -22401,7 +23063,7 @@
 
     function dropPressPullPreview() {
       if (!previewGroup) return;
-      partGroup.remove(previewGroup);
+      previewGroup.removeFromParent();
       previewGroup.traverse((child) => {
         child.geometry?.dispose?.();
         child.material?.dispose?.();
@@ -22409,102 +23071,129 @@
       previewGroup = null;
     }
 
+    const grip = $('dl-depth-grip');
+    let gripAnchor = [0, 0];
+    function pullDirection() {
+      return (feature.type === 'cut' ? -1 : 1) * ($('dl-reverse').checked ? -1 : 1);
+    }
+    function updateGrip() {
+      if (pressPull.hidden || !feature) return;
+      const start = planeView.screen(...gripAnchor);
+      const depth = NS($('bw-presspull-h').value, 1);
+      const end = planeView.screen(...gripAnchor, depth * pullDirection());
+      const dx = end[0] - start[0], dy = end[1] - start[1];
+      const length = Math.hypot(dx, dy);
+      const angle = length > 2 ? Math.atan2(dy, dx) : -Math.PI / 2;
+      grip.style.left = Math.max(38, Math.min(stage.clientWidth - 94, end[0] + Math.cos(angle) * 20)) + 'px';
+      grip.style.top = Math.max(38, Math.min(stage.clientHeight - 45, end[1] + Math.sin(angle) * 20)) + 'px';
+      grip.querySelector('span').style.transform = 'rotate(' + angle + 'rad)';
+      grip.hidden = feature.through;
+    }
     function renderPressPullPreview(height, frameIt = false) {
-      if (!feature || !selShape) return false;
-      let depth;
-      try {
-        depth = N(height);
-        if (!(depth >= 0.5 && depth <= 10000)) throw new Error('distance must be between 0.5 and 10,000 mm');
-      } catch (error) {
-        say('Press / Pull preview unavailable: ' + String(error?.message || error));
-        return false;
-      }
-      let previewShape;
-      try {
-        previewShape = threeShape(selShape);
-      } catch (error) {
-        say('Press / Pull preview unavailable: ' + String(error?.message || error));
+      if (!feature) return false;
+      const depth = NS(height, NaN);
+      if (!Number.isFinite(depth) || depth <= 0 || depth > 1000000) {
+        modelPreview.clear();
+        dropPressPullPreview();
+        $('dl-pull-message').textContent = '深度須大於零且不超過 1,000,000 mm。';
         return false;
       }
       dropPressPullPreview();
-      feature.h = depth;
-      $('bw-sk-op-h').value = String(depth);
-      $('bw-presspull-h').value = String(depth);
-      $('bw-presspull-readout').textContent = (Number.isInteger(depth) ? depth : depth.toFixed(1)) + ' mm';
-      const geometry = new THREE.ExtrudeGeometry(previewShape, {
-        depth,
-        bevelEnabled: false,
-        curveSegments: 48,
-      });
-      geometry.translate(0, 0, NS(feature.sketch.z, 0));
-      const mesh = new THREE.Mesh(
-        geometry,
-        new THREE.MeshStandardMaterial({ color: 0x66a9da, metalness: 0.08, roughness: 0.48, transparent: true, opacity: 0.88 }),
-      );
-      const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geometry, 24),
-        new THREE.LineBasicMaterial({ color: 0xd9f0ff, transparent: true, opacity: 0.82 }),
-      );
+      $('bw-sk-op-h').value = String(height);
+      $('bw-presspull-readout').textContent = Number(depth.toFixed(3)) + ' mm';
+      feature.through = feature.type === 'cut' && $('bw-sk-through').checked;
+      $('dl-pull-through-row').hidden = feature.type !== 'cut';
+      $('dl-pull-through').checked = feature.through;
+      $('dl-pull-reverse').disabled = feature.through;
+      $('dl-pull-reverse').checked = $('dl-reverse').checked;
+      $('bw-presspull-h').disabled = feature.through;
+      if (feature.type === 'cut' && !feature.onFace && !supportFrame && !feature.extensions?.exactSketchEntities) {
+        const target = $('bw-sk-target').value;
+        const limits = lastBodyResults.find(entry => entry.bodyId === target || entry.sourceBodyId === target)?.geometry?.bounds;
+        const basis = basisFor(feature);
+        basis.origin[2] = limits?.[$('dl-reverse').checked ? 0 : 1]?.[2] ?? basis.origin[2];
+        planeView.setFrame(basis, sketchPlacement);
+      }
+      const { center, normal, up, radius } = planeView.normalView();
+      const dir = pullDirection();
+      const bounds = new THREE.Box3();
       previewGroup = new THREE.Group();
       previewGroup.userData.pressPullPreview = true;
-      previewGroup.add(mesh, edges);
-      partGroup.add(previewGroup);
-      if (frameIt) {
+      for (const shape of feature.sketch.shapes) {
+        if (shape.kind !== 'rect' && shape.kind !== 'poly' && shape.kind !== 'circle') continue;
+        const profile = threeShape(shape);
+        const geometry = new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: false, curveSegments: 48 });
+        if (dir < 0) geometry.translate(0, 0, -depth);
         geometry.computeBoundingBox();
-        const box = geometry.boundingBox;
-        const centre = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3());
-        const worldCentre = new THREE.Vector3(centre.x, centre.z, -centre.y);
-        frameViewportCamera(worldCentre, Math.max(0.5, size.length() / 2), new THREE.Vector3(1.05, 0.82, 1.28));
+        bounds.union(geometry.boundingBox);
+        if (!feature.through && !isConstrained()) {
+          const cutting = feature.type === 'cut';
+          const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+            color: cutting ? 0xff7055 : 0x53d5c0, transparent: true, opacity: cutting ? .42 : .78, depthTest: !cutting, depthWrite: false
+          }));
+          mesh.renderOrder = 9;
+          previewGroup.add(mesh);
+        } else geometry.dispose();
       }
-      setMode({ kind: 'press-pull', featureType: feature.type, height: depth });
+      if (!bounds.isEmpty()) {
+        const middle = bounds.getCenter(new THREE.Vector3());
+        gripAnchor = [middle.x, middle.y];
+      }
+      previewGroup.matrix.copy(planeView.frame);
+      previewGroup.matrixAutoUpdate = false;
+      scene.add(previewGroup);
+      if (frameIt) {
+        $('bw-presspull-h').value = String(depth);
+        const direction = camera.position.clone().sub(orbit.target).normalize();
+        if (Math.abs(normal.dot(direction)) > .995) {
+          const x = new THREE.Vector3().crossVectors(up, normal);
+          frameViewportCamera(center, Math.max(radius, Math.min(depth, 2 * radius)), normal.clone().addScaledVector(x, .75).addScaledVector(up, -.5));
+        }
+        setMode({kind:'press-pull', featureType:feature.type, height:depth});
+      }
+      updateGrip();
+      $('dl-pull-message').textContent = feature.through ? '計算貫穿範圍…' : '方向預覽';
+      previewDraft();
+      requestSceneRender();
       return true;
     }
-
     function canPressPull() {
-      return Boolean(
-        feature && !reusableMemberTarget && isNew && selShape && feature.type === 'extrude'
-          && !feature.onFace && !feature.pattern && feature.sketch.shapes.length === 1,
-      );
+      return Boolean(feature && !sketchOnly && !reusableMemberTarget && ['extrude','cut'].includes(feature.type)
+        && (!feature.onFace || supportFrame) && feature.sketch.shapes.length);
     }
-
+    const card = pressPull.querySelector('.pp-card');
     function startPressPull() {
-      if (!canPressPull()) return say('Press / Pull is available for one base-plane Extrude profile.');
-      pending = null;
-      previewCamera = {
-        ...cameraTools.studioCameraState(camera, orbit.target),
-        near: camera.near,
-        far: camera.far,
-      };
+      if (!canPressPull()) return say('請先完成封閉輪廓。');
+      if (pending) return say('請先完成正在繪製的圖形。');
+      const raw = $('bw-sk-op-h').value.trim();
+      if (!Number.isFinite(Number(raw)) || Number(raw) <= 0) {
+        previewDraft();
+        return say('公式尺寸會保留原有參數。請直接修改公式並查看預覽。');
+      }
+      previewCamera = cameraTools.studioCameraState(camera, orbit.target);
       wrap.hidden = true;
       pressPull.hidden = false;
-      appEl?.classList.add('is-presspull');
-      orbit.enabled = false;
-      if (!renderPressPullPreview(NS($('bw-sk-op-h').value, 20), true)) {
-        wrap.hidden = false;
-        pressPull.hidden = true;
-        appEl?.classList.remove('is-presspull');
-        orbit.enabled = true;
-        return;
+      dock.place(card);
+      detachPlane();
+      $('bw-presspull-title').textContent = feature.type === 'cut' ? '伸長除料' : '伸長';
+      try {
+        if (!renderPressPullPreview(raw, true)) leavePressPull(true);
+      } catch (error) {
+        leavePressPull(true);
+        say(failureText(error), true);
       }
-      requestAnimationFrame(() => renderer.domElement.focus());
     }
-
     function leavePressPull(returnToSketch, keepPreviewView = false) {
       pullDrag = null;
       dropPressPullPreview();
+      modelPreview.clear();
       pressPull.hidden = true;
-      appEl?.classList.remove('is-presspull');
-      orbit.enabled = true;
-      if (!keepPreviewView && previewCamera) {
-        restoreViewportCamera(previewCamera);
-        camera.near = previewCamera.near;
-        camera.far = previewCamera.far;
-        camera.updateProjectionMatrix();
-        orbit.update();
-      }
+      if (!keepPreviewView && previewCamera) restoreViewportCamera(previewCamera);
       if (returnToSketch && feature) {
+        dock.place(topBar, bottomBar);
         wrap.hidden = false;
+        planeView.setFrame(supportFrame || basisFor(feature), sketchPlacement);
+        attachPlane();
         setTool('select');
         resize();
         draw2d();
@@ -22512,63 +23201,156 @@
       }
       previewCamera = null;
     }
-
     function applyPressPull() {
       if (!feature) return;
       const height = Number($('bw-presspull-h').value);
-      if (!Number.isFinite(height) || height < 0.5 || height > 10000) {
-        say('Press / Pull distance must be between 0.5 and 10,000 mm.');
-        return;
-      }
-      feature.h = height;
-      $('bw-sk-op-h').value = String(height);
+      if (!feature.through && (!(height > 0) || height > 1000000)) return say('請輸入有效深度。');
       leavePressPull(true, true);
-      close(true);
+      return close(true);
+    }
+    $('bw-presspull-apply').onclick = applyPressPull;
+    $('bw-presspull-back').onclick = () => leavePressPull(true);
+    $('dl-sk-preview').onclick = () => {
+      if (!feature.sketch.shapes.length) return say('請先畫出封閉的輪廓。');
+      if (canPressPull()) startPressPull();
+      else {
+        if (feature.type === 'revolve') setView('iso');
+        previewDraft();
+      }
+    };
+    $('dl-pull-reverse').onchange = event => {
+      $('dl-reverse').checked = event.target.checked;
+      renderPressPullPreview($('bw-presspull-h').value);
+    };
+    $('dl-pull-through').onchange = event => {
+      $('bw-sk-through').checked = event.target.checked;
+      $('bw-sk-through').dispatchEvent(new Event('change', {bubbles:true}));
+      renderPressPullPreview($('bw-presspull-h').value);
+    };
+    $('bw-presspull-h').oninput = event => renderPressPullPreview(event.target.value);
+    grip.onpointerdown = event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const a = planeView.screen(...gripAnchor);
+      const b = planeView.screen(...gripAnchor, pullDirection());
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const scale = Math.hypot(dx, dy);
+      pullDrag = { id: event.pointerId, x:event.clientX, y:event.clientY, height: Number($('bw-presspull-h').value),
+        dx: scale > .1 ? dx / (scale * scale) : 0, dy: scale > .1 ? dy / (scale * scale) : -1 / view.pxPerMm };
+      grip.setPointerCapture(event.pointerId);
+    };
+    grip.onpointermove = event => {
+      if (pullDrag?.id !== event.pointerId) return;
+      const height = pullDrag.height + (event.clientX - pullDrag.x) * pullDrag.dx + (event.clientY - pullDrag.y) * pullDrag.dy;
+      $('bw-presspull-h').value = Math.max(.01, Math.min(1000000, Math.round(height * 100) / 100));
+      renderPressPullPreview($('bw-presspull-h').value);
+    };
+    grip.onlostpointercapture = () => { pullDrag = null; };
+    grip.ondblclick = () => { $('bw-presspull-h').focus(); $('bw-presspull-h').select(); };
+    for (const control of [topBar, bottomBar]) {
+      control.addEventListener('input', captureV6HumanCommandInput);
+      control.addEventListener('change', captureV6HumanCommandInput);
+      control.addEventListener('input', () => {
+        if (feature && !wrap.hidden && !sketchOnly && !reusableMemberTarget) previewDraft();
+      });
     }
 
-    $('bw-presspull-apply').addEventListener('click', applyPressPull);
-    $('bw-presspull-back').addEventListener('click', () => leavePressPull(true));
-    $('bw-presspull-h').addEventListener('input', (event) => {
-      const height = Number(event.target.value);
-      if (Number.isFinite(height) && height >= 0.5 && height <= 10000) renderPressPullPreview(height);
-    });
-
-    renderer.domElement.addEventListener('pointerdown', (event) => {
-      if (mode.kind !== 'press-pull' || event.button !== 0) return;
-      event.preventDefault();
-      const height = Number($('bw-presspull-h').value);
-      if (!Number.isFinite(height) || height < 0.5 || height > 10000) {
-        say('Press / Pull distance must be between 0.5 and 10,000 mm.');
-        return;
+    const sketchDimensions = document.createElement('div');
+    sketchDimensions.className = 'sketch-dimensions';
+    wrap.append(sketchDimensions);
+    let dimensionOwner;
+    function drawDimensionHandles() {
+      const shape = selShape;
+      const visible = shape && !pending && !isConstrained() && ['rect', 'circle'].includes(shape.kind) && tool !== 'pan';
+      sketchDimensions.hidden = !visible;
+      if (!visible) return;
+      const x = NS(shape.x, 0), y = NS(shape.y, 0);
+      const width = shape.kind === 'rect' ? NS(shape.w, 1) : NS(shape.r, 1) * 2;
+      const height = shape.kind === 'rect' ? NS(shape.h, 1) : width;
+      const fields = shape.kind === 'rect' ? [['w', 'W', width], ['h', 'H', height]] : [['d', 'Ø', width]];
+      const [cx, top, topDepth] = planeView.screen(x, y + height / 2);
+      const [right, cy, rightDepth] = planeView.screen(x + width / 2, y);
+      if (Math.abs(topDepth) > 1 && Math.abs(rightDepth) > 1) { sketchDimensions.hidden = true; return; }
+      if (dimensionOwner !== shape) {
+        dimensionOwner = shape;
+        sketchDimensions.replaceChildren();
+        for (const [key, prefix] of fields) {
+          const box = document.createElement('input');
+          box.dataset.sketchSize = key;
+          box.readOnly = true;
+          box.title = booleanText('雙擊輸入尺寸，拖曳調整數值', 'Double-click to enter a dimension or drag to resize');
+          box.setAttribute('aria-label', prefix + ' (mm)');
+          const source = () => $('bw-sk-dims').querySelector('[data-dim="' + key + '"]');
+          const update = raw => {
+            const field = source();
+            if (!field || selShape !== shape) return;
+            field.value = raw;
+            field.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+          let drag;
+          box.onpointerdown = event => {
+            if (!box.readOnly || event.button !== 0) return;
+            event.preventDefault();
+            const raw = source()?.value;
+            if (!raw || !Number.isFinite(Number(raw))) return;
+            drag = { x: event.clientX, y: event.clientY, size: Number(raw) };
+            box.setPointerCapture(event.pointerId);
+          };
+          box.onpointermove = event => {
+            if (!drag || !box.readOnly) return;
+            const delta = key === 'h' ? drag.y - event.clientY : event.clientX - drag.x;
+            if (Math.abs(delta) < 3 && !drag.started) return;
+            drag.started = true;
+            update(String(Math.max(0.1, Math.round((drag.size + 2 * delta / view.pxPerMm) * 10) / 10)));
+          };
+          box.onlostpointercapture = () => { drag = null; };
+          box.ondblclick = () => {
+            if (!source()) return;
+            box.readOnly = false;
+            box.value = source().value;
+            box.focus();
+            box.select();
+          };
+          box.onkeydown = event => {
+            event.stopPropagation();
+            if (event.key === 'Escape') {
+              box.readOnly = true;
+              draw2d();
+              canvas.focus();
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              box.blur();
+              canvas.focus();
+            }
+          };
+          box.onblur = () => {
+            if (box.readOnly) return;
+            box.readOnly = true;
+            update(box.value.trim());
+            draw2d();
+          };
+          sketchDimensions.append(box);
+        }
       }
-      pullDrag = { pointerId: event.pointerId, y: event.clientY, height };
-      renderer.domElement.setPointerCapture(event.pointerId);
-    });
-    renderer.domElement.addEventListener('pointermove', (event) => {
-      if (!pullDrag || event.pointerId !== pullDrag.pointerId) return;
-      const height = pullDrag.height + (pullDrag.y - event.clientY) / 3;
-      if (height < 0.5 || height > 10000) {
-        say('Press / Pull drag reached the 0.5 to 10,000 mm range.');
-        return;
-      }
-      renderPressPullPreview(height);
-    });
-    const finishPullDrag = (event) => {
-      if (!pullDrag || event.pointerId !== pullDrag.pointerId) return;
-      pullDrag = null;
-      try { renderer.domElement.releasePointerCapture(event.pointerId); } catch {}
-    };
-    renderer.domElement.addEventListener('pointerup', finishPullDrag);
-    renderer.domElement.addEventListener('pointercancel', finishPullDrag);
+      fields.forEach(([key, prefix, value], i) => {
+        const box = sketchDimensions.children[i];
+        if (!box.readOnly) return;
+        box.value = prefix + ' ' + Number(value.toFixed(3));
+        box.style.left = (canvas.offsetLeft + Math.max(2, Math.min(canvas.clientWidth - 84, key === 'h' ? right + 9 : cx - 41))) + 'px';
+        box.style.top = (canvas.offsetTop + Math.max(2, Math.min(canvas.clientHeight - 28, key === 'h' ? cy - 13 : top - 33))) + 'px';
+      });
+    }
 
     function draw2d() {
       const finishOpen = $('bw-sk-finish-open');
       if (finishOpen) finishOpen.disabled = !(tool === 'line' && pending?.kind === 'poly' && pending.pts.length >= 3);
       if (wrap.hidden) return;
+      drawDimensionHandles();
       const w = canvas.width / dpr(), h = canvas.height / dpr();
       ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const step = view.pxPerMm >= 4 ? 1 : view.pxPerMm >= 1.2 ? 5 : 10;
+      const step = 10 ** Math.ceil(Math.log10(9 / view.pxPerMm));
+      ctx.globalAlpha = 0.38;
       ctx.strokeStyle = '#24313f';
       ctx.lineWidth = 1;
       const x0 = Math.floor(view.cx - w / 2 / view.pxPerMm), x1 = Math.ceil(view.cx + w / 2 / view.pxPerMm);
@@ -22589,6 +23371,7 @@
         ctx.lineTo(w, py);
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
       if (!feature) return;
       if (refOutline.length) {
         ctx.strokeStyle = '#8fa7c0';
@@ -23159,21 +23942,12 @@
       ctx.fillText(label, px - tw / 2, py - 11);
     }
 
-    function unsnappedSketchPoint(clientX, clientY) {
-      const rect = canvas.getBoundingClientRect();
-      return [
-        view.cx + (clientX - rect.left - rect.width / 2) / view.pxPerMm,
-        view.cy - (clientY - rect.top - rect.height / 2) / view.pxPerMm,
-      ];
-    }
-
     function sketchDragHandleAt(clientX, clientY) {
       if (!isConstrained() || solvedConstrained?.status !== 'ok') return null;
-      const rect = canvas.getBoundingClientRect();
-      const localX = clientX - rect.left;
-      const localY = clientY - rect.top;
+      const cursor = planeView.point(clientX, clientY);
+      if (!cursor) return null;
+      const [localX, localY] = toPx(...cursor);
       if (dimBadgeHits.some((box) => localX >= box.x && localX <= box.x + box.w && localY >= box.y && localY <= box.y + box.h)) return null;
-      const cursor = unsnappedSketchPoint(clientX, clientY);
       const hitRadius = Math.max(0.75, 9 / view.pxPerMm);
       const entities = feature.sketch.constrained.entities || [];
       const solvedById = solvedConstrained.byId || new Map((solvedConstrained.entities || []).map((entity) => [entity.id, entity]));
@@ -23207,6 +23981,7 @@
 
     function targetForSketchDrag(handle, clientX, clientY) {
       const point = toMm(clientX, clientY);
+      if (!point) return null;
       if (handle.kind === 'point') return point;
       const entities = feature.sketch.constrained.entities || [];
       const entity = entities.find((entry) => entry.id === handle.entityId);
@@ -23479,49 +24254,31 @@
       }
     }
 
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const f = Math.exp(-e.deltaY * 0.0015);
-      view.pxPerMm = Math.min(40, Math.max(0.4, view.pxPerMm * f));
-      draw2d();
-    }, { passive: false });
-    let panFrom = null;
-    canvas.addEventListener('pointerdown', (e) => {
-      if (beginSketchDrag(e)) return;
-      if (tool === 'pan' || e.button === 1) {
-        panFrom = [e.clientX, e.clientY, view.cx, view.cy];
-        canvas.setPointerCapture(e.pointerId);
+    canvas.addEventListener('pointerdown', e => {
+      if (dock.active() || e.button !== 0 || tool === 'pan') return;
+      if (beginSketchDrag(e)) e.stopImmediatePropagation();
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (e.buttons & 6 || tool === 'pan') return;
+      if (activeSketchDrag?.pointerId === e.pointerId) {
+        const target = targetForSketchDrag(activeSketchDrag.handle, e.clientX, e.clientY);
+        if (target != null) scheduleSketchDragPreview(target);
+      } else if (pending) {
+        const point = toMm(e.clientX, e.clientY);
+        if (point) { updatePending(...point); draw2d(); }
       }
     });
-    canvas.addEventListener('pointermove', (e) => {
+    canvas.addEventListener('pointerup', e => {
+      if (dock.active() || e.button !== 0 || tool === 'pan') return;
       if (activeSketchDrag?.pointerId === e.pointerId) {
-        activeSketchDrag.telemetry.receivedMoves++;
-        scheduleSketchDragPreview(targetForSketchDrag(activeSketchDrag.handle, e.clientX, e.clientY));
+        const target = targetForSketchDrag(activeSketchDrag.handle, e.clientX, e.clientY);
+        if (target == null) cancelActiveSketchDrag('請正視草圖後再拖曳。', true);
+        else finishSketchDrag(target);
         return;
       }
-      if (panFrom) {
-        view.cx = panFrom[2] - (e.clientX - panFrom[0]) / view.pxPerMm;
-        view.cy = panFrom[3] + (e.clientY - panFrom[1]) / view.pxPerMm;
-        draw2d();
-        return;
-      }
-      if (pending) {
-        updatePending(...toMm(e.clientX, e.clientY));
-        draw2d();
-      }
-    });
-    canvas.addEventListener('pointerup', (e) => {
-      if (activeSketchDrag?.pointerId === e.pointerId) {
-        finishSketchDrag(targetForSketchDrag(activeSketchDrag.handle, e.clientX, e.clientY));
-        return;
-      }
-      if (panFrom) {
-        panFrom = null;
-        return;
-      }
-      if (e.button !== 0) return;
-      const [mx, my] = toMm(e.clientX, e.clientY);
-      clickAt(mx, my, e);
+      const point = toMm(e.clientX, e.clientY);
+      if (!point) return say('目前視角與草圖平面近乎平行，按 Ctrl+8 正視草圖。');
+      clickAt(...point, e);
     });
     canvas.addEventListener('pointercancel', (e) => {
       if (activeSketchDrag?.pointerId === e.pointerId) cancelActiveSketchDrag('Sketch drag cancelled by the pointer device.', false);
@@ -23533,7 +24290,7 @@
       cancelActiveSketchDrag('Sketch drag cancelled with Escape.', false);
     }, { capture: true });
     canvas.addEventListener('dblclick', () => {
-      if (tool !== 'poly' || pending?.kind !== 'poly') return;
+      if (dock.active() || tool !== 'poly' || pending?.kind !== 'poly') return;
       const pts = [];
       for (const p of pending.pts) {
         const last = pts[pts.length - 1];
@@ -23614,7 +24371,7 @@
         }
       } else if (tool === 'mirror') {
         if (!isConstrained()) {
-          say('Mirror works on constrained sketches — draw with Line or Arc first, or start from a template.');
+          say('Mirror works on constrained sketches — draw with Line or Arc first.');
           return;
         }
         withModule(() => inferModule && solverModule, () => Promise.all([ensureInfer(), ensureSolver()]), () => {
@@ -23656,7 +24413,7 @@
         });
       } else if (tool === 'offset') {
         if (!isConstrained()) {
-          say('Offset works on constrained sketches — draw with Line or Arc first, or start from a template.');
+          say('Offset works on constrained sketches — draw with Line or Arc first.');
           return;
         }
         withModule(() => inferModule && solverModule, () => Promise.all([ensureInfer(), ensureSolver()]), () => {
@@ -23692,7 +24449,7 @@
         });
       } else if (tool === 'extend') {
         if (!isConstrained()) {
-          say('Extend works on constrained sketches — draw with Line or Arc first, or start from a template.');
+          say('Extend works on constrained sketches — draw with Line or Arc first.');
           return;
         }
         withModule(() => inferModule && constraintEditorModule, () => Promise.all([ensureInfer(), ensureConstraintEditor()]), () => {
@@ -23735,7 +24492,7 @@
         });
       } else if (tool === 'trim') {
         if (!isConstrained()) {
-          say('Trim works on constrained sketches — draw with Line or Arc first, or start from a template.');
+          say('Trim works on constrained sketches — draw with Line or Arc first.');
           return;
         }
         withModule(() => inferModule && solverModule, () => Promise.all([ensureInfer(), ensureSolver()]), () => {
@@ -24179,7 +24936,10 @@
       cancel.onclick = () => dialog.close();
       dialog.querySelector('[type=submit]').textContent = tr('套用輪廓','Apply profile');
       dialog.onclose = () => { dialog.remove(); canvas.focus(); };
-      dialog.addEventListener('keydown',event => event.stopPropagation());
+      dialog.addEventListener('keydown', event => {
+        if (event.key === 'Escape') dialog.close();
+        event.stopPropagation();
+      });
       dialog.onsubmit = async event => {
         event.preventDefault();
         try {
@@ -24214,7 +24974,10 @@
           const w = Math.max(...xs)-Math.min(...xs), h = Math.max(...ys)-Math.min(...ys);
           view.cx = Math.min(...xs)+w/2;
           view.cy = Math.min(...ys)+h/2;
-          view.pxPerMm = Math.max(0.01, Math.min(80, 0.68*Math.min(canvas.width/Math.max(w,1),canvas.height/Math.max(h,1))/dpr()));
+          planeView.begin(supportFrame || basisFor(feature), sketchPlacement, view, {
+            x: view.cx, y: view.cy, radius: Math.max(1, Math.hypot(w, h) / 2)
+          });
+          normalView();
           setTool('select');
           syncShapePanel();
           draw2d();
@@ -24223,11 +24986,15 @@
         } catch (error) { dialog.querySelector('[role=alert]').textContent = error.message; }
       };
       document.body.append(dialog);
-      dialog.showModal();
+      showModelPanel(dialog);
       box.focus();
     });
 
     function syncShapePanel() {
+      if (feature && !wrap.hidden) {
+        modelPreview.clear(wrap);
+        $('dl-preview-message').textContent = '';
+      }
       syncDrillPoint();
       const p = $('bw-sk-dims');
       if (isConstrained()) {
@@ -24254,7 +25021,7 @@
       const dia = typeof s.r === 'number' ? s.r * 2 : '(' + s.r + ')*2';
       if (s.kind === 'rect') p.innerHTML = num('W', 'w', s.w) + num('H', 'h', s.h) + num('X', 'x', s.x) + num('Y', 'y', s.y) + '<button id="bw-sk-delshape" data-v6-control-id="sketch.shape.delete">Delete shape</button>';
       else if (s.kind === 'circle') p.innerHTML = num('Ø', 'd', dia) + num('X', 'x', s.x) + num('Y', 'y', s.y) + '<button id="bw-sk-delshape" data-v6-control-id="sketch.shape.delete">Delete shape</button>';
-      else p.innerHTML = '<span class="sk-note">Closed region · ' + s.pts.length + ' edges</span><button id="bw-sk-delshape" data-v6-control-id="sketch.shape.delete">Delete shape</button>';
+      else p.innerHTML = '<span class="sk-note">' + booleanText('封閉輪廓 · ' + s.pts.length + ' 條邊', 'Closed region · ' + s.pts.length + ' edges') + '</span><button id="bw-sk-delshape" data-v6-control-id="sketch.shape.delete">Delete shape</button>';
       if (canPressPull()) p.insertAdjacentHTML('beforeend', '<button type="button" class="sk-pull" id="bw-sk-presspull">Press / Pull ↕</button>');
       p.querySelectorAll('[data-dim]').forEach((inp) =>
         inp.addEventListener('change', () => {
@@ -24296,6 +25063,8 @@
     return {
       open,
       openReusableMembers,
+      useProfile,
+      apply: () => close(true),
       resize,
       isOpen: () => Boolean(feature),
       activeTool: () => tool,
@@ -24397,10 +25166,104 @@
     let openedR = '';
     let openedTangentPropagation = false;
     let openerEl = null;
-    const SEL = 0xe67e22;
+    let previewId = 0;
+    let previewTimer;
+    let previewMesh;
+    let originalMaterial;
+    let pendingPreview;
+    const radiusInput = $('bw-pick-r');
+    const slider = $('bw-pick-size');
+    const status = $('bw-pick-status');
+
+    function clearPreview() {
+      clearTimeout(previewTimer);
+      previewId++;
+      pendingPreview = null;
+      status.textContent = '';
+      if (!previewMesh) return;
+      previewMesh.removeFromParent();
+      previewMesh.geometry.dispose();
+      previewMesh.material.dispose();
+      originalMaterial.visible = true;
+      previewMesh = null;
+      requestSceneRender();
+    }
+
+    function previewCandidate() {
+      const draft = snapshot();
+      if (!draft || !draft.edges?.length) throw new Error(booleanText('請選取至少一條邊線。', 'Pick at least one edge.'));
+      if (!(N(draft.r) > 0)) throw new Error(booleanText('尺寸必須大於 0 mm。', 'Size must be positive.'));
+      const operation = featureOperationForDraft(draft, isNew);
+      const candidate = agentTools.applyCadTransaction(doc, {
+        transactionId: 'edge-preview-' + newId(), label: 'Preview edge treatment',
+        expectedRevision: commandRevision, atomic: true, operations: [operation],
+        metadata: { actor: 'human', clientLabel: 'Studio UI' },
+      }).project;
+      return { candidate, draft, key: JSON.stringify(operation), revision: documentRevision };
+    }
+
+    function requestPreview(data) {
+      if (pendingPreview?.key === data.key && pendingPreview.revision === data.revision) return pendingPreview.promise;
+      const generation = previewId;
+      for (const line of edgeLines) line.userData.selectionOverlay?.material.color.set(0xe67e22);
+      const target = data.draft.resultPolicy?.targetBodyIds?.[0] || selectedBodyId;
+      const promise = (async () => {
+        status.textContent = booleanText('計算預覽…', 'Previewing…');
+        const result = await kernelCall('validate-v5', data.revision, {
+          document: data.candidate, mode: 'edge-preview', bodyIds: [target],
+        });
+        if (generation !== previewId || data.revision !== documentRevision || !feature) return false;
+        if (result.errors?.length) throw new Error(failureText(result.errors[0], data.draft.type));
+        const original = bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(target));
+        if (original && result.previewMesh) {
+          previewMesh = new THREE.Mesh(displayGeometry(result.previewMesh), original.material.clone());
+          previewMesh.matrix.copy(original.matrix);
+          previewMesh.matrixAutoUpdate = false;
+          originalMaterial = original.material;
+          originalMaterial.visible = false;
+          partGroup.add(previewMesh);
+          requestSceneRender();
+        }
+        status.textContent = result.previewMesh ? booleanText('預覽就緒', 'Preview ready') : booleanText('幾何已驗證', 'Geometry checked');
+        return true;
+      })().catch(error => {
+        if (generation === previewId && feature) {
+          pendingPreview = null;
+          status.textContent = booleanText('請調整標示邊線或尺寸', 'Check highlighted edges and size');
+          for (const line of edgeLines) line.userData.selectionOverlay?.material.color.set(0xff5e45);
+          requestSceneRender();
+          say(booleanText('未套用，已保留邊線。', 'Edges kept. ') + failureText(error, feature.type), true);
+        }
+        return false;
+      });
+      pendingPreview = { ...data, promise };
+      return promise;
+    }
+
+    function queuePreview() {
+      clearPreview();
+      if (!feature || v6AgentCommandDraft || !edgeLines.some(line => line.userData.pickedSignatures?.size)) return;
+      previewTimer = setTimeout(() => {
+        try { requestPreview(previewCandidate()); }
+        catch (error) { status.textContent = failureText(error, feature?.type); }
+      }, 240);
+    }
+
+    function syncSize() {
+      const size = NS(radiusInput.value, 0);
+      slider.disabled = !Number.isFinite(Number(radiusInput.value)) || !radiusInput.value.trim();
+      slider.max = Math.max(10, Math.ceil(size * 2));
+      slider.value = Math.max(0.1, size);
+    }
+    radiusInput.addEventListener('input', () => { syncSize(); queuePreview(); });
+    slider.addEventListener('input', () => {
+      radiusInput.value = slider.value;
+      queuePreview();
+    });
+    $('bw-pick-tangent').addEventListener('change', queuePreview);
 
     function open(f) {
-      if (!edgeLines.length) return say('Build something first — fillets round the edges of an existing part.');
+      if (!edgeLines.length) return say(booleanText('目前沒有可選的邊線。若特徵重建失敗，請先回溯至前一個正常步驟，再編輯此特徵。', 'Build something first — fillets round the edges of an existing part.'));
       openerEl = document.activeElement;
       currentOpType = f.type;
       touched = false;
@@ -24410,9 +25273,12 @@
       feature = deepCopy(f);
       setMode({ kind: 'picking-edges', feat: feature.type, count: 0 });
       bar.hidden = false;
-      $('bw-pick-title').textContent = (isNew ? 'New ' : 'Edit ') + OP_LABEL[f.type].toLowerCase();
       $('bw-pick-r').value = f.r ?? 2;
       openedR = $('bw-pick-r').value;
+      syncSize();
+      clearV6SelectionOverlays();
+      $('bw-pick-title').textContent = (isNew ? booleanText('新增', 'New ') : booleanText('編輯', 'Edit ')) + (f.type === 'fillet' ? booleanText('圓角', 'Fillet') : booleanText('倒角', 'Chamfer'));
+      $('bw-pick-dimension').textContent = f.type === 'fillet' ? booleanText('半徑', 'Radius') : booleanText('距離', 'Distance');
       $('bw-pick-tangent-label').hidden = f.type !== 'fillet';
       $('bw-pick-tangent').checked = f.type === 'fillet' && f.tangentPropagation === true;
       openedTangentPropagation = $('bw-pick-tangent').checked;
@@ -24440,17 +25306,17 @@
         setEdgePickedSignatures(line, selected);
       }
       syncCount();
-      if (ambiguousReference) say('The stored edge reference is ambiguous. Reselect the intended edge before applying.', true);
+      if (ambiguousReference) say(booleanText('有多條邊線符合原本的參照，請重新選取要加工的邊線。', 'The stored edge reference is ambiguous. Reselect the intended edge before applying.'), true);
       renderer.domElement.focus({ preventScroll: true });
     }
     const sigMatches2 = (a, b) =>
       Math.abs(a.l - b.l) < 0.05 && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) < 0.05;
 
-    function close(applyIt) {
+    async function close(applyIt) {
       pickCycle = null;
       if (applyIt && feature && ambiguousReference
           && (!touched || !edgeLines.some((line) => line.userData.pickedSignatures?.size))) {
-        return say('The stored edge reference is ambiguous. Reselect the intended edge before applying.', true);
+        return say(booleanText('有多條邊線符合原本的參照，請重新選取要加工的邊線。', 'The stored edge reference is ambiguous. Reselect the intended edge before applying.'), true);
       }
       if (applyIt && v6AgentCommandDraft) {
         void commitV6VisiblePreviewFromHuman();
@@ -24458,45 +25324,41 @@
       }
       if (!applyIt) cancelV6DraftFromHumanSurface();
       if (applyIt && feature) {
-        const raw = $('bw-pick-r').value.trim();
+        if ($('bw-pick-apply').disabled) return;
+        let data;
         try {
-          if (!(N(raw) > 0)) return say('尺寸必須大於 0 mm，已保留選取的邊線。', true);
-        } catch (err) {
-          return say('Radius: ' + String(err?.message || err));
+          data = previewCandidate();
+        } catch (error) {
+          return say(failureText(error, feature.type), true);
         }
-        feature.r = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
-        if (feature.type === 'fillet') feature.tangentPropagation = $('bw-pick-tangent').checked;
-        else delete feature.tangentPropagation;
-        const pickedEntries = edgeLines.flatMap((line) => (line.userData.edgeEntries || [])
-          .filter((entry) => entry.sig && line.userData.pickedSignatures?.has(edgeSignatureKey(entry.sig))));
-        if (pickedEntries.some((entry) => !topologyNameOf(entry))) {
-          return say('That edge has no persistent identity yet, so PartMode will not create a feature that could silently retarget.');
-        }
-        const picked = pickedEntries.map((entry) => ({
-          name: topologyNameOf(entry),
-          sig: deepCopy(entry.sig),
-        }));
-        if (picked.length) feature.edges = picked;
-        else if (isNew) return say('Pick at least one edge (click the dark lines on the part).');
-        const draft = feature;
-        let run = null;
-        if (!isNew && !partFeatures().some((x) => x.id === draft.id)) {
-          say('That feature no longer exists — nothing to apply.');
-        } else {
-          const wasNew = isNew;
-          run = () =>
-            commitFeatureDraft((wasNew ? 'Add ' : 'Edit ') + OP_LABEL[draft.type].toLowerCase(), draft, wasNew);
-        }
-        for (const line of edgeLines) setEdgePickedSignatures(line);
-        bar.hidden = true;
-        feature = null;
-        setMode({ kind: 'idle' });
-        if (run) run();
+        const current = feature;
+        const generation = previewId;
+        $('bw-pick-apply').disabled = true;
+        clearTimeout(previewTimer);
+        const ok = await requestPreview(data);
+        if (feature !== current) return;
+        $('bw-pick-apply').disabled = false;
+        if (!ok || generation !== previewId || data.revision !== documentRevision) return;
+        const label = (isNew ? 'Add ' : 'Edit ') + OP_LABEL[data.draft.type].toLowerCase();
+        try {
+          const prepared = prepareHumanOperations(label, [featureOperationForDraft(data.draft, isNew)]);
+          if (typeof prepared !== 'function') return;
+          clearPreview();
+          for (const line of edgeLines) setEdgePickedSignatures(line);
+          bar.hidden = true;
+          feature = null;
+          v6SemanticSelection = [];
+          setMode({ kind: 'idle' });
+          prepared();
+        } catch (error) { say(failureText(error, data.draft.type), true); }
       } else {
+        clearPreview();
+        $('bw-pick-apply').disabled = false;
         for (const line of edgeLines) setEdgePickedSignatures(line);
         bar.hidden = true;
         feature = null;
         setMode({ kind: 'idle' });
+        updateV6SelectionVisuals();
       }
       if (openerEl && document.contains(openerEl)) openerEl.focus();
       openerEl = null;
@@ -24507,11 +25369,31 @@
       const n = edgeLines.reduce((total, line) => total + (line.userData.pickedSignatures?.size || 0), 0);
       $('bw-pick-count').textContent = n + ' picked';
       if (feature) setMode({ kind: 'picking-edges', feat: feature.type, count: n });
+      const selected = semanticSelections();
+      renderSelectionPanel(selected, refs => setSemanticSelection('edges', refs));
+      if (selected.length) {
+        const id = selected[0].owner.id;
+        if (isNew) feature.resultPolicy = { kind: 'add', targetBodyIds: [id] };
+        const similar = document.createElement('button');
+        similar.textContent = booleanText('選取同尺寸邊線', 'Select similar edges');
+        similar.onclick = () => {
+          const ref = selected[0];
+          const dim = ref.expectedGeometry === 'circle' ? 'r' : 'l';
+          const matches = v6TopologyInventory(new Set([id])).filter(entry => entry.topologySignature.kind === 'edge'
+            && entry.expectedGeometry === ref.expectedGeometry && Number.isFinite(ref.topologySignature[dim])
+            && Math.abs(entry.topologySignature[dim] - ref.topologySignature[dim]) < 1e-7);
+          setSemanticSelection('edges', [...selected, ...matches.map(publicSelectionRef)]);
+        };
+        $('bw-selection-list').append(similar);
+      }
+      queuePreview();
+      requestSceneRender();
       captureV6HumanCommandInput({ target: { name: 'edges' } });
     }
 
     function semanticSelections() {
       const selected = [];
+      if (!edgeLines.some(line => line.userData.pickedSignatures?.size)) return selected;
       for (const entry of v6TopologyInventory()) {
         if (entry.topologySignature?.kind !== 'edge' || !entry._line || !entry._entry) continue;
         if (entry._line.userData.pickedSignatures?.has(edgeSignatureKey(entry._entry.sig))) {
@@ -24534,8 +25416,9 @@
       if (next.type === 'fillet') next.tangentPropagation = $('bw-pick-tangent').checked;
       const selections = semanticSelections();
       if (selections.length && (!ambiguousReference || touched)) {
+        if (new Set(selections.map(ref => ref.owner.id)).size !== 1) throw new Error('請選取同一個實體的邊線。');
         next.edges = selections.map(v6StoredTopologyReference);
-      }
+      } else if (touched || isNew) next.edges = [];
       return next;
     }
 
@@ -24556,6 +25439,7 @@
 
     function setSemanticSelection(fieldId, entities) {
       if (!feature || fieldId !== 'edges') return false;
+      if (new Set(entities.map(ref => ref.owner?.id)).size > 1) return false;
       const matches = [];
       for (const ref of entities) {
         const match = v6TopologyInventory().find((entry) =>
@@ -24582,7 +25466,8 @@
       ray.setFromCamera(ptr, camera);
       const seen = new Set();
       const candidates = [];
-      for (const hit of ray.intersectObjects(edgeLines, false)) {
+      ray.params.Line.threshold = 7 * selectionPixelScale(camera.position.distanceTo(orbit.target));
+      for (const hit of ray.intersectObjects(edgeLines.filter(line => line.visible && line.userData.editContextRole !== 'surrounding'), false)) {
         const signature = edgeSignatureForHit(hit);
         if (!signature) continue;
         const key = edgeSignatureKey(signature);
@@ -24597,7 +25482,7 @@
       down = [e.clientX, e.clientY];
     });
     renderer.domElement.addEventListener('pointerup', (e) => {
-      if (!feature || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      if (e.button !== 0 || !feature || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const rect = renderer.domElement.getBoundingClientRect();
       const ptr = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -24616,6 +25501,11 @@
       pickCycle = { clientX: e.clientX, clientY: e.clientY, identities, index: cycleIndex };
       const target = candidates[cycleIndex];
       const line = target.line;
+      const held = edgeLines.find(item => item.userData.pickedSignatures?.size);
+      const targetBody = feature.resultPolicy?.targetBodyIds?.[0];
+      if ((held && held !== line) || (!isNew && targetBody && v6RuntimeBodyIdForDocumentBody(targetBody) !== line.userData.bodyId)) {
+        return say('請先清除已選邊線，再選另一個實體。');
+      }
       const selected = new Set(line.userData.pickedSignatures || []);
       if (selected.has(target.key)) selected.delete(target.key); else selected.add(target.key);
       setEdgePickedSignatures(line, edgeSignaturesForLine(line).filter((candidate) => selected.has(edgeSignatureKey(candidate))));
@@ -24629,6 +25519,7 @@
     return {
       open,
       cancel: () => feature && close(false),
+      apply: () => close(true),
       active: () => Boolean(feature),
       snapshot,
       semanticSelections,
@@ -25328,7 +26219,8 @@
       setMode({ kind: 'picking-faces', count: 0 });
       cycleIdx = -1;
       bar.hidden = false;
-      $('bw-shell-title').textContent = (isNew ? 'New ' : 'Edit ') + 'shell';
+      clearV6SelectionOverlays();
+      $('bw-shell-title').textContent = isNew ? booleanText('新增薄殼', 'New shell') : booleanText('編輯薄殼', 'Edit shell');
       $('bw-shell-t').value = f.t ?? 2;
       openedT = $('bw-shell-t').value;
       picked.clear();
@@ -25344,7 +26236,7 @@
       }
       syncCount();
     }
-    function close(applyIt) {
+    async function close(applyIt) {
       if (applyIt && v6AgentCommandDraft) {
         void commitV6VisiblePreviewFromHuman();
         return;
@@ -25369,16 +26261,23 @@
           sig: deepCopy(pickedFace.sig),
         }));
         if (references.length) feature.faces = references;
-        else if (isNew) return say('Pick at least one face to open — that face becomes the mouth of the hollow.');
+        else if (isNew || touched) return say('請先選擇薄殼開口面。');
         const draft = feature;
         if (!isNew && !partFeatures().some((x) => x.id === draft.id)) {
           say('That feature no longer exists — nothing to apply.');
         } else {
           const wasNew = isNew;
-          deferredCommit = () =>
-            commitFeatureDraft((wasNew ? 'Add ' : 'Edit ') + 'shell', draft, wasNew);
+          const revision = documentRevision, inputs = JSON.stringify(snapshot());
+          try {
+            const operation = featureOperationForDraft(draft, wasNew);
+            const validation = await kernelCall('validate-v5', revision, {document:operationCandidate(operation)});
+            if (feature !== draft || revision !== documentRevision || inputs !== JSON.stringify(snapshot())) return;
+            if (validation.errors?.length) throw new Error(failureText(validation.errors[0]));
+            deferredCommit = () => commitHumanOperations(wasNew ? '新增薄殼' : '編輯薄殼', [operation]);
+          } catch (error) { return say('已保留開口面。' + failureText(error, 'shell'), true); }
         }
       }
+      modelPreview.clear(bar);
       for (const p of picked.values()) dropHighlight(p.mesh);
       picked.clear();
       dropHighlight(cycleMesh);
@@ -25396,9 +26295,18 @@
     }
     $('bw-shell-apply').addEventListener('click', () => close(true));
     $('bw-shell-cancel').addEventListener('click', () => close(false));
+    function queueShellPreview() {
+      if (!feature || !picked.size || v6AgentCommandDraft) return modelPreview.clear(bar);
+      modelPreview.schedule(bar, () => operationCandidate(featureOperationForDraft(snapshot(), isNew)), message => $('dl-shell-status').textContent = message);
+    }
+    $('bw-shell-t').addEventListener('input', queueShellPreview);
     function syncCount() {
+      $('dl-shell-status').textContent = '';
+      queueShellPreview();
       $('bw-shell-count').textContent = picked.size + ' opening' + (picked.size === 1 ? '' : 's');
       if (feature) setMode({ kind: 'picking-faces', count: picked.size });
+      renderSelectionPanel(semanticSelections(), refs => setSemanticSelection('faces', refs));
+      requestSceneRender();
       captureV6HumanCommandInput({ target: { name: 'faces' } });
     }
 
@@ -25521,7 +26429,7 @@
       down = [e.clientX, e.clientY];
     });
     renderer.domElement.addEventListener('pointerup', (e) => {
-      if (!feature || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      if (e.button !== 0 || !feature || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       const targetMesh = bodyMeshes.get(targetBodyId()) || solidMesh;
       if (!targetMesh) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -25542,6 +26450,7 @@
     return {
       open,
       cancel: () => feature && close(false),
+      apply: () => close(true),
       active: () => Boolean(feature),
       snapshot,
       semanticSelections,
@@ -25560,7 +26469,9 @@
     let highlight = null;
 
     let openerEl = null;
-    function open(f) {
+    let projectEdges;
+    function open(f, paths = null) {
+      projectEdges = paths;
       openerEl = document.activeElement;
       currentOpType = f.type;
       draft = f;
@@ -25600,7 +26511,7 @@
     function useBasePlane() {
       const f = draft;
       const opener = close(true);
-      sketch.open(f, { opener });
+      sketch.open(f, { opener, projectEdges });
       return true;
     }
     $('bw-face-base').addEventListener('click', useBasePlane);
@@ -25645,16 +26556,19 @@
       }
       f.onFace = persistentReference;
       if (range?.bodyId) {
+        const bodyId = assemblyEditContextTools.studioAssemblyEditContextBodyId(doc, lastBodyResults.find(entry => entry.bodyId === range.bodyId)) || range.bodyId;
+        if (!v5RuntimeTools.studioV5RootPart(doc).bodies.some(body => body.id === bodyId)) return say('請選取可編輯的實體。');
+        f.resultPolicy.targetBodyIds = [bodyId];
         f.inputRefs = [{
           ownerKind: 'body',
-          ownerId: range.bodyId,
+          ownerId: bodyId,
           semanticPath: { role: 'support-face' },
           signature: { kind: 'face', ...deepCopy(faceSig(face)) },
         }];
       }
       const outline = deepCopy(face.outline || []);
       const opener = close(true);
-      sketch.open(f, { refOutline: outline, opener });
+      sketch.open(f, { refOutline: outline, supportFrame: face.frame, opener, projectEdges });
       return true;
     }
 
@@ -25664,7 +26578,7 @@
       down = [e.clientX, e.clientY];
     });
     renderer.domElement.addEventListener('pointerup', (e) => {
-      if (!draft || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      if (e.button !== 0 || !draft || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       if (!solidMesh) return;
       const rect = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(
@@ -25674,7 +26588,7 @@
         ),
         camera,
       );
-      const hit = ray.intersectObject(solidMesh, false)[0];
+      const hit = ray.intersectObjects([...bodyMeshes.values()].filter(mesh => mesh.visible && mesh.userData.editContextRole !== 'surrounding'), false)[0];
       if (!hit) return;
       const range = rangeForHit(hit);
       const face = faceForRange(range);
@@ -25775,6 +26689,10 @@
     }
     const d = VIEW_DIRS[name];
     if (!d) return;
+    if (!camera.up.equals(new THREE.Vector3(0,1,0))) {
+      camera.up.set(0, 1, 0);
+      adoptViewportCamera(camera, orbit.target.clone());
+    }
     frameViewportCamera(c, r / 2.1, new THREE.Vector3(...d));
     activeViewName = name;
     syncViewPressed(name);
@@ -26056,7 +26974,7 @@
   function setNavMode(name) {
     if (name !== 'orbit' && name !== 'pan') return;
     navMode = name;
-    orbit.mouseButtons.LEFT = name === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    orbit.mouseButtons.LEFT = name === 'pan' ? THREE.MOUSE.PAN : spatialSketch && mode.kind === 'sketching' ? null : THREE.MOUSE.ROTATE;
     document.querySelectorAll('[data-nav-mode]').forEach((b) => {
       b.setAttribute('aria-pressed', b.dataset.navMode === name ? 'true' : 'false');
     });
@@ -26112,8 +27030,10 @@
 
   function applySelectionCandidate(candidate, append = false) {
     if (!candidate?.ref) return false;
-    const selections = append ? [...currentV6Selections(), candidate.ref] : [candidate.ref];
-    setV6SemanticSelection(selections);
+    const existing = append ? currentV6Selections() : [];
+    const remove = existing.some(ref => v6SelectionRefKey(ref) === candidate.key);
+    setV6SemanticSelection(remove ? existing.filter(ref => v6SelectionRefKey(ref) !== candidate.key) : [...existing, candidate.ref]);
+    if (remove) { clearSelectOtherState(); return true; }
     selectOtherState.currentKey = candidate.key;
     if ($('bw-select-other')) {
       $('bw-select-other').disabled = selectOtherState.candidates.length < 2;
@@ -26159,22 +27079,22 @@
     };
   }
 
-  function selectionCandidateForHit(hit) {
+  function selectionCandidateForHit(hit, filter = selectionFilter) {
     const runtimeBodyId = hit?.object?.userData?.bodyId;
     if (!runtimeBodyId) return null;
     const result = lastBodyResults.find((entry) => entry.bodyId === runtimeBodyId);
     let ref = null;
-    if (selectionFilter === 'component') {
+    if (filter === 'component') {
       const occurrenceId = result?.occurrenceInstance?.occurrenceId;
       if (occurrenceId) ref = { kind: 'occurrence', id: occurrenceId };
-    } else if (selectionFilter === 'face') {
+    } else if (filter === 'face') {
       const range = rangeForHit(hit);
       const face = range && hit.object.userData.topologyFaces.find((entry) => entry.faceId === range.faceId);
       const owner = hit.object.userData.editContextRole === 'active' ? result?.sourceBodyId || runtimeBodyId : runtimeBodyId;
       if (face) ref = v6TopologyFace(face, runtimeBodyId, owner);
-    } else if (selectionFilter === 'edge') {
+    } else if (filter === 'edge') {
       const signature = edgeSignatureForHit(hit);
-      ref = signature && v6TopologyInventory().find((entry) =>
+      ref = signature && v6TopologyInventory(new Set([hit.object.userData.editContextRole === 'active' ? result.sourceBodyId : runtimeBodyId])).find((entry) =>
         entry.topologySignature.kind === 'edge' && entry._line === hit.object && entry._entry?.sig === signature);
     } else {
       ref = { kind: 'body', id: runtimeBodyId };
@@ -26184,27 +27104,66 @@
     return { key: v6SelectionRefKey(ref), ref, depth: hit.distance, runtimeBodyId };
   }
 
-  function selectableCandidatesAt(clientX, clientY) {
-    if (selectionFilter === 'vertex') {
-      return boxSelectionCandidates()
-        .filter((candidate) => clientX >= candidate.bounds.left - 8 && clientX <= candidate.bounds.right + 8
-          && clientY >= candidate.bounds.top - 8 && clientY <= candidate.bounds.bottom + 8)
-        .map((candidate) => ({ ...candidate, depth: Math.hypot(clientX - candidate.bounds.left, clientY - candidate.bounds.top) }));
-    }
-    const hits = viewportRay(clientX, clientY).intersectObjects(
-      selectionFilter === 'edge'
-        ? edgeLines.filter((line) => line.visible && line.userData.editContextRole !== 'surrounding')
-        : [...bodyMeshes.values()].filter((mesh) => mesh.visible && mesh.userData.editContextRole !== 'surrounding'),
-      false);
+  function selectionPixelScale(depth) {
+    const height = renderer.domElement.clientHeight || 1;
+    return 2 * (camera.isPerspectiveCamera ? depth : 1) / (height * camera.projectionMatrix.elements[5]);
+  }
+
+  function selectableCandidatesAt(clientX, clientY, filter = selectionFilter) {
+    const ray = viewportRay(clientX, clientY);
+    const visible = object => object.visible && object.userData.editContextRole !== 'surrounding';
+    const automatic = filter === 'auto';
+    const hits = automatic || !['edge', 'vertex'].includes(filter)
+      ? ray.intersectObjects([...bodyMeshes.values()].filter(visible), false) : [];
+    const front = hits[0];
+    const scale = selectionPixelScale(front?.distance || camera.position.distanceTo(orbit.target));
+    const limit = automatic && front ? front.distance + 8 * scale : Infinity;
     const candidates = [];
     const seen = new Set();
-    for (const hit of hits) {
-      const candidate = selectionCandidateForHit(hit);
-      if (candidate && !seen.has(candidate.key)) {
-        seen.add(candidate.key);
-        candidates.push(candidate);
+    const add = (candidate, depth) => {
+      if (!candidate || seen.has(candidate.key)) return;
+      seen.add(candidate.key);
+      candidates.push({ ...candidate, depth });
+    };
+    if (automatic || filter === 'vertex') {
+      const point = new THREE.Vector3();
+      for (const [id, mesh] of bodyMeshes) {
+        if (!visible(mesh) || (automatic && front && mesh !== front.object)) continue;
+        const vertices = mesh.userData.topologyVertices || [];
+        if (!vertices.length) continue;
+        const ownerId = mesh.userData.editContextRole === 'active'
+          ? lastBodyResults.find(result => result.bodyId === id)?.sourceBodyId || id : id;
+        for (const vertex of vertices) {
+          if (!vertex.sig?.p) continue;
+          point.fromArray(vertex.sig.p).applyMatrix4(mesh.matrixWorld);
+          if (ray.ray.distanceSqToPoint(point) > (scale * 12) ** 2) continue;
+          const depth = ray.ray.origin.distanceTo(point);
+          if (depth > limit) continue;
+          const [x, y] = screenPointForWorld(point);
+          const distance = Math.hypot(clientX - x, clientY - y);
+          if (distance > 8) continue;
+          const ref = { owner: { kind: 'body', id: ownerId },
+            stableId: v6InteractionTools.cadUiTopologyStableId(vertex.name, 'vertex:' + v6StableHash({ kind: 'vertex', p: vertex.sig.p })),
+            topologySignature: { kind: 'vertex', p: vertex.sig.p }, expectedGeometry: 'other' };
+          add({ ref, key: v6SelectionRefKey(ref), runtimeBodyId: id }, distance + 0.01 * depth / (depth + 1));
+        }
       }
     }
+    if (automatic || filter === 'edge') {
+      ray.params.Line.threshold = 8 * scale;
+      const lines = edgeLines.filter(line => visible(line) && (!automatic || !front || line.userData.bodyId === front.object.userData.bodyId));
+      for (const hit of ray.intersectObjects(lines, false)) {
+        if (hit.distance > limit) continue;
+        const [x, y] = screenPointForWorld(hit.point);
+        const distance = Math.hypot(x - clientX, y - clientY);
+        if (distance > 7) continue;
+        add(selectionCandidateForHit(hit, 'edge'), 10 + distance + 0.01 * hit.distance / (1 + hit.distance));
+      }
+    }
+    for (const hit of hits) {
+      add(selectionCandidateForHit(hit, automatic ? 'face' : filter), 20 + hit.distance);
+    }
+    if (automatic && front) add(selectionCandidateForHit(front, 'body'), Number.MAX_SAFE_INTEGER);
     return candidates;
   }
 
@@ -26343,15 +27302,264 @@
     if (!boxSelectStart) return;
     const start = boxSelectStart;
     const selected = selectionTools.studioBoxSelection(start, [event.clientX, event.clientY], boxSelectionCandidates());
-    if (selected.matches.length) setV6SemanticSelection(selected.matches.map((entry) => entry.ref));
-    else clearV6Selection();
-    say((selected.mode === 'window' ? 'Window' : 'Crossing') + ' selected ' + selected.matches.length + ' item' + (selected.matches.length === 1 ? '' : 's') + '.');
+    const refs = selected.matches.map(entry => entry.ref);
+    const previous = currentV6Selections();
+    if (event.ctrlKey || event.metaKey) {
+      const keys = new Set(selected.matches.map(entry => entry.key));
+      const held = new Set(previous.map(v6SelectionRefKey));
+      setV6SemanticSelection([...previous.filter(ref => !keys.has(v6SelectionRefKey(ref))), ...refs.filter(ref => !held.has(v6SelectionRefKey(ref)))]);
+    } else setV6SemanticSelection(event.shiftKey ? [...previous, ...refs] : refs);
+    say(booleanText('框選後已選取 ' + currentV6Selections().length + ' 項', 'Selection · ' + currentV6Selections().length));
     setBoxSelectEnabled(false);
   }, { capture: true });
 
+  let lastModelCommand;
+  document.addEventListener('click', event => {
+    const command = event.target.closest?.('[data-feat], [data-v5-command], [data-direct-edit-command], #bw-hole-wizard-open, #bw-thread-open');
+    if (command && !command.disabled && mode.kind === 'idle' && doc.rootDocument.kind === 'part') lastModelCommand = command;
+  }, true);
   const contextToolbar = $('bw-context-toolbar');
   const mouseGestureSurface = $('bw-mouse-gesture');
   let mouseGestureState = null;
+
+  function selectionSourceFeature(ref) {
+    if (!ref?.owner || doc.rootDocument.kind !== 'part') return null;
+    const name = v6InteractionTools.cadUiTopologyNameFromStableId(ref.stableId);
+    if (!name) return null;
+    return partFeatures().find(feature => name.startsWith('F' + feature.id + ':')) || null;
+  }
+
+  function projectPickedEdges(refs) {
+    const bodyId = refs[0].owner.id;
+    const inventory = v6TopologyInventory(new Set([bodyId]));
+    const paths = refs.map(ref => {
+      const match = inventory.find(item => v6TopologySelectionMatches(item, ref));
+      if (!match?._entry || !match._line) throw new Error('請重新選取邊線。');
+      const source = match._line.geometry.getAttribute('position');
+      const points = [];
+      for (let i = match._entry.start; i < match._entry.start + match._entry.count; i++) {
+        const p = new THREE.Vector3().fromBufferAttribute(source, i).toArray();
+        if (!points.length || p.some((value, k) => value !== points.at(-1)[k])) points.push(p);
+      }
+      return points;
+    });
+    if (!planarRangesForMesh(bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(bodyId))).length) return say('請選取含有平面的零件。');
+    facePick.open({ id: newId(), type: 'extrude', h: 20, through: false, sketch: { shapes: [], z: 0 },
+      resultPolicy: { kind: 'add', targetBodyIds: [bodyId] } }, paths);
+    say('選擇投影平面，建立固定的草圖建構線。');
+  }
+
+  function selectSimilarGeometry() {
+    const seed = currentV6Selection();
+    if (!seed?.owner) return;
+    const key = seed.expectedGeometry === 'cylinder' || seed.expectedGeometry === 'circle' ? 'r' : 'l';
+    const value = seed.topologySignature[key];
+    const matches = v6TopologyInventory(new Set([seed.owner.id])).filter(entry =>
+      entry._topologyName && entry.topologySignature.kind === seed.topologySignature.kind &&
+      entry.expectedGeometry === seed.expectedGeometry && Number.isFinite(value) &&
+      Math.abs(entry.topologySignature[key] - value) < 1e-7);
+    if (!matches.length) return say('找不到相同尺寸的幾何。');
+    clearSelectOtherState();
+    setV6SemanticSelection(matches.map(publicSelectionRef));
+  }
+
+  function selectionCommands(refs) {
+    const commands = [];
+    const add = (id, zh, en, run) => commands.push({ id, name: booleanText(zh, en), run });
+    const basic = (id, zh, en) => add(id, zh, en, () => document.querySelector('[data-feat="' + id + '"]').click());
+    const advanced = (id, zh, en) => add(id, zh, en, () => openV5Command(id));
+    const measure = () => add('measure', '量測', 'Measure', () => openInspectionCommand('measure'));
+    const first = refs[0];
+    if (!first) return commands;
+    const single = refs.length === 1;
+    const all = kind => refs.every(entry => (entry.topologySignature?.kind || entry.kind) === kind);
+    const same = refs.every(ref => ref.owner?.id === first.owner?.id);
+    const planes = all('face') && refs.every(ref => ref.expectedGeometry === 'plane');
+    const cylinders = all('face') && refs.every(ref => ref.expectedGeometry === 'cylinder');
+    if (doc.rootDocument.kind === 'assembly') {
+      if (refs.length === 2 && !same && all('face')) {
+        const mate = (id, zh, en) => add(id, zh, en, () => openAssemblyCommand('mate', id));
+        if (planes) {
+          mate('coincident', '重合', 'Coincident');
+          mate('parallel', '平行', 'Parallel');
+          mate('distance', '距離配合', 'Distance mate');
+          mate('angle', '角度配合', 'Angle mate');
+        } else if (cylinders) mate('concentric', '同心', 'Concentric');
+        else if (refs.some(ref => ref.expectedGeometry === 'plane') && refs.some(ref => ['sphere','cylinder'].includes(ref.expectedGeometry))) mate('tangent', '相切', 'Tangent');
+      }
+      if (refs.length <= 2) measure();
+      return commands;
+    }
+    const part = v5RuntimeTools.studioV5RootPart(doc);
+    if (all('sketch')) {
+      const selected = refs.map(ref => part.sketches.find(item => item.id === ref.id)?.extensions?.studioRole);
+      if (single && (selected[0] === SKETCH_REUSE_ROLE || part.sketches.find(item => item.id === first.id)?.extensions?.datumleafProfile)) {
+        basic('extrude', '伸長', 'Extrude');
+        basic('cut', '伸長除料', 'Cut');
+      }
+      if (selected.includes('profile')) {
+        if (single) advanced('revolve-advanced', '旋轉', 'Revolve');
+        if (selected.every(role => role === 'profile')) advanced('loft', '疊層', 'Loft');
+        if (single || selected.includes('path')) advanced('sweep', '掃掠', 'Sweep');
+      }
+      return commands;
+    }
+    if (!refs.every(ref => part.bodies.some(body => body.id === (ref.owner?.id || ref.id)))) {
+      if (first.owner || all('body')) measure();
+      return commands;
+    }
+    if (all('vertex')) {
+      if (single || refs.length === 2) measure();
+      if (single) add('point', '建立座標基準點', 'Point at coordinates', () => {
+        const id = 'point-' + newId();
+        commit('Create coordinate point', () => v5RuntimeTools.createStudioV5Datum(doc, {
+          id, kind: 'point', name: '基準點 ' + (part.referenceGeometry.filter(item => item.kind === 'point').length + 1),
+          definition: { mode: 'coordinates', coordinates: first.topologySignature.p.slice() }
+        }));
+        setV6SemanticSelection([{ kind: 'datum', id }]);
+      });
+    } else if (all('edge') && same) {
+      basic('fillet', '圓角', 'Fillet');
+      basic('chamfer', '倒角', 'Chamfer');
+      advanced('variable-fillet', '變半徑圓角', 'Variable fillet');
+      if (single) measure();
+      add('project', '投影至草圖', 'Project to sketch', () => projectPickedEdges(refs));
+      if (single) {
+        add('similar', first.expectedGeometry === 'circle' ? '選取同半徑' : '選取等長邊', 'Select similar', selectSimilarGeometry);
+      }
+    } else if (planes) {
+      if (single) {
+        add('sketch', '草圖', 'Sketch', () => document.querySelector('[data-workspace="sketch"]').click());
+        basic('extrude', '伸長', 'Extrude');
+        basic('cut', '伸長除料', 'Cut');
+        add('push', '推拉面', 'Move face', () => openDirectEdit('push-pull'));
+        if (first.topologySignature.n?.[2] > 0.99999) add('hole', '異型孔', 'Hole wizard', () => openHoleWizard());
+        advanced('thicken', '加厚', 'Thicken');
+      }
+      if (refs.length === 2) {
+        if (same) advanced('face-fillet', '面圓角', 'Face fillet');
+        else add('replace', '取代面', 'Replace face', () => openDirectEdit('replace-face'));
+        measure();
+      }
+      if (same) {
+        basic('shell', '薄殼', 'Shell');
+        advanced('draft', '拔模', 'Draft');
+      }
+    } else if (single && all('face')) {
+      if (cylinders) {
+        add('thread', '螺紋', 'Thread', () => openThread());
+        add('axis', '建立中心軸', 'Create axis', () => {
+          const id = 'axis-' + newId();
+          const { a, d } = first.topologySignature;
+          commit('Create cylinder axis', () => v5RuntimeTools.createStudioV5Datum(doc, {
+            id, kind: 'axis', name: '中心軸 ' + (part.referenceGeometry.filter(item => item.kind === 'axis').length + 1),
+            definition: { mode: 'principal', origin: a.slice(), direction: d.slice() },
+          }));
+          setV6SemanticSelection([{ kind: 'datum', id }]);
+        });
+        add('radius', '修改孔半徑', 'Hole radius', () => openDirectEdit('change-radius'));
+        add('similar', '選取同半徑', 'Same radius', selectSimilarGeometry);
+      }
+      if (['cylinder', 'cone', 'sphere'].includes(first.expectedGeometry)) add('offset', '曲面推拉', 'Offset face', () => openDirectEdit('offset-face'));
+      measure();
+    } else if (all('body')) {
+      if (refs.length >= 2) {
+        const operation = (id, zh, en) => add(id, zh, en, () => attemptBodyBoolean(id, refs[0].id, refs.slice(1).map(ref => ref.id), false));
+        operation('add', '聯集', 'Union');
+        operation('subtract', '第一件減其餘', 'Subtract from first');
+        operation('intersect', '交集', 'Intersect');
+        add('interference', '干涉檢查', 'Interference', () => executeV5Inspection('interference'));
+      }
+      advanced('move', '移動', 'Move');
+      if (single) {
+        advanced('copy', '複製', 'Copy');
+        advanced('rotate', '旋轉', 'Rotate');
+        advanced('mirror', '鏡射', 'Mirror');
+        advanced('pattern', '陣列', 'Pattern');
+        measure();
+      }
+    }
+    const source = single && selectionSourceFeature(first);
+    if (source) add('source', '定位特徵', 'Find feature', () => {
+      selectFeature(source.id);
+      $('bw-history').querySelector('li.sel')?.scrollIntoView({ block: 'nearest' });
+    });
+    if (single && first.owner) add('body', '選取實體', 'Select body', () => setV6SemanticSelection([first.owner]));
+    return commands;
+  }
+
+  function selectionText(ref, index) {
+    const sig = ref.topologySignature;
+    const names = { edge: '邊線', face: '面', vertex: '頂點', body: '實體', sketch: '草圖', plane: '平面', cylinder: '圓柱面', sphere: '球面', cone: '圓錐面', line: '直線', circle: '圓弧' };
+    const kind = names[ref.expectedGeometry] ? ref.expectedGeometry : sig?.kind || ref.kind;
+    const title = booleanText(names[kind] || kind, kind);
+    const number = x => Number(Number(x).toFixed(3));
+    let value = '';
+    if (sig?.r != null) value = 'Ø' + number(sig.r * 2) + ' mm';
+    else if (sig?.l != null) value = number(sig.l) + ' mm';
+    else if (sig?.p) value = sig.p.map(number).join(', ') + ' mm';
+    else if (ref.kind === 'body') value = lastBodyResults.find(body => body.bodyId === ref.id)?.bodyName;
+    else if (ref.kind === 'sketch') value = v5RuntimeTools.studioV5RootPart(doc).sketches.find(sketch => sketch.id === ref.id)?.name;
+    return (index + 1) + ' · ' + title + (value ? '　' + value : '');
+  }
+
+  function commandButtons(host, refs, limit = Infinity) {
+    for (const action of selectionCommands(refs).slice(0, limit)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.quickCommand = action.id;
+      button.textContent = action.name;
+      button.onclick = () => {
+        hideContextToolbar();
+        runOperation(action.run);
+      };
+      host.append(button);
+    }
+  }
+
+  function renderSelectionPanel(refs, change, commands = false) {
+    const panel = $('bw-selection-list');
+    panel.replaceChildren();
+    panel.hidden = !refs.length;
+    if (!refs.length) return;
+    const header = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = booleanText('已選取 ', 'Selection · ') + refs.length;
+    const clear = document.createElement('button');
+    clear.textContent = booleanText('清除', 'Clear');
+    clear.onclick = () => change([]);
+    header.append(title, clear);
+    panel.append(header);
+    const list = document.createElement('div');
+    list.className = 'selection-items';
+    refs.forEach((ref, index) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      const label = document.createElement('span');
+      label.textContent = selectionText(ref, index);
+      row.title = booleanText('移除 ', 'Remove ') + label.textContent;
+      row.append(label, '×');
+      row.onclick = () => change(refs.filter((_, i) => i !== index));
+      list.append(row);
+    });
+    panel.append(list);
+    if (!commands) return;
+    const source = refs.length === 1 && selectionSourceFeature(refs[0]);
+    if (source) {
+      const origin = document.createElement('button');
+      origin.className = 'selection-origin';
+      origin.textContent = booleanText('來源　', 'Source · ') + featureTimeline.title(source.id);
+      origin.onclick = () => {
+        selectFeature(source.id);
+        $('bw-history').querySelector('li.sel')?.scrollIntoView({ block: 'nearest' });
+      };
+      panel.append(origin);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'selection-commands';
+    commandButtons(actions, refs);
+    panel.append(actions);
+  }
 
   function contextSelectionScope() {
     return {
@@ -26364,7 +27572,14 @@
 
   function ensureContextSelection(clientX, clientY) {
     const nearest = selectionTools.studioSelectOther(selectableCandidatesAt(clientX, clientY));
-    if (nearest.candidate) applySelectionCandidate(nearest.candidate);
+    if (nearest.candidate) {
+      const refs = currentV6Selections();
+      if (refs.some(ref => v6SelectionRefKey(ref) === nearest.candidate.key)) return;
+      const owner = nearest.candidate.ref.owner;
+      if (owner && refs.some(ref => ref.kind === 'body' && ref.id === owner.id)) return;
+      if (refs.length > 1 && refs.every(ref => ref.owner?.id === owner?.id)) return;
+      applySelectionCandidate(nearest.candidate);
+    }
   }
 
   function runViewportContextAction(action) {
@@ -26378,22 +27593,28 @@
   }
 
   function hideContextToolbar() {
-    if (contextToolbar) contextToolbar.hidden = true;
+    $('bw-context-toolbar').hidden = true;
   }
 
-  function showContextToolbar(clientX, clientY) {
+  function showContextToolbar(clientX, clientY, compact = false) {
     if (!contextToolbar) return;
     const actions = inputCustomizationTools.studioContextActions(contextSelectionScope());
     contextToolbar.querySelectorAll('[data-context-action]').forEach((button) => {
-      button.hidden = !actions.includes(button.dataset.contextAction);
+      button.hidden = compact || !actions.includes(button.dataset.contextAction);
     });
+    contextToolbar.querySelectorAll('[data-quick-command]').forEach(button => button.remove());
+    const fragment = document.createDocumentFragment();
+    commandButtons(fragment, currentV6Selections(), compact ? 4 : Infinity);
+    if (compact && !fragment.childElementCount) return hideContextToolbar();
+    contextToolbar.prepend(fragment);
+    contextToolbar.classList.toggle('is-compact', compact);
     const host = $('bw-studio').getBoundingClientRect();
     contextToolbar.hidden = false;
-    const left = Math.max(8, Math.min(clientX - host.left, host.width - contextToolbar.offsetWidth - 8));
-    const top = Math.max(8, Math.min(clientY - host.top, host.height - contextToolbar.offsetHeight - 8));
+    const left = Math.max(8, Math.min(clientX - host.left + 12, host.width - contextToolbar.offsetWidth - 8));
+    const top = Math.max(8, Math.min(clientY - host.top + (compact ? 20 : 6), host.height - contextToolbar.offsetHeight - 8));
     contextToolbar.style.left = left + 'px';
     contextToolbar.style.top = top + 'px';
-    contextToolbar.querySelector('button:not([hidden])')?.focus();
+    if (!compact) contextToolbar.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
   }
 
   function drawMouseGesture(start, current) {
@@ -26413,12 +27634,12 @@
     hideContextToolbar();
     runViewportContextAction(button.dataset.contextAction);
   }));
+  renderer.domElement.addEventListener('wheel', hideContextToolbar, { passive: true });
   document.addEventListener('pointerdown', (event) => {
     if (!contextToolbar?.hidden && !contextToolbar.contains(event.target)) hideContextToolbar();
   });
-  renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
   renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (event.button !== 2 || boxSelectEnabled || gizmoPointerActive || mode.kind !== 'idle') return;
+    if (dock.active() || featureTimeline.active() || event.button !== 2 || boxSelectEnabled || gizmoPointerActive || mode.kind !== 'idle') return;
     event.preventDefault();
     event.stopImmediatePropagation();
     hideContextToolbar();
@@ -26450,9 +27671,30 @@
     }
   }, { capture: true });
 
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (event.buttons || boxSelectEnabled || featureTimeline.active() || gizmoPointerActive || v5Dialog?.open ||
+        !['idle', 'picking-edges', 'picking-faces', 'choose-face'].includes(mode.kind)) return clearPreselection();
+    if (hoverFrame) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      const filter = mode.kind === 'picking-edges' ? 'edge'
+        : mode.kind === 'picking-faces' || mode.kind === 'choose-face' ? 'face' : event.altKey ? 'body' : selectionFilter;
+      if (!['edge', 'face', 'vertex', 'auto'].includes(filter) || featureTimeline.active()) return clearPreselection();
+      const { candidate } = selectionTools.studioSelectOther(selectableCandidatesAt(event.clientX, event.clientY, filter));
+      if (candidate && candidate.key === hoverKey) return;
+      clearPreselection();
+      if (!candidate?.ref.owner) return;
+      const match = v6TopologyInventory(new Set([candidate.ref.owner.id])).find(entry => v6TopologySelectionMatches(entry, candidate.ref));
+      if (!match) return;
+      hoverOverlay = selectionOverlay(match, 0xffb34d, 0.45);
+      hoverKey = candidate.key;
+      requestSceneRender();
+    });
+  });
+  for (const name of ['pointerdown', 'pointerleave', 'wheel']) renderer.domElement.addEventListener(name, clearPreselection, { capture: true });
   let bodyPickDown = null;
   renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (!boxSelectEnabled && !gizmoPointerActive && mode.kind === 'idle' && bodyMeshes.size) bodyPickDown = [event.clientX, event.clientY];
+    if (event.button === 0 && !featureTimeline.active() && !boxSelectEnabled && !gizmoPointerActive && mode.kind === 'idle' && bodyMeshes.size) bodyPickDown = [event.clientX, event.clientY];
   });
   renderer.domElement.addEventListener('pointerup', (event) => {
     if (boxSelectEnabled || gizmoPointerActive || !bodyPickDown || mode.kind !== 'idle' || Math.hypot(event.clientX - bodyPickDown[0], event.clientY - bodyPickDown[1]) > 5) {
@@ -26460,8 +27702,11 @@
       return;
     }
     bodyPickDown = null;
+    if (dock.active() === holeWizardDialog) { locateHole(event); return; }
     if (routeAssemblyMateReferencePick(event.clientX, event.clientY)) return;
-    selectOtherState.candidates = selectableCandidatesAt(event.clientX, event.clientY);
+    if (dock.active() === v5Dialog) return runOperation(() => pickModifierInput(event));
+    if (dock.active()) return;
+    selectOtherState.candidates = selectableCandidatesAt(event.clientX, event.clientY, event.altKey ? 'body' : selectionFilter);
     const nearest = selectionTools.studioSelectOther(selectOtherState.candidates);
     if (!nearest.candidate) {
       clearSelectOtherState();
@@ -26469,6 +27714,9 @@
       return;
     }
     applySelectionCandidate(nearest.candidate, event.shiftKey || event.metaKey || event.ctrlKey);
+    if (!v5Dialog?.open && !directEditDialog?.open && currentV6Selections().length && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+      showContextToolbar(event.clientX, event.clientY, true);
+    }
   });
 
   function activeSharedDefinition() {
@@ -26558,12 +27806,35 @@
     return false;
   }
   function cancelAllEditors() {
+    closeModelPanel();
     sketch.cancel();
     picker.cancel();
     shellPick.cancel();
     facePick.cancel();
   }
   const draftDecision = $('bw-draft-decision');
+  document.addEventListener('click', event => {
+    const target = event.target.closest?.('button');
+    if (!target || target.closest('dialog,.dl-model-dock,#bw-sketch,#bw-presspull,.ws-nav-rail,.ws-viewcube,#bw-cmd-actions')) return;
+    const busy = dock.active() || isWorking(mode.kind);
+    if (!busy) return;
+    if (target.matches('[data-workspace]:not([data-workspace="sketch"]),[data-command-view],[data-view],[data-cube-view],[data-nav-mode],#bw-fullscreen,#dl-focus,#formcad-language')) return;
+    if (target.matches('[data-workspace="sketch"]') && mode.kind === 'sketching') return;
+    if (target.matches('[data-feat],[data-command-feat]') && mode.kind === 'sketching' && !$('dl-sketch-intent').hidden
+        && ['extrude','cut'].includes(target.dataset.feat || target.dataset.commandFeat)) return;
+    if (target.closest('#ws-panel-sketch') && mode.kind === 'sketching') return;
+    if (target.closest('#ws-panel-view') && !target.matches('[data-inspection-command]')) return;
+    if (target.matches('[data-sketch-action="select"]') && dock.active() === v5Dialog && ['loft','sweep'].includes(v5Dialog.dataset.command)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      chooseSection(target.closest('[data-sketch-id]').dataset.sketchId);
+      return;
+    }
+    if (!target.matches('[data-workspace="sketch"],[data-feat],[data-command-feat],[data-v5-command],[data-direct-edit-command],[data-assembly-command],[data-assembly-mate],[data-inspection-command],.wsr-btn,[data-edit],[data-del],[data-body-action],[data-sketch-action],#bw-undo,#bw-redo,#bw-body-new')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openDraftDecision(() => target.click(), { nextLabel: target.textContent.trim() });
+  }, true);
   const clearDecision = $('bw-clear-decision');
   const transitionToast = $('bw-transition-toast');
   let queuedOperation = null;
@@ -26601,7 +27872,8 @@
   function openDraftDecision(fn, opts = {}) {
     queuedOperation = { fn, opts };
     const next = opts.nextLabel || 'continue';
-    $('bw-draft-decision-copy').textContent = 'Apply the unfinished edit before you ' + next + ', discard only the draft, or keep editing.';
+    $('bw-draft-apply').hidden = !!dock.active() || mode.kind === 'choose-face';
+    $('bw-draft-decision-copy').textContent = booleanText('目前的設定尚未套用。可繼續編輯，或捨棄草稿後切換。', 'Apply the unfinished edit before you ' + next + ', discard only the draft, or keep editing.');
     if (typeof draftDecision?.showModal === 'function') {
       if (!draftDecision.open) draftDecision.showModal();
     } else draftDecision?.setAttribute('open', '');
@@ -26617,10 +27889,10 @@
     return true;
   }
   $('bw-draft-discard')?.addEventListener('click', discardDraftAndContinue);
-  $('bw-draft-apply')?.addEventListener('click', () => {
+  $('bw-draft-apply')?.addEventListener('click', async () => {
     const request = takeQueuedOperation();
     if (!request) return;
-    applyCurrent();
+    await applyCurrent();
     if (isWorking(mode.kind)) {
       requestAnimationFrame(focusActiveWorkspace);
       return;
@@ -26706,6 +27978,7 @@
   $('bw-transition-undo')?.addEventListener('click', () => runOperation(undoProjectTransition));
 
   function startOperation(fn, opts) {
+    if (dock.active() && !opts?.discardConfirmed) return openDraftDecision(fn, opts);
     if (isWorking(mode.kind)) {
       if (!opts?.discardConfirmed && activeDraftDirty()) {
         openDraftDecision(fn, opts);
@@ -26717,192 +27990,6 @@
     return true;
   }
 
-  const templateDialog = $('bw-templates');
-  let templateLibrary = [];
-  let templateCategories = [];
-  let templateCategory = 'All parts';
-  let selectedTemplate = null;
-  let templateLibraryFromWelcome = false;
-
-  function templateRootPart(template) {
-    const candidate = template?.document;
-    if (candidate?.schemaVersion !== 5 || candidate.rootDocument?.kind !== 'part') return null;
-    return candidate.partDefinitions?.find((part) => part.id === candidate.rootDocument.partId) || null;
-  }
-  function templateRootAssembly(template) {
-    const candidate = template?.document;
-    if (candidate?.schemaVersion !== 5 || candidate.rootDocument?.kind !== 'assembly') return null;
-    return candidate.assemblyDefinitions?.find((assembly) => assembly.id === candidate.rootDocument.assemblyId) || null;
-  }
-  function templateFeatures(template) {
-    const rootPart = templateRootPart(template);
-    if (rootPart) return rootPart.features || [];
-    if (templateRootAssembly(template)) return (template.document.partDefinitions || []).flatMap((part) => part.features || []);
-    return [];
-  }
-  function templateParameters(template) {
-    const part = templateRootPart(template);
-    if (part) return [...(template.document.parameters || []), ...(part.parameters || [])];
-    const assembly = templateRootAssembly(template);
-    if (assembly) return [
-      ...(template.document.parameters || []),
-      ...(assembly.parameters || []),
-      ...(template.document.partDefinitions || []).flatMap((entry) => entry.parameters || []),
-    ];
-    return [];
-  }
-
-  const previewFamily = (preview) => {
-    if (/engine|turbine|turbofan|compressor/.test(preview)) return 'engine';
-    if (/tray|lid|case|battery/.test(preview)) return 'tray';
-    if (/ring|fastener|spacer|collar|knob|pulley|bushing|hub|pin|flange|servo|as4395|fitting/.test(preview)) return 'round';
-    if (/hook|phone/.test(preview)) return 'profile';
-    if (/mount|bracket|bearing|drill|template|comb|bench|camera|tie/.test(preview)) return 'mount';
-    return 'plate';
-  };
-  function templatePreviewSvg(template) {
-    const family = previewFamily(template.preview);
-    if (family === 'engine') {
-      return '<svg viewBox="0 0 240 160" role="img" aria-label="Exploded jet-engine assembly preview">' +
-        '<g class="solid"><path d="M22 50h24l11 18v24l-11 18H22l8-21V71z"/><path d="M59 58h20v44H59z"/><path d="M91 64h11v32H91z"/><path d="M112 60h9v40h-9z"/><path d="M132 57h10v46h-10z"/><path d="M153 61h12v38h-12z"/><path d="M176 67h22l14 13-14 13h-22z"/></g>' +
-        '<g class="edge"><ellipse cx="46" cy="80" rx="19" ry="31"/><path d="M46 49v62M27 80h38M33 58l26 44M33 102l26-44"/><ellipse cx="79" cy="80" rx="7" ry="22"/><ellipse cx="102" cy="80" rx="6" ry="17"/><ellipse cx="121" cy="80" rx="6" ry="21"/><ellipse cx="142" cy="80" rx="7" ry="24"/><ellipse cx="165" cy="80" rx="7" ry="20"/><path d="M46 80h151"/></g>' +
-        '<g class="hidden-edge"><path d="M82 52v56M105 57v46M124 53v54M145 50v60M168 55v50"/></g></svg>';
-    }
-    if (family === 'round') {
-      return '<svg viewBox="0 0 240 160" role="img"><ellipse class="solid" cx="120" cy="83" rx="66" ry="42"/><ellipse class="edge" cx="120" cy="72" rx="66" ry="42"/><ellipse class="edge" cx="120" cy="72" rx="22" ry="14"/><path class="hidden-edge" d="M54 72v12m132-12v12M98 72v11m44-11v11"/></svg>';
-    }
-    if (family === 'tray') {
-      return '<svg viewBox="0 0 240 160" role="img"><path class="solid" d="m48 52 82-28 65 30-82 31zM48 52v50l65 31 82-31V54M65 61v32l49 23 62-23V61"/><path class="edge" d="m65 61 64-22 47 22-62 24z"/></svg>';
-    }
-    if (family === 'profile') {
-      return '<svg viewBox="0 0 240 160" role="img"><path class="solid" d="M71 130V36h30v52h45V54h29v68h-18v-14h-74v22z"/><path class="hidden-edge" d="m71 36 13-8h30l-13 8m74 18 12-8v68l-12 8"/></svg>';
-    }
-    if (family === 'mount') {
-      return '<svg viewBox="0 0 240 160" role="img"><path class="solid" d="m40 57 112-32 50 35-112 34zM40 57v34l50 35 112-34V60"/><ellipse class="edge" cx="79" cy="65" rx="7" ry="4"/><ellipse class="edge" cx="151" cy="45" rx="7" ry="4"/><ellipse class="edge" cx="106" cy="83" rx="7" ry="4"/><ellipse class="edge" cx="177" cy="63" rx="7" ry="4"/></svg>';
-    }
-    return '<svg viewBox="0 0 240 160" role="img"><path class="solid" d="m42 56 110-31 47 33-109 34zM42 56v35l48 34 109-34V58"/><ellipse class="edge" cx="120" cy="68" rx="16" ry="9"/><path class="hidden-edge" d="M104 68v34m32-34v24"/></svg>';
-  }
-  function templateMiniFamily(template) {
-    const family = previewFamily(template.preview);
-    return family === 'engine' ? 'engine' : family === 'round' ? 'knob' : family === 'tray' ? 'tray' : family === 'mount' ? 'mount' : 'plate';
-  }
-  function setTemplateSelection(template) {
-    selectedTemplate = template;
-    document.querySelectorAll('.ws-template-card').forEach((card) => card.setAttribute('aria-selected', String(card.dataset.templateId === template?.id)));
-    $('bw-template-use').disabled = !template;
-    if (!template) return;
-    const features = templateFeatures(template);
-    $('bw-template-category').textContent = template.category + ' · ' + features.length + ' feature' + (features.length === 1 ? '' : 's');
-    $('bw-template-name').textContent = template.name;
-    $('bw-template-description').textContent = template.description;
-    $('bw-template-size').textContent = template.size;
-    $('bw-template-level').textContent = template.difficulty;
-    $('bw-template-preview').innerHTML = templatePreviewSvg(template);
-    const recipe = $('bw-template-recipe');
-    recipe.replaceChildren(...template.recipe.map((step) => {
-      const li = document.createElement('li');
-      li.textContent = step;
-      return li;
-    }));
-  }
-  function renderTemplateLibrary() {
-    const query = String($('bw-template-search')?.value || '').trim().toLowerCase();
-    const filtered = templateLibrary.filter((template) => {
-      const inCategory = templateCategory === 'All parts' || template.category === templateCategory;
-      const haystack = [template.name, globalThis.__datumleafTemplateName?.(template.name), template.category, template.description, ...template.tags].join(' ').toLowerCase();
-      return inCategory && (!query || haystack.includes(query));
-    });
-    const list = $('bw-template-list');
-    list.replaceChildren();
-    for (const template of filtered) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'ws-template-card';
-      card.dataset.templateId = template.id;
-      card.setAttribute('role', 'option');
-      card.setAttribute('aria-selected', String(template.id === selectedTemplate?.id));
-      const mini = document.createElement('span');
-      mini.className = 'ws-template-mini';
-      mini.dataset.shape = templateMiniFamily(template);
-      mini.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('b');
-      name.textContent = template.name;
-      const detail = document.createElement('small');
-      const features = templateFeatures(template);
-      const parameters = templateParameters(template);
-      detail.textContent = features.length + ' feature' + (features.length === 1 ? '' : 's') + ' · ' + parameters.length + ' parameters';
-      card.append(mini, name, detail);
-      card.addEventListener('click', () => setTemplateSelection(template));
-      card.addEventListener('dblclick', () => useTemplate(template));
-      list.appendChild(card);
-    }
-    $('bw-template-count').textContent = filtered.length + ' template' + (filtered.length === 1 ? '' : 's');
-    setTemplateSelection(
-      selectedTemplate && filtered.includes(selectedTemplate)
-        ? selectedTemplate
-        : filtered[0] || null,
-    );
-  }
-  async function ensureTemplateLibrary() {
-    if (templateLibrary.length) return;
-    const module = await templatesReady;
-    templateLibrary = module.STUDIO_TEMPLATES;
-    templateCategories = module.STUDIO_TEMPLATE_CATEGORIES;
-    selectedTemplate ||= templateLibrary.find((template) => template.id === 'starter-plate') || templateLibrary[0] || null;
-    const nav = $('bw-template-categories');
-    for (const category of ['All parts', ...templateCategories]) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.templateCategory = category;
-      const label = document.createElement('b');
-      label.textContent = category;
-      const count = document.createElement('span');
-      count.textContent = String(category === 'All parts' ? templateLibrary.length : templateLibrary.filter((item) => item.category === category).length).padStart(2, '0');
-      button.append(label, count);
-      button.addEventListener('click', () => {
-        templateCategory = category;
-        nav.querySelectorAll('button').forEach((entry) => entry.setAttribute('aria-pressed', String(entry === button)));
-        renderTemplateLibrary();
-      });
-      nav.appendChild(button);
-    }
-    nav.firstElementChild?.setAttribute('aria-pressed', 'true');
-    renderTemplateLibrary();
-  }
-  function resetTemplateLibraryFilters() {
-    templateCategory = 'All parts';
-    if ($('bw-template-search')) $('bw-template-search').value = '';
-    $('bw-template-categories')?.querySelectorAll('[data-template-category]').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.templateCategory === templateCategory));
-    });
-    renderTemplateLibrary();
-  }
-  async function openTemplateLibrary() {
-    templateLibraryFromWelcome = !$('bw-welcome')?.hidden;
-    if (templateLibraryFromWelcome) hideWelcome();
-    await ensureTemplateLibrary();
-    resetTemplateLibraryFilters();
-    if (typeof templateDialog?.showModal === 'function') {
-      if (!templateDialog.open) templateDialog.showModal();
-    } else templateDialog?.setAttribute('open', '');
-    requestAnimationFrame(() => $('bw-template-search')?.focus());
-  }
-  function closeTemplateLibrary(used = false) {
-    if (typeof templateDialog?.close === 'function' && templateDialog.open) templateDialog.close();
-    else templateDialog?.removeAttribute('open');
-    if (!used && templateLibraryFromWelcome && !hasFlag(WELCOME)) showWelcome();
-    templateLibraryFromWelcome = false;
-  }
-  function projectTransitionSnapshot() {
-    return {
-      projectId,
-      document: deepCopy(doc),
-      undoStack: deepCopy(undoStack),
-      redoStack: deepCopy(redoStack),
-      commandRevision,
-      title: doc.name,
-    };
-  }
   function documentHasContent(candidate = doc) {
     if (!v5RuntimeTools.isStudioV5Project(candidate)) return false;
     if (candidate.parameters?.length) return true;
@@ -26938,80 +28025,6 @@
       return false;
     }
   }
-  async function restoreTemplateTransition(previous, openedTitle, { preserveAgent = false } = {}) {
-    await (preserveAgent
-      ? saveForSettlement('Before restoring ' + previous.title)
-      : saveBestEffort('Before restoring ' + previous.title));
-    projectId = previous.projectId;
-    doc = normalizeDoc(deepCopy(previous.document));
-    undoStack.splice(0, undoStack.length, ...deepCopy(previous.undoStack));
-    redoStack.splice(0, redoStack.length, ...deepCopy(previous.redoStack));
-    commandRevision = previous.commandRevision;
-    selectedFeatureId = null;
-    resetAgentForProjectChange('Restored previous project', {
-      preserveConnection: preserveAgent,
-      keepRevision: true,
-    });
-    afterDocumentChange('Restored previous part');
-    if (preserveAgent) emitAgentProjectTransition('Restored previous project');
-    focusActiveWorkspace();
-    requestAnimationFrame(focusActiveWorkspace);
-    showTransitionToast('Previous part restored', '“' + openedTitle + '” remains available in Recover.');
-  }
-  async function openTemplateNow(template, { preserveAgent = false } = {}) {
-    const previous = documentHasContent() ? projectTransitionSnapshot() : null;
-    let previousSavedToRecovery = false;
-    if (previous && !rejectedActiveProjectLoad) {
-      const current = currentLiveImportTarget();
-      previousSavedToRecovery = await preserveBeforeOpen(template.name, preserveAgent, current);
-      assertLiveImportTarget(current, 'template-open');
-    }
-    releaseRejectedActiveProjectProtection();
-    projectId = makeProjectId();
-    const templateDocument = structuredClone(template.document);
-    doc = normalizeDoc({ ...templateDocument, projectId });
-    undoStack.length = 0;
-    redoStack.length = 0;
-    selectedFeatureId = null;
-    finishWelcome();
-    closeTemplateLibrary(true);
-    resetAgentForProjectChange('Opened a template', { preserveConnection: preserveAgent });
-    afterDocumentChange('Started from ' + template.name);
-    if (preserveAgent) emitAgentProjectTransition('Opened template ' + template.name);
-    showTransitionToast(
-      'Opened “' + template.name + '”',
-      previous
-        ? previousSavedToRecovery
-          ? 'Your previous part was saved to Recover.'
-          : 'Local recovery is unavailable — use Undo now.'
-        : 'Ready to edit.',
-      previous ? () => restoreTemplateTransition(previous, template.name, { preserveAgent }) : null,
-    );
-    focusActiveWorkspace();
-    requestAnimationFrame(focusActiveWorkspace);
-  }
-  async function useTemplate(template) {
-    if (!template) return;
-    if (isWorking(mode.kind) && activeDraftDirty() && templateDialog?.open) closeTemplateLibrary(true);
-    startOperation(() => openTemplateNow(template), { nextLabel: 'open “' + template.name + '”' });
-  }
-  $('bw-templates-open')?.addEventListener('click', openTemplateLibrary);
-  $('bw-welcome-templates')?.addEventListener('click', openTemplateLibrary);
-  $('bw-templates-close')?.addEventListener('click', () => closeTemplateLibrary());
-  $('bw-template-search')?.addEventListener('input', renderTemplateLibrary);
-  $('bw-template-use')?.addEventListener('click', () => useTemplate(selectedTemplate));
-  templateDialog?.addEventListener('click', (event) => {
-    if (event.target === templateDialog) closeTemplateLibrary();
-  });
-  templateDialog?.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    closeTemplateLibrary();
-  });
-  document.querySelectorAll('[data-welcome-template]').forEach((button) => button.addEventListener('click', async () => {
-    await ensureTemplateLibrary();
-    useTemplate(templateLibrary.find((template) => template.id === button.dataset.welcomeTemplate));
-  }));
-
   const tourEl = $('bw-tour');
   let tourIndex = 0;
   let tourKind = 'part';
@@ -27024,8 +28037,7 @@
     { title: 'Keep or export the result', copy: 'Save keeps an editable project file. STEP opens in other CAD tools; STL goes to a slicer.', target: () => window.matchMedia('(max-width: 760px)').matches ? $('bw-mtab-project') : $('bw-save-file') },
   ];
   const emptyTour = [
-    { title: 'Start from proven geometry', copy: 'Templates are editable feature recipes, not locked meshes. Open one and change the named dimensions.', target: () => window.matchMedia('(max-width: 760px)').matches ? $('bw-mtab-project') : $('bw-templates-open') },
-    { title: 'Or build from a sketch', copy: 'Extrude starts a profile on the base plane. Draw a closed shape, enter a height, then Apply.', target: () => document.querySelector('[data-feat="extrude"]') },
+    { title: 'Build from a sketch', copy: 'Extrude starts a profile on the base plane. Draw a closed shape, enter a height, then Apply.', target: () => document.querySelector('[data-feat="extrude"]') },
     { title: 'Stay oriented', copy: 'Use Orbit and Pan to inspect the model; Fit brings all geometry back into view.', target: () => document.querySelector('.ws-nav-rail [data-cube-view="fit"]') },
     { title: 'Your work stays editable', copy: 'Save downloads the complete parametric project. STEP and STL are available when the part is ready.', target: () => window.matchMedia('(max-width: 760px)').matches ? $('bw-mtab-project') : $('bw-save-file') },
   ];
@@ -27064,7 +28076,6 @@
   function startTour(kind = partFeatures().length ? 'part' : 'empty') {
     tourReturnWelcome = !$('bw-welcome')?.hidden;
     closeHelp();
-    closeTemplateLibrary(true);
     hideWelcome();
     tourKind = kind;
     tourIndex = 0;
@@ -27138,7 +28149,7 @@
   });
 
   let selectedFeatureId = null;
-  function selectFeature(id) {
+  function selectFeature(id, keepRows = false) {
     if (!v6ApplyingSemanticAction) v6SemanticSelection = [];
     selectedFeatureId = id;
     selectedAssemblyFeatureId = null;
@@ -27147,11 +28158,18 @@
       sideEl.classList.remove('m-open-params', 'm-open-history', 'm-open-project');
       syncMtabs();
     }
-    renderHistory();
+    if (keepRows) {
+      lastInspection = null;
+      for (const row of $('bw-history').children) {
+        const active = row.dataset.sel === id;
+        row.classList.toggle('sel', active);
+        row.querySelector('.hi-sel').setAttribute('aria-pressed', String(active));
+      }
+    } else renderHistory();
     renderBodies();
     renderContext();
     const feature = partFeatures().find((entry) => entry.id === id);
-    if (feature) say('Selected feature: ' + (feature.name || featureDisplayLabel(feature)) + ' · ' + featureDisplayLabel(feature) + '.');
+    if (feature) say(featureTimeline.title(feature.id) || featureDisplayLabel(feature));
     noteV6HostUiChange('selection.changed', { selection: currentV6Selection() });
   }
 
@@ -27173,7 +28191,7 @@
     if (revision !== documentRevision || hash !== v5RuntimeTools.studioV5CanonicalHash(doc)) {
       throw new Error(booleanText('驗證期間專案已變更，請重新操作。', 'The project changed during validation. Retry the operation.'));
     }
-    if (response.errors?.length) throw new Error(response.errors[0].message);
+    if (response.errors?.length) throw new Error(failureText(response.errors[0]));
   }
 
   async function editUnionToolPolicy(featureId, keepTools) {
@@ -27195,10 +28213,11 @@
     if (!v5RuntimeTools.isStudioV5Project(doc)) return false;
     let candidate;
     const featureId = 'boolean-' + newId();
-    const operations = [{
+    const tools = Array.isArray(toolBodyId) ? toolBodyId : [toolBodyId];
+    const operations = tools.map((id, i) => ({
       kind: operation === 'add' ? 'boolean.union' : 'boolean.' + operation,
-      input: { id: featureId, targetBodyId, toolBodyId, keepTools },
-    }];
+      input: { id: i ? 'boolean-' + newId() : featureId, targetBodyId, toolBodyId: id, keepTools },
+    }));
     try {
       candidate = agentTools.applyCadTransaction(doc, {
         transactionId: 'human-boolean-' + featureId,
@@ -27220,14 +28239,22 @@
     }
     const part = v5RuntimeTools.studioV5RootPart(candidate);
     const target = part.bodies.find((body) => body.id === targetBodyId);
-    const tool = part.bodies.find((body) => body.id === toolBodyId);
-    const label = (operation === 'add' ? 'Union ' : operation === 'intersect' ? 'Intersect ' : 'Subtract ') + tool.name + (operation === 'subtract' ? ' from ' : ' with ') + target.name;
+    const toolNames = tools.map(id => part.bodies.find(body => body.id === id).name).join(', ');
+    const label = (operation === 'add' ? 'Union ' : operation === 'intersect' ? 'Intersect ' : 'Subtract ') + toolNames + (operation === 'subtract' ? ' from ' : ' with ') + target.name;
     commitHumanOperations(label, operations);
     selectBody(targetBodyId);
     return true;
   }
 
   function renderContext() {
+    const refs = currentV6Selections();
+    const origin = refs.length === 1 && selectionSourceFeature(refs[0]);
+    for (const row of $('bw-history').children) row.classList.toggle('selection-owner', row.dataset.sel === origin?.id);
+    const showSelection = mode.kind === 'idle' && refs.length && refs.every(entry => entry.owner || ['sketch','body'].includes(entry.kind));
+    renderSelectionPanel(showSelection ? refs : [], updated => {
+      clearSelectOtherState();
+      setV6SemanticSelection(updated);
+    }, true);
     renderFooterSelectionAndConstraints();
     if (!kernelOperations.size) renderFooterKernelStatus();
     const wrap = $('bw-context-wrap');
@@ -27236,6 +28263,12 @@
     const kind = $('bw-inspector-kind');
     if (!panel) return;
     const holder = wrap || panel;
+    if (showSelection && refs.some(ref => ref.owner || ref.kind === 'sketch') && !lastInspection) {
+      holder.hidden = true;
+      if (empty) empty.hidden = true;
+      if (kind) kind.textContent = topologySelectionLabel() || booleanText('草圖', 'Sketch');
+      return;
+    }
     const assemblyRoot = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
     const selectedBody = v5RuntimeTools.isStudioV5Project(doc) && !assemblyRoot
       ? v5RuntimeTools.studioV5RootPart(doc).bodies.find((body) => body.id === selectedBodyId)
@@ -27262,7 +28295,7 @@
         '<p class="ctx-stat" data-inspection-quantity="center">Center of mass: ' + centerOfMassText + '</p>' +
         '<p class="ctx-stat">Principal inertia: ' + principalInertiaText + '</p>' +
         '<p class="ctx-stat">B-rep health: ' + (aggregate.valid ? 'valid' : 'review required') + '</p>' +
-        (lastInspection.errors?.length ? '<p class="err-msg">' + escapeHtml(lastInspection.errors[0].message) + (lastInspection.errors.length > 1 ? ' · ' + (lastInspection.errors.length - 1) + ' more' : '') + '</p>' : '') +
+        (lastInspection.errors?.length ? '<p class="err-msg">' + escapeHtml(failureText(lastInspection.errors[0])) + (lastInspection.errors.length > 1 ? ' · ' + (lastInspection.errors.length - 1) + ' more' : '') + '</p>' : '') +
         (pairs.length ? '<div class="inspection-results" data-pair-inspection>' + pairs.map((pair) => '<p class="ctx-stat">' + escapeHtml(pair.leftBodyId) + ' ↔ ' + escapeHtml(pair.rightBodyId) + ': ' +
           (pair.state === 'interference' ? formatStudioQuantity(pair.interferenceVolumeMm3, 'mm³', doc) + ' interference'
             : pair.state === 'contact' ? (document.documentElement.lang === 'en' ? 'Contact · no volume overlap' : '接觸 · 無體積重疊')
@@ -27476,14 +28509,14 @@
       panel.innerHTML =
         '<p class="ctx-t">' + escAttr(selectedBody.name) + '</p>' +
         (topologySelectionLabel() ? '<p class="ctx-stat">' + escapeHtml(v6SemanticSelection.map(ref => ref.expectedGeometry || ref.topologySignature?.geometryKind).filter(Boolean).join(' · ')) + '</p>' : '') +
-        '<p class="ctx-sub">' + (bodyBuildErrors.has(selectedBody.id) ? 'FAILED · last valid body remains visible' : selectedBody.kind + ' body') + '</p>' +
+        '<p class="ctx-sub">' + (bodyBuildErrors.has(selectedBody.id) ? booleanText('實體重建失敗', 'FAILED · last valid body remains visible') : selectedBody.kind + ' body') + '</p>' +
         '<label class="ctx-body-name">Name <input type="text" data-body-name value="' + escAttr(selectedBody.name) + '" maxlength="200" /></label>' +
         '<p class="ctx-stat">ID: ' + escAttr(selectedBody.id) + '</p>' +
         '<p class="ctx-stat">Created by: ' + escAttr(selectedBody.createdByFeatureId) + '</p>' +
         '<p class="ctx-stat">Owned features: ' + selectedBody.featureIds.length + '</p>' +
         '<p class="ctx-stat">Exact solids: ' + (result?.geometry?.solidCount ?? 'not built') + '</p>' +
         '<p class="ctx-stat">State: ' + (selectedBody.suppressed ? 'suppressed' : selectedBody.visible ? 'visible' : 'hidden') + (selectedBody.id === active?.id ? ' · active' : '') + '</p>' +
-        (bodyBuildErrors.has(selectedBody.id) ? '<p class="err-msg">' + escAttr(bodyBuildErrors.get(selectedBody.id)) + '</p>' : '') +
+        (bodyBuildErrors.has(selectedBody.id) ? '<p class="err-msg">' + escAttr(failureText(lastKernelErrors.find(error => error.bodyId === selectedBody.id) || bodyBuildErrors.get(selectedBody.id))) + '</p>' : '') +
         (active && active.id !== selectedBody.id ? unionToolField(false) : '') +
         '<div class="ctx-body-actions">' +
           '<button type="button" data-body-context="active">Make active</button>' +
@@ -27533,7 +28566,7 @@
     const structuralMember = f.extensions?.structuralMember;
     const weldmentTreatment = f.extensions?.weldmentTreatment;
     const weldBead = f.extensions?.weldBead;
-    if (kind) kind.textContent = featureDisplayLabel(f) + ' properties';
+    if (kind) kind.textContent = featureTimeline.title(f.id) || featureDisplayLabel(f);
     syncSheetBottom();
     const escAttr = (v) => String(v).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
     const field = (label, key, val) =>
@@ -27708,13 +28741,14 @@
         + '<div class="ctx-actions"><button type="button" data-apply-union-tools disabled>'
         + booleanText('套用聯集設定', 'Apply union settings') + '</button></div>';
     }
-    const err = buildErrors.get(f.id);
+    const failure = lastKernelErrors.find(error => error.featureId === f.id);
+    const err = failure ? failureText(failure) : buildErrors.get(f.id);
     panel.innerHTML =
       '<p class="ctx-t">' + featureDisplayLabel(f) + '</p>' +
-      '<p class="ctx-sub">' + (err ? 'FAILED: ' + escAttr(err) : 'feature ' + (partFeatures().indexOf(f) + 1) + ' of ' + partFeatures().length) + '</p>' +
+      '<p class="ctx-sub">' + (err ? booleanText('重建失敗。', 'FAILED: ') + escAttr(err) : 'feature ' + (partFeatures().indexOf(f) + 1) + ' of ' + partFeatures().length) + '</p>' +
       fields +
       '<div class="ctx-actions">' + (!weldmentTreatment && !weldBead && f.type === 'boolean' ? '' : '<button type="button" data-cxedit="1">' + (weldBead ? 'Edit weld bead' : weldmentTreatment ? 'Edit treatment' : structuralMember ? 'Edit member' : f.sketchId ? 'Profile' : 'Edit') + '</button>') + '<button type="button" data-cxdel="1">Delete</button></div>';
-    if (weldBead || f.type === 'direct-edit') panel.querySelector('.ctx-t').textContent = f.name || featureDisplayLabel(f);
+    panel.querySelector('.ctx-t').textContent = featureTimeline.title(f.id) || featureDisplayLabel(f);
     holder.hidden = false;
     if (editableUnion) {
       const checkbox = panel.querySelector('[data-union-keep-tools]');
@@ -27738,7 +28772,7 @@
         } catch (err2) {
           inp.classList.add('field-err');
           if (errEl) {
-            errEl.textContent = String(err2?.message || err2);
+            errEl.textContent = failureText(err2, f.type);
             errEl.hidden = false;
           }
           return;
@@ -27746,7 +28780,8 @@
         if ((key === 'h' || key === 'r' || key === 't') && !(evaluated > 0)) {
           inp.classList.add('field-err');
           if (errEl) {
-            errEl.textContent = (key === 'h' ? 'Depth' : key === 'r' ? 'Radius' : 'Thickness') + ' must evaluate above zero.';
+            errEl.textContent = booleanText((key === 'h' ? '深度' : key === 'r' ? '半徑' : '厚度') + '必須大於零。',
+              (key === 'h' ? 'Depth' : key === 'r' ? 'Radius' : 'Thickness') + ' must evaluate above zero.');
             errEl.hidden = false;
           }
           return;
@@ -27851,15 +28886,18 @@
     else if (mode.kind === 'picking-edges') $('bw-pick-cancel').click();
     else if (mode.kind === 'picking-faces') $('bw-shell-cancel').click();
     else if (mode.kind === 'choose-face') $('bw-face-cancel').click();
-    else if (selectedFeatureId) selectFeature(null);
+    else if (currentV6Selections().length) {
+      clearSelectOtherState();
+      clearV6Selection();
+    }
   }
   function applyCurrent() {
     if (mode.kind === 'sketching') {
-      if (!sketch.finishPending()) $('bw-sk-apply').click();
+      if (!sketch.finishPending()) return sketch.apply();
     }
-    else if (mode.kind === 'press-pull') sketch.applyPressPull();
-    else if (mode.kind === 'picking-edges') $('bw-pick-apply').click();
-    else if (mode.kind === 'picking-faces') $('bw-shell-apply').click();
+    else if (mode.kind === 'press-pull') return sketch.applyPressPull();
+    else if (mode.kind === 'picking-edges') return picker.apply();
+    else if (mode.kind === 'picking-faces') return shellPick.apply();
   }
   function selectedDirectOccurrence() {
     if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') return null;
@@ -27956,7 +28994,40 @@
   $('bw-cmd-apply')?.addEventListener('click', () => applyCurrent());
   $('bw-cmd-cancel')?.addEventListener('click', () => cancelCurrent());
   window.addEventListener('keydown', (e) => {
+    if (!e.altKey && !e.metaKey && !document.querySelector('dialog:modal')) {
+      if (e.ctrlKey && e.key === '8') {
+        e.preventDefault();
+        if (spatialSketch) spatialSketch.normalView();
+        else {
+          const ref = currentV6Selection();
+          if (ref?.expectedGeometry !== 'plane') return say('請先選取平面。');
+          const {face} = supportForSelection(ref);
+          const mesh = bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(ref.owner.id));
+          mesh.updateMatrixWorld(true);
+          const center = new THREE.Vector3(...face.sig.p).applyMatrix4(mesh.matrixWorld);
+          frameViewportCamera(center, partRadius() / 2.1, new THREE.Vector3(...face.frame.z).transformDirection(mesh.matrixWorld));
+        }
+        return;
+      }
+      if (!inField() && !e.ctrlKey && e.key.toLowerCase() === 'f' && mode.kind !== 'idle') {
+        e.preventDefault();
+        setView('fit');
+        return;
+      }
+    }
     if (e.key === 'Escape') {
+      if (dock.active() && !document.querySelector('dialog:modal')) {
+        e.preventDefault();
+        closeModelPanel();
+        return;
+      }
+      if (!contextToolbar.hidden && contextToolbar.classList.contains('is-compact')) hideContextToolbar();
+      if (!contextToolbar.hidden) {
+        hideContextToolbar();
+        renderer.domElement.focus({ preventScroll: true });
+        e.preventDefault();
+        return;
+      }
       if (projectRenameDialog?.open) {
         e.preventDefault(); projectRenameDialog.close(); return;
       }
@@ -28003,11 +29074,16 @@
       return;
     }
     if (configurationDialog?.open) return;
+    if (dock.active()) {
+      if (!inField() && e.key.toLowerCase() === 'f') setView('fit');
+      return;
+    }
     if (inField()) {
       if (e.isComposing || document.activeElement?.matches('textarea, select, dialog input, [contenteditable="true"]')) return;
       if (e.key === 'Enter') {
         document.activeElement.blur();
         if (mode.kind === 'press-pull') sketch.applyPressPull();
+        else if (mode.kind === 'picking-edges' || mode.kind === 'picking-faces') applyCurrent();
       }
       return;
     }
@@ -28026,6 +29102,13 @@
         else if (shortcutAction === 'suppress') suppressKeyboardSelection();
         else if (shortcutAction === 'measure') openInspectionCommand('measure');
         else if (shortcutAction === 'section') toggleKeyboardSection();
+        return;
+      }
+      if (key === 'r' && e.shiftKey && !e.repeat && !v5Dialog?.open && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        hideContextToolbar();
+        if (lastModelCommand?.isConnected && !lastModelCommand.disabled && doc.rootDocument.kind === 'part') lastModelCommand.click();
+        else say(booleanText('尚無可重複的建模指令。', 'No modeling command to repeat.'));
         return;
       }
       if (key === 'm' && !e.shiftKey) {
@@ -28056,7 +29139,7 @@
     }
   });
   window.addEventListener('keyup', (e) => {
-    if (e.key === ' ') orbit.mouseButtons.LEFT = navMode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    if (e.key === ' ' && !spatialSketch) orbit.mouseButtons.LEFT = navMode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
   });
 
   function openBasicFeatureCommand(type, { semantic = false, selections = [], forceNewBody = false } = {}) {
@@ -28083,7 +29166,10 @@
       picker.open({ id: newId(), type, r: 2, edges: [], ...(type === 'fillet' ? { tangentPropagation: false } : {}), resultPolicy });
       if (semantic) {
         const edges = selections.filter((entry) => entry.owner && entry.topologySignature?.kind === 'edge');
-        if (edges.length) picker.setSemanticSelection('edges', edges);
+        if (edges.length && !picker.setSemanticSelection('edges', edges)) {
+          picker.cancel();
+          return say('邊線已變更，請重新選取。');
+        }
       }
       return;
     }
@@ -28093,7 +29179,10 @@
         const faces = selections.filter((entry) => entry.owner && entry.topologySignature?.kind === 'face');
         if (faces.length) {
           shellPick.setSemanticSelection('body', [{ kind: 'body', id: faces[0].owner.id }]);
-          shellPick.setSemanticSelection('faces', faces);
+          if (!shellPick.setSemanticSelection('faces', faces)) {
+            shellPick.cancel();
+            return say('支撐面已變更，請重新選取。');
+          }
         }
       }
       return;
@@ -28120,7 +29209,7 @@
           semanticPath: { role: 'support-face' },
           signature: deepCopy(support.topologySignature),
         }];
-        sketch.open(draft, { refOutline: deepCopy(face.outline || []) });
+        sketch.open(draft, { refOutline: deepCopy(face.outline || []), supportFrame: face.frame });
         return;
       }
     }
@@ -28130,10 +29219,30 @@
 
   document.querySelectorAll('[data-feat]').forEach((b) =>
     b.addEventListener('click', () => {
+      if (mode.kind === 'sketching' && sketch.useProfile(b.dataset.feat)) return;
       startOperation(() => {
         const selections = currentV6Selections();
-        const useFace = ['extrude', 'cut'].includes(b.dataset.feat) && selections.some(entry => entry.topologySignature?.kind === 'face');
-        openBasicFeatureCommand(b.dataset.feat, useFace ? { semantic: true, selections } : {});
+        const type = b.dataset.feat;
+        if (doc.rootDocument?.kind !== 'part') return say('請先開啟要編輯的零件。');
+        if (selections.length === 1 && selections[0].kind === 'sketch') {
+          const chosen = v5RuntimeTools.studioV5RootPart(doc).sketches.find(item => item.id === selections[0].id);
+          if (chosen?.extensions?.datumleafProfile && ['extrude', 'cut'].includes(type)) return openPlanarSketch(chosen, type);
+          if (chosen?.extensions?.studioRole === SKETCH_REUSE_ROLE && ['extrude', 'cut'].includes(type)) {
+            return openV5Command('constrained-' + type, null, null, chosen.id);
+          }
+          if (chosen?.extensions?.studioRole === 'profile' && type === 'revolve') return openV5Command('revolve-advanced');
+        }
+        const kind = { extrude: 'face', cut: 'face', shell: 'face', fillet: 'edge', chamfer: 'edge' }[type];
+        const refs = selections.filter(entry => entry.topologySignature?.kind === kind && entry.owner);
+        if (refs.length && refs.length !== selections.length) return say('選取內容混合不同類型，請先移除不適用的項目。');
+        if (new Set(refs.map(entry => entry.owner.id)).size > 1) return say('請選取同一實體上的幾何。');
+        if (kind === 'face' && refs.some(entry => entry.expectedGeometry !== 'plane')) return say('請選取平面。曲面可使用曲面推拉或修改半徑。');
+        if (['extrude', 'cut'].includes(type) && refs.length > 1) return say('請只選一個草圖平面。');
+        const body = selections.length === 1 && selections[0].kind === 'body' && type !== 'revolve' ? selections : [];
+        const targets = refs.length ? refs : body;
+        const owner = targets[0]?.owner?.id || targets[0]?.id;
+        if (owner && !v5RuntimeTools.studioV5RootPart(doc).bodies.some(item => item.id === owner)) return say('請先開啟來源零件或將陣列副本設為獨立實體。');
+        openBasicFeatureCommand(type, { semantic: !!refs.length, selections: targets });
       });
     }),
   );
@@ -28212,7 +29321,7 @@
     function requireHealthyModel(result) {
       const failure = result.errors?.[0] || result.bodies?.find(body => body.error)?.error;
       if (failure || result.bodies?.some(body => body.lastValid || body.geometry?.valid === false)) {
-        throw new Error(failure?.message || '精確重建失敗，請檢查零件與配合。');
+        throw new Error(failure?.message ? failureText(failure) : '精確重建失敗，請檢查零件與配合。');
       }
     }
     async function settleLinkedModel(mutation) {
@@ -28319,6 +29428,11 @@
     renderProjectFileStatus();
     renderFooterSelectionAndConstraints();
     renderKernelOperationStatus();
+    if (lastKernelErrors.length) {
+      $('bw-cmd-err').textContent = rebuildMessage(lastKernelErrors[0]);
+      if (mode.kind === 'idle' && !v6PanelOpen.get('diagnostics')) renderContext();
+    }
+    if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics($('bw-v6-diagnostics-body').dataset.filter || null);
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   if (rejectedActiveProjectLoad) {
     say(

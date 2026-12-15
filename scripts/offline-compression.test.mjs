@@ -27,7 +27,10 @@ test('standalone HTML fits half the original size and preserves the application,
   const wasm = gunzipSync(Buffer.from(embedded('formcad-kernel-wasm'), 'base64'));
   assert.equal(hash(wasm), manifest.wasm.sha256);
   assert(wasm.equals(await readFile(join(root, 'src/static/vendor/replicad_single.wasm'))));
-  assert.match(embedded('formcad-kernel-source'), /__FORMCAD_EXACT_KERNEL_SHA256__="[a-f0-9]{64}"/);
+  const worker = gunzipSync(Buffer.from(embedded('formcad-kernel-source'), 'base64'));
+  assert.equal(worker.length, manifest.workerBytes);
+  assert.equal(hash(worker), manifest.workerSha256);
+  assert.match(worker.toString(), /__FORMCAD_EXACT_KERNEL_SHA256__="[a-f0-9]{64}"/);
   const notices = JSON.parse(embedded('formcad-license-notices'));
   for (const name of ['Application AGPL-3.0', 'LICENSE-LGPL-2.1.txt', 'LICENSE-OCCT-exception.txt',
     'LICENSE-replicad.txt', 'LICENSE-three.txt', 'NOTICE-replicad.txt']) {
@@ -62,6 +65,7 @@ test('portable file launches offline, rebuilds native solids and refuses damaged
     const page = await launch(html, setup);
     await page.waitForFunction(() => window.__bwStudio?.mode().kind === 'idle' && window.__bwStudio.documentRevision() > 0);
     assert(await page.evaluate(() => window.__FORMCAD_OFFLINE__ && !document.body.inert));
+    assert.equal(await page.locator('#bw-templates, #bw-templates-open, [data-welcome-template]').count(), 0);
     await page.locator('#bw-open-file').setInputFiles(join(root, 'tests/assembly-runtime/two-part-constrained.partmode.json'));
     await page.waitForFunction(() => {
       const studio = window.__bwStudio;
@@ -78,6 +82,7 @@ test('portable file launches offline, rebuilds native solids and refuses damaged
   for (const [contents, expected, setup] of [
     [html.replace(embedded('formcad-main'), substitute), /損毀/],
     [html.replace(embedded('formcad-kernel-wasm'), substitute), /損毀/],
+    [html.replace(embedded('formcad-kernel-source'), substitute), /損毀/],
     [html.slice(0, html.indexOf(embedded('formcad-main')) + 120), /損毀/],
     [html, /Chrome 或 Edge/, () => { window.DecompressionStream = undefined; }],
   ]) {

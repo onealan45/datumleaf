@@ -274,7 +274,7 @@ export function mountStrip(host) {
     get('dxf').onclick = () => execute('dxf');
     form.onsubmit = event => { event.preventDefault(); execute('fold'); };
     if (featureId) target.value = 'feature:' + featureId;
-    dialog.showModal();
+    if (host.showPanel) host.showPanel(dialog); else dialog.show();
     busy(false);
     choose();
   };
