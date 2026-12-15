@@ -1249,7 +1249,7 @@ const OPERATION_INPUT_SCHEMAS = Object.freeze({
   'measurement.create': objectSchema(['id', 'name', 'measurementKind', 'definition'], { id: ID_SCHEMA, name: { type: 'string' }, measurementKind: { type: 'string' }, definition: { type: 'object' } }),
   'measurement.update': objectSchema(['measurementId', 'patch'], { measurementId: ENTITY_OR_ALIAS_SCHEMA, patch: { type: 'object' } }),
   'measurement.delete': objectSchema(['measurementId'], { measurementId: ENTITY_OR_ALIAS_SCHEMA }),
-  'display.setMode': objectSchema(['mode'], { mode: { enum: ['shaded', 'shaded-edges', 'wireframe', 'hidden-line', 'ghost'] } }),
+  'display.setMode': objectSchema(['mode'], { mode: { enum: ['shaded', 'shaded-edges', 'outline', 'wireframe', 'hidden-line', 'hidden-visible', 'ghost'] } }),
   'material.ensureGeneric': objectSchema([], {}),
   'material.assignBody': objectSchema(['partId', 'bodyId', 'materialId'], { partId: ENTITY_OR_ALIAS_SCHEMA, bodyId: ENTITY_OR_ALIAS_SCHEMA, materialId: ENTITY_OR_ALIAS_SCHEMA }),
   'appearance.assignOccurrence': objectSchema(['occurrenceId', 'appearanceId'], { occurrenceId: ENTITY_OR_ALIAS_SCHEMA, appearanceId: ID_SCHEMA }),

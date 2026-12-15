@@ -2,7 +2,7 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.8/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.8 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.8)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.9/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.9 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.9)
 
 ## 第一次使用
 
@@ -13,6 +13,10 @@
 需要共用零件時，按 **分檔**。每種零件保存為一份 `.dpart`，組合件用 `.dasm` 記錄放置位置和配合。可下載 ZIP 一起搬移，或儲存一份獨立的 `.mcad` 快照。清除瀏覽器資料前，先確認專案已存到磁碟。
 
 按 **Ctrl+O** 開檔，**Ctrl+K** 搜尋中英文指令，**F8** 收起或還原側欄。多選零件檔後可依 X 間距整批插入，按一次 **Ctrl+Z** 即可復原。
+
+預設使用正交投影。從視窗上方的 **顯示樣式** 可切換純著色、僅外輪廓或顯示隱藏線。要看圓角的分界，請在 **相切邊線** 選「顯示相切線」。
+
+在 **檢視** 選「即時剖面」，可拖曳滑桿檢查內部。要選到後方的零件，在前方零件上按右鍵，選 **切換透明**。按 **解除透明** 還原。
 
 ## 功能與限制
 

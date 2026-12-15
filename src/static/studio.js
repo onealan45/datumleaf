@@ -57,6 +57,8 @@
       return null;
     });
   const v5RuntimeTools = await import('/static/studio-v5-runtime-document.js');
+  const { createViewportTools } = await import('/static/studio-viewport-tools.js');
+  const { createLineView } = await import('/static/studio-line-view.js');
   const { createSketchPlane, createViewportDock, createModelPreview } = await import('/static/studio-spatial-workspace.js');
   const { mountFeatureTimeline } = await import('/static/studio-feature-timeline.js');
   let featureTimeline;
@@ -670,6 +672,7 @@
   }
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
   renderer.localClippingEnabled = true;
+  const renderModelView = createLineView(THREE, renderer);
   const devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   const debugRendererInfo = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
   const rendererName = debugRendererInfo
@@ -742,14 +745,17 @@
   shadowReceiver.visible = false;
   shadowReceiver.userData.sceneShadowReceiver = true;
   scene.add(shadowReceiver);
+  let viewTools;
   const grid = new THREE.GridHelper(200, 40, 0x567089, 0x2b3b4b);
+  grid.userData.constructionGrid = true;
   scene.add(grid);
   function syncConstructionGridVisibility() {
-    const assemblyRoot = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
-    grid.visible = !assemblyRoot && !spatialSketch;
+    grid.visible = !!viewTools?.guides.grid && !spatialSketch;
+    const input = document.querySelector('[data-guide="grid"]');
+    if (input) input.checked = spatialSketch ? viewTools?.guides.sketchGrid !== false : grid.visible;
   }
   let activeSceneRenderState = sceneSettingsTools.studioSceneRenderState(sceneSettingsTools.defaultStudioSceneSettings());
-  let camera = new THREE.PerspectiveCamera(45, 1, 0.5, 8000);
+  let camera = new THREE.OrthographicCamera(-80, 80, 80, -80, 0.5, 8000);
   camera.position.set(90, 80, 130);
   let orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true;
@@ -857,9 +863,10 @@
   function adoptViewportCamera(next, target) {
     if (next !== camera || orbitCameraUp.distanceToSquared(next.up) > 1e-12) {
       const previous = orbit;
+      const surface = previous.domElement;
       previous.dispose();
       camera = next;
-      orbit = new OrbitControls(camera, previous.domElement || renderer.domElement);
+      orbit = new OrbitControls(camera, surface || renderer.domElement);
       orbit.zoomToCursor = true;
       orbit.enabled = previous.enabled;
       orbit.enableDamping = previous.enableDamping;
@@ -890,6 +897,7 @@
   }
 
   function setCameraProjection(projection) {
+    viewTools?.remember();
     v6CameraTransitionGeneration++;
     const target = orbit.target.clone();
     const next = cameraTools.changeStudioCameraProjection(THREE, camera, projection, target, viewportAspect());
@@ -944,11 +952,11 @@
   function renderScene() {
     const useBatches = sceneBatchObjects.length > 0 && !mateObjects.size && !transformPreview && mode.kind !== 'picking-edges';
     if (!useBatches) {
-      renderer.render(scene, camera);
+      renderModelView(scene, camera, activeV6DisplayMode());
       completeRenderedFrame();
       return;
     }
-    const useInteractiveBatches = softwareWebgl
+    const useInteractiveBatches = softwareWebgl && !['wireframe', 'hidden-line', 'hidden-visible', 'outline'].includes(activeV6DisplayMode())
       && currentPixelRatio === interactivePixelRatio
       && sceneInteractiveBatchObjects.length > 0;
     const visibleBatches = useInteractiveBatches ? sceneInteractiveBatchObjects : sceneBatchObjects;
@@ -961,7 +969,7 @@
     for (const object of sceneInteractiveBatchObjects) object.visible = false;
     for (const [object] of capVisibility) object.visible = false;
     for (const object of visibleBatches) object.visible = true;
-    try { renderer.render(scene, camera); }
+    try { renderModelView(scene, camera, activeV6DisplayMode()); }
     finally {
       for (const object of visibleBatches) object.visible = false;
       for (const [object, visible] of capVisibility) object.visible = visible;
@@ -1011,13 +1019,17 @@
     renderer.setPixelRatio(currentPixelRatio);
     requestSceneRender();
   }
+  function settledPixelRatio() {
+    return ['outline', 'hidden-line', 'hidden-visible', 'wireframe'].includes(activeV6DisplayMode()) ? Math.max(1, fullPixelRatio) : fullPixelRatio;
+  }
   function endInteractiveResolution() {
     if (interactivePixelRatio >= fullPixelRatio) return;
     clearTimeout(interactiveResolutionTimer);
     interactiveResolutionTimer = setTimeout(() => {
       interactiveResolutionTimer = null;
-      if (currentPixelRatio === fullPixelRatio) return;
-      currentPixelRatio = fullPixelRatio;
+      const ratio = settledPixelRatio();
+      if (currentPixelRatio === ratio) return;
+      currentPixelRatio = ratio;
       renderer.setPixelRatio(currentPixelRatio);
       requestSceneRender();
     }, 180);
@@ -2986,7 +2998,7 @@
     try {
       renderer.setRenderTarget(target);
       renderer.clear(true, true, true);
-      renderer.render(exportScene, exportCamera);
+      renderModelView(exportScene, exportCamera, activeV6DisplayMode());
       renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
     } finally {
       renderer.setRenderTarget(previousTarget);
@@ -4638,7 +4650,7 @@
         throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'Camera position, target, and up must define a non-degenerate view.');
       }
     }
-    if (action.kind === 'viewport.setDisplayMode' && !['shaded', 'shaded-edges', 'wireframe', 'hidden-line', 'ghost'].includes(action.displayModeId)) {
+    if (action.kind === 'viewport.setDisplayMode' && !['shaded', 'shaded-edges', 'outline', 'wireframe', 'hidden-line', 'hidden-visible', 'ghost'].includes(action.displayModeId)) {
       throw new v6InteractionTools.CadUiError('VIEW_NOT_AVAILABLE', 'Display mode "' + action.displayModeId + '" is not available.');
     }
     const assembly = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly'
@@ -5075,7 +5087,7 @@
     const radius = r / 2.1;
     const lens = cameraTools.studioCameraFit(camera, radius, viewportAspect());
     const vector = new THREE.Vector3(...direction).normalize().multiplyScalar(lens.distance);
-    return { ...lens, position: c.clone().add(vector), target: c, up: new THREE.Vector3(0, 1, 0), boundsRadius: radius };
+    return { ...lens, position: c.clone().add(vector), target: c, up: standardUp(viewId), boundsRadius: radius };
   }
 
   async function transitionV6Camera(next, { mode = 'normal', transition = 'cut' } = {}) {
@@ -9852,6 +9864,7 @@
     const nextSelectionScope = JSON.stringify([doc.projectId, doc.rootDocument]);
     if (selectionDocumentScope !== null && selectionDocumentScope !== nextSelectionScope) {
       lastModelCommand = null;
+      viewTools?.reset();
       v6DisplayModeOverride = undefined;
       v6SemanticSelection = [];
       selectedFeatureId = selectedBodyId = selectedOccurrenceId = selectedMateId = null;
@@ -10081,18 +10094,30 @@
     return feature.inputRefs?.find(ref => ref.ownerKind === 'sketch' && ref.semanticPath?.role === 'planar-profile')?.ownerId;
   }
 
-  function storePlanarSketch(project, id, draft, frame, outline) {
-    const part = v5RuntimeTools.studioV5RootPart(project);
-    const support = draft.inputRefs?.find(ref => ref.semanticPath?.role === 'support-face');
-    const prior = part.sketches.find(item => item.id === id);
-    const record = { id, name: prior?.name || '草圖 ' + (part.sketches.length + 1),
-      entities: draft.sketch.shapes.flatMap((shape, index) => {
+  function basisFor(f) {
+    const z = NS(f.sketch?.z, 0);
+    if (f.type === 'revolve') return { origin: [0,0,0], x: [1,0,0], y: [0,0,1], z: [0,-1,0] };
+    if (f.plane?.plane === 'YZ') return { origin: [z,0,0], x: [0,1,0], y: [0,0,1], z: [1,0,0] };
+    if (f.plane?.plane === 'ZX') return { origin: [0,z,0], x: [0,0,1], y: [1,0,0], z: [0,1,0] };
+    return { origin: [0,0,z], x: [1,0,0], y: [0,1,0], z: [0,0,1] };
+  }
+
+  function planarEntities(shapes) {
+    return shapes.flatMap((shape, index) => {
         const id = 'shape-' + index;
         if (shape.kind === 'circle') return [{ id, kind: 'circle', center: [shape.x, shape.y], radius: shape.r }];
         const points = shape.kind === 'rect' ? [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) =>
           [N(shape.x) + a*N(shape.w)/2, N(shape.y) + b*N(shape.h)/2]) : shape.pts || [];
         return points.map((a,i) => ({ id: id + '-' + i, kind:'line', a, b:points[(i+1)%points.length] }));
-      }), groups: [], constraints: [],
+      });
+  }
+
+  function storePlanarSketch(project, id, draft, frame, outline) {
+    const part = v5RuntimeTools.studioV5RootPart(project);
+    const support = draft.inputRefs?.find(ref => ref.semanticPath?.role === 'support-face');
+    const prior = part.sketches.find(item => item.id === id);
+    const record = { id, name: prior?.name || '草圖 ' + (part.sketches.length + 1),
+      entities: planarEntities(draft.sketch.shapes), groups: [], constraints: [],
       ...(support ? { support: deepCopy(support) } : {}),
       extensions: { datumleafProfile: { z: draft.sketch.z ?? 0, shapes: deepCopy(draft.sketch.shapes),
         ...(draft.sketch.constrained ? { constrained: deepCopy(draft.sketch.constrained) } : {}),
@@ -10164,12 +10189,6 @@
   document.querySelectorAll('[data-command-feat]').forEach((b) =>
     b.addEventListener('click', () => {
       const target = document.querySelector('[data-feat="' + b.dataset.commandFeat + '"]');
-      if (target) target.click();
-    }),
-  );
-  document.querySelectorAll('[data-command-view]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const target = document.querySelector('[data-view="' + b.dataset.commandView + '"]');
       if (target) target.click();
     }),
   );
@@ -15166,16 +15185,21 @@
     if (['section', 'explode', 'stage', 'material', 'measure'].includes(command)) openInspectionCommand(command);
     else runV5Inspection(command);
   }));
-  document.querySelectorAll('[data-display-mode]').forEach((button) => button.addEventListener('click', () => {
-    if (!v5RuntimeTools.isStudioV5Project(doc)) return;
-    const displayMode = button.dataset.displayMode;
-    if (doc.rootDocument.kind === 'part') {
+  function chooseDisplayMode(displayMode) {
+    if (!v5RuntimeTools.isStudioV5Project(doc) || displayMode === activeV6DisplayMode()) return;
+    if (doc.rootDocument.kind === 'part' || mode.kind !== 'idle' || dock.active() || viewTools?.section) {
       setViewportDisplayMode(displayMode);
       return;
     }
     v6DisplayModeOverride = undefined;
     commit('Set ' + displayMode + ' display', () => v5InspectionTools.setStudioV5DisplayMode(doc, displayMode));
-  }));
+    syncDisplayControls();
+  }
+  $('dl-tangent').addEventListener('change', () => {
+    rebuildSceneBatches();
+    requestSceneRender();
+  });
+  $('bw-display-style').addEventListener('change', event => chooseDisplayMode(event.target.value));
 
   let preRenderedAssemblyTreeReuseCount = 0;
   function assemblyTreeResultFingerprint() {
@@ -15746,7 +15770,7 @@
   function clearEdgeSelectionOverlay(line) {
     const overlay = line.userData.selectionOverlay;
     if (!overlay) return;
-    line.remove(overlay);
+    overlay.removeFromParent();
     overlay.geometry?.dispose?.();
     overlay.material?.dispose?.();
     line.userData.selectionOverlay = null;
@@ -15774,7 +15798,9 @@
     material.clipIntersection = line.material.clipIntersection;
     const overlay = new THREE.LineSegments(geometry, material);
     overlay.renderOrder = 2;
-    line.add(overlay);
+    overlay.matrix.copy(line.matrix);
+    overlay.matrixAutoUpdate = false;
+    partGroup.add(overlay);
     line.userData.selectionOverlay = overlay;
   }
 
@@ -15911,7 +15937,9 @@
   function rebuildSceneBatches() {
     const visibleMeshes = [...bodyMeshes.values()].filter((entry) => entry.visible);
     const visibleLines = edgeLines.filter((entry) => entry.visible);
+    const tangents = $('dl-tangent').value;
     const fingerprint = JSON.stringify({
+      tangents,
       solids: visibleMeshes.map((mesh) => [mesh.userData.bodyId, mesh.geometry.uuid, mesh.matrix.toArray(), clippingStyle(mesh.material), mesh.material.wireframe, mesh.material.metalness, mesh.material.roughness, mesh.material.opacity, mesh.material.transparent, mesh.material.depthWrite, mesh.material.side]),
       edges: visibleLines.map((line) => [line.userData.bodyId, line.geometry.uuid, line.matrix.toArray(), clippingStyle(line.material), line.material.clipIntersection, line.userData.baseColor]),
     });
@@ -15966,12 +15994,12 @@
       bucket.push(line); edgeBuckets.set(key, bucket);
     }
     for (const lines of edgeBuckets.values()) {
-      const shared = sharedSolidBatchTools.createSharedEdgeBatches(THREE, lines);
+      const shared = sharedSolidBatchTools.createSharedEdgeBatches(THREE, lines, tangents);
       for (const batch of shared.objects) {
         partGroup.add(batch);
         sceneBatchObjects.push(batch);
       }
-      const { positions, colors } = sharedSolidBatchTools.createMergedEdgeBuffers(THREE, shared.uniqueLines, edgeSignatureKey);
+      const { positions, colors } = sharedSolidBatchTools.createMergedEdgeBuffers(THREE, shared.uniqueLines, edgeSignatureKey, tangents);
       if (!positions.length) continue;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -15985,6 +16013,7 @@
       batch.frustumCulled = false;
       batch.visible = false;
       batch.userData.sceneEdgeBatch = true;
+      batch.userData.fadedEdges = tangents === 'fade';
       partGroup.add(batch); sceneBatchObjects.push(batch);
     }
   }
@@ -16033,6 +16062,7 @@
       return;
     }
     solidMesh = new THREE.Mesh(displayGeometry(mesh), MAT);
+    solidMesh.userData.modelSolid = true;
     partGroup.add(solidMesh);
     const edges = edgeBatch(mesh.edges || []);
     if (edges.entries.length) {
@@ -16060,13 +16090,17 @@
 
   function setViewportDisplayMode(displayMode) {
     v6DisplayModeOverride = displayMode;
-    document.querySelectorAll('[data-display-mode]').forEach(button => {
-      const active = button.dataset.displayMode === displayMode;
-      button.classList.toggle('on', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
     syncBodyMeshState();
-    rebuildSceneBatches();
+  }
+
+  function syncDisplayControls() {
+    const displayMode = activeV6DisplayMode();
+    const select = $('bw-display-style');
+    if (select.value !== displayMode) select.value = displayMode;
+    if (softwareWebgl && currentPixelRatio !== interactivePixelRatio && currentPixelRatio !== settledPixelRatio()) {
+      currentPixelRatio = settledPixelRatio();
+      renderer.setPixelRatio(currentPixelRatio);
+    }
   }
 
   function activeV6DisplayMode() {
@@ -16108,10 +16142,14 @@
     return transforms;
   }
 
+  function currentSection() {
+    if (viewTools?.section) return viewTools.section;
+    if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') return null;
+    return v5RuntimeTools.studioV5RootAssembly(doc).sectionViews.find(entry => entry.id === activeV6SectionId());
+  }
+
   function activeSectionPlanes(result) {
-    if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') return { planes: [], intersection: false };
-    const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
-    const section = assembly.sectionViews.find((entry) => entry.id === activeV6SectionId());
+    const section = currentSection();
     if (!section) return { planes: [], intersection: false };
     const scope = section.definition.scopeOccurrenceIds || [];
     if (scope.length && !scope.some((occurrenceId) => result?.occurrenceInstance?.occurrencePath?.includes(occurrenceId))) return { planes: [], intersection: false };
@@ -16151,17 +16189,27 @@
     for (let x = -size; x <= size * 2; x += spacing) { context.beginPath(); context.moveTo(x, -size); context.lineTo(x, size * 2); context.stroke(); }
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(Math.max(1, worldSize / size), Math.max(1, worldSize / size));
+    const repeats = Math.max(1, worldSize / Math.max(1, partRadius() * .3));
+    texture.repeat.set(repeats, repeats);
     return texture;
   }
 
+  function moveSectionPlane(offset, reversed) {
+    const cap = sectionCapObjects.find(entry => entry.userData.sectionCapPlane);
+    if (!cap) return false;
+    const distance = reversed ? -offset : offset;
+    const plane = new THREE.Plane(cap.userData.sectionPlaneNormal, -distance);
+    plane.projectPoint(cap.userData.sectionCapCenter, cap.position);
+    partGroup.traverse(object => {
+      const clipping = object.material?.clippingPlanes;
+      if (clipping?.length === 1) clipping[0].constant = -distance;
+    });
+    requestSceneRender();
+    return true;
+  }
+
   function rebuildSectionCaps() {
-    if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') {
-      clearSectionCaps();
-      return;
-    }
-    const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
-    const section = assembly.sectionViews.find((entry) => entry.id === activeV6SectionId());
+    const section = currentSection();
     if (!section?.definition?.cap) {
       clearSectionCaps();
       return;
@@ -16361,28 +16409,43 @@
     if (mode.kind === 'idle' && doc.rootDocument?.kind === 'part') {
       const part = v5RuntimeTools.studioV5RootPart(doc);
       const held = currentV6Selections().filter(ref => ref.kind === 'sketch').map(ref => ref.id);
-      for (const sketch of part.sketches) {
+      const profiles = [...part.sketches];
+      if (viewTools?.guides.sketches) {
+        for (const item of part.features) {
+          if (item.suppressed || !item.sketch?.shapes?.length || planarSourceId(item) || item.extensions?.holeWizard) continue;
+          const support = item.inputRefs?.find(ref => ref.semanticPath?.role === 'support-face');
+          const frame = item.extensions?.sketchFrame || (!item.onFace && basisFor(item));
+          if (!frame && !support) continue;
+          try {
+            profiles.push({ id:item.id, support, entities:planarEntities(item.sketch.shapes),
+              extensions:{ datumleafProfile:{ frame, onFace:item.onFace } } });
+          } catch { continue; }
+        }
+      }
+      for (const sketch of profiles) {
         const data = sketch.extensions?.datumleafProfile;
-        if (!data || (!held.includes(sketch.id) && part.features.some(feature => planarSourceId(feature) === sketch.id))) continue;
+        if (!data || sketch.suppressed || viewTools?.guides.sketches === false) continue;
+        if (!viewTools?.guides.sketches && !held.includes(sketch.id) && part.features.some(feature => planarSourceId(feature) === sketch.id)) continue;
         const owner = sketch.support && bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(sketch.support.ownerId));
         const live = owner && [...displayFaces(owner).planarFaces.values()].find(face => topologyNameOf(face) === data.onFace?.name);
         const frame = live?.frame || data.frame;
+        if (data.onFace && !frame) continue;
         const positions = [];
         const point = p => {
-          const [x,y] = p.map(N);
-          if (!frame) return [x,y,N(data.z || 0)];
+          const [x,y] = p.map(value => NS(value,NaN));
+          if (!frame) return [x,y,NS(data.z || 0,NaN)];
           return frame.origin.map((n,i) => n + frame.x[i] * x + frame.y[i] * y);
         };
         for (const entity of sketch.entities) {
           if (entity.kind === 'line') positions.push(...point(entity.a), ...point(entity.b));
           if (entity.kind === 'circle') {
-            const [cx,cy] = entity.center.map(N);
-            const radius = N(entity.radius);
+            const [cx,cy] = entity.center.map(value => NS(value,NaN));
+            const radius = NS(entity.radius,NaN);
             const at = i => point([cx + radius*Math.cos(i*Math.PI/40), cy + radius*Math.sin(i*Math.PI/40)]);
             for (let i=0; i<80; i++) positions.push(...at(i), ...at(i+1));
           }
         }
-        if (!positions.length) continue;
+        if (!positions.length || !positions.every(Number.isFinite)) continue;
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         const overlay = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: held.includes(sketch.id) ? 0x26f6be : 0x65b6ff, depthTest:false, depthWrite:false }));
@@ -16449,7 +16512,7 @@
     mesh.material.clipShadows = section.cap === true;
     const appearance = bodyAppearance(result, appearanceContext);
     const displayMode = activeV6DisplayMode();
-    mesh.material.wireframe = displayMode === 'wireframe';
+    mesh.material.wireframe = false;
     if (appearance) {
       mesh.material.metalness = Math.max(0, Math.min(1, Number(appearance.metallic ?? 0.16)));
       mesh.material.roughness = Math.max(0, Math.min(1, Number(appearance.roughness ?? 0.56)));
@@ -16466,16 +16529,10 @@
       mesh.material.transparent = true;
       mesh.material.depthWrite = false;
       mesh.material.wireframe = false;
-    } else if (displayMode === 'ghost') {
+    } else if (displayMode === 'ghost' || viewTools?.transparent.has(bodyId)) {
       mesh.material.opacity = Math.min(mesh.material.opacity, 0.24);
       mesh.material.transparent = true;
       mesh.material.depthWrite = false;
-    } else if (displayMode === 'hidden-line') {
-      mesh.material.metalness = 0;
-      mesh.material.roughness = 1;
-      mesh.material.opacity = 0.12;
-      mesh.material.transparent = true;
-      mesh.material.depthWrite = true;
     }
     mesh.userData.displayMode = editContextRole === 'surrounding' ? 'edit-context-ghost' : displayMode;
     mesh.userData.editContextRole = editContextRole;
@@ -16512,6 +16569,7 @@
   }
 
   function syncBodyMeshState() {
+    syncDisplayControls();
     const isAssembly = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
     syncConstructionGridVisibility();
     const editContext = v5RuntimeTools.isStudioV5Project(doc)
@@ -16519,6 +16577,8 @@
       : null;
     const isAssemblyDisplay = isAssembly || Boolean(editContext);
     const part = v5RuntimeTools.isStudioV5Project(doc) && !isAssembly ? v5RuntimeTools.studioV5RootPart(doc) : null;
+    const style = activeV6DisplayMode();
+    const drawEdges = ['shaded-edges', 'hidden-line', 'hidden-visible', 'wireframe'].includes(style);
     const linesByBody = new Map(edgeLines.map((line) => [line.userData.bodyId, line]));
     const cosmeticLinesByBody = new Map();
     for (const line of cosmeticThreadLines) {
@@ -16562,7 +16622,8 @@
       const line = linesByBody.get(bodyId);
       if (line) {
         line.userData.editContextRole = editContextRole;
-        line.visible = shown && (editContextRole === 'surrounding' || !['shaded', 'ghost', 'wireframe'].includes(mesh.userData.displayMode));
+        line.userData.pickable = shown && editContextRole !== 'surrounding';
+        line.visible = shown && drawEdges && !viewTools?.transparent.has(bodyId);
         line.matrix.copy(mesh.matrix); line.matrixAutoUpdate = false;
         line.userData.baseColor = editContextRole === 'surrounding' ? 0x7f8c97 : appearance?.edgeColor || 0x30475c;
         line.material.transparent = editContextRole === 'surrounding';
@@ -16573,12 +16634,14 @@
         line.material.clippingPlanes = section.planes;
         line.material.clipIntersection = section.intersection;
         if (line.userData.selectionOverlay) {
+          line.userData.selectionOverlay.visible = shown;
+          line.userData.selectionOverlay.matrix.copy(line.matrix);
           line.userData.selectionOverlay.material.clippingPlanes = section.planes;
           line.userData.selectionOverlay.material.clipIntersection = section.intersection;
         }
       }
       for (const cosmeticLine of cosmeticLinesByBody.get(bodyId) || []) {
-        cosmeticLine.visible = shown;
+        cosmeticLine.visible = shown && style === 'shaded-edges';
         cosmeticLine.matrix.copy(mesh.matrix);
         cosmeticLine.matrixAutoUpdate = false;
         cosmeticLine.material.clippingPlanes = activeSectionPlanes(result).planes;
@@ -16607,6 +16670,7 @@
       }
     }
     meshBounds = Number.isFinite(aggregate[0][0]) ? aggregate : null;
+    viewTools?.updateGuides();
     const viewBounds = partView();
     lightweightPreviewTools.fitStudioCameraClipping(camera, viewBounds.c, viewBounds.r);
     updateV6SelectionVisuals();
@@ -16665,6 +16729,7 @@
       const shaded = previousMeshes.get(bodyResult.bodyId) || new THREE.Mesh(template.geometry, MAT.clone());
       shaded.geometry = template.geometry;
       shaded.material.side = bodyResult.geometry?.kind === 'surface' ? THREE.DoubleSide : THREE.FrontSide;
+      shaded.userData.modelSolid = true;
       shaded.userData.bodyId = bodyResult.bodyId;
       shaded.userData.bounds = bodyResult.geometry?.bounds || bodyResult.mesh?.bounds || null;
       shaded.userData.topologyFaces = template.topologyFaces || [];
@@ -21720,13 +21785,6 @@
     let sketchCamera = null;
     let sketchOnly = false, savedId = null, sketchPlacement = null;
     let editingRevision = -1;
-    function basisFor(f) {
-      const z = NS(f.sketch?.z, 0);
-      if (f.type === 'revolve') return { origin: [0,0,0], x: [1,0,0], y: [0,0,1], z: [0,-1,0] };
-      if (f.plane?.plane === 'YZ') return { origin: [z,0,0], x: [0,1,0], y: [0,0,1], z: [1,0,0] };
-      if (f.plane?.plane === 'ZX') return { origin: [0,z,0], x: [0,0,1], y: [1,0,0], z: [0,1,0] };
-      return { origin: [0,0,z], x: [1,0,0], y: [0,1,0], z: [0,0,1] };
-    }
     function normalView() {
       if (!feature) return;
       const { center, normal, up, radius } = planeView.normalView();
@@ -22407,7 +22465,7 @@
       }
       const radius = xs.length ? Math.max(1, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2) : 55;
       planeView.begin(supportFrame || basisFor(f), sketchPlacement, view, { x: view.cx, y: view.cy, radius });
-      spatialSketch = { updateView, normalView };
+      spatialSketch = { updateView, normalView, draw2d };
       if (f.type === 'revolve') mountSceneHandles('revolve');
       syncConstructionGridVisibility();
       attachPlane();
@@ -23350,7 +23408,7 @@
       ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
       ctx.clearRect(0, 0, w, h);
       const step = 10 ** Math.ceil(Math.log10(9 / view.pxPerMm));
-      ctx.globalAlpha = 0.38;
+      ctx.globalAlpha = viewTools?.guides.sketchGrid === false ? 0 : 0.38;
       ctx.strokeStyle = '#24313f';
       ctx.lineWidth = 1;
       const x0 = Math.floor(view.cx - w / 2 / view.pxPerMm), x1 = Math.ceil(view.cx + w / 2 / view.pxPerMm);
@@ -25467,7 +25525,7 @@
       const seen = new Set();
       const candidates = [];
       ray.params.Line.threshold = 7 * selectionPixelScale(camera.position.distanceTo(orbit.target));
-      for (const hit of ray.intersectObjects(edgeLines.filter(line => line.visible && line.userData.editContextRole !== 'surrounding'), false)) {
+      for (const hit of ray.intersectObjects(edgeLines.filter(line => line.userData.pickable ?? line.visible), false)) {
         const signature = edgeSignatureForHit(hit);
         if (!signature) continue;
         const key = edgeSignatureKey(signature);
@@ -26655,11 +26713,18 @@
     requestSceneRender();
   });
   const VIEW_DIRS = {
-    top: [0, 1, 0.0001],
-    front: [0, 0.0001, 1],
-    right: [1, 0.0001, 0],
+    top: [0, 1, 0],
+    bottom: [0, -1, 0],
+    front: [0, 0, 1],
+    back: [0, 0, -1],
+    right: [1, 0, 0],
+    left: [-1, 0, 0],
     iso: [1, 0.8, 1],
   };
+  function standardUp(name) {
+    if (name === 'top' || name === 'bottom') return new THREE.Vector3(0,0,name === 'top' ? -1 : 1);
+    return new THREE.Vector3(0,1,0);
+  }
   function syncViewPressed(name) {
     document.querySelectorAll('[data-view], [data-cube-view]').forEach((b) => {
       const viewName = b.dataset.view || b.dataset.cubeView;
@@ -26679,6 +26744,8 @@
     requestSceneRender();
   }
   function setView(name) {
+    viewTools?.remember();
+    if ($('dl-views').matches(':popover-open')) $('dl-views').hidePopover();
     const { c, r } = partView();
     v6CameraTransitionGeneration++;
     if (name === 'fit') {
@@ -26689,9 +26756,11 @@
     }
     const d = VIEW_DIRS[name];
     if (!d) return;
-    if (!camera.up.equals(new THREE.Vector3(0,1,0))) {
-      camera.up.set(0, 1, 0);
-      adoptViewportCamera(camera, orbit.target.clone());
+    const up = standardUp(name);
+    if (!camera.up.equals(up)) {
+      camera.up.copy(up);
+      camera.position.copy(c).add(new THREE.Vector3(...d).multiplyScalar(r));
+      adoptViewportCamera(camera, c);
     }
     frameViewportCamera(c, r / 2.1, new THREE.Vector3(...d));
     activeViewName = name;
@@ -26738,7 +26807,7 @@
         hiddenBodyIds: part.bodies.filter((entry) => !entry.visible).map((entry) => entry.id),
         hiddenOccurrenceIds: [],
         ...(isolatedBodyId && bodyIds.has(isolatedBodyId) ? { isolatedBodyId } : {}),
-        displayMode: 'shaded',
+        displayMode: activeV6DisplayMode(),
       };
     }
     const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
@@ -26774,6 +26843,7 @@
         return activated.project;
       });
       v6CameraTransitionGeneration++;
+      viewTools.remember();
       restoreViewportCamera(activated.orientation.camera);
       activeViewName = 'saved:' + id;
       syncViewPressed(null);
@@ -26794,7 +26864,7 @@
       isolatedBodyId = activated.displayState.isolatedBodyId || null;
       if (activated.displayState.isolatedOccurrenceId) appEl.dataset.isolateOccurrence = activated.displayState.isolatedOccurrenceId;
       else delete appEl.dataset.isolateOccurrence;
-      v6DisplayModeOverride = undefined;
+      v6DisplayModeOverride = doc.rootDocument.kind === 'part' ? activated.displayState.displayMode : undefined;
       syncBodyMeshState();
       renderBodies();
       renderAssemblyTree();
@@ -26823,7 +26893,7 @@
     name.textContent = entry.name;
     const activate = document.createElement('button');
     activate.type = 'button';
-    activate.textContent = 'Apply';
+    activate.textContent = booleanText('套用','Apply');
     activate.setAttribute('aria-label', 'Apply ' + entry.name);
     activate.addEventListener('click', () => kind === 'orientation' ? activateSavedOrientation(entry.id) : activateSavedDisplayState(entry.id));
     const remove = document.createElement('button');
@@ -26869,6 +26939,10 @@
     try {
       const manager = viewStateTools.studioViewStateManager(doc);
       const orientation = manager.orientations.find((entry) => entry.id === manager.activeOrientationId);
+      if (doc.rootDocument.kind === 'part') {
+        const display = manager.displayStates.find(entry => entry.id === manager.activeDisplayStateId);
+        if (display) v6DisplayModeOverride = display.displayMode;
+      }
       if (orientation) {
         v6CameraTransitionGeneration++;
         restoreViewportCamera(orientation.camera);
@@ -26962,6 +27036,66 @@
     $('bw-scene-exposure-value').textContent = Number($('bw-scene-exposure').value).toFixed(2);
   });
   $('bw-scene-apply')?.addEventListener('click', applyAuthoredStudioScene);
+  function normalToSelection() {
+    if (spatialSketch) {
+      viewTools.remember();
+      spatialSketch.normalView();
+      return;
+    }
+    const ref = currentV6Selection();
+    if (ref?.expectedGeometry !== 'plane') return say('請先選取平面。');
+    const {face} = supportForSelection(ref);
+    const mesh = bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(ref.owner.id));
+    mesh.updateMatrixWorld(true);
+    const center = new THREE.Vector3(...face.sig.p).applyMatrix4(mesh.matrixWorld);
+    const direction = new THREE.Vector3(...face.frame.z).transformDirection(mesh.matrixWorld);
+    viewTools.remember();
+    camera.up.set(0,1,0);
+    if (Math.abs(direction.y) > .9999) camera.up.set(0,0,direction.y > 0 ? -1 : 1);
+    camera.position.copy(center).addScaledVector(direction,partRadius());
+    adoptViewportCamera(camera,center);
+    frameViewportCamera(center, partRadius() / 2.1, direction);
+    syncViewPressed(null);
+  }
+
+  function visibleCadBounds() {
+    const box = new THREE.Box3();
+    for (const mesh of bodyMeshes.values()) {
+      if (!mesh.visible) continue;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrix));
+    }
+    return box;
+  }
+
+  viewTools = createViewportTools({
+    THREE, stage, scene, camera: () => camera, orbit: () => orbit,
+    state: () => cameraTools.studioCameraState(camera, orbit.target),
+    restore: record => {
+      v6CameraTransitionGeneration++;
+      const damping = orbit.enableDamping;
+      orbit.enableDamping = false;
+      orbit.update();
+      restoreViewportCamera(record);
+      orbit.enableDamping = damping;
+      syncViewPressed(null);
+    },
+    frame: (center,radius) => frameViewportCamera(center,radius,camera.position.clone().sub(orbit.target)),
+    selection: () => v6BoundsForSelection(currentV6Selections()),
+    selectedBodies: () => new Set([...v6SelectedBodyIds()].map(v6RuntimeBodyIdForDocumentBody).filter(id => bodyMeshes.has(id))),
+    bounds: visibleCadBounds,
+    datums: () => {
+      if (doc.rootDocument.kind !== 'part') return [];
+      const part = v5RuntimeTools.studioV5RootPart(doc);
+      const resolver = v5ModelingTools.resolveStudioV5Datums(doc, part.id);
+      return part.referenceGeometry.flatMap(entry => {
+        if (entry.suppressed || !['axis','plane'].includes(entry.kind) || resolver.errors.has(entry.id)) return [];
+        try { return [resolver.resolve(entry.id)]; } catch { return []; }
+      });
+    },
+    normal: normalToSelection, say, refresh:syncBodyMeshState, redraw:requestSceneRender, updateSlice:moveSectionPlane,
+    sketch: () => spatialSketch,
+  });
   $('bw-camera-projection')?.addEventListener('change', (event) => setCameraProjection(event.target.value));
   syncCameraProjectionControl();
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
@@ -27115,7 +27249,10 @@
     const automatic = filter === 'auto';
     const hits = automatic || !['edge', 'vertex'].includes(filter)
       ? ray.intersectObjects([...bodyMeshes.values()].filter(visible), false) : [];
-    const front = hits[0];
+    const accepts = (object,point) => !object.material.clippingPlanes?.some(plane => plane.distanceToPoint(point) < -1e-5);
+    const kept = hits.filter(hit => accepts(hit.object,hit.point));
+    const through = kept.filter(hit => !viewTools.transparent.has(hit.object.userData.bodyId));
+    const front = through[0] || kept[0];
     const scale = selectionPixelScale(front?.distance || camera.position.distanceTo(orbit.target));
     const limit = automatic && front ? front.distance + 8 * scale : Infinity;
     const candidates = [];
@@ -27123,7 +27260,8 @@
     const add = (candidate, depth) => {
       if (!candidate || seen.has(candidate.key)) return;
       seen.add(candidate.key);
-      candidates.push({ ...candidate, depth });
+      const priority = viewTools.transparent.has(candidate.runtimeBodyId) ? 1e12 : 0;
+      candidates.push({ ...candidate, depth:depth+priority });
     };
     if (automatic || filter === 'vertex') {
       const point = new THREE.Vector3();
@@ -27138,7 +27276,7 @@
           point.fromArray(vertex.sig.p).applyMatrix4(mesh.matrixWorld);
           if (ray.ray.distanceSqToPoint(point) > (scale * 12) ** 2) continue;
           const depth = ray.ray.origin.distanceTo(point);
-          if (depth > limit) continue;
+          if (depth > limit || !accepts(mesh,point)) continue;
           const [x, y] = screenPointForWorld(point);
           const distance = Math.hypot(clientX - x, clientY - y);
           if (distance > 8) continue;
@@ -27151,16 +27289,16 @@
     }
     if (automatic || filter === 'edge') {
       ray.params.Line.threshold = 8 * scale;
-      const lines = edgeLines.filter(line => visible(line) && (!automatic || !front || line.userData.bodyId === front.object.userData.bodyId));
+      const lines = edgeLines.filter(line => (line.userData.pickable ?? visible(line)) && (!automatic || !front || line.userData.bodyId === front.object.userData.bodyId));
       for (const hit of ray.intersectObjects(lines, false)) {
-        if (hit.distance > limit) continue;
+        if (hit.distance > limit || !accepts(hit.object,hit.point)) continue;
         const [x, y] = screenPointForWorld(hit.point);
         const distance = Math.hypot(x - clientX, y - clientY);
         if (distance > 7) continue;
         add(selectionCandidateForHit(hit, 'edge'), 10 + distance + 0.01 * hit.distance / (1 + hit.distance));
       }
     }
-    for (const hit of hits) {
+    for (const hit of kept) {
       add(selectionCandidateForHit(hit, automatic ? 'face' : filter), 20 + hit.distance);
     }
     if (automatic && front) add(selectionCandidateForHit(front, 'body'), Number.MAX_SAFE_INTEGER);
@@ -27583,6 +27721,8 @@
   }
 
   function runViewportContextAction(action) {
+    if (action === 'zoom-selected') return viewTools.actions.focus();
+    if (['pivot','transparent','opaque'].includes(action)) return viewTools.actions[action]();
     if (action === 'edit') return editKeyboardSelection();
     if (action === 'suppress') return suppressKeyboardSelection();
     if (action === 'hide') return hideKeyboardSelection();
@@ -27598,7 +27738,9 @@
 
   function showContextToolbar(clientX, clientY, compact = false) {
     if (!contextToolbar) return;
-    const actions = inputCustomizationTools.studioContextActions(contextSelectionScope());
+    const actions = [...inputCustomizationTools.studioContextActions(contextSelectionScope())];
+    if (!compact && v6SelectedBodyIds().size) actions.push('zoom-selected','pivot','transparent');
+    if (viewTools.transparent.size) actions.push('opaque');
     contextToolbar.querySelectorAll('[data-context-action]').forEach((button) => {
       button.hidden = compact || !actions.includes(button.dataset.contextAction);
     });
@@ -28951,10 +29093,11 @@
     say('All model items are visible.');
   }
   function toggleKeyboardSection() {
+    if (viewTools.section || doc.rootDocument.kind === 'part') return viewTools.toggleSection();
     if (!v5RuntimeTools.isStudioV5Project(doc) || doc.rootDocument?.kind !== 'assembly') return say('Section views require an assembly document.');
     const assembly = v5RuntimeTools.studioV5RootAssembly(doc);
     const section = assembly.sectionViews.find((entry) => entry.id === assembly.metadata?.activeSectionViewId) || assembly.sectionViews[0];
-    if (!section) return say('Save a section view before using Shift+S.');
+    if (!section) return viewTools.toggleSection();
     const active = assembly.metadata?.activeSectionViewId === section.id;
     commit((active ? 'Turn off ' : 'Activate ') + section.name, () => v5InspectionTools.activateStudioV5SectionView(doc, active ? null : section.id));
   }
@@ -28997,16 +29140,7 @@
     if (!e.altKey && !e.metaKey && !document.querySelector('dialog:modal')) {
       if (e.ctrlKey && e.key === '8') {
         e.preventDefault();
-        if (spatialSketch) spatialSketch.normalView();
-        else {
-          const ref = currentV6Selection();
-          if (ref?.expectedGeometry !== 'plane') return say('請先選取平面。');
-          const {face} = supportForSelection(ref);
-          const mesh = bodyMeshes.get(v6RuntimeBodyIdForDocumentBody(ref.owner.id));
-          mesh.updateMatrixWorld(true);
-          const center = new THREE.Vector3(...face.sig.p).applyMatrix4(mesh.matrixWorld);
-          frameViewportCamera(center, partRadius() / 2.1, new THREE.Vector3(...face.frame.z).transformDirection(mesh.matrixWorld));
-        }
+        normalToSelection();
         return;
       }
       if (!inField() && !e.ctrlKey && e.key.toLowerCase() === 'f' && mode.kind !== 'idle') {

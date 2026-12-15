@@ -178,14 +178,6 @@
             </div>
           </div>
           <div class="ws-group">
-            <span class="wsg-title">Navigation</span>
-            <div class="wsg-tools wsg-stack">
-              <button type="button" class="wsr-btn is-compact" data-command-view="top" data-icon="top">Top view</button>
-              <button type="button" class="wsr-btn is-compact" data-command-view="iso" data-icon="iso">Isometric</button>
-              <button type="button" class="wsr-btn is-compact" data-command-view="fit" data-icon="fit">Fit model</button>
-            </div>
-          </div>
-          <div class="ws-group">
             <span class="wsg-title">Project</span>
             <div class="wsg-tools wsg-stack">
               <button type="button" class="wsr-btn is-compact" data-command-target="bw-save-file" data-icon="save">Save project</button>
@@ -305,56 +297,45 @@
               <button type="button" class="wsr-btn is-compact" data-inspection-command="clearance" data-icon="align">Clearance</button>
               <button type="button" class="wsr-btn is-compact" data-inspection-command="interference" data-icon="cut">Interference</button>
               <button type="button" class="wsr-btn is-compact" id="bw-travel-inspection"><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16M21 4v16M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3"/></svg></span><span class="wsr-label">Travel check</span></button>
-              <button type="button" class="wsr-btn is-compact" data-display-mode="shaded-edges" data-icon="iso">Shaded + edges</button>
-              <button type="button" class="wsr-btn is-compact" data-display-mode="wireframe" data-icon="profile">Wireframe</button>
-              <button type="button" class="wsr-btn is-compact" data-display-mode="hidden-line" data-icon="line">Hidden line</button>
-              <button type="button" class="wsr-btn is-compact" data-display-mode="ghost" data-icon="shell">Ghost</button>
             </div>
           </div>
           <div class="ws-group">
             <span class="wsg-title">Output</span>
             <div class="wsg-tools wsg-stack">
-              <button type="button" class="wsr-btn is-compact" data-command-view="fit" data-icon="fit">Fit assembly</button>
               <button type="button" class="wsr-btn is-compact" data-command-target="bw-export-step" data-icon="step">Assembly STEP</button>
             </div>
           </div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-view" role="tabpanel" data-workspace-panel="view" hidden>
-          <div class="ws-group">
-            <span class="wsg-title">Named views</span>
-            <div class="wsg-tools">
-              <button type="button" class="wsr-btn is-large" data-view="top" aria-pressed="false" data-icon="top">Top</button>
-              <button type="button" class="wsr-btn is-large" data-view="front" aria-pressed="false" data-icon="front">Front</button>
-              <button type="button" class="wsr-btn is-large" data-view="right" aria-pressed="false" data-icon="right">Right</button>
-              <button type="button" class="wsr-btn is-large" data-view="iso" aria-pressed="false" data-icon="iso">Isometric</button>
-            </div>
-          </div>
-          <div class="ws-group ws-view-state-manager">
-            <span class="wsg-title">Saved view state</span>
-            <div class="ws-view-state-create">
-              <label>Name <input type="text" id="bw-view-state-name" value="Inspection" maxlength="200" /></label>
-              <span><button type="button" id="bw-orientation-save">Save orientation</button><button type="button" id="bw-display-state-save">Save display</button></span>
-            </div>
-            <div class="ws-view-state-lists">
-              <section><b>Orientations</b><ol id="bw-orientation-list" aria-label="Saved view orientations"></ol></section>
-              <section><b>Display states</b><ol id="bw-display-state-list" aria-label="Saved display states"></ol></section>
-            </div>
-          </div>
-          <div class="ws-group ws-scene-controls">
-            <span class="wsg-title">Scene and lighting</span>
-            <label>Preset <select id="bw-scene-preset"><option value="studio">CAD studio</option><option value="softbox">Softbox</option><option value="daylight">Daylight</option><option value="darkroom">Dark room</option></select></label>
-            <label>Exposure <input type="range" id="bw-scene-exposure" min="0.4" max="2.5" step="0.05" value="1" /><output id="bw-scene-exposure-value">1.00</output></label>
-            <span><label><input type="checkbox" id="bw-scene-realview" /> RealView-style</label><label><input type="checkbox" id="bw-scene-shadows" /> Contact shadows</label></span>
-            <button type="button" id="bw-scene-apply">Apply scene</button>
-          </div>
-          <div class="ws-group">
-            <span class="wsg-title">Viewport</span>
-            <div class="wsg-tools wsg-stack">
-              <button type="button" class="wsr-btn is-compact" data-view="fit" aria-pressed="false" data-icon="fit">Fit model</button>
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-fullscreen" data-icon="fullscreen">Full screen</button>
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-help-open" data-icon="help">Navigation help</button>
-            </div>
-          </div>
+          <div class="ws-group"><span class="wsg-title">Navigation</span><div class="wsg-tools wsg-stack">
+            <button type="button" id="dl-view-standard" class="wsr-btn is-compact" popovertarget="dl-views" data-icon="iso">Standard views</button>
+            <button type="button" id="dl-view-previous" class="wsr-btn is-compact" data-icon="undo">Previous view</button>
+            <button type="button" id="dl-view-normal" class="wsr-btn is-compact" title="Ctrl+8" data-icon="plane">Normal to selection</button>
+          </div></div>
+          <div class="ws-group"><span class="wsg-title">Zoom</span><div class="wsg-tools wsg-stack">
+            <button type="button" id="dl-view-fit" class="wsr-btn is-compact" data-view="fit" data-icon="fit">Fit model</button>
+            <button type="button" id="dl-view-focus" class="wsr-btn is-compact" data-icon="select">Zoom to selection</button>
+            <button type="button" id="dl-view-window" class="wsr-btn is-compact" aria-pressed="false" data-icon="profile">Zoom to area</button>
+          </div></div>
+          <div class="ws-group"><span class="wsg-title">Rotation</span><div class="wsg-tools wsg-stack">
+            <button type="button" id="dl-view-pivot" class="wsr-btn is-compact" data-icon="revolve">Set rotation center</button>
+            <button type="button" id="dl-view-ccw" class="wsr-btn is-compact" data-icon="undo">Rotate left 90°</button>
+            <button type="button" id="dl-view-cw" class="wsr-btn is-compact" data-icon="redo">Rotate right 90°</button>
+          </div></div>
+          <div class="ws-group"><span class="wsg-title">Inspection</span><div class="wsg-tools wsg-stack">
+            <button type="button" id="dl-view-section" class="wsr-btn is-compact" aria-pressed="false" data-icon="plane">Live section</button>
+            <button type="button" id="dl-view-transparent" class="wsr-btn is-compact" data-icon="shell">Toggle transparency</button>
+            <button type="button" id="dl-view-opaque" class="wsr-btn is-compact" data-icon="iso">Restore opacity</button>
+          </div></div>
+          <div class="ws-group"><span class="wsg-title">Display</span><div class="wsg-tools wsg-stack">
+            <button type="button" id="dl-view-show" class="wsr-btn is-compact" popovertarget="dl-visibility" data-icon="select">Show / hide</button>
+            <button type="button" id="dl-view-saved" class="wsr-btn is-compact" popovertarget="dl-saved-views" data-icon="save">Manage views</button>
+            <button type="button" id="dl-view-advanced" class="wsr-btn is-compact" popovertarget="dl-lighting" data-icon="configurations">Advanced lighting</button>
+          </div></div>
+          <div class="ws-group"><span class="wsg-title">Viewport</span><div class="wsg-tools wsg-stack">
+            <button type="button" id="dl-view-screen" class="wsr-btn is-compact" data-command-target="bw-fullscreen" data-icon="fullscreen">Full screen</button>
+            <button type="button" id="dl-view-help" class="wsr-btn is-compact" data-command-target="bw-help-open" data-icon="help">Navigation help</button>
+          </div></div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-manage" role="tabpanel" data-workspace-panel="manage" hidden>
           <div class="ws-group">
@@ -407,12 +388,29 @@
         <button type="button" class="ws-doc-tab" id="bw-drawing-workspace-open" aria-label="Open Drawing workspace">Drawing</button>
         <span class="ws-doc-spacer"></span>
         <button type="button" class="ws-command-search-open" id="bw-command-search-open" title="Search commands (Ctrl+K)">Search commands <kbd>Ctrl K</kbd></button>
-        <label class="ws-projection-control"><span>Projection</span>
+        <div class="ws-projection-control">
+          <label for="bw-display-style" id="bw-display-style-label"><span>Display style</span></label>
+          <select id="bw-display-style" aria-labelledby="bw-display-style-label">
+            <option data-display-mode="shaded-edges" value="shaded-edges">Shaded + edges</option>
+            <option data-display-mode="shaded" value="shaded">Shaded only</option>
+            <option data-display-mode="outline" value="outline">Outer contour only</option>
+            <option data-display-mode="hidden-line" value="hidden-line">Hidden lines removed</option>
+            <option data-display-mode="hidden-visible" value="hidden-visible">Hidden lines visible</option>
+            <option data-display-mode="wireframe" value="wireframe">Wireframe</option>
+            <option data-display-mode="ghost" value="ghost">Ghost</option>
+          </select>
+          <label for="dl-tangent"><span>Tangent edges</span></label>
+          <select id="dl-tangent" aria-label="Tangent edges">
+            <option value="hide">Remove tangents</option>
+            <option value="fade">Fade tangents</option>
+            <option value="show">Show tangents</option>
+          </select>
+          <label for="bw-camera-projection"><span>Projection</span></label>
           <select id="bw-camera-projection" aria-label="Viewport projection">
             <option value="perspective">Perspective</option>
-            <option value="orthographic">Orthographic</option>
+            <option value="orthographic" selected>Orthographic</option>
           </select>
-        </label>
+        </div>
       </div>
       <div class="ws-main">
         <aside class="ws-tree" id="bw-tree" aria-label="Model tree">
@@ -482,12 +480,23 @@
             <span><b>Editing shared definition</b><small id="bw-shared-definition-name"></small><small id="bw-shared-definition-scope">Changes apply to every linked instance.</small></span>
             <button type="button" id="bw-shared-definition-return">Return to assembly</button>
           </div>
+          <div id="dl-zoom-box" hidden></div>
+          <div id="dl-section-bar" hidden>
+            <b>Live section</b>
+            <select id="dl-section-axis" aria-label="Section axis"><option>Z</option><option>X</option><option>Y</option></select>
+            <input type="range" id="dl-section-slide" step="any" aria-label="Section offset">
+            <input type="number" id="dl-section-mm" step="any" aria-label="Section offset in mm">
+            <span>mm</span>
+            <button type="button" id="dl-section-flip" aria-pressed="false">Reverse</button>
+            <button type="button" id="dl-section-close" aria-label="Close section">×</button>
+          </div>
           <div class="ws-viewcube" aria-label="View cube">
             <div class="ws-viewcube-shape">
               <button type="button" class="vc-face vc-top" data-cube-view="top" aria-label="Top view">TOP</button>
               <button type="button" class="vc-face vc-front" data-cube-view="front" aria-label="Front view">FRONT</button>
               <button type="button" class="vc-face vc-right" data-cube-view="right" aria-label="Right view">RIGHT</button>
             </div>
+            <button type="button" id="dl-cube-menu" popovertarget="dl-views">Views ▾</button>
             <button type="button" class="vc-iso" data-cube-view="iso">ISO</button>
           </div>
           <div class="ws-nav-rail" role="toolbar" aria-label="Canvas navigation">
@@ -516,6 +525,10 @@
             <button type="button" data-context-action="hide">Hide</button>
             <button type="button" data-context-action="isolate">Isolate</button>
             <button type="button" data-context-action="show-all">Show all</button>
+            <button type="button" data-context-action="zoom-selected">Zoom to selection</button>
+            <button type="button" data-context-action="pivot">Set rotation center</button>
+            <button type="button" data-context-action="transparent">Toggle transparency</button>
+            <button type="button" data-context-action="opaque">Restore opacity</button>
             <button type="button" data-context-action="fit-view">Fit</button>
           </div>
           <div id="bw-mouse-gesture" class="ws-mouse-gesture" role="menu" aria-label="Mouse gesture actions" hidden>
@@ -825,6 +838,48 @@
           </div>
         </div>
       </dialog>
+      <div id="dl-views" class="dl-view-popup" popover>
+        <b>Standard views</b>
+        <div class="dl-view-options">
+          <button type="button" data-view="front">Front</button>
+          <button type="button" data-view="back">Back</button>
+          <button type="button" data-view="left">Left</button>
+          <button type="button" data-view="right">Right</button>
+          <button type="button" data-view="top">Top</button>
+          <button type="button" data-view="bottom">Bottom</button>
+          <button type="button" data-view="iso">Isometric</button>
+        </div>
+      </div>
+      <div id="dl-visibility" class="dl-view-popup" popover>
+        <b>Show / hide</b>
+        <label><input type="checkbox" data-guide="grid">Grid</label>
+        <label><input type="checkbox" data-guide="origin">Origin</label>
+        <label><input type="checkbox" data-guide="planes">Reference planes</label>
+        <label><input type="checkbox" data-guide="axes">Axes</label>
+        <label><input type="checkbox" data-guide="sketches">Sketches</label>
+      </div>
+      <div id="dl-saved-views" class="dl-view-popup" popover>
+          <div class="ws-group ws-view-state-manager">
+            <span class="wsg-title">Saved view state</span>
+            <div class="ws-view-state-create">
+              <label>Name <input type="text" id="bw-view-state-name" value="Inspection" maxlength="200" /></label>
+              <span><button type="button" id="bw-orientation-save">Save orientation</button><button type="button" id="bw-display-state-save">Save display</button></span>
+            </div>
+            <div class="ws-view-state-lists">
+              <section><b>Orientations</b><ol id="bw-orientation-list" aria-label="Saved view orientations"></ol></section>
+              <section><b>Display states</b><ol id="bw-display-state-list" aria-label="Saved display states"></ol></section>
+            </div>
+          </div>
+      </div>
+      <div id="dl-lighting" class="dl-view-popup" popover>
+          <div class="ws-group ws-scene-controls">
+            <span class="wsg-title">Scene and lighting</span>
+            <label>Preset <select id="bw-scene-preset"><option value="studio">CAD studio</option><option value="softbox">Softbox</option><option value="daylight">Daylight</option><option value="darkroom">Dark room</option></select></label>
+            <label>Exposure <input type="range" id="bw-scene-exposure" min="0.4" max="2.5" step="0.05" value="1" /><output id="bw-scene-exposure-value">1.00</output></label>
+            <span><label><input type="checkbox" id="bw-scene-realview" /> RealView-style</label><label><input type="checkbox" id="bw-scene-shadows" /> Contact shadows</label></span>
+            <button type="button" id="bw-scene-apply">Apply scene</button>
+          </div>
+      </div>
       <dialog id="bw-draft-decision" class="ws-decision" aria-labelledby="bw-draft-decision-title" aria-describedby="bw-draft-decision-copy">
         <section class="ws-decision-card">
           <header>

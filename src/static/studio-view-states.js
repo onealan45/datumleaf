@@ -9,7 +9,7 @@ const EXTENSION_KEY = 'partmodeViewStates';
 const SCHEMA = 'partmode.view-states/v1';
 const MAX_STATES = 64;
 const ID_PATTERN = /^[A-Za-z0-9._:-]+$/;
-const DISPLAY_MODES = new Set(['shaded', 'shaded-edges', 'wireframe', 'hidden-line', 'ghost']);
+const DISPLAY_MODES = new Set(['shaded', 'shaded-edges', 'outline', 'wireframe', 'hidden-line', 'hidden-visible', 'ghost']);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 function fail(message) {

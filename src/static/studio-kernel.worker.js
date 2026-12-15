@@ -10330,6 +10330,43 @@ function createTopologyDisplayLookup(topologies, topologyKind, options) {
   };
 }
 
+function displayTangentEdges(faces, identify) {
+  const owners = new Map();
+  for (const face of faces) {
+    const edges = topo ? topo.exactEdges(face) : face.edges;
+    try {
+      for (const edge of edges) {
+        const id = identify(edge);
+        if (!owners.has(id)) owners.set(id, []);
+        owners.get(id).push(face);
+      }
+    } finally {
+      for (const edge of edges) safeDelete(edge);
+    }
+  }
+  return (id, edge) => {
+    const adjacent = owners.get(id);
+    if (adjacent?.length !== 2) return false;
+    const [a,b] = adjacent;
+    for (const t of [.5, .19, .81]) {
+      let p, u, v;
+      try {
+        p = edge.pointAt(t);
+        u = a.normalAt(p);
+        v = b.normalAt(p);
+        if (!(u.x*v.x + u.y*v.y + u.z*v.z > .9999995)) return false;
+      } catch {
+        return false;
+      } finally {
+        safeDelete(v);
+        safeDelete(u);
+        safeDelete(p);
+      }
+    }
+    return true;
+  };
+}
+
 function serializeShape(shape, nameTable = null, options = {}) {
   if (!shape) return { mesh: null, transfer: [], exactBrep: null };
   const prepared = preparedDefinitionMeshes.get(shape);
@@ -10411,6 +10448,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
     const edgeMesh = shape.meshEdges({ getEdgeId: edgeDisplayId });
     const edgePoints = Float32Array.from(edgeMesh.lines);
     const byHash = indexDisplayTopology(shapeEdges, edgeDisplayId, 'edge');
+    const tangent = displayTangentEdges(shapeFaces, edgeDisplayId);
     for (const group of edgeMesh.edgeGroups || []) {
       const matches = byHash.get(group.edgeId);
       if (matches?.length !== 1) continue;
@@ -10418,6 +10456,7 @@ function serializeShape(shape, nameTable = null, options = {}) {
       const name = wireNames.getEdgeName(edge);
       edges.push({
         points: edgePoints.subarray(group.start * 3, (group.start + group.count) * 3),
+        tangent: tangent(group.edgeId, edge),
         sig: edgeSignature(edge),
         ...(name ? { name } : {}),
       });

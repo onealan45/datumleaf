@@ -76,6 +76,8 @@ const STATIC_FILES = Object.freeze([
   'studio-feature-diagnostics.js',
   'studio-feature-timeline.js',
   'studio-spatial-workspace.js',
+  'studio-line-view.js',
+  'studio-viewport-tools.js',
   'studio-feature-rebuild-plan.js',
   'studio-imported-topology-registry.js',
   'studio-input-customization.js',

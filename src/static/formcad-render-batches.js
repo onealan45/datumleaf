@@ -16,14 +16,14 @@ export function createEdgeTemplate(THREE, edges = []) {
       positions[offset++] = points[index + 5];
     }
     const count = offset / 3 - start;
-    if (count) entries.push({ start, count, sig: edge.sig, name: edge.name || null });
+    if (count) entries.push({ start, count, sig: edge.sig, name: edge.name || null, tangent: !!edge.tangent });
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   return { geometry, entries };
 }
 
-export function createMergedEdgeBuffers(THREE, lines, signatureKey) {
+export function createMergedEdgeBuffers(THREE, lines, signatureKey, tangents = 'show') {
   const vertexCount = lines.reduce((count, line) => count
     + (line.userData.edgeEntries || []).reduce((total, entry) => total + entry.count, 0), 0);
   const positions = new Float32Array(vertexCount * 3);
@@ -35,7 +35,9 @@ export function createMergedEdgeBuffers(THREE, lines, signatureKey) {
     const matrix = line.matrix.elements;
     const selected = line.userData.pickedSignatures || new Set();
     for (const entry of line.userData.edgeEntries || []) {
-      color.set(selected.has(signatureKey(entry.sig)) ? 0xe67e22 : line.userData.baseColor || 0x30475c);
+      const picked = selected.has(signatureKey(entry.sig));
+      if (entry.tangent && tangents === 'hide' && !picked) continue;
+      color.set(picked ? 0xe67e22 : entry.tangent && tangents === 'fade' ? 0x8599ab : line.userData.baseColor || 0x30475c);
       for (let index = entry.start; index < entry.start + entry.count; index++) {
         const x = source.getX(index); const y = source.getY(index); const z = source.getZ(index);
         positions[offset] = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12];
@@ -46,7 +48,7 @@ export function createMergedEdgeBuffers(THREE, lines, signatureKey) {
       }
     }
   }
-  return { positions, colors, vertexCount };
+  return { positions: positions.subarray(0,offset), colors: colors.subarray(0,offset), vertexCount:offset/3 };
 }
 
 function batchAttribute(THREE, source) {
@@ -56,7 +58,7 @@ function batchAttribute(THREE, source) {
   return attribute;
 }
 
-export function createSharedEdgeBatches(THREE, lines) {
+export function createSharedEdgeBatches(THREE, lines, tangents = 'show') {
   const groups = new Map();
   const uniqueLines = [];
   const objects = [];
@@ -68,7 +70,7 @@ export function createSharedEdgeBatches(THREE, lines) {
       end += entry.count;
       return true;
     }) && end === line.geometry.getAttribute('position').count;
-    if (!complete || !end || line.userData.pickedSignatures?.size) {
+    if (!complete || !end || line.userData.pickedSignatures?.size || (tangents !== 'show' && entries.some(entry => entry.tangent))) {
       uniqueLines.push(line);
       continue;
     }

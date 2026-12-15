@@ -177,7 +177,9 @@ export function createModelPreview({ THREE, scene, partGroup, request, revision,
       const material = new THREE.MeshStandardMaterial({
         color: data.changed ? 0x62cbbb : 0x96abbe, roughness: 0.56, metalness: 0.15, side: THREE.DoubleSide
       });
-      group.add(new THREE.Mesh(geometry, material));
+      const solid = new THREE.Mesh(geometry, material);
+      solid.userData.modelSolid = true;
+      group.add(solid);
     }
     partGroup.visible = !group.children.length;
     invalidate();

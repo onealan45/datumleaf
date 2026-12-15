@@ -12,7 +12,7 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
   };
   function collect() {
     const seen = new Set();
-    return [...root.querySelectorAll('[data-workspace-panel] button, .ws-file-actions button, .ws-edit-actions button, #bw-project-name')]
+    return [...root.querySelectorAll('[data-workspace-panel] button, #dl-views [data-view], #bw-display-style option, .ws-file-actions button, .ws-edit-actions button, #bw-project-name')]
       .filter(button => !contextHidden(button))
       .flatMap(button => {
         const action = actionAttributes.find(attribute => button.hasAttribute(attribute));
@@ -39,7 +39,10 @@ export function createStudioCommandSearch({ root, dialog, input, results, count,
     if (entry.reason) return;
     dialog.close();
     if (entry.workspace) showWorkspace(entry.workspace);
-    entry.button.click();
+    if (entry.button.tagName === 'OPTION') {
+      entry.button.selected = true;
+      entry.button.parentElement.dispatchEvent(new Event('change', {bubbles:true}));
+    } else entry.button.click();
   }
   function render() {
     const query = normalize(input.value);

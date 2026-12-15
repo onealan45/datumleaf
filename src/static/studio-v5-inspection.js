@@ -288,7 +288,7 @@ export function studioV5Measurements(project) {
 }
 
 export function setStudioV5DisplayMode(project, mode) {
-  if (!['shaded', 'shaded-edges', 'wireframe', 'hidden-line', 'ghost'].includes(mode)) throw new Error('Display mode is unsupported.');
+  if (!['shaded', 'shaded-edges', 'outline', 'wireframe', 'hidden-line', 'hidden-visible', 'ghost'].includes(mode)) throw new Error('Display mode is unsupported.');
   const candidate = canonicalStudioV5Project(project);
   const assembly = studioV5RootAssembly(candidate);
   assembly.metadata ||= {};

@@ -3456,8 +3456,8 @@ export function cadUiCapabilityManifest({ studioVersion = CAD_UI_RUNTIME_VERSION
     ],
     selectionKinds: ['body', 'occurrence', 'feature'],
     subshapeSelection: ['face', 'edge', 'vertex'],
-    views: ['top', 'front', 'right', 'iso'].map((id) => ({ id, state: 'available' })),
-    displayModes: ['shaded', 'shaded-edges', 'wireframe', 'hidden-line', 'ghost'].map((id) => ({ id, state: 'available' })),
+    views: ['top', 'front', 'right', 'bottom', 'back', 'left', 'iso'].map((id) => ({ id, state: 'available' })),
+    displayModes: ['shaded', 'shaded-edges', 'outline', 'wireframe', 'hidden-line', 'hidden-visible', 'ghost'].map((id) => ({ id, state: 'available' })),
     actions: CAD_UI_ACTION_KINDS.map((id) => {
       const capability = available.get(id);
       if (capability) {

@@ -92,8 +92,7 @@ const inspectionBinding = (value) => attributeBinding('data-inspection-command',
 const displayBinding = (value) => attributeBinding('data-display-mode', value);
 const viewBindings = (value) => Object.freeze([
   attributeBinding('data-view', value),
-  ...(['top', 'iso', 'fit'].includes(value) ? [attributeBinding('data-command-view', value)] : []),
-  attributeBinding('data-cube-view', value),
+  ...(['top', 'front', 'right', 'iso', 'fit'].includes(value) ? [attributeBinding('data-cube-view', value)] : []),
 ]);
 
 const TRANSFORM_FIELDS = Object.freeze([
@@ -1165,15 +1164,14 @@ const inspectionControls = [
     adapter: ['section', 'explode', 'stage', 'material', 'measure', 'properties', 'measurements', 'clearance', 'interference'].includes(id) ? 'available' : 'missing',
   }));
 
-const displayControls = ['shaded-edges', 'wireframe', 'hidden-line', 'ghost'].map((id) =>
+const displayControls = ['shaded', 'shaded-edges', 'outline', 'wireframe', 'hidden-line', 'hidden-visible', 'ghost'].map((id) =>
   control(`display.${id}`, `${id} display`, 'viewport', [displayBinding(id)], {
     kind: 'mode',
-    workspaceId: 'assembly',
     semanticAction: 'display.setMode',
     adapter: 'available',
   }));
 
-const viewControls = ['top', 'front', 'right', 'iso', 'fit'].map((id) =>
+const viewControls = ['top', 'front', 'right', 'bottom', 'back', 'left', 'iso', 'fit'].map((id) =>
   control(`view.${id}`, `${id} view`, 'viewport', viewBindings(id), {
     kind: 'view',
     semanticAction: id === 'fit' ? 'camera.fitAll' : 'camera.setStandard',
