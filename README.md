@@ -1,6 +1,6 @@
 # Datumleaf 離線機械 CAD
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.9/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.10/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)
 
 用 Windows 版 Chrome 或 Edge 開啟下載的 HTML，就能離線畫草圖、建立零件、組裝設備和製作工程圖。只需下載這一個檔案，無須安裝或登入。
 
@@ -9,6 +9,10 @@
 要在零件上開孔，點選平面後按 **草圖**，畫圓並按 **完成草圖**。選取草圖後按 **伸長除料**，輸入深度或選擇完全貫穿。按 **預覽** 核對結果後再套用。
 
 建模時按住中鍵拖曳可旋轉，**Ctrl** 加中鍵可平移，滾輪可縮放。按 **Ctrl+8** 正視草圖。
+
+用 **開啟** 一次選取多份零件，或按 **＋** 新增分頁。切換分頁會保留各自的視角與復原紀錄。關閉瀏覽器前請逐份儲存。
+
+在組合件選取直屬零件的平面，按右鍵選 **在此面新增零件**。繪製草圖後伸長，或用 **參照外框** 和 **沿用孔位除料** 建立連動的支架。雙擊零件可在組合件內編輯。[查看步驟](TUTORIAL.md#在組合件內畫新零件)
 
 預設使用正交投影。從視窗上方的 **顯示樣式** 可切換純著色、僅外輪廓或顯示隱藏線。要看圓角的分界，請在 **相切邊線** 選「顯示相切線」。
 
@@ -23,6 +27,6 @@
 
 **Ctrl+K** 搜尋中文或英文指令　·　**F** 顯示完整模型　·　**F8** 收起或還原面板
 
-[發布說明與原始碼](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.9) · [授權條款](LICENSE) · [第三方聲明](THIRD_PARTY_NOTICES.md)
+[發布說明與原始碼](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.10) · [授權條款](LICENSE) · [第三方聲明](THIRD_PARTY_NOTICES.md)
 
 在 **組合件** 設定同步進給與行程檢查。在 **輸出 → 裝配總圖** 排列爆炸位置、零件投影和物料清單，並下載 A1 展示圖。
