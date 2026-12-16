@@ -1,6 +1,8 @@
 # Datumleaf 離線機械 CAD
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.12/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.13/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)
+
+在模型樹按 **材料** 設定零件預設，或按各實體的材料名稱個別指定。開啟 **BOM → 實體展開** 就能核對各實體的材料和重量。
 
 用 Windows 版 Chrome 或 Edge 開啟下載的 HTML，就能離線畫草圖、建立零件、組裝設備和製作工程圖。只需下載這一個檔案，無須安裝或登入。
 
@@ -27,6 +29,6 @@
 
 **Ctrl+K** 搜尋中文或英文指令　·　**F** 顯示完整模型　·　**F8** 收起或還原面板
 
-[發布說明與原始碼](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.12) · [授權條款](LICENSE) · [第三方聲明](THIRD_PARTY_NOTICES.md)
+[發布說明與原始碼](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.13) · [授權條款](LICENSE) · [第三方聲明](THIRD_PARTY_NOTICES.md)
 
 在 **組合件** 設定同步進給與行程檢查。在 **輸出 → 裝配總圖** 排列爆炸位置、零件投影和物料清單，並下載 A1 展示圖。
