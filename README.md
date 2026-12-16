@@ -2,7 +2,9 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.12/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.12 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.12)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.13/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.13 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.13)
+
+在模型樹按 **材料** 設定零件預設，或按各實體的材料名稱個別指定。開啟 **BOM → 實體展開** 就能核對各實體的材料和重量。
 
 ## 第一次使用
 
