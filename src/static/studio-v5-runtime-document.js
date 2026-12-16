@@ -3709,6 +3709,8 @@ export function importStudioV5PartDefinition(project, sourceProject, input) {
 
   const sourceConfigurationSet = source.partConfigurationSets.find((entry) => entry.partId === sourcePart.id) || null;
   const referencedMaterialIds = new Set(sourcePart.bodies.map((body) => body.materialId).filter(Boolean));
+  const defaultMaterial=sourcePart.extensions?.datumleafMaterial?.materialId;
+  if(defaultMaterial)referencedMaterialIds.add(defaultMaterial);
   const referencedAppearanceIds = collectImportedAppearanceIds(sourcePart);
   const selectedMaterials = source.materials.filter((material) =>
     referencedMaterialIds.has(material.id) || referencedAppearanceIds.has(material.appearanceId));

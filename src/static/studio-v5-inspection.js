@@ -1,3 +1,4 @@
+import { setBody } from './studio-materials.js';
 import { prepareStudioV5Project } from './studio-project-v5.js';
 import { canonicalStudioV5Project, decorateStudioV5Project, studioV5RootAssembly, studioV5RootPart } from './studio-v5-runtime-document.js';
 import { studioV5IdentityMatrix, studioV5MultiplyMatrices, studioV5RotationMatrix, studioV5TranslationMatrix } from './studio-v5-assembly.js';
@@ -69,8 +70,7 @@ export function assignStudioV5BodyMaterial(project, partId, bodyId, materialId) 
   const material = candidate.materials.find((entry) => entry.id === materialId);
   if (!part || !body) throw new Error('The selected source body no longer exists.');
   if (!material) throw new Error('Choose an existing project material.');
-  body.materialId = material.id;
-  if (material.appearanceId) body.appearanceId = material.appearanceId;
+  setBody(candidate,part,body,material.id);
   return prepared(candidate);
 }
 

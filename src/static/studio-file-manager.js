@@ -1,4 +1,5 @@
 import * as model from './studio-file-model.js';
+import {presets} from './studio-materials.js';
 import {studioV5CanonicalHash as hash,prepareStudioV5RuntimeProject as prepare,parseStudioV5RuntimeProject} from './studio-v5-runtime-document.js';
 import {STUDIO_DRAWING_SHEET_TEMPLATES} from './studio-drawing-book.js';
 import {studioSha256BytesHex} from './studio-sha256.js';
@@ -24,7 +25,7 @@ const saveBlob=(name,data)=>{
   anchor.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
   try {anchor.click();} finally {setTimeout(()=>URL.revokeObjectURL(anchor.href),1500);}
 };
-const materialOptions=(current='')=>[['','尚未指定'],['2700','鋁合金 6061'],['7850','碳鋼'],['7930','不鏽鋼 304'],['8960','銅'],['1050','ABS']].map(([id,name])=>option(id,name,current)).join('');
+const materialOptions=(current='')=>option('','尚未指定',current)+presets.map(m=>option(String(m.densityKgM3),m.name,current)).join('');
 const serialName=(type,n)=>labels[type]+' '+n;
 const extension=d=>({part:'dpart',assembly:'dasm',drawing:'ddrw'})[kind(d)];
 const rootName=doc=>cleanName(doc.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,110));
@@ -411,10 +412,11 @@ export function installFileManager(api) {
 
   function properties(item=tabs.active,rename=false) {
     const d=doc(item),def=root(d),meta=kind(d)==='drawing'?info(d).fields||{}:def.metadata||{};
-    const props=meta.properties||{},mat=d.materials.find(m=>m.id===(def.bodies?.[0]?.materialId||info(d).materialId));
+    const props=meta.properties||{},mat=model.partDefault(d);
     const fields=input('name','文件名稱',d.name,'required maxlength="115"')+
       pair(input('partNumber','料號',meta.partNumber)+input('revision','版次',meta.revision))+
-      pair(input('material','材料',mat?.name||meta.material)+input('density','密度 kg/m³',mat?.densityKgM3,'type="number" step="any" min="0.01"'))+
+      (kind(d)==='part'?pair(input('material','零件預設材料',mat?.name||(!def.bodies.some(b=>b.materialId)?meta.material:''))+input('density','密度 kg/m³',mat?.densityKgM3,'type="number" step="any" min="0.01"'))+
+      note('預設值只套用到繼承的實體。請從模型樹指定各實體材料。'):input('material','材料標記',meta.material))+
       pair(input('finish','表面處理',props['表面處理'])+input('author','設計者',props['設計者']))+
       input('notes','備註',props['備註'])+
       note('建立 '+(shortDate(info(d).created)||'無記錄')+'　修改 '+(shortDate(info(d).modified)||'無記錄')+'　重量 '+api.mass(item));

@@ -757,3 +757,43 @@
   .formcad-offline .cadstudio-app .ws-app-actions #dl-new-file span:last-child {display:none}
   #dl-resume-session {max-width:88px}
 }
+
+#dl-material-panel,#dl-union-material {color:#d8eaf5; background:#142535; font:13px/1.5 system-ui,sans-serif; border:1px solid #405b70; padding:0}
+#dl-union-material {width:min(460px,92vw);border-radius:9px;box-shadow:0 24px 70px #0007}
+#dl-union-material::backdrop {background:#061019a6}
+#dl-union-material form {padding:20px}
+#dl-material-panel :is(header,footer),#dl-union-material footer,.dl-material-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+#dl-material-panel header {justify-content:space-between;padding:14px;border-bottom:1px solid #385169}
+#dl-material-panel h2,#dl-union-material h2 {font:600 17px system-ui;margin:0;color:#edf8ff}
+#dl-material-panel section {padding:12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#dl-material-panel label,#dl-union-material label {display:grid;gap:4px;overflow-wrap:anywhere}
+#dl-material-panel small {display:block;line-height:1.55;font:12px/1.5 system-ui;color:#accaDC;overflow-wrap:anywhere}
+#dl-material-panel small:empty {display:none}
+#dl-material-panel #dl-material-error {color:#ffbd99;flex-basis:100%}
+#dl-material-panel :is(select,button,input),#dl-union-material :is(button,select),#dl-sk-material {border:1px solid #456576;background:#20384a;color:#e7f5ff;border-radius:4px;padding:6px;font:12px system-ui;min-width:0;max-width:100%;accent-color:#4cd9bf}
+#dl-union-material footer {margin-top:18px}
+#dl-material-panel button,#dl-union-material button {cursor:pointer}
+#dl-material-panel button:disabled {opacity:.5}
+#dl-material-panel button:hover,#dl-union-material button:hover {border-color:#65dcc6}
+#dl-material-panel #dl-material-apply,#dl-union-material button[value=keep] {background:#5be0c4;color:#0e2636;font-weight:700}
+#dl-material-panel footer {border-top:1px solid #42596d}
+#dl-material-chip {width:25px;height:25px;border-radius:50%;border:1px solid #476b7e}
+#dl-material-panel summary {cursor:pointer;color:#76ddcd;font-size:12px;margin:7px 0}
+#dl-material-panel details label {margin-block:6px}
+#dl-material-panel .dl-mass {padding:10px;border:1px solid #38596c;border-radius:6px;display:grid;gap:3px;background:#10202e}
+#dl-material-panel .dl-mass b {color:#76ecd0}
+#dl-material-panel .dl-style-override {display:flex;align-items:center;gap:6px}
+#dl-style-fields:not([hidden]) {display:grid;gap:9px}
+#dl-style-fields label:has(input[type=range]) {grid-template-columns:56px minmax(0,1fr) 40px;align-items:center}
+#dl-style-fields input[type=color] {width:100%;padding:2px;height:28px}
+#dl-material-tree:not([hidden]) {display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 6px}
+#dl-material-default,#bw-bodies .dl-body-material {border:1px solid #39576a;background:#122938;color:#79dfd2;cursor:pointer;border-radius:4px;font:12px/1.35 system-ui;padding:4px 6px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#dl-material-default {flex:1}
+#dl-material-total {color:#b7d8ea;font:12px system-ui}
+#dl-material-warning:not(:empty),#bw-bom-summary .dl-overlap {display:block;color:#ffbd91;margin:3px 0;font-size:12px;flex-basis:100%}
+#dl-material-warning:empty {display:none}
+#bw-bodies .dl-body-material {grid-column:1/-1}
+#bw-bodies .dl-body-material:hover,#dl-material-default:hover {border-color:#65dcc6}
+#dl-sk-material-row:not([hidden]) {display:grid;gap:4px;width:100%}
+#dl-sk-material {width:100%}
+#dl-material-panel [hidden],#dl-sk-material-row[hidden] {display:none!important}

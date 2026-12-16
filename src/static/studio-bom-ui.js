@@ -1,16 +1,19 @@
+import {withMass, grams, summary as materialSummary} from './studio-materials.js';
 import { createStudioBom, studioBomCsv, updateStudioBomDefinition, setStudioBomOccurrenceState } from './studio-bom.js';
 
 const words = {
   title: ['物料清單 BOM', 'Bill of materials'],
   close: ['返回模型', 'Back to model'],
-  flat: ['平面彙總', 'Flat parts'],
+  flat: ['零件彙總', 'Flat parts'],
+  bodies:['實體展開','Solid bodies'],
+  mass:['重量（合計）','Mass (total)'],
   hierarchy: ['組合階層', 'Assembly hierarchy'],
   search: ['搜尋名稱、PN 或工程屬性', 'Search name, PN or properties'],
   csv: ['匯出目前表格 CSV', 'Export current table CSV'],
   name: ['名稱', 'Name'],
   quantity: ['數量', 'Quantity'],
   revision: ['版次', 'Revision'],
-  material: ['材料標記', 'Material label'],
+  material: ['工程材料', 'Material'],
   manufacturerModel: ['製造商型號', 'Manufacturer model'],
   classification: ['分類', 'Classification'],
   properties: ['自訂工程屬性', 'Custom engineering properties'],
@@ -38,7 +41,7 @@ const words = {
   number: ['數值', 'Number'],
   boolean: ['布林值', 'Boolean'],
   remove: ['移除屬性', 'Remove property'],
-  materialHelp: ['此欄位是 BOM 材料標記；密度與質量請在材料工具設定。', 'This is a BOM material label. Set density and mass properties in the material tools.'],
+  materialHelp: ['已指定材料的零件會從實體自動彙總。請在材質面板編輯。', 'Assigned materials follow the solid bodies. Edit them in Materials.'],
   stale: ['此定義已被其他操作更新。請重設欄位後重新套用。', 'This definition changed. Reset the fields before applying your edit.'],
   parent: ['組合實例', 'Assembly occurrence'],
   noOccurrence: ['此專案沒有組合實例。', 'This project has no assembly occurrences.'],
@@ -51,7 +54,7 @@ const words = {
   appliedState: ['元件納入規則已更新。', 'Occurrence inclusion updated.'],
 };
 
-export function mountStudioBom({ getProject, commitProject, beginOperation, notify, focusOccurrence, selectedDefinition }) {
+export function mountStudioBom({ getMass, getProject, commitProject, beginOperation, notify, focusOccurrence, selectedDefinition }) {
   const tabs = document.querySelector('.ws-document-tabs');
   const main = document.querySelector('.ws-main');
   if (!tabs || !main) return null;
@@ -64,9 +67,9 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
   const panel = document.createElement('section');
   panel.id = 'bw-bom-workspace'; panel.hidden = true; panel.setAttribute('aria-labelledby', 'bw-bom-title');
   panel.innerHTML = `<header class="bom-header"><div><h2 id="bw-bom-title" data-bom-word="title"></h2><p data-bom-word="scope"></p></div><button id="bw-bom-close" type="button" data-bom-word="close"></button></header>
-    <div class="bom-toolbar"><label><span class="bom-sr" data-bom-word="view"></span><select id="bw-bom-view"><option value="flat" data-bom-word="flat"></option><option value="hierarchy" data-bom-word="hierarchy"></option></select></label><input id="bw-bom-search" type="search"><button id="bw-bom-csv" type="button" data-bom-word="csv"></button></div>
+    <div class="bom-toolbar"><label><span class="bom-sr" data-bom-word="view"></span><select id="bw-bom-view"><option value="flat" data-bom-word="flat"></option><option value="bodies" data-bom-word="bodies"></option><option value="hierarchy" data-bom-word="hierarchy"></option></select></label><input id="bw-bom-search" type="search"><button id="bw-bom-csv" type="button" data-bom-word="csv"></button></div>
     <div id="bw-bom-summary" role="status"></div><div id="bw-bom-diagnostics" role="alert"></div>
-    <div class="bom-content"><div class="bom-list"><table id="bw-bom-table"><thead><tr><th>#</th><th>PN</th><th data-bom-word="name"></th><th data-bom-word="quantity"></th><th data-bom-word="material"></th><th data-bom-word="manufacturerModel"></th><th data-bom-word="classification"></th></tr></thead><tbody></tbody></table><p id="bw-bom-empty" data-bom-word="empty" hidden></p><p class="bom-note" data-bom-word="counted"></p></div>
+    <div class="bom-content"><div class="bom-list"><table id="bw-bom-table"><thead><tr><th>#</th><th>PN</th><th data-bom-word="name"></th><th data-bom-word="quantity"></th><th data-bom-word="material"></th><th data-bom-word="mass"></th><th data-bom-word="manufacturerModel"></th><th data-bom-word="classification"></th></tr></thead><tbody></tbody></table><p id="bw-bom-empty" data-bom-word="empty" hidden></p><p class="bom-note" data-bom-word="counted"></p></div>
     <aside class="bom-properties"><form id="bw-bom-properties"><label><span data-bom-word="definition"></span><select id="bw-bom-definition"></select></label><label><span data-bom-word="identity"></span><input id="bw-bom-id" readonly></label>
     <label><span data-bom-word="name"></span><input id="bw-bom-name" maxlength="180" required></label><label><span data-bom-word="pn"></span><input id="bw-bom-partNumber" maxlength="180"></label><label><span data-bom-word="revision"></span><input id="bw-bom-revision" maxlength="180"></label><label><span data-bom-word="material"></span><input id="bw-bom-material" maxlength="180"><small data-bom-word="materialHelp"></small></label><label><span data-bom-word="manufacturerModel"></span><input id="bw-bom-manufacturerModel" maxlength="180"></label><label><span data-bom-word="classification"></span><input id="bw-bom-classification" maxlength="180"></label>
     <fieldset><legend data-bom-word="properties"></legend><div id="bw-bom-custom"></div><button id="bw-bom-add-property" type="button" data-bom-word="add"></button></fieldset><p id="bw-bom-error" role="alert"></p><div class="bom-actions"><button type="submit" class="ws-primary" data-bom-word="apply"></button><button id="bw-bom-reset" type="button" data-bom-word="reset"></button><button id="bw-bom-focus" type="button" data-bom-word="focus"></button></div></form>
@@ -166,6 +169,9 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
     $('definition').value = definitionKey(selection.kind, selection.id);
     $('id').value = entry.id;
     for (const key of fields) $(key).value = key === 'name' ? entry.name : entry.metadata?.[key] || '';
+    const linked=selection.kind==='part' && !!(entry.extensions?.datumleafMaterial||entry.bodies?.some(b=>b.materialId));
+    $('material').readOnly=linked;
+    if(linked)$('material').value=materialSummary(getProject(),entry);
     $('custom').replaceChildren();
     for (const [name, value] of Object.entries(entry.metadata?.properties || {})) addProperty(name, value);
     baseline = fingerprint(entry); dirty = false; $('error').textContent = '';
@@ -175,7 +181,10 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
     if (!permitDiscard()) return false;
     selection = { kind, id }; selectedRow = row; loadDefinition(); renderRows(); return true;
   }
-  const sourceRows = () => $('view').value === 'hierarchy' ? bom.hierarchyRows : bom.flatRows;
+  const sourceRows = () => {
+    const rows=$('view').value==='hierarchy'?bom.hierarchyRows:bom.flatRows;
+    return getMass?withMass(rows,getMass(),$('view').value==='bodies'):rows;
+  };
   function visibleRows() {
     const query = $('search').value.trim().toLocaleLowerCase();
     return sourceRows().filter((row) => !query || [row.name, row.partNumber, row.definitionId, row.occurrenceName, row.revision, row.material, row.manufacturerModel, row.classification, JSON.stringify(row.properties)].join(' ').toLocaleLowerCase().includes(query));
@@ -193,12 +202,28 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
       const name = document.createElement('td'); name.textContent = row.name;
       if (row.occurrenceName) { const parent = document.createElement('small'); parent.textContent = row.occurrenceName; name.append(parent); }
       tr.append(item, pn, name);
-      for (const field of ['quantity', 'material', 'manufacturerModel', 'classification']) { const cell = document.createElement('td'); cell.textContent = String(row[field] ?? ''); if (field === 'quantity') cell.className = 'bom-quantity'; tr.append(cell); }
+      for(const field of ['quantity','material','massG','manufacturerModel','classification']){
+        const cell=document.createElement('td');
+        cell.textContent=field==='massG' ? grams(row.massG)+(row.overlap?' ⚠':'') : String(row[field]??'');
+        if(field==='quantity'||field==='massG')cell.className='bom-quantity';
+        tr.append(cell);
+      }
       body.append(tr);
     }
     $('empty').hidden = rows.length > 0;
     $('summary').textContent = t('total') + ': ' + bom.includedQuantity + ' · ' + t('omitted') + ': ' + bom.excludedRows.reduce((sum, row) => sum + row.excludedQuantity, 0) + ' · ' + t('rows') + ': ' + rows.length;
     $('summary').dataset.quantity = String(bom.includedQuantity);
+    if(getMass){
+      const included=rows.filter(r=>r.definitionKind==='part');
+      const warning=included.some(row=>row.overlap);
+      const total=included.length && !warning && included.every(r=>r.massG!=null)?included.reduce((s,r)=>s+r.massG,0):null;
+      $('summary').append('　·　表內重量 '+grams(total));
+      if(warning){
+        const note=document.createElement('span'); note.className='dl-overlap';
+        note.textContent='⚠ 零件實體重疊或檢查未完成。各實體重量僅供核對，已暫停加總。';
+        $('summary').append(note);
+      }
+    }
     $('diagnostics').replaceChildren();
     for (const diagnostic of bom.diagnostics) { const item = document.createElement('div'); item.dataset.code = diagnostic.code; item.textContent = t('conflict') + ' ' + diagnostic.partNumber + ' — ' + diagnostic.definitionIds.join(', '); $('diagnostics').append(item); }
   }
@@ -264,6 +289,7 @@ export function mountStudioBom({ getProject, commitProject, beginOperation, noti
         properties[name] = type === 'number' ? Number(value) : type === 'boolean' ? value === 'true' : value;
       }
       const patch = Object.fromEntries(fields.map((key) => [key, $(key).value])); patch.properties = properties;
+      if($('material').readOnly)delete patch.material;
       dirty = false;
       commitProject('Edit BOM engineering properties', (project) => updateStudioBomDefinition(project, selection, patch));
       notify(t('saved'));

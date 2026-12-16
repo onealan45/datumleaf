@@ -80,6 +80,8 @@ const STATIC_FILES = Object.freeze([
   'studio-viewport-tools.js',
   'studio-document-tabs.js',
   'studio-file-model.js',
+  'studio-materials.js',
+  'studio-material-ui.js',
   'studio-file-manager.js',
   'studio-version-tools.js',
   'studio-inplace.js',

@@ -10085,6 +10085,41 @@ function smartFastenerExactBodyEvidence(role, runtime) {
   };
 }
 
+function materialConflicts(entries) {
+  const groups = new Map();
+  for (const body of entries) {
+    if (!body.exactShape || body.consumed || body.suppressed || body.error || body.lastValid || body.geometry?.kind==='surface') continue;
+    const key=body.occurrenceInstance?.occurrenceId || '';
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(body);
+  }
+  const conflicts=[];
+  const cache=new Map();
+  for(const bodies of groups.values()){
+    if(bodies.length<2)continue;
+    const bounds=body=>body.geometry.bounds;
+    bodies.sort((a,b)=>bounds(a)[0][0]-bounds(b)[0][0]);
+    for(let i=0;i<bodies.length;i++){
+      const a=bodies[i],box=bounds(a);
+      for(let j=i+1;j<bodies.length;j++){
+        const b=bodies[j],other=bounds(b);
+        if(other[0][0]>=box[1][0]-1e-8)break;
+        if([1,2].some(k=>other[0][k]>=box[1][k]-1e-8 || box[0][k]>=other[1][k]-1e-8))continue;
+        const key=JSON.stringify([a.occurrenceInstance?.variantKey,a.localBodyId,b.localBodyId]);
+        let volume;
+        if(a.occurrenceInstance && !a.assemblyFeatureIds && !b.assemblyFeatureIds && cache.has(key))volume=cache.get(key);
+        else {
+          try {volume=strictIntersectionVolume(a.exactShape,b.exactShape);}
+          catch {volume=null;}
+          if(a.occurrenceInstance && !a.assemblyFeatureIds && !b.assemblyFeatureIds)cache.set(key,volume);
+        }
+        if(volume===null || volume>1e-7)conflicts.push({left:a.bodyId,right:b.bodyId,volume});
+      }
+    }
+  }
+  return conflicts;
+}
+
 function strictIntersectionVolume(leftShape, rightShape) {
   let intersection = null;
   let intersector = null;
@@ -10986,6 +11021,8 @@ async function rebuildV5(request) {
     }
   }
   currentBodyCache = nextCache;
+  built.trace.materialConflicts=materialConflicts(bodies.filter(b=>!built.trace.consumedBodyIds?.includes(b.bodyId))
+    .map(b=>({...b,exactShape:nextCache.get(b.bodyId)?.shape})));
   currentExactSourceHash = built.errors.length || built.warnings?.length ? null : context.effectiveDocumentHash;
   currentRevision = request.revision;
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
@@ -11042,6 +11079,7 @@ async function rebuildV5Assembly(request, effectiveDocumentHash = studioV5Canoni
   const transfer = [];
   let serializationCompleted = false;
   try {
+    built.trace.materialConflicts=materialConflicts(built.runtimeBodies);
     for (const runtime of built.runtimeBodies) {
       if (runtime.consumed) continue;
       request.onProgress?.('meshes', bodies.length, Math.max(1, built.runtimeBodies.length));
@@ -11779,6 +11817,7 @@ async function inspectV5(request) {
       });
       request.onProgress?.('inspection', placed.length, Math.max(1, selected.length));
     }
+    const conflicts=materialConflicts(selected);
     const properties = placed.map((entry) => entry.properties);
     const totalVolumeMm3 = properties.reduce((total, entry) => total + entry.volumeMm3, 0);
     const knownMass = properties.filter((entry) => entry.massKg != null);
@@ -11790,7 +11829,7 @@ async function inspectV5(request) {
     const centerOfKnownMassMm = [0, 1, 2].map((axis) => knownMassKg > 0
       ? knownMass.reduce((total, entry) => total + entry.centerOfMassMm[axis] * entry.massKg, 0) / knownMassKg
       : null);
-    const centerOfMassMm = missingMaterialBodyIds.length ? [null, null, null] : centerOfKnownMassMm;
+    const centerOfMassMm = conflicts.length || missingMaterialBodyIds.length ? [null, null, null] : centerOfKnownMassMm;
     const emptyTensor = () => [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     const volumeInertiaTensorMm5 = properties.reduce((tensor, entry) => addInertiaTensors(
       tensor,
@@ -11806,7 +11845,7 @@ async function inspectV5(request) {
     const knownMassInertia = knownMassInertiaTensorKgMm2
       ? inertiaSummary(knownMassInertiaTensorKgMm2, knownMassKg)
       : null;
-    const massInertia = missingMaterialBodyIds.length ? null : knownMassInertia;
+    const massInertia = conflicts.length || missingMaterialBodyIds.length ? null : knownMassInertia;
     const pairs = [];
     let broadPhasePairs = 0;
     const exactPairCache = new Map();
@@ -11885,8 +11924,9 @@ async function inspectV5(request) {
         aggregate: {
           volumeMm3: totalVolumeMm3,
           surfaceAreaMm2: properties.reduce((total, entry) => total + entry.surfaceAreaMm2, 0),
-          massKg: missingMaterialBodyIds.length ? null : knownMassKg,
-          knownMassKg,
+          materialConflicts:conflicts,
+          massKg: conflicts.length || missingMaterialBodyIds.length ? null : knownMassKg,
+          knownMassKg:conflicts.length?null:knownMassKg,
           centerOfVolumeMm,
           centerOfMassMm,
           centerOfKnownMassMm,
@@ -11904,7 +11944,7 @@ async function inspectV5(request) {
           principalAxes: massInertia?.principalAxes ?? null,
           radiiOfGyrationMm: massInertia?.radiiOfGyration ?? null,
           missingMaterialBodyIds,
-          valid: errors.length === 0 && properties.every((entry) => entry.health.valid),
+          valid: conflicts.length === 0 && errors.length === 0 && properties.every((entry) => entry.health.valid),
         },
         broadPhasePairs,
         broadPhaseClassCount: broadPhaseClassKeys.size,

@@ -1,3 +1,4 @@
+import {summary as materialSummary} from './studio-materials.js';
 import { prepareStudioV5Project } from './studio-project-v5.js';
 import { solveStudioV5Assembly } from './studio-v5-assembly.js';
 import { studioPartConfigurationSettings } from './studio-part-configurations.js';
@@ -37,7 +38,8 @@ export function studioBomIdentity(definition, parameterOverrides = {}, kind = 'p
     configurationKey,
     configuration: canonical(parameterOverrides),
     description: String(metadata.description || definition.name || definition.id),
-    material: metadata.material || extensions.material || '',
+    material: kind==='part' && project && (definition.extensions?.datumleafMaterial || definition.bodies?.some(b=>b.materialId))
+      ? materialSummary(project,definition) : metadata.material || extensions.material || '',
     manufacturerModel: String(metadata.manufacturerModel || ''),
     classification: String(metadata.classification || ''),
     properties: canonical(metadata.properties || {}),
@@ -226,5 +228,13 @@ export function studioBomCsv(rows) {
     const safe = /^[=+\-@\t\r]/u.test(raw) ? "'" + raw : raw;
     return '"' + safe.replaceAll('"', '""') + '"';
   };
-  return '\ufeff' + [['Level', 'Definition ID', 'PN', 'Name', 'Quantity', 'Revision', 'Material', 'Manufacturer model', 'Classification', 'Custom properties'], ...rows.map((row) => [row.depth || 0, row.definitionId, row.partNumber, row.name, row.quantity, row.revision, row.material, row.manufacturerModel, row.classification, JSON.stringify(row.properties)])].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  const weights=rows.some(row=>Object.hasOwn(row,'massG'));
+  const header=['Level','Definition ID','PN','Name','Quantity','Revision','Material','Manufacturer model','Classification','Custom properties'];
+  if(weights)header.push('Body ID','Mass (g)','Overlap');
+  const lines=rows.map(row=>{
+    const values=[row.depth||0,row.definitionId,row.partNumber,row.name,row.quantity,row.revision,row.material,row.manufacturerModel,row.classification,JSON.stringify(row.properties)];
+    if(weights)values.push(row.bodyId||'',row.massG==null?'':Number(row.massG.toPrecision(10)),row.overlap?'請檢查重疊':'');
+    return values;
+  });
+  return '\ufeff'+[header,...lines].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }

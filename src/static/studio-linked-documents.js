@@ -230,6 +230,8 @@ function partition(document) {
   const ownedMaterials = new Set(), ownedResources = new Set();
   const bundles = partDefinitions.map(part => {
     const materialIds = new Set(part.bodies.map(body => body.materialId).filter(Boolean));
+    const defaultMaterial=part.extensions?.datumleafMaterial?.materialId;
+    if(defaultMaterial)materialIds.add(defaultMaterial);
     for (const appearance of collectImportedAppearanceIds(part)) {
       for (const materialId of byAppearance.get(appearance) || []) materialIds.add(materialId);
     }

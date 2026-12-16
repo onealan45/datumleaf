@@ -1,3 +1,4 @@
+import { setNamedDefault, defaultId, byId, summary } from './studio-materials.js';
 import {createEmptyStudioV5RuntimePartProject, canonicalStudioV5Project, prepareStudioV5RuntimeProject, studioV5CanonicalHash, createStudioV5ComponentOccurrence, importStudioV5PartDefinition} from './studio-v5-runtime-document.js';
 import {initializeStudioDrawingBook} from './studio-drawing-book.js';
 import {writePart, splitAssembly, linkedTabBundle, placementMatrix} from './studio-linked-documents.js';
@@ -44,11 +45,9 @@ export function assignProperties(d,values) {
   if (kind(doc)==='part' && values.density) {
     const densityKgM3=Number(values.density);
     if (!material || !(densityKgM3>0) || !Number.isFinite(densityKgM3)) throw Error('材料須有名稱，密度必須大於零。');
-    const item={id:'mat-'+uid(),name:material,densityKgM3};
-    const match=doc.materials.find(m=>m.name===material && m.densityKgM3===densityKgM3);
-    if(!match) doc.materials.push(item);
-    stamp(doc,{materialId:(match||item).id});
-    for(const body of def.bodies) body.materialId=info(doc).materialId;
+    setNamedDefault(doc,def,material,densityKgM3);
+  } else if (kind(doc)==='part' && def.bodies.some(b=>b.materialId)) {
+    def.metadata.material=summary(doc,def);
   }
   return prepareStudioV5RuntimeProject(doc);
 }
@@ -89,7 +88,11 @@ export function independent(source,name,partNumber,keepLinks=true,keepMaterial=t
     delete info(doc).fields.material;
     delete info(doc).materialId;
     delete def.metadata.material;
-    for(const b of def.bodies) delete b.materialId;
+    if(def.extensions) delete def.extensions.datumleafMaterial;
+    for(const b of def.bodies) {
+      delete b.materialId;
+      if(b.extensions)delete b.extensions.materialMode;
+    }
   }
   return prepareStudioV5RuntimeProject(doc);
 }
@@ -106,6 +109,9 @@ export function drawing(source,name,settings,original=null) {
   stamp(model,{...info(original||{}),type:'drawing',links:ref,blank:!source,border:settings.border ?? info(original||{}).border ?? true});
   if(!original) model=initializeStudioDrawingBook(model,{...settings,title:name,name:'圖紙 1'});
   return prepareStudioV5RuntimeProject(model);
+}
+export function partDefault(d) {
+  return byId(d,defaultId(d,root(d)));
 }
 function partStamp(d,id) {
   const part=d.partDefinitions.find(p=>p.id===id);

@@ -455,6 +455,10 @@
             <div class="ws-bodies-panel">
               <div class="wsp-head"><span><b>Bodies</b><small id="bw-active-body-label">No active body</small></span><button type="button" id="bw-body-new" title="Create a body with Extrude">＋</button></div>
               <div class="wsp-body">
+                <div id="dl-material-tree" hidden>
+                  <button type="button" id="dl-material-default"></button><span id="dl-material-total"></span>
+                  <p id="dl-material-warning"></p>
+                </div>
                 <ol id="bw-bodies" class="body-tree" role="tree" aria-label="Bodies"></ol>
                 <p id="bw-bodies-empty" class="sk-note">The first solid feature creates a body.</p>
               </div>
@@ -672,6 +676,7 @@
                     <option value="intersect">intersect</option>
                   </select></label>
                   <label id="bw-sk-body-name-row">Body <input type="text" id="bw-sk-body-name" value="Body 1" maxlength="200" /></label>
+                  <label id="dl-sk-material-row">材料<select id="dl-sk-material"></select></label>
                   <label id="bw-sk-target-row" hidden>Target <select id="bw-sk-target"></select></label>
                 </span>
               </span>
@@ -891,6 +896,51 @@
             <button type="button" id="bw-scene-apply">Apply scene</button>
           </div>
       </div>
+      <dialog id="dl-material-panel" aria-label="材料與外觀">
+        <form novalidate>
+          <header><h2>材料與外觀</h2><span id="dl-material-chip"></span></header>
+          <section>
+            <label>套用範圍<select name="scope" id="dl-material-scope"></select></label>
+            <small id="dl-material-scope-note"></small>
+            <div id="dl-material-engineering">
+              <label>工程材料<select name="material" id="dl-material-choice"></select></label>
+              <small id="dl-material-value"></small>
+              <small id="dl-material-extra"></small>
+              <details id="dl-material-library"><summary>自訂材料與匯入匯出</summary>
+                <label>材料名稱／牌號<input name="grade" maxlength="140" placeholder="例如 S45C"></label>
+                <label>密度 kg/m³<input name="density" type="number" min="0" step="any"></label>
+                <details><summary>工程性質與成本（選填）</summary><div id="dl-material-data"></div></details>
+                <button type="button" id="dl-material-create">加入材料</button>
+                <button type="button" id="dl-material-export">匯出材料</button>
+                <label>匯入材料 JSON<input id="dl-material-import" type="file" accept=".json"></label>
+              </details>
+            </div>
+            <div class="dl-mass"><b id="dl-material-weight"></b><span id="dl-material-selected"></span><small id="dl-material-center"></small></div>
+            <label class="dl-style-override"><input name="custom" type="checkbox">自訂外觀（不改變重量）</label>
+            <div id="dl-style-fields">
+              <label>表面處理<select name="finish"></select><input name="finishName" maxlength="80" placeholder="輸入表面處理" hidden></label>
+              <label>顏色<input name="color" type="color"></label>
+              <label>金屬感<input name="metallic" type="range" min="0" max="1" step=".01"><output></output></label>
+              <label>粗糙度<input name="roughness" type="range" min="0" max="1" step=".01"><output></output></label>
+              <label>不透明度<input name="opacity" type="range" min=".05" max="1" step=".01"><output></output></label>
+            </div>
+            <div class="dl-material-actions">
+              <button type="button" id="dl-style-copy">複製外觀</button><button type="button" id="dl-style-paste">貼上</button><button type="button" id="dl-style-remove">移除外觀</button>
+            </div>
+          </section>
+          <footer><small id="dl-material-error" role="alert"></small>
+            <button type="button" id="dl-material-cancel">取消</button><button type="submit" id="dl-material-apply">套用</button>
+          </footer>
+        </form>
+      </dialog>
+      <dialog id="dl-union-material" aria-labelledby="dl-union-title">
+        <form method="dialog"><h2 id="dl-union-title">聯集包含不同材料</h2>
+          <p>合併後會失去材料分界，整個聯集將使用同一種材料。若需分別計算重量，請保留多實體。</p>
+          <ul></ul>
+          <label>聯集後的材料<select required></select></label>
+          <footer><button value="cancel" formnovalidate>取消</button><button value="merge">合併並指定材料</button><button value="keep" formnovalidate>保留多實體</button></footer>
+        </form>
+      </dialog>
       <dialog id="dl-manager" aria-labelledby="dl-manager-title"></dialog>
       <div id="dl-file-menu" popover></div>
       <dialog id="bw-draft-decision" class="ws-decision" aria-labelledby="bw-draft-decision-title" aria-describedby="bw-draft-decision-copy">

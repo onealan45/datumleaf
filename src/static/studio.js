@@ -108,6 +108,9 @@
   const formcadSheetMetalTools = await import('/static/formcad-sheetmetal-ui.js');
   const formcadSurfaceTools = await import('/static/formcad-surfaces-ui.js');
   const studioBomTools = await import('/static/studio-bom-ui.js');
+  const materials = await import('/static/studio-materials.js');
+  const materialTools = await import('/static/studio-material-ui.js');
+  let materialPreview=null, materialUi=null;
   const referenceMeshTools = await import('/static/studio-reference-mesh-ui.js');
   const meshExchangeTools = await import('/static/studio-mesh-exchange.js');
   const selectionTools = await import('/static/studio-selection-tools.js');
@@ -1988,12 +1991,7 @@
     if (!v5RuntimeTools.isStudioV5Project(candidate)) {
       throw new Error('PartMode requires a schema 5 project. Older document schemas are not supported.');
     }
-    const prepared=v5RuntimeTools.prepareStudioV5RuntimeProject(candidate);
-    const materialId=fileModel.info(prepared).materialId;
-    if(materialId && fileModel.kind(prepared)==='part' && prepared.materials.some(m=>m.id===materialId)) {
-      for(const body of fileModel.root(prepared).bodies)body.materialId ||= materialId;
-    }
-    return prepared;
+    return materials.applyInheritance(v5RuntimeTools.prepareStudioV5RuntimeProject(candidate));
   }
 
   const undoStack = [];
@@ -11004,7 +11002,30 @@
       return meshExchangeTools.meshRecordsFromObject(group);
     },
   });
+  function materialReport(project=doc) {
+    const ready=latestAppliedRevision===documentRevision && !lastKernelErrors.length && !lightweightProject;
+    return materials.massReport(project,lastBodyResults,lastEvaluationTrace?.materialConflicts,ready);
+  }
+  materialUi=materialTools.mountMaterials({
+    project:()=>doc,revision:()=>documentRevision,openPanel:showModelPanel,commit,notify:say,report:materialReport,
+    openOperation:fn=>startOperation(fn),
+    preview:next=>{materialPreview=next;syncBodyMeshState();},
+    selected:()=>{
+      const ref=currentV6Selection();
+      const id=ref?.owner?.id || (ref?.kind==='body'?ref.id:selectedBodyId);
+      const result=id && lastBodyResults.find(r=>r.bodyId===v6RuntimeBodyIdForDocumentBody(id));
+      return result || inspectionResultsForSelection(false)[0] || (lastBodyResults.length===1?lastBodyResults[0]:null);
+    },
+    faceRef:()=>{
+      const ref=currentV6Selection();
+      if(ref?.topologySignature?.kind!=='face')return null;
+      const name=v6InteractionTools.cadUiTopologyNameFromStableId(ref.stableId);
+      const bodyId=lastBodyResults.find(r=>r.bodyId===v6RuntimeBodyIdForDocumentBody(ref.owner.id))?.sourceBodyId;
+      return name && bodyId?{name,bodyId}:null;
+    }
+  });
   studioBomUi = studioBomTools.mountStudioBom({
+    getMass:materialReport,
     getProject: () => doc,
     commitProject: (label, update) => commit(label, () => update(doc)),
     beginOperation: (action) => startOperation(action, { nextLabel: 'BOM' }),
@@ -11016,7 +11037,9 @@
         ? path.every((id, index) => entry.occurrenceInstance?.occurrencePath?.[index] === id)
         : doc.rootDocument?.partId === row.definitionId);
       if (!result) return false;
-      selectBody(result.bodyId);
+      const picked=row.bodyId && lastBodyResults.find(entry=>entry.sourceBodyId===row.bodyId &&
+        (!path.length || path.every((value,i)=>entry.occurrenceInstance?.occurrencePath[i]===value)));
+      selectBody(picked?.bodyId||result.bodyId);
       return true;
     },
   });
@@ -15436,7 +15459,8 @@
 
   document.querySelectorAll('[data-inspection-command]').forEach((button) => button.addEventListener('click', () => {
     const command = button.dataset.inspectionCommand;
-    if (['section', 'explode', 'stage', 'material', 'measure'].includes(command)) openInspectionCommand(command);
+    if(command==='material')return startOperation(()=>materialUi.open());
+    if (['section', 'explode', 'stage', 'measure'].includes(command)) openInspectionCommand(command);
     else runV5Inspection(command);
   }));
   function chooseDisplayMode(displayMode) {
@@ -15745,6 +15769,7 @@
       syncBodyMeshState();
     }
     else renderHistory();
+    studioBomUi?.refresh();
     if (v6PanelOpen.get('diagnostics')) renderV6Diagnostics();
     const failed = (response.errors || [])[0];
     const errEl = $('bw-cmd-err');
@@ -16527,6 +16552,9 @@
     }
   }
 
+  function materialsApiFinish(material) {
+    return materials.presets.find(entry=>entry.name===material?.name)?.extensions.studioAppearance;
+  }
   function bodyAppearance(result, context) {
     if (!v5RuntimeTools.isStudioV5Project(doc)) return null;
     const { appearances, parts, bodies, occurrences, materials } = context;
@@ -16534,11 +16562,12 @@
     const part = parts.get(partId);
     const body = bodies.get(partId)?.get(result?.sourceBodyId) || bodies.get(partId)?.get(result?.bodyId);
     const occurrencePath = result?.occurrenceInstance?.occurrencePath || [];
-    const occurrence = [...occurrencePath].reverse().map((id) => occurrences.get(id)).find(entry => entry?.appearanceOverrideId)
+    const occurrence = [...occurrencePath].reverse().map((id) => occurrences.get(id)).find(entry => entry?.appearanceOverrideId || entry?.extensions?.datumleafAppearance)
       || occurrences.get(result?.occurrenceInstance?.sourceOccurrenceId);
     const material = body?.materialId ? materials.get(body.materialId) : null;
     const appearanceId = occurrence?.appearanceOverrideId || body?.appearanceId || material?.appearanceId || part?.defaultAppearanceId || doc.metadata?.defaultAppearanceId;
-    return appearances.get(appearanceId) || null;
+    return occurrence?.extensions?.datumleafAppearance || body?.extensions?.datumleafAppearance ||
+      part?.extensions?.datumleafAppearance || appearances.get(appearanceId) || materialsApiFinish(material) || null;
   }
 
   function v6SelectedBodyIds() {
@@ -16658,8 +16687,57 @@
     return null;
   }
 
+  function drawSurfaceFinishes() {
+    const style=activeV6DisplayMode();
+    if(style!=='shaded' && style!=='shaded-edges')return;
+    const look=materialPreview||doc;
+    const painted=new Map();
+    for(const part of look.partDefinitions){
+      const features=part.features.filter(f=>f.extensions?.datumleafAppearance);
+      for(const body of part.bodies){
+        const faces=body.extensions?.faceFinishes;
+        if(!features.length && !faces?.length)continue;
+        painted.set(body.id,{features,faces});
+      }
+    }
+    if(!painted.size)return;
+    for(const result of lastBodyResults){
+      const paint=painted.get(result.sourceBodyId);
+      const mesh=bodyMeshes.get(result.bodyId);
+      if(!paint || !mesh?.visible || mesh.userData.editContextRole==='surrounding' || viewTools?.transparent.has(result.bodyId))continue;
+      for(const face of mesh.userData.topologyFaces||[]){
+        if(!face.name)continue;
+        const finish=paint.faces?.find(item=>item.face===face.name)?.style ||
+          paint.features.find(f=>face.name.startsWith('F'+f.id+':'))?.extensions.datumleafAppearance;
+        if(!finish)continue;
+        const range=rangeForFace(result.bodyId,face.faceId);
+        if(!range)continue;
+        const geometry=new THREE.BufferGeometry();
+        const source=mesh.geometry;
+        const index=source.index.array.subarray(range.t0*3,range.t1*3);
+        for(const key of ['position','normal']){
+          const values=source.getAttribute(key);
+          if(!values)continue;
+          const array=new Float32Array(index.length*3);
+          index.forEach((vertex,i)=>array.set(values.array.subarray(vertex*3,vertex*3+3),i*3));
+          geometry.setAttribute(key,new THREE.BufferAttribute(array,3));
+        }
+        const surface=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
+          color:finish.baseColor,metalness:finish.metallic,roughness:finish.roughness,
+          transparent:finish.opacity<1,opacity:finish.opacity,polygonOffset:true,polygonOffsetFactor:-1,
+          polygonOffsetUnits:-1,clippingPlanes:mesh.material.clippingPlanes,clipIntersection:mesh.material.clipIntersection,
+        }));
+        surface.matrix.copy(mesh.matrix);
+        surface.matrixAutoUpdate=false;
+        partGroup.add(surface);
+        v6SelectionOverlayObjects.push(surface);
+      }
+    }
+  }
   function updateV6SelectionVisuals() {
     clearV6SelectionOverlays();
+    drawSurfaceFinishes();
+    if(materialPreview)return;
     if (mode.kind === 'idle' && doc.rootDocument?.kind === 'part') {
       const part = v5RuntimeTools.studioV5RootPart(doc);
       const held = currentV6Selections().filter(ref => ref.kind === 'sketch').map(ref => ref.id);
@@ -16843,13 +16921,14 @@
     const semanticBodyIds = v6SelectedBodyIds();
     const subshapeSelection = v6SemanticSelection.some(ref => ref.owner);
     const resultsByBody = new Map(lastBodyResults.map(entry => [entry.bodyId, entry]));
+    const look=materialPreview||doc;
     const appearanceContext = {
       exploded: activeV6ExplodedTransforms(),
-      appearances: v5InspectionTools.studioV5AppearanceMap(doc),
-      parts: new Map(doc.partDefinitions.map(entry => [entry.id, entry])),
-      bodies: new Map(doc.partDefinitions.map(entry => [entry.id, new Map(entry.bodies.map(body => [body.id, body]))])),
-      occurrences: new Map(doc.assemblyDefinitions.flatMap(assembly => assembly.occurrences.map(entry => [entry.id, entry]))),
-      materials: new Map(doc.materials.map(entry => [entry.id, entry])),
+      appearances: v5InspectionTools.studioV5AppearanceMap(look),
+      parts: new Map(look.partDefinitions.map(entry => [entry.id, entry])),
+      bodies: new Map(look.partDefinitions.map(entry => [entry.id, new Map(entry.bodies.map(body => [body.id, body]))])),
+      occurrences: new Map(look.assemblyDefinitions.flatMap(assembly => assembly.occurrences.map(entry => [entry.id, entry]))),
+      materials: new Map(look.materials.map(entry => [entry.id, entry])),
     };
     for (const [bodyId, mesh] of bodyMeshes) {
       const result = resultsByBody.get(bodyId);
@@ -16872,7 +16951,7 @@
       const appearance = syncInspectionDisplay(bodyId, mesh, result, editContextRole, appearanceContext);
       const selected = !subshapeSelection && (bodyId === selectedBodyId || (selectedContextBodyId != null && selectedContextBodyId === selectedBodyId) || occurrenceSelected || semanticBodyIds.has(bodyId) || (selectedContextBodyId && semanticBodyIds.has(selectedContextBodyId)));
       mesh.userData.unselectedColor = bodyBuildErrors.has(bodyId) ? 0xc47168 : appearance?.baseColor || 0xa7b8c9;
-      tintBody(mesh, selected);
+      tintBody(mesh, !materialPreview && selected);
       const line = linesByBody.get(bodyId);
       if (line) {
         line.userData.editContextRole = editContextRole;
@@ -17992,6 +18071,7 @@
     const activeLabel = $('bw-active-body-label');
     if (!list) return;
     list.replaceChildren();
+    materialUi?.tree();
     if (doc.rootDocument?.kind !== 'part') {
       if (empty) empty.hidden = true;
       if (activeLabel) activeLabel.textContent = 'Assembly occurrences';
@@ -18002,6 +18082,7 @@
     const editContext = assemblyEditContextTools.studioAssemblyEditContext(doc);
     const activeBodyId = part.metadata?.activeBodyId;
     const consumed = new Set(lastEvaluationTrace?.consumedBodyIds || []);
+    const massByBody=new Map(materialReport().rows.map(row=>[row.bodyId,row.mass]));
     const activeBody = part.bodies.find((body) => body.id === activeBodyId);
     if (activeLabel) activeLabel.textContent = activeBody ? 'Active: ' + activeBody.name : 'No active body';
     if (empty) {
@@ -18069,7 +18150,20 @@
       exportLabel.appendChild(exportBox);
       actions.appendChild(exportLabel);
       action('delete', '×', 'Delete body and dependent features');
-      item.append(select, actions);
+      item.append(select);
+      if(body.kind!=='surface'){
+        const mat=document.createElement('button');
+        mat.type='button';
+        mat.className='dl-body-material';
+        mat.textContent=(materials.modeOf(doc,part,body)==='inherit'?'繼承 · ':'')+
+          materials.materialName(materials.materialOf(doc,part,body))+'　'+materials.grams(massByBody.get(result?.bodyId));
+        mat.title='編輯實體材料與外觀';
+        const open=()=>startOperation(()=>materialUi.open(part.id,body.id));
+        mat.onclick=open;
+        item.oncontextmenu=event=>{event.preventDefault();open();};
+        item.append(mat);
+      }
+      item.append(actions);
       list.appendChild(item);
     }
     syncBodyMeshState();
@@ -22666,6 +22760,7 @@
         $('bw-sk-pat-b').value,
         $('bw-sk-result')?.value,
         $('bw-sk-body-name')?.value,
+        $('dl-sk-material').value,
         $('bw-sk-target')?.value,
       ]);
     function open(f, opts) {
@@ -22766,6 +22861,7 @@
         $('bw-sk-result').value = policy?.kind || (activeBodyId ? (f.type === 'cut' ? 'subtract' : 'add') : 'new-body');
         if (f.type === 'cut') $('bw-sk-result').value = 'subtract';
         const created = part?.bodies.find((body) => body.createdByFeatureId === f.id);
+        materialTools.initBodySelect($('dl-sk-material'),doc,part,created);
         $('bw-sk-body-name').value = created?.name || policy?.bodyName || 'Body ' + ((part?.bodies.length || 0) + 1);
         const target = $('bw-sk-target');
         target.replaceChildren();
@@ -22930,6 +23026,7 @@
     function syncResultFields() {
       const kind = $('bw-sk-result').value;
       $('bw-sk-body-name-row').hidden = kind !== 'new-body';
+      $('dl-sk-material-row').hidden=kind!=='new-body';
       $('bw-sk-target-row').hidden = kind === 'new-body';
       scheduleResize();
     }
@@ -23209,7 +23306,13 @@
         delete draft.h;
         delete draft.through;
       }
-      return v5RuntimeTools.configureStudioV5Feature(base, draft, {resultPolicy: draft.resultPolicy, bodyName: draft.resultPolicy?.bodyName});
+      const next=v5RuntimeTools.configureStudioV5Feature(base, draft, {resultPolicy: draft.resultPolicy, bodyName: draft.resultPolicy?.bodyName});
+      if(draft.resultPolicy?.kind==='new-body'){
+        const part=v5RuntimeTools.studioV5RootPart(next);
+        const body=part.bodies.find(b=>b.createdByFeatureId===draft.id);
+        materialTools.applyChoice(next,part,body,$('dl-sk-material').value);
+      }
+      return materials.applyInheritance(next);
     }
 
     async function close(applyIt) {
@@ -26548,7 +26651,7 @@
       openAssemblyCommand('transform');
       return Boolean(transformPreview?.command === 'assembly-transform');
     },
-    attemptBodyBooleanForTest: (operation, targetBodyId, toolBodyId) => attemptBodyBoolean(operation, targetBodyId, toolBodyId),
+    attemptBodyBooleanForTest: attemptBodyBoolean,
     ndcOfBodyCenter: (bodyId) => {
       const mesh = bodyMeshes.get(bodyId);
       if (!mesh) return null;
@@ -27972,6 +28075,11 @@
     const same = refs.every(ref => ref.owner?.id === first.owner?.id);
     const planes = all('face') && refs.every(ref => ref.expectedGeometry === 'plane');
     const cylinders = all('face') && refs.every(ref => ref.expectedGeometry === 'cylinder');
+    const materialActions=()=>{
+      if(!single || !(all('face') || all('body') || all('occurrence')))return;
+      add('material','編輯材料','Material',()=>materialUi.open());
+      add('appearance','編輯外觀','Appearance',()=>materialUi.open(undefined,undefined,true));
+    };
     if (doc.rootDocument.kind === 'assembly') {
       const component = single && selectedAssemblyPart(first);
       if (component) {
@@ -27989,6 +28097,7 @@
         } else if (cylinders) mate('concentric', '同心', 'Concentric');
         else if (refs.some(ref => ref.expectedGeometry === 'plane') && refs.some(ref => ['sphere','cylinder'].includes(ref.expectedGeometry))) mate('tangent', '相切', 'Tangent');
       }
+      materialActions();
       if (refs.length <= 2) measure();
       return commands;
     }
@@ -28081,6 +28190,7 @@
         measure();
       }
     }
+    materialActions();
     const source = single && selectionSourceFeature(first);
     if (source) add('source', '定位特徵', 'Find feature', () => {
       selectFeature(source.id);
@@ -28824,6 +28934,9 @@
     let candidate;
     const featureId = 'boolean-' + newId();
     const tools = Array.isArray(toolBodyId) ? toolBodyId : [toolBodyId];
+    const original=doc;
+    const choice=operation==='add'?await materialTools.askUnion(doc,v5RuntimeTools.studioV5RootPart(doc),[targetBodyId,...tools]):'same';
+    if(!choice || doc!==original)return false;
     const operations = tools.map((id, i) => ({
       kind: operation === 'add' ? 'boolean.union' : 'boolean.' + operation,
       input: { id: i ? 'boolean-' + newId() : featureId, targetBodyId, toolBodyId: id, keepTools },
@@ -28842,6 +28955,10 @@
       return false;
     }
     try {
+      if(choice!=='same'){
+        const targetPart=v5RuntimeTools.studioV5RootPart(candidate);
+        materialTools.applyChoice(candidate,targetPart,targetPart.bodies.find(b=>b.id===targetBodyId),choice);
+      }
       await validateBodyBoolean(candidate);
     } catch (error) {
       say(booleanText('布林運算未套用。', 'Boolean not applied: ') + String(error?.message || error));
@@ -28851,7 +28968,8 @@
     const target = part.bodies.find((body) => body.id === targetBodyId);
     const toolNames = tools.map(id => part.bodies.find(body => body.id === id).name).join(', ');
     const label = (operation === 'add' ? 'Union ' : operation === 'intersect' ? 'Intersect ' : 'Subtract ') + toolNames + (operation === 'subtract' ? ' from ' : ' with ') + target.name;
-    commitHumanOperations(label, operations);
+    if(choice==='same')commitHumanOperations(label, operations);
+    else commit(label,candidate);
     selectBody(targetBodyId);
     return true;
   }
@@ -28888,13 +29006,14 @@
       if (kind) kind.textContent = lastInspection.mode === 'interference' ? 'Interference results' : lastInspection.mode === 'clearance' ? 'Clearance result' : lastInspection.mode === 'measurements' ? 'Saved measurements' : 'Mass & geometry health';
       const aggregate = lastInspection.aggregate;
       const pairs = lastInspection.pairs || [];
-      const massText = aggregate.massKg == null
+      const overlap=aggregate.materialConflicts?.length;
+      const massText = overlap?'實體重疊或檢查未完成，暫停加總':aggregate.massKg == null
         ? 'unknown · ' + Number(aggregate.knownMassKg || 0).toFixed(6) + ' kg known'
         : Number(aggregate.massKg).toFixed(6) + ' kg';
-      const centerOfMassText = Array.isArray(aggregate.centerOfMassMm) && aggregate.centerOfMassMm.every(Number.isFinite)
+      const centerOfMassText = overlap?'待排除重疊':Array.isArray(aggregate.centerOfMassMm) && aggregate.centerOfMassMm.every(Number.isFinite)
         ? formatStudioQuantity(aggregate.centerOfMassMm, 'mm', doc, { separator: ', ' })
         : 'unknown · center of volume ' + formatStudioQuantity(aggregate.centerOfVolumeMm || [], 'mm', doc, { separator: ', ' });
-      const principalInertiaText = Array.isArray(aggregate.principalMomentsKgMm2)
+      const principalInertiaText = overlap?'待排除重疊':Array.isArray(aggregate.principalMomentsKgMm2)
         ? formatStudioQuantity(aggregate.principalMomentsKgMm2, 'kg·mm²', doc, { digits: 6, separator: ', ' })
         : 'unknown · assign material to every body';
       panel.innerHTML = '<p class="ctx-t">Revision-keyed engineering inspection</p>' +
@@ -30081,16 +30200,8 @@
     browse:action=>{pendingSourceAction=action;$('bw-open-file').click();},
     mass:item=>{
       if(item!==documentsUi.active || latestAppliedRevision!==documentRevision || !lastBodyResults.length)return '請開啟模型確認';
-      let kg=0;
-      for(const body of lastBodyResults) {
-        if(body.suppressed)continue;
-        const def=doc.partDefinitions.find(p=>p.bodies.some(b=>b.id===body.sourceBodyId));
-        const materialId=def?.bodies.find(b=>b.id===body.sourceBodyId)?.materialId;
-        const density=doc.materials.find(m=>m.id===materialId)?.densityKgM3;
-        if(!density || !body.geometry?.volume || body.error || body.lastValid)return '缺少密度或有效實體';
-        kg+=density*body.geometry.volume*1e-9;
-      }
-      return Number((kg*1000).toFixed(3))+' g';
+      const report=materialReport();
+      return report.issue||materials.grams(report.total);
     },
     async cache(snapshot){
       try {
