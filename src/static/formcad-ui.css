@@ -88,8 +88,8 @@
 .formcad-offline .cadstudio-app .ws-app-actions .ws-quick-icon .ws-icon { width: 17px; height: 17px; }
 .formcad-offline .cadstudio-app .ws-app-actions #bw-configurations-open { min-width: 28px !important; }
 .formcad-offline #bw-configuration-active-short { font: 11px/1.2 var(--dl-font); color: var(--dl-muted); max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
-.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-files) > span:not(.ws-quick-icon) { display: inline; }
-.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn) { width: auto; }
+.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-files, #dl-save-workspace) > span:not(.ws-quick-icon) { display: inline; }
+.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-save-workspace) { width: auto; }
 .formcad-tools { display: flex; align-items: center; gap: 6px; padding-left: 8px; white-space: nowrap; }
 .formcad-tools button, .dl-ribbon-paging button {
   min-height: 27px;
@@ -414,7 +414,7 @@
   .formcad-offline .cadstudio-app .ws-status { gap: 8px; }
 }
 @media (max-width: 1040px) {
-  .formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file,#bw-open-btn,#dl-files) > span:not(.ws-quick-icon),
+  .formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file,#bw-open-btn,#dl-files,#dl-save-workspace) > span:not(.ws-quick-icon),
   .formcad-offline .formcad-offline-tag, .formcad-offline .ws-status-right,
   .formcad-offline .ws-status > span:nth-child(4) { display: none; }
   .formcad-offline .cadstudio-app .ws-app-actions .ws-quick-btn { padding-inline: 5px; }
@@ -658,3 +658,6 @@
 #dl-lighting .ws-scene-controls { display:grid; grid-template-columns:1fr; gap:12px; }
 #dl-lighting .ws-scene-controls > *, #dl-saved-views .ws-group > * { position:static; margin:0; }
 #dl-lighting .ws-scene-controls .wsg-title, #dl-saved-views .ws-group .wsg-title { color:#70e8d1; font:600 14px/1.5 var(--dl-font); height:auto; }
+
+#dl-save-workspace .ws-quick-icon { position:relative; }
+#dl-save-workspace .ws-quick-icon::after { content:"+"; position:absolute; right:-3px; bottom:-4px; background:#122c39; color:#6ef9d9; font:700 13px/1 system-ui; }

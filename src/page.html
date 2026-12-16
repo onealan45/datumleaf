@@ -51,9 +51,10 @@
             <button type="button" class="ws-quick-btn ws-quick-labeled ws-configurations-open" id="bw-configurations-open" title="Manage part configurations and design table"><span class="ws-quick-icon" aria-hidden="true" data-icon="configurations"></span><span>Configurations</span><small id="bw-configuration-active-short">CFG · None</small></button>
             <span id="bw-configurations-reason" class="ws-visually-hidden">Manage part configurations and design table.</span>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-file" title="Download project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>Save</span></button>
+            <button type="button" class="ws-quick-btn ws-quick-labeled" id="dl-save-workspace" title="將全部分頁下載為一份 .dwork 工作區"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>儲存全部</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-open-btn" title="Open project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="open"></span><span>Open</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-lightweight" title="Save the editable project with a lightweight display preview"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 3.5h10l3 3V12M4 3.5V20h5M7 3.5v5h7v-5"/><path d="M10 17s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4Z"/><circle cx="16" cy="17" r="1.5"/></svg></span><span id="bw-save-lightweight-label">Save with preview</span></button>
-            <input type="file" id="bw-open-file" multiple accept=".mcad,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
+            <input type="file" id="bw-open-file" multiple accept=".mcad,.dwork,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-recover-open" title="Recover a local project state"><span class="ws-quick-icon" aria-hidden="true" data-icon="recover"></span><span>Recover</span></button>
             <button type="button" class="ws-quick-btn" id="bw-clear" title="Clear part" aria-label="Clear part"><span class="ws-quick-icon" aria-hidden="true" data-icon="clear"></span><span class="ws-clear-label">Clear</span></button>
             <span class="ws-action-divider" aria-hidden="true"></span>
@@ -228,7 +229,7 @@
           </div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-assembly" role="tabpanel" data-workspace-panel="assembly" hidden>
-          <button type="button" class="wsr-btn is-large" id="dl-create-on-face" data-icon="extrude">在面上新增零件</button>
+          <button type="button" class="wsr-btn is-large" id="dl-create-on-face" title="選平面直接建件，選曲面則在點選位置建立相切平面" data-icon="extrude">在面上新增零件</button>
           <button type="button" class="wsr-btn is-large" id="bw-feed" data-icon="move">Synchronized feed</button>
           <div class="ws-group">
             <span class="wsg-title">Structure</span>
@@ -502,7 +503,8 @@
             <button type="button" class="vc-iso" data-cube-view="iso">ISO</button>
           </div>
           <div class="ws-nav-rail" role="toolbar" aria-label="Canvas navigation">
-            <button type="button" data-nav-mode="orbit" aria-pressed="true" title="Orbit with left drag"><span class="ws-hud-icon" aria-hidden="true" data-icon="revolve"></span><span>Orbit</span></button>
+            <button type="button" data-nav-mode="select" aria-pressed="true" title="Select or drag on empty space to box select"><span class="ws-hud-icon" aria-hidden="true" data-icon="select"></span><span>Select</span></button>
+            <button type="button" data-nav-mode="orbit" aria-pressed="false" title="Orbit with left drag"><span class="ws-hud-icon" aria-hidden="true" data-icon="revolve"></span><span>Orbit</span></button>
             <button type="button" data-nav-mode="pan" aria-pressed="false" title="Pan with left drag"><span class="ws-hud-icon" aria-hidden="true" data-icon="pan"></span><span>Pan</span></button>
             <button type="button" data-cube-view="fit" title="Fit part (F)"><span class="ws-hud-icon" aria-hidden="true" data-icon="fit"></span><span>Fit</span></button>
           </div>

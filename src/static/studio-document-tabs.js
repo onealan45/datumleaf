@@ -1,4 +1,19 @@
-export function createDocumentTabs({ read, restore, create, operate }) {
+import { studioCameraLens } from './studio-camera.js';
+import { parseStudioV5RuntimeProject, studioV5CanonicalHash } from './studio-v5-runtime-document.js';
+import { studioAssemblyEditContext } from './studio-assembly-edit-context.js';
+
+const format = 'datumleaf.workspace/v1';
+const limit = 256 * 1024 * 1024;
+
+function cameraOf(saved) {
+  if (!saved) return null;
+  const { position, target, up } = saved;
+  if (![position,target,up].every(v=>Array.isArray(v) && v.length===3 && v.every(t=>Number.isFinite(t) && Math.abs(t)<1e12))) return null;
+  if (Math.hypot(...up)<1e-9 || Math.hypot(...position.map((v,i)=>v-target[i]))<1e-9) return null;
+  return {position,target,up,...studioCameraLens(saved)};
+}
+
+export function createDocumentTabs({ read, restore, create, operate, notify, newId }) {
   const strip = document.getElementById('dl-documents');
   const list = strip.querySelector('[role="tablist"]');
   const add = document.getElementById('dl-new-document');
@@ -100,5 +115,60 @@ export function createDocumentTabs({ read, restore, create, operate }) {
   function hasProject(id) {
     return documents.some(item => (item === active ? read(true) : item.state)?.doc.projectId === id);
   }
-  return {draw, park, openParts, hasProject};
+  function saveAll() {
+    const tabs = documents.map(item=>{
+      const {doc,camera,style,workspace} = item === active ? read(true) : item.state;
+      return {doc,camera,style,workspace};
+    });
+    const file = new Blob([JSON.stringify({format,active:documents.indexOf(active),tabs})],{type:'application/json'});
+    if (file.size > limit) return notify('工作區超過 256 MiB，請分開儲存。',true);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = 'Datumleaf-' + new Date().toISOString().slice(0,10) + '.dwork';
+    try {
+      link.click();
+      notify('已建立 ' + tabs.length + ' 個分頁的工作區下載。請確認檔案已存妥，原分檔未改寫。');
+    } finally { setTimeout(()=>URL.revokeObjectURL(link.href),1000); }
+  }
+  document.getElementById('dl-save-workspace').onclick = () => operate(saveAll);
+
+  async function openWorkspace(file) {
+    if (file.size > limit) return notify('工作區超過 256 MiB。',true);
+    let data;
+    try { data = JSON.parse(await file.text()); }
+    catch { return notify('工作區檔案無法讀取，現有分頁已保留。',true); }
+    if (data?.format !== format || !Array.isArray(data.tabs) || !data.tabs.length ||
+        !Number.isInteger(data.active) || !data.tabs[data.active]) return notify('工作區格式無效。',true);
+    const allowed = new Set(Array.from(document.querySelectorAll('#bw-display-style option'),option=>option.value));
+    const ids = new Set(documents.map(item=>(item===active ? read(true) : item.state).doc.projectId));
+    let added;
+    try {
+      added = data.tabs.map(tab=>{
+        const doc = parseStudioV5RuntimeProject(JSON.stringify(tab.doc));
+        studioAssemblyEditContext(doc);
+        if (ids.has(doc.projectId)) doc.projectId = newId();
+        ids.add(doc.projectId);
+        const hash = studioV5CanonicalHash(doc);
+        return {state:{doc,name:doc.name,dirty:false,camera:cameraOf(tab.camera),
+          style:allowed.has(tab.style) ? tab.style : 'shaded-edges',
+          workspace:['home','solid','assembly','view','manage','output'].includes(tab.workspace) ? tab.workspace : 'solid',
+          file:{projectId:doc.projectId,currentHash:hash,savedHash:hash,receipt:'opened'}}};
+      });
+    } catch (error) { return notify('有分頁無法還原，現有文件已保留。' + error.message,true); }
+    operate(()=>{
+      const previous = active;
+      const replace = documents.length===1 && read(false).empty;
+      documents.push(...added);
+      try { activate(added[data.active]); }
+      catch (error) {
+        documents.splice(documents.length-added.length);
+        throw error;
+      }
+      if (replace) documents.splice(documents.indexOf(previous),1);
+      serial = Math.max(serial,documents.length);
+      draw();
+      notify('已還原 ' + added.length + ' 個分頁。工作區是獨立快照，未連接原始資料夾。');
+    });
+  }
+  return {draw, park, openParts, hasProject, openWorkspace};
 }

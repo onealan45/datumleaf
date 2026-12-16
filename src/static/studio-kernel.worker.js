@@ -42,7 +42,7 @@ import { planStudioFeatureRebuild } from '/static/studio-feature-rebuild-plan.js
 import { loadLocalExactDefinitions, storeLocalExactDefinitions } from '/static/studio-local-exact-cache.js';
 import { applyStudioPartConfiguration, studioEffectivePartDefinition } from '/static/studio-part-configurations.js';
 import { prepareStudioV5Project, STUDIO_V5_PROJECT_LIMITS } from '/static/studio-project-v5.js';
-import { resolveMounts } from '/static/studio-inplace.js';
+import { resolveMounts, mountGroups } from '/static/studio-inplace.js';
 import { resolveStudioExternalSketchPart } from '/static/studio-external-sketch.js';
 import {
   STUDIO_V5_FEATURE_INPUT_ERROR_CODES,
@@ -9321,18 +9321,59 @@ function restoreLocalBody(checkpoint, signature) {
   return null;
 }
 
-function mountedFace(owner, name) {
+function tangentSupport(face, ref) {
+  const { uMin, uMax, vMin, vMax } = face.UVBounds;
+  const fraction = (value,low,high) => {
+    if (!(high > low) || !Number.isFinite(high-low)) throw new Error('曲面範圍無效，請重新選取。');
+    if (value < low-1e-6 || value > high+1e-6) {
+      const wrap = value + Math.round(((low+high)/2-value)/(2*Math.PI))*2*Math.PI;
+      if (wrap >= low-1e-6 && wrap <= high+1e-6) value = wrap;
+    }
+    return (value-low)/(high-low);
+  };
+  let uv = ref.tangent?.uv;
+  if (!uv) {
+    const [u,v] = face.uvCoordinates(ref.point);
+    uv = [fraction(u,uMin,uMax),fraction(v,vMin,vMax)];
+  }
+  if (!Array.isArray(uv) || uv.length !== 2 || !uv.every(t=>Number.isFinite(t) && t>=-1e-6 && t<=1.000001)) {
+    throw new Error('點選位置超出曲面範圍，請改點曲面內部。');
+  }
+  if (ref.tangent && ref.tangent.type !== face.geomType) throw new Error('支撐曲面的類型已變更，請重新選取。');
+  let p, normal, adjacent;
+  try {
+    p = face.pointOnSurface(...uv);
+    const origin = p.toTuple();
+    if (ref.point && Math.hypot(...origin.map((v,i)=>v-ref.point[i])) > .25) throw new Error('無法對應點選位置，請重新選取曲面內部。');
+    weldBeadPointOnFace({face},origin,1e-5,'相切點');
+    normal = face.normalAt(p);
+    const z = smartFastenerUnit(normal.toTuple(),'曲面法線');
+    const du = uv[0] > .5 ? -1e-5 : 1e-5;
+    adjacent = face.pointOnSurface(uv[0]+du,uv[1]);
+    const tangent = adjacent.toTuple().map((v,i)=>(v-origin[i])/du);
+    const y = smartFastenerUnit(smartFastenerVectorCross(z,tangent),'曲面切線');
+    const x = smartFastenerUnit(smartFastenerVectorCross(y,z),'曲面法線');
+    return {frame:{origin,x,y,z}, tangent:{type:face.geomType,uv},outline:[]};
+  } finally {
+    safeDelete(adjacent);
+    safeDelete(normal);
+    safeDelete(p);
+  }
+}
+
+function mountedFace(owner, ref) {
   const names = topo.nameLookups(owner.exactShape,owner.exactNames || []);
   try {
-    const faces = names.faceCandidates.filter(face => names.getFaceName(face) === name);
-    if (faces.length !== 1 || faces[0].geomType !== 'PLANE') throw new Error('支撐面已改變，請還原原始平面或解除零件參照。');
+    const faces = names.faceCandidates.filter(face => names.getFaceName(face) === ref.face);
+    if (faces.length !== 1) throw new Error('無法唯一辨識支撐面，請先修復來源。');
+    if (ref.point || ref.tangent) return tangentSupport(faces[0], ref);
+    if (faces[0].geomType !== 'PLANE') throw new Error('支撐面已改變，請還原原始平面或解除零件參照。');
     return faceSketchData(faces[0],names);
   } finally { names.dispose(); }
 }
 
 async function buildV5Assembly(document, options = {}) {
-  const assembly = document.assemblyDefinitions.find(item=>item.id===document.rootDocument.assemblyId);
-  const mounts = assembly?.occurrences.filter(item=>item.extensions?.datumleafSupport && !item.suppressed);
+  const mounts = mountGroups(document);
   if (!mounts?.length) return buildAssemblyPass(document,options);
   const settings = {...options,effectiveDocumentHash:options.effectiveDocumentHash ?? studioV5CanonicalHash(document)};
   let current = document;
@@ -9340,7 +9381,7 @@ async function buildV5Assembly(document, options = {}) {
     const built = await buildAssemblyPass(current,settings);
     let keep = false;
     try {
-      const next = resolveMounts(current,built.runtimeBodies,mountedFace,studioV5MultiplyMatrices);
+      const next = resolveMounts(current,built,mountedFace,studioV5MultiplyMatrices,studioV5RigidInverse);
       if (!next) {
         keep = true;
         return built;
@@ -11230,7 +11271,13 @@ async function validateV5Assembly(request) {
   }));
   const previewBodies = [];
   const transfer = [];
+  let support;
   try {
+    if (request.mode === 'tangent-support') {
+      const owner = built.runtimeBodies.find(body=>body.bodyId===request.selection.bodyId);
+      if (!owner?.exactShape || owner.error || owner.lastValid || owner.suppressed) throw new Error('來源曲面無法使用，請先修復零件。');
+      support = mountedFace(owner,request.selection);
+    }
     if (request.mode === 'spatial-preview' && !built.errors.length) {
       for (const body of built.runtimeBodies) {
         if (!body.visible || body.suppressed || body.consumed || !body.renderShape || body.error) continue;
@@ -11238,7 +11285,7 @@ async function validateV5Assembly(request) {
         const vertices = new Float32Array(data.vertices);
         const triangles = new Uint32Array(data.triangles);
         const normals = data.normals ? new Float32Array(data.normals) : null;
-        const ghost = !!request.editing && body.occurrenceInstance.occurrenceId !== request.editing.occurrencePath[0];
+        const ghost = !!request.editing && body.occurrenceInstance.occurrenceId !== request.editing.occurrencePath.join('/');
         transfer.push(vertices.buffer,triangles.buffer);
         if (normals) transfer.push(normals.buffer);
         previewBodies.push({vertices,triangles,normals,ghost,changed:!ghost,placement:body.renderTransform});
@@ -11247,7 +11294,7 @@ async function validateV5Assembly(request) {
   } finally { disposeV5Build(built); }
   if (request.delayMs) await new Promise((resolve) => setTimeout(resolve, Math.min(5000, Math.max(0, request.delayMs))));
   self.postMessage({
-    kind: 'validation-result', previewBodies, requestId: request.requestId, projectId: request.projectId, revision: request.revision,
+    kind: 'validation-result', support, previewBodies, requestId: request.requestId, projectId: request.projectId, revision: request.revision,
     bodies, errors: built.errors, warnings: built.warnings || [], evaluation: built.trace,
     effectiveDocumentHash: built.trace.effectiveDocumentHash,
   },transfer);

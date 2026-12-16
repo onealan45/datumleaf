@@ -1,7 +1,83 @@
-export function createViewportTools({ THREE, stage, scene, camera, orbit, state, restore, frame, selection, sketch, selectedBodies, bounds, datums, redraw, refresh, say, normal, updateSlice }) {
+export function createViewportTools({ THREE, stage, scene, camera, orbit, state, restore, frame, selection, sketch, selectedBodies, bounds, datums, redraw, refresh, say, normal, updateSlice, viewportRay }) {
   const $ = id => document.getElementById(id);
   const history = [];
   const transparent = new Set();
+  let pivot = null;
+  const correction = new THREE.Vector3();
+
+  function clearPivot() {
+    pivot = null;
+  }
+
+  function surfaceAt(clientX, clientY) {
+    const eye = camera();
+    eye.updateMatrixWorld();
+    const ray = viewportRay(clientX,clientY);
+    const models = [];
+    scene.updateMatrixWorld();
+    scene.traverseVisible(object => {
+      if (!object.isMesh || !object.material?.visible || !object.layers.test(eye.layers)) return;
+      const data = object.userData;
+      if (data.modelSolid || data.previewBodies || data.referenceMesh || data.v8PassivePreview || object.parent?.userData.pressPullPreview) models.push(object);
+    });
+    let fallback = null;
+    for (const hit of ray.intersectObjects(models,false)) {
+      const {material,userData} = hit.object;
+      const planes = material.clippingPlanes;
+      const clipped = plane => plane.distanceToPoint(hit.point) < -1e-6;
+      if (planes?.length && (material.clipIntersection ? planes.every(clipped) : planes.some(clipped))) continue;
+      const depth = hit.point.clone().applyMatrix4(eye.matrixWorldInverse).z;
+      if (-depth < eye.near || -depth > eye.far) continue;
+      if (transparent.has(userData.bodyId) || userData.editContextRole === 'surrounding' || userData.ghost) {
+        fallback ??= hit.point;
+        continue;
+      }
+      return hit.point;
+    }
+    return fallback;
+  }
+
+  stage.addEventListener('pointerdown', event => {
+    clearPivot();
+    const controls = orbit();
+    if (event.target !== controls.domElement || event.pointerType === 'touch' || !controls.enabled ||
+        !controls.enableRotate || stage.classList.contains('dl-zooming')) return;
+    const button = event.button === 1 ? controls.mouseButtons.MIDDLE : event.button === 0 ? controls.mouseButtons.LEFT : null;
+    const action = event.ctrlKey || event.metaKey || event.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    if (button !== action) return;
+    const point = surfaceAt(event.clientX,event.clientY);
+    if (!point) return;
+    const eye = controls.object;
+    pivot = {
+      point, pointerId:event.pointerId, dragging:false,
+      target:controls.target.clone(),
+      offset:point.clone().sub(controls.target).applyQuaternion(eye.quaternion.clone().invert())
+    };
+  },true);
+  stage.addEventListener('pointermove', event => {
+    if (pivot?.pointerId === event.pointerId && event.buttons) pivot.dragging = true;
+  },true);
+  stage.addEventListener('wheel',clearPivot,{capture:true,passive:true});
+  stage.addEventListener('pointercancel',clearPivot,true);
+  window.addEventListener('pointerup',event => {
+    if (pivot?.pointerId === event.pointerId) pivot.released = true;
+  },true);
+
+  function settlePivot() {
+    if (pivot?.released) clearPivot();
+  }
+
+  function followPivot(controls) {
+    if (!pivot?.dragging || controls !== orbit()) return;
+    if (controls.target.distanceToSquared(pivot.target) > 1e-18 * Math.max(1,pivot.target.lengthSq())) return clearPivot();
+    const eye = controls.object;
+    correction.copy(pivot.offset).applyQuaternion(eye.quaternion).negate().add(pivot.point).sub(controls.target);
+    eye.position.add(correction);
+    controls.target.add(correction);
+    pivot.target.copy(controls.target);
+    eye.updateMatrixWorld();
+  }
+
   const guides = { grid: false, planes: false, axes: false, origin: false, sketches: null };
   const overlay = new THREE.Group();
   overlay.rotation.x = -Math.PI / 2;
@@ -226,6 +302,7 @@ export function createViewportTools({ THREE, stage, scene, camera, orbit, state,
     if (guides.axes || guides.planes) for (const ref of datums()) add(ref,0xe4ae53);
   }
   function reset() {
+    clearPivot();
     history.length = 0;
     button('previous').disabled = true;
     transparent.clear();
@@ -234,5 +311,5 @@ export function createViewportTools({ THREE, stage, scene, camera, orbit, state,
     stopSection(false);
     redraw();
   }
-  return { actions, guides, remember, reset, transparent, updateGuides, toggleSection, get section(){return section;} };
+  return { actions, guides, remember, reset, clearPivot, followPivot, settlePivot, surfaceAt, transparent, updateGuides, toggleSection, get section(){return section;} };
 }

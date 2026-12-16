@@ -1667,6 +1667,7 @@ const panelControls = [
 ];
 
 const auxiliaryControls = [
+  control('viewport.navigation.select', 'Selection mode', 'viewport', [attributeBinding('data-nav-mode', 'select')], { kind: 'mode', semanticAction: 'viewport.setNavigationMode', adapter: 'available' }),
   control('viewport.navigation.orbit', 'Orbit navigation mode', 'viewport', [attributeBinding('data-nav-mode', 'orbit')], { kind: 'mode', semanticAction: 'viewport.setNavigationMode', adapter: 'available' }),
   control('viewport.navigation.pan', 'Pan navigation mode', 'viewport', [attributeBinding('data-nav-mode', 'pan')], { kind: 'mode', semanticAction: 'viewport.setNavigationMode', adapter: 'available' }),
   control('viewport.selection-filter', 'Selection filter', 'viewport', [idBinding('bw-selection-filter')], { kind: 'field', semanticAction: 'control.setValue', adapter: 'available', permission: 'ui.select' }),

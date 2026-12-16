@@ -15,7 +15,7 @@ import {
 } from './studio-part-configurations.js';
 import { evaluateStudioV5Expression, resolveStudioV5Datums, resolveStudioV5PathPreview, resolveStudioV5Transform, studioV5ParameterValues, studioV5VectorMath } from './studio-v5-modeling.js';
 import { studioV5IdentityMatrix } from './studio-v5-assembly.js';
-import { STUDIO_EXTERNAL_SKETCH_SCHEMA } from './studio-external-sketch-contract.js';
+import { STUDIO_EXTERNAL_SKETCH_SCHEMA, studioExternalSketchOccurrence } from './studio-external-sketch-contract.js';
 import { resolveStudioExternalSketchPart } from './studio-external-sketch.js';
 import { studioFaceFilletExtension } from './studio-advanced-fillet.js';
 import {
@@ -4276,9 +4276,10 @@ export function deleteStudioV5OccurrencePattern(project, patternId) {
 export function enterStudioV5AssemblyContext(project, occurrenceId) {
   const candidate = canonicalStudioV5Project(project);
   const assembly = studioV5RootAssembly(candidate);
-  const occurrence = assembly.occurrences.find((entry) => entry.id === occurrenceId && entry.definition.kind === 'part');
-  if (!occurrence) throw new Error('Choose a direct part occurrence to edit in context.');
-  candidate.metadata.editContext = { assemblyId: assembly.id, occurrencePath: [occurrence.id] };
+  const occurrencePath = Array.isArray(occurrenceId) ? [...occurrenceId] : [occurrenceId];
+  if (!occurrencePath.length) throw new Error('請選取要編輯的零件。');
+  const { occurrence } = studioExternalSketchOccurrence(candidate, assembly.id, occurrencePath);
+  candidate.metadata.editContext = { assemblyId: assembly.id, occurrencePath };
   candidate.rootDocument = clone(occurrence.definition);
   return decorateStudioV5Project(prepareStudioV5Project(candidate));
 }

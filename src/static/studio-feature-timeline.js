@@ -127,6 +127,7 @@ export function mountFeatureTimeline({ THREE, scene, partGroup, canvas, fetchFra
       else geometry.computeVertexNormals();
       const material = new THREE.MeshStandardMaterial({ color: colors[data.role], roughness: 0.68, metalness: 0.1, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.modelSolid = true;
       group.add(mesh);
     }
     partGroup.visible = false;

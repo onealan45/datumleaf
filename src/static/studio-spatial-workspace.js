@@ -188,6 +188,7 @@ export function createModelPreview({ THREE, scene, partGroup, request, revision,
         material.depthWrite = false;
       }
       solid.userData.modelSolid = true;
+      solid.userData.ghost = !!data.ghost;
       group.add(solid);
     }
     partGroup.visible = !group.children.length;

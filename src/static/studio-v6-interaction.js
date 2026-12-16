@@ -532,7 +532,7 @@ Object.assign(ACTION_INPUT_SCHEMAS, {
   },
   'viewport.setNavigationMode': {
     type: 'object', required: ['kind', 'navigationMode'], additionalProperties: false,
-    properties: { kind: { const: 'viewport.setNavigationMode' }, navigationMode: { enum: ['orbit', 'pan'] } },
+    properties: { kind: { const: 'viewport.setNavigationMode' }, navigationMode: { enum: ['select', 'orbit', 'pan'] } },
   },
   'command.advance': {
     type: 'object', required: ['kind', 'controlId'], additionalProperties: false,
@@ -816,7 +816,7 @@ const releasedActionCapabilities = [
   {
     id: 'viewport.setNavigationMode',
     permission: 'ui.navigate',
-    description: 'Choose the normal 3D viewport orbit or pan navigation controller.',
+    description: 'Choose selection, orbit or pan for the left mouse button.',
     narration: ({ navigationMode }) => `Using ${navigationMode} viewport navigation`,
   },
   {
@@ -3182,7 +3182,7 @@ function validateActionShape(action) {
       }
       break;
     case 'viewport.setNavigationMode':
-      if (!['orbit', 'pan'].includes(action.navigationMode)) {
+      if (!['select', 'orbit', 'pan'].includes(action.navigationMode)) {
         throw new CadUiError('UI_CAPABILITY_DISABLED', 'viewport.setNavigationMode target is not advertised.');
       }
       break;

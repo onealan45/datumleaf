@@ -185,7 +185,8 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Save the editable project with a lightweight display preview':'儲存含輕量預覽的專案，方便下次快速檢視',
     'Recover a local project state':'從本機記錄復原專案', 'Clear part':'清空零件', 'Save with preview':'儲存含預覽專案',
     'Search commands (Ctrl+K)':'搜尋指令 (Ctrl+K)', 'Look normal to the base plane':'正視基準面', 'Create a body with Extrude':'用伸長建立實體',
-    'Orbit with left drag':'按住左鍵拖曳以旋轉視角', 'Pan with left drag':'按住左鍵拖曳以平移', 'Fit part (F)':'顯示完整模型 (F)',
+    'Select or drag on empty space to box select':'左鍵點選，從空白處拖曳框選',
+    'Orbit with left drag':'改用左鍵旋轉，按 Esc 返回選取', 'Pan with left drag':'改用左鍵平移，按 Esc 返回選取', 'Fit part (F)':'顯示完整模型 (F)',
     'Selection filter (F6)':'選取篩選條件 (F6)', 'Add parameter':'新增參數', 'Open Drawing workspace':'開啟工程圖工作區',
     'Extrude a closed profile':'將封閉草圖沿垂直方向伸長，建立實體', 'Remove material with a profile':'以草圖輪廓和指定深度移除材料',
     'Revolve a profile around its axis':'將草圖輪廓繞軸旋轉，建立迴轉體', 'Create or cut an exact parametric ellipse':'用橢圓建立實體或除料',
@@ -569,7 +570,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       <p>在「自動」模式下，把游標移近頂點、邊線或面即可預先反白。按住 <kbd>Alt</kbd> 點選整個實體。按住 <kbd>Ctrl</kbd> 或 <kbd>Shift</kbd> 加選，再點同一項即可移除。重疊時按「選取其他」切換。按 <kbd>F6</kbd> 切換篩選條件。</p>
       <p>先選同一個實體的邊線，再按「圓角」或「倒角」。也能先開指令再選邊。可拖曳滑桿或輸入尺寸，預覽後按「套用」。按 <kbd>Shift+R</kbd> 重開上一個建模工具，自訂快捷鍵優先。</p>
       <p>選平面後按「草圖」或「伸長除料」。在矩形或圓旁，雙擊尺寸輸入數值，或拖曳尺寸直接調整。除料使用拖曳深度時會改成指定深度。</p>
-      <p>按住中鍵拖曳可旋轉，按住 <kbd>Ctrl</kbd> 加中鍵可平移，捲動滾輪可縮放。按 <kbd>Ctrl+8</kbd> 正視草圖或選取的平面。按 <kbd>F</kbd> 顯示完整模型。桌面版可按 <kbd>F8</kbd> 收合兩側面板，再按一次顯示。按 <kbd>Esc</kbd> 取消指令，按 <kbd>Ctrl+Z</kbd> 復原。選取面或邊線後按右鍵可開啟情境工具。到主說明可查看及自訂快捷鍵。</p>
+      <p>左鍵點選物件，從空白處拖曳可框選。將游標移到模型表面，按住中鍵拖曳即可繞該點旋轉。從空白處拖曳時使用原有的視角中心。按住 <kbd>Ctrl</kbd> 加中鍵可平移，捲動滾輪可縮放。按 <kbd>Ctrl+8</kbd> 正視草圖或選取的平面。按 <kbd>F</kbd> 顯示完整模型。桌面版可按 <kbd>F8</kbd> 收合兩側面板，再按一次顯示。按 <kbd>Esc</kbd> 取消指令，按 <kbd>Ctrl+Z</kbd> 復原。選取面或邊線後按右鍵可開啟情境工具。到主說明可查看及自訂快捷鍵。</p>
       <h3>來源與授權</h3><p>以 <a href="https://github.com/BOMWiki/partmode" target="_blank" rel="noopener noreferrer">PartMode</a> 為基礎（Sphinx／BOMWiki，AGPL-3.0-only），保留原始授權。使用 OpenCascade、Replicad 與 Three.js；以下授權文字直接內嵌於 HTML。</p>
       <details><summary>第三方授權與聲明</summary><div id="formcad-licenses"></div></details>
     </div>`;

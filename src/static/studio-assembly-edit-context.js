@@ -1,3 +1,4 @@
+import { studioExternalSketchOccurrence } from './studio-external-sketch-contract.js';
 const clone = (value) => structuredClone(value);
 
 function samePath(left, right) {
@@ -15,19 +16,15 @@ export function studioAssemblyEditContext(project, { required = false } = {}) {
   }
   const assembly = project.assemblyDefinitions?.find((entry) => entry.id === stored.assemblyId);
   if (!assembly) throw new Error('The owning assembly for this edit context no longer exists.');
-  if (!Array.isArray(stored.occurrencePath) || stored.occurrencePath.length !== 1) {
-    throw new Error('Assembly edit context currently requires one direct part occurrence.');
-  }
-  const occurrence = assembly.occurrences?.find((entry) => entry.id === stored.occurrencePath[0]);
-  if (!occurrence || occurrence.definition?.kind !== 'part') {
-    throw new Error('The edited part occurrence no longer exists in the owning assembly.');
-  }
+  if (!Array.isArray(stored.occurrencePath) || !stored.occurrencePath.length) throw new Error('組合件編輯路徑無效。');
+  const { occurrence, ancestors } = studioExternalSketchOccurrence(project, assembly.id, stored.occurrencePath);
   const part = project.partDefinitions?.find((entry) => entry.id === occurrence.definition.partId);
   if (!part) throw new Error('The edited part definition no longer exists.');
   if (project.rootDocument?.kind !== 'part' || project.rootDocument.partId !== part.id) {
     throw new Error('The active part does not match the stored assembly edit context.');
   }
   return {
+    ancestors,
     assemblyId: assembly.id,
     assembly,
     occurrence,

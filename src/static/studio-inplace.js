@@ -88,22 +88,54 @@ export function refreshProfiles(part, profiles) {
   return changed;
 }
 
-export function resolveMounts(document, bodies, resolveFace, multiply) {
-  const assembly = document.assemblyDefinitions.find(a=>a.id===document.rootDocument.assemblyId);
-  const linked = assembly.occurrences.filter(item=>item.extensions?.datumleafSupport && !item.suppressed);
-  if (!linked.length) return null;
+export function supportPath(ref) {
+  return ref.occurrencePath || [ref.occurrenceId];
+}
+
+export function mountGroups(document) {
+  const result = [];
+  const visited = new Set();
+  const definitions = new Map(document.assemblyDefinitions.map(a=>[a.id,a]));
+  function visit(id,prefix) {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const assembly = definitions.get(id);
+    if (!assembly) return;
+    for (const item of assembly.occurrences) {
+      if (item.suppressed) continue;
+      if (item.definition.kind === 'assembly') visit(item.definition.assemblyId,[...prefix,item.id]);
+      else if (item.extensions?.datumleafSupport) result.push({ assemblyId:id, prefix, mount:item });
+    }
+  }
+  visit(document.rootDocument.assemblyId,[]);
+  return result;
+}
+
+export function resolveMounts(document, built, resolveFace, multiply, inverse) {
+  const groups = mountGroups(document);
+  if (!groups.length) return null;
   const project = structuredClone(document);
-  const current = project.assemblyDefinitions.find(a=>a.id===assembly.id);
+  const frames = {};
   let changed = false;
-  for (const mount of linked) {
+  for (const {assemblyId,prefix,mount} of groups) {
     const ref = mount.extensions.datumleafSupport;
-    const owner = bodies.find(body=>body.occurrenceInstance.occurrencePath.length === 1 &&
-      body.occurrenceInstance.occurrenceId === ref.occurrenceId && body.occurrenceInstance.definition.partId === ref.partId &&
+    const path = [...prefix,...supportPath(ref)];
+    const owner = built.runtimeBodies.find(body=>body.occurrenceInstance.occurrencePath.length === path.length &&
+      path.every((id,i)=>body.occurrenceInstance.occurrencePath[i]===id) && body.occurrenceInstance.definition.partId === ref.partId &&
       body.sourceBodyId === ref.bodyId);
     if (!owner?.exactShape || owner.suppressed || owner.error || owner.lastValid) throw new Error('「'+mount.name+'」的支撐零件無法使用，請檢查來源零件與抑制狀態。');
-    const face = resolveFace(owner,ref.face);
+    const face = resolveFace(owner,ref);
+    const current = project.assemblyDefinitions.find(a=>a.id===assemblyId);
     const target = current.occurrences.find(item=>item.id===mount.id);
-    const transform = multiply(owner.exactPlacement,frameMatrix(face.frame));
+    let solution = built.solution, parent = null;
+    for (const id of prefix) {
+      const local = solution.transforms.get(id);
+      parent = parent ? multiply(parent,local) : local;
+      solution = solution.subassemblies.get(id);
+    }
+    const world = multiply(owner.exactPlacement,frameMatrix(face.frame));
+    const transform = parent ? multiply(inverse(parent),world) : world;
+    frames[mount.id] = {frame:face.frame,baseTransform:transform,prefix};
     if (target.baseTransform.some((v,i)=>Math.abs(v-transform[i])>1e-8)) {
       target.baseTransform = transform;
       changed = true;
@@ -112,5 +144,6 @@ export function resolveMounts(document, bodies, resolveFace, multiply) {
     if (!part || part.id===ref.partId) throw new Error('零件不可參照自身的支撐面。');
     if (refreshProfiles(part,faceProfiles(face))) changed = true;
   }
+  built.trace.mountFrames = frames;
   return changed ? project : null;
 }
