@@ -82,12 +82,12 @@ export async function openStudioJournal() {
     return writeChain;
   }
 
-  function persistState(state, snapshot = null) {
+  function persistState(state, snapshot = null, activate = true) {
     const record = clone({ ...state, updatedAt: new Date().toISOString() });
     return queueWrite(async () => {
       const transaction = db.transaction([META, PROJECTS, SNAPSHOTS], 'readwrite');
       transaction.objectStore(PROJECTS).put(record);
-      transaction.objectStore(META).put({ key: ACTIVE_PROJECT, value: record.projectId });
+      if (activate) transaction.objectStore(META).put({ key: ACTIVE_PROJECT, value: record.projectId });
       if (snapshot) {
         transaction.objectStore(SNAPSHOTS).put({
           snapshotId: snapshot.snapshotId,

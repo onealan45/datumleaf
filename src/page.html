@@ -48,15 +48,16 @@
             <button type="button" class="ws-quick-btn" id="bw-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><span class="ws-quick-icon" aria-hidden="true" data-icon="redo"></span></button>
           </div>
           <div class="ws-file-actions" id="bw-project-actions" aria-label="Project and export">
+            <button type="button" class="ws-quick-btn ws-quick-labeled" id="dl-new-file" title="新增文件 (Ctrl+N)"><span class="ws-quick-icon" aria-hidden="true" data-icon="document-new"></span><span>新增</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled ws-configurations-open" id="bw-configurations-open" title="Manage part configurations and design table"><span class="ws-quick-icon" aria-hidden="true" data-icon="configurations"></span><span>Configurations</span><small id="bw-configuration-active-short">CFG · None</small></button>
             <span id="bw-configurations-reason" class="ws-visually-hidden">Manage part configurations and design table.</span>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-file" title="Download project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>Save</span></button>
-            <button type="button" class="ws-quick-btn ws-quick-labeled" id="dl-save-workspace" title="將全部分頁下載為一份 .dwork 工作區"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>儲存全部</span></button>
+            <button type="button" class="ws-quick-btn ws-quick-labeled" id="dl-save-all" title="儲存所有修改過的文件 (Ctrl+Alt+S)"><span class="ws-quick-icon" aria-hidden="true" data-icon="save"></span><span>儲存全部</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-open-btn" title="Open project file"><span class="ws-quick-icon" aria-hidden="true" data-icon="open"></span><span>Open</span></button>
             <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-save-lightweight" title="Save the editable project with a lightweight display preview"><span class="ws-quick-icon" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 3.5h10l3 3V12M4 3.5V20h5M7 3.5v5h7v-5"/><path d="M10 17s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4Z"/><circle cx="16" cy="17" r="1.5"/></svg></span><span id="bw-save-lightweight-label">Save with preview</span></button>
             <input type="file" id="bw-open-file" multiple accept=".mcad,.dwork,.json,.step,.stp,.brep,.igs,.iges,.dxf" hidden />
-            <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-recover-open" title="Recover a local project state"><span class="ws-quick-icon" aria-hidden="true" data-icon="recover"></span><span>Recover</span></button>
-            <button type="button" class="ws-quick-btn" id="bw-clear" title="Clear part" aria-label="Clear part"><span class="ws-quick-icon" aria-hidden="true" data-icon="clear"></span><span class="ws-clear-label">Clear</span></button>
+            <button type="button" class="ws-quick-btn ws-quick-labeled" id="bw-recover-open" hidden title="Recover a local project state"><span class="ws-quick-icon" aria-hidden="true" data-icon="recover"></span><span>Recover</span></button>
+            <button type="button" class="ws-quick-btn" id="bw-clear" hidden title="Clear part" aria-label="Clear part"><span class="ws-quick-icon" aria-hidden="true" data-icon="clear"></span><span class="ws-clear-label">Clear</span></button>
             <span class="ws-action-divider" aria-hidden="true"></span>
             <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-step" title="Export STEP"><span>STEP</span><span class="ws-quick-icon" aria-hidden="true" data-icon="step"></span></button>
             <button type="button" class="ws-quick-btn ws-export-btn" id="bw-export-stl" title="Export STL"><span>STL</span><span class="ws-quick-icon" aria-hidden="true" data-icon="stl"></span></button>
@@ -229,6 +230,8 @@
           </div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-assembly" role="tabpanel" data-workspace-panel="assembly" hidden>
+          <button type="button" class="wsr-btn is-large" id="dl-create-part" data-icon="extrude">建立零件</button>
+          <button type="button" class="wsr-btn is-large" id="dl-insert-tab" data-icon="open">插入分頁零件</button>
           <button type="button" class="wsr-btn is-large" id="dl-create-on-face" title="選平面直接建件，選曲面則在點選位置建立相切平面" data-icon="extrude">在面上新增零件</button>
           <button type="button" class="wsr-btn is-large" id="bw-feed" data-icon="move">Synchronized feed</button>
           <div class="ws-group">
@@ -340,28 +343,20 @@
           </div></div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-manage" role="tabpanel" data-workspace-panel="manage" hidden>
-          <div class="ws-group">
-            <span class="wsg-title">Project</span>
-            <div class="wsg-tools">
-              <button type="button" class="wsr-btn is-large" data-command-target="bw-configurations-open" data-icon="configurations">Configurations</button>
-              <button type="button" class="wsr-btn is-large" data-command-target="bw-save-file" data-icon="save">Save</button>
-              <button type="button" class="wsr-btn is-large" id="bw-save-copy" hidden><span class="wsr-i" aria-hidden="true"><svg class="ws-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2M11 14.5h7M14.5 11v7"/></svg></span><span class="wsr-label">Save a copy</span></button>
-              <button type="button" class="wsr-btn is-large" data-command-target="bw-open-btn" data-icon="open">Open</button>
-              <button type="button" class="wsr-btn is-large" data-command-target="bw-recover-open" data-icon="recover">Recover</button>
-              <button type="button" class="wsr-btn is-large" id="bw-addins-open" data-icon="addins">Add-ins</button>
-              <button type="button" class="wsr-btn is-large" id="bw-pdm-open" data-icon="pdm">PDM</button>
-              <button type="button" class="wsr-btn is-large" data-command-target="bw-clear" data-icon="clear">Clear</button>
-            </div>
-          </div>
-          <div class="ws-group">
-            <span class="wsg-title">History</span>
-            <div class="wsg-tools wsg-stack">
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-undo" data-icon="undo">Undo</button>
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-redo" data-icon="redo">Redo</button>
-              <button type="button" class="wsr-btn is-compact" id="bw-design-check" data-icon="design-check">Design check</button>
-              <button type="button" class="wsr-btn is-compact" data-command-target="bw-help-open" data-icon="help">Help</button>
-            </div>
-          </div>
+          <div class="ws-group"><span class="wsg-title">文件管理</span><div class="wsg-tools">
+              <button type="button" class="wsr-btn is-large" data-command-target="dl-new-file" data-icon="document-new">新增</button>
+              <button type="button" class="wsr-btn is-large" data-command-target="bw-open-btn" data-icon="open">開啟</button>
+              <button type="button" class="wsr-btn is-large" data-command-target="bw-save-file" data-icon="save">儲存</button>
+              <button type="button" class="wsr-btn is-large" id="dl-save-as" data-icon="document-copy">另存新檔</button>
+              <button type="button" class="wsr-btn is-large" data-command-target="dl-save-all" data-icon="save">儲存全部</button>
+              <button type="button" class="wsr-btn is-large" id="dl-save-workspace" data-icon="library">儲存工作區</button>
+          </div></div>
+          <div class="ws-group"><span class="wsg-title">設計管理</span><div class="wsg-tools">
+              <button type="button" class="wsr-btn is-large" data-command-target="bw-configurations-open" data-icon="configurations">組態</button>
+              <button type="button" class="wsr-btn is-large" id="bw-design-check" data-icon="design-check">設計檢查</button>
+              <button type="button" class="wsr-btn is-large" id="dl-advanced" data-icon="more">進階 ▾</button>
+          </div></div>
+          <div hidden><button type="button" id="bw-save-copy">另存備份</button><button type="button" id="bw-addins-open">增益集</button><button type="button" id="bw-pdm-open">PDM</button></div>
         </div>
         <div class="ws-ribbon-panel" id="ws-panel-output" role="tabpanel" data-workspace-panel="output" hidden>
           <div class="ws-group">
@@ -386,7 +381,7 @@
       </section>
       <div class="ws-document-tabs" role="navigation" aria-label="Open documents">
         <a class="ws-doc-menu" href="/" aria-label="Open PartMode start page">☰</a>
-        <div class="ws-doc-tab is-active" id="dl-documents" aria-current="page"><div role="tablist" aria-label="開啟的文件"></div><button type="button" id="dl-new-document" title="新增零件分頁" aria-label="新增零件分頁">＋</button><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
+        <div class="ws-doc-tab is-active" id="dl-documents" aria-current="page"><div role="tablist" aria-label="開啟的文件"></div><button type="button" id="dl-new-document" title="新增文件 (Ctrl+N)" aria-label="新增文件">＋</button><span class="ws-doc-cube" aria-hidden="true">◇</span><span id="bw-tab-project-name">Untitled part</span><i aria-hidden="true"></i></div>
         <button type="button" class="ws-doc-tab" id="bw-drawing-workspace-open" aria-label="Open Drawing workspace">Drawing</button>
         <span class="ws-doc-spacer"></span>
         <button type="button" class="ws-command-search-open" id="bw-command-search-open" title="Search commands (Ctrl+K)">Search commands <kbd>Ctrl K</kbd></button>
@@ -493,6 +488,7 @@
             <button type="button" id="dl-section-flip" aria-pressed="false">Reverse</button>
             <button type="button" id="dl-section-close" aria-label="Close section">×</button>
           </div>
+          <div id="dl-assembly-start" hidden></div>
           <div class="ws-viewcube" aria-label="View cube">
             <div class="ws-viewcube-shape">
               <button type="button" class="vc-face vc-top" data-cube-view="top" aria-label="Top view">TOP</button>
@@ -636,7 +632,12 @@
               <b id="bw-sk-title"></b>
               <button type="button" id="dl-normal" title="Ctrl+8">正視草圖</button>
               <div id="dl-inplace" hidden>
-                <label id="dl-part-name-row">新零件名稱<input id="dl-part-name" maxlength="120"></label>
+                <div id="dl-component-options" hidden>
+                  <label id="dl-part-name-row">新零件名稱<input id="dl-part-name" maxlength="120"></label>
+                  <label>料號<input id="dl-new-pn" maxlength="150"></label>
+                  <label><input id="dl-follow-face" type="checkbox" checked>保留支撐面參照</label>
+                  <label><input id="dl-after-create" type="checkbox">完成後返回組合件</label>
+                </div>
                 <b id="dl-inplace-source"></b>
                 <div><button type="button" id="dl-copy-outline">參照外框</button><button type="button" id="dl-copy-holes">參照孔位</button><button type="button" id="dl-detach-profile">解除輪廓連動</button></div>
                 <small id="dl-inplace-status"></small>
@@ -890,9 +891,8 @@
             <button type="button" id="bw-scene-apply">Apply scene</button>
           </div>
       </div>
-      <dialog id="dl-close-document" class="ws-decision" aria-label="關閉分頁">
-        <form method="dialog" class="ws-decision-card"><h2>關閉分頁</h2><p></p><footer><button value="cancel">繼續編輯</button><button value="discard" class="ws-decision-discard">捨棄並關閉</button></footer></form>
-      </dialog>
+      <dialog id="dl-manager" aria-labelledby="dl-manager-title"></dialog>
+      <div id="dl-file-menu" popover></div>
       <dialog id="bw-draft-decision" class="ws-decision" aria-labelledby="bw-draft-decision-title" aria-describedby="bw-draft-decision-copy">
         <section class="ws-decision-card">
           <header>
@@ -1357,7 +1357,7 @@
             <button type="button" id="bw-addins-close" aria-label="Close add-in manager">×</button>
           </header>
           <div class="ws-recover-body">
-            <p>Load a trusted local ES module that exports <code>manifest</code> and <code>activate</code>. Registered add-ins remain inactive until you explicitly grant their declared document and command permissions.</p>
+            <p>只載入信任的本機增益集。載入時就會執行模組程式碼，啟用前請再核對文件與指令權限。</p>
             <div class="ws-tour-actions"><button type="button" id="bw-addins-load">Load local add-in</button><input id="bw-addins-file" type="file" accept=".mjs,.js,text/javascript" hidden></div>
             <ol id="bw-addins-list" class="ws-recovery-list"></ol>
             <p id="bw-addins-empty" class="sk-note">No third-party add-ins are registered in this session.</p>
@@ -1370,6 +1370,8 @@
             <div><span>Drawing output</span><h2 id="bw-drawing-pdf-title">Drawing sheets and print</h2></div>
             <nav class="ws-drawing-workspace-tabs" role="tablist" aria-label="Document workspace">
               <button type="button" id="bw-drawing-pdf-close" role="tab" aria-selected="false" aria-label="Return to Model workspace">Model</button>
+              <button id="dl-source-drawing" type="button" hidden>來源模型</button>
+              <button id="dl-enable-views" type="button" hidden>插入視圖</button>
               <span role="tab" aria-selected="true" tabindex="0">Drawing</span>
             </nav>
           </header>
@@ -1643,9 +1645,9 @@
             <button type="button" id="bw-pdm-close" aria-label="Close PDM manager">×</button>
           </header>
           <div class="ws-recover-body">
-            <p>Immutable version snapshots, named branches, review decisions, approvals, and controlled release states travel with this project file.</p>
+            <p>分支、版本快照、審核決定及發行狀態會隨專案檔保存。此處使用本機身分記錄操作。</p>
             <label>Actor ID <input id="bw-pdm-actor" value="local.author" autocomplete="off"></label>
-            <label>Version message <input id="bw-pdm-message" value="Controlled model checkpoint" autocomplete="off"></label>
+            <label>Version message <input id="bw-pdm-message" value="設計版本" autocomplete="off"></label>
             <p id="bw-pdm-status" class="sk-note"></p>
             <div class="ws-tour-actions">
               <button type="button" id="bw-pdm-initialize">Initialize PDM</button>

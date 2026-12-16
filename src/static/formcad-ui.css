@@ -88,8 +88,8 @@
 .formcad-offline .cadstudio-app .ws-app-actions .ws-quick-icon .ws-icon { width: 17px; height: 17px; }
 .formcad-offline .cadstudio-app .ws-app-actions #bw-configurations-open { min-width: 28px !important; }
 .formcad-offline #bw-configuration-active-short { font: 11px/1.2 var(--dl-font); color: var(--dl-muted); max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
-.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-files, #dl-save-workspace) > span:not(.ws-quick-icon) { display: inline; }
-.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-save-workspace) { width: auto; }
+.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-files, #dl-save-all) > span:not(.ws-quick-icon) { display: inline; }
+.formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file, #bw-open-btn, #dl-save-all) { width: auto; }
 .formcad-tools { display: flex; align-items: center; gap: 6px; padding-left: 8px; white-space: nowrap; }
 .formcad-tools button, .dl-ribbon-paging button {
   min-height: 27px;
@@ -414,7 +414,7 @@
   .formcad-offline .cadstudio-app .ws-status { gap: 8px; }
 }
 @media (max-width: 1040px) {
-  .formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file,#bw-open-btn,#dl-files,#dl-save-workspace) > span:not(.ws-quick-icon),
+  .formcad-offline .cadstudio-app .ws-app-actions :is(#bw-save-file,#bw-open-btn,#dl-files,#dl-save-all) > span:not(.ws-quick-icon),
   .formcad-offline .formcad-offline-tag, .formcad-offline .ws-status-right,
   .formcad-offline .ws-status > span:nth-child(4) { display: none; }
   .formcad-offline .cadstudio-app .ws-app-actions .ws-quick-btn { padding-inline: 5px; }
@@ -659,5 +659,101 @@
 #dl-lighting .ws-scene-controls > *, #dl-saved-views .ws-group > * { position:static; margin:0; }
 #dl-lighting .ws-scene-controls .wsg-title, #dl-saved-views .ws-group .wsg-title { color:#70e8d1; font:600 14px/1.5 var(--dl-font); height:auto; }
 
-#dl-save-workspace .ws-quick-icon { position:relative; }
-#dl-save-workspace .ws-quick-icon::after { content:"+"; position:absolute; right:-3px; bottom:-4px; background:#122c39; color:#6ef9d9; font:700 13px/1 system-ui; }
+#dl-save-all .ws-quick-icon { position:relative; }
+#dl-save-all .ws-quick-icon::after { content:"+"; position:absolute; right:-3px; bottom:-4px; background:#122c39; color:#6ef9d9; font:700 13px/1 system-ui; }
+
+#bw-clear,#bw-recover-open {display:none!important}
+.formcad-offline .cadstudio-app .ws-app-actions #dl-new-file {width:auto;color:#76ebd5}
+#dl-manager,#dl-file-menu,#dl-assembly-start,#dl-recent,#dl-welcome-tools {
+  color:#dceaf4;font:13px/1.55 system-ui,sans-serif;letter-spacing:normal;text-align:left;box-sizing:border-box;
+  --df-line:#395365;--df-panel:#142431;--df-ink:#e4f0fa;--df-key:#59dfc5;
+}
+#dl-manager,#dl-file-menu,#dl-assembly-start {
+  padding:0;width:min(510px,94vw);max-height:90dvh;background:#142431;border:1px solid #476274;border-radius:10px;box-shadow:0 16px 56px #02091088;overflow:auto;
+}
+#dl-manager::backdrop {background:#03111bb0}
+#dl-manager.df-wide {width:min(820px,94vw)}
+#dl-manager form {display:flex;flex-direction:column;max-height:89dvh;margin:0}
+#dl-manager :is(header,footer),#dl-recent header,#dl-recent>div,.df-list li,.df-legend {display:flex;gap:8px;align-items:center}
+#dl-manager :is(header,footer) {padding:14px 20px;justify-content:space-between;border-bottom:1px solid var(--df-line);background:#10202d}
+#dl-manager footer {justify-content:flex-end;border:0;border-top:1px solid var(--df-line)}
+#dl-manager h2,#dl-assembly-start b {margin:0;font:600 18px/1.4 system-ui;color:#ecf8ff}
+#dl-manager :is(.df-content,.df-content>section,.df-content>[data-for]) {display:grid;gap:13px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#dl-manager .df-content {overflow:auto;padding:18px 20px}
+#dl-manager label {display:grid;gap:5px;color:#c7d8e3;min-width:0}
+#dl-manager .df-check,.df-legend label {display:flex;gap:7px;align-items:center;cursor:pointer}
+#dl-manager :is(input,select,button),:is(#dl-recent,#dl-file-menu,#dl-welcome-tools,#dl-assembly-start) button {
+  font:inherit;border:1px solid #405d70;border-radius:5px;padding:7px 11px;background:#213747;color:var(--df-ink);min-width:0;line-height:1.5;height:auto;
+}
+#dl-manager :is(input:not([type=checkbox],[type=radio]),select) {background:#0e1c28;width:100%;box-sizing:border-box}
+#dl-manager input[type=checkbox] {accent-color:var(--df-key);width:16px;height:16px;margin:0}
+:is(#dl-manager,#dl-recent,#dl-file-menu,#dl-assembly-start,#dl-welcome-tools) button {cursor:pointer}
+:is(#dl-manager,#dl-recent,#dl-file-menu,#dl-assembly-start,#dl-welcome-tools) button:enabled:hover {
+  color:white;background:#22505a;border-color:#52c9bc;
+}
+#dl-manager button.df-primary,#dl-assembly-start button[data-file-action=part] {background:#55ddc0;color:#082920;font-weight:650;border-color:transparent}
+#dl-manager button[data-file-action=discard] {color:#ffad9c}
+#dl-manager header button {border:none;background:transparent;font-size:19px;padding:0 6px}
+#dl-manager [hidden],#dl-assembly-start[hidden] {display:none!important}
+#dl-manager .df-pair,#dl-manager .df-xyz,.df-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#dl-manager .df-xyz,.df-choices {grid-template-columns:repeat(3,minmax(0,1fr))}
+#dl-manager .df-choices label {display:flex;flex-direction:column;align-items:center;padding:12px 5px;gap:4px;font-size:15px;font-weight:600;cursor:pointer;border:1px solid var(--df-line);background:#1b3040;border-radius:7px}
+#dl-manager .df-choices input {position:absolute;opacity:0;width:1px}
+#dl-manager .df-choices label:has(:checked) {color:#78ffdd;border-color:var(--df-key);background:#133f42}
+#dl-manager .df-choices label:focus-within {outline:2px solid #8ddaf4}
+.df-choices strong,#dl-welcome-tools strong,.ws-welcome-actions strong {font:30px/1.1 system-ui;color:#8de8d8}
+#dl-manager small,#dl-recent small,#dl-manager .df-note {color:#a2bacb;font-size:12px;margin:0;font-weight:400}
+#dl-manager [role=alert] {padding:10px 20px;margin:0;background:#401f25;color:#ffd5ca;overflow-wrap:anywhere;max-height:18vh;overflow:auto}
+.df-list {list-style:none;padding:0;margin:0}
+.df-list li {padding:9px 0;border-bottom:1px solid var(--df-line);flex-wrap:wrap}
+.df-list li>*:first-child {flex:1;overflow-wrap:anywhere}
+.df-list small {display:block}
+.df-ref {background:#0e1c28;padding:10px;border-radius:5px}
+.df-diff {overflow:auto;max-height:32vh}
+.df-diff table {width:100%;border-collapse:collapse;table-layout:fixed}
+.df-diff td,.df-diff th {padding:7px;border:1px solid var(--df-line);overflow-wrap:anywhere}
+.df-diff th {background:#243e50;position:sticky;top:0}
+.df-model {height:32vh;min-height:160px;background:#0b1620;margin-top:10px}
+.df-legend {justify-content:space-around;flex-wrap:wrap}
+#dl-file-menu {position:fixed;inset:auto;margin:0;padding:5px;width:205px;max-height:85dvh;overflow:auto}
+#dl-file-menu button {display:block;text-align:left;border:1px solid transparent;background:none;width:100%;padding:6px 10px}
+#dl-file-menu hr {border:0;border-top:1px solid var(--df-line);margin:5px}
+#dl-assembly-start {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:1fr 1fr;gap:10px;z-index:6;max-width:90%;padding:20px}
+#dl-assembly-start b {grid-column:1/-1;margin-bottom:6px}
+#dl-welcome-tools {display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#dl-welcome-tools button {flex:auto;white-space:nowrap}
+#dl-welcome-tools :is(small,svg) {display:none}
+#dl-recent {margin-top:20px}
+#dl-recent header,#dl-recent>div {border-bottom:1px solid var(--df-line);padding:6px 0}
+#dl-recent header {flex-wrap:wrap}
+#dl-recent header b,#dl-recent>div button:first-child {flex:1}
+#dl-recent button {background:none;border-color:transparent;padding:4px;color:#b0c9da;font-size:12px}
+#dl-recent>div button:first-child {text-align:left;color:#7be6d2;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#dl-recent>div {gap:5px}
+#dl-recent {max-height:min(26vh,220px);overflow:auto}
+.formcad-offline .ws-welcome-card {overflow:auto;max-height:calc(100% - 16px)}
+#bw-drawing-pdf.df-sheet[open] {position:fixed;inset:var(--df-top) 0 auto;width:100vw;height:calc(100dvh - var(--df-top) - 22px);z-index:31;box-shadow:none;border-radius:0}
+#bw-drawing-pdf.df-sheet .ws-drawing-workspace-tabs button {white-space:nowrap}
+@media(max-width:590px) {
+ #dl-manager .df-pair {grid-template-columns:minmax(0,1fr)}
+ .df-choices {gap:6px}
+ #dl-manager .df-choices label {font-size:13px}
+ #dl-manager .df-content {padding:12px}
+ #dl-recent small {display:none}
+ #dl-assembly-start {grid-template-columns:1fr}
+}
+
+.formcad-offline .cadstudio-app .ws-app-actions #dl-new-file span:last-child {display:inline}
+#dl-manager .df-diff th {color:#dff6ff}
+#dl-manager .df-legend label {display:flex;flex-direction:row}
+#dl-manager button:disabled {opacity:.6}
+#dl-manager [data-file-action=discard] {justify-self:start}
+#dl-resume-session {color:#79e6ce;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:175px}
+#dl-component-options:not([hidden]) {display:grid;gap:6px}
+#dl-component-options input[type=text],#dl-new-pn {min-width:0;max-width:160px}
+#dl-documents .dl-document[data-type=drawing] [role=tab][aria-selected=true] {color:#acdbff}
+.formcad-offline .cadstudio-app:has(#bw-welcome:not([hidden])) :is(.ws-viewcube,.ws-nav-rail){display:none}
+@media(max-width:1060px) {
+  .formcad-offline .cadstudio-app .ws-app-actions #dl-new-file span:last-child {display:none}
+  #dl-resume-session {max-width:88px}
+}

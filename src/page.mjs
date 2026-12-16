@@ -1,4 +1,7 @@
 const glyphs = {
+  'document-new': '<path d="M5 3h9l5 5v5M14 3v6h5M5 3v18h8M18 14v8M14 18h8"/>',
+  'document-copy': '<path d="M9 5V3h9l3 3v10h-2M3 8h10l3 3v10H3zM6 8v5h6V8M7 21v-5h5v5"/>',
+  'more': '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   'addins': '<path d="M8 3.5v4M16 3.5v4M6 7.5h12v4a6 6 0 0 1-12 0zM12 17.5v3"/><path d="M9.5 11h5"/>',
   'align': '<path d="M4 6h16M7 10h10M5 14h14M9 18h6"/><path d="M12 3v18"/>',
   'arc': '<path d="M4 18a14 14 0 0 1 16-12"/><circle cx="4" cy="18" r="1.3" fill="currentColor" stroke="none"/><circle cx="20" cy="6" r="1.3" fill="currentColor" stroke="none"/>',

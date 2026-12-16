@@ -25,7 +25,7 @@ function describe(feature, part, fallback, dims) {
   title = tr(title, english);
   const custom = f.name && ![fallback, f.type, 'Extrude', 'Revolve', 'Cut', 'Boolean'].includes(f.name)
     && !/^(Transform |Subtract .* from |Union |Intersect )/.test(f.name);
-  if (custom && f.name !== title) title += ' · ' + f.name;
+  if (custom && f.name !== title && !(tr(true,false) && /^(Extrude|Cut|Revolve|Fillet|Chamfer|Shell) \d+$/.test(f.name))) title += ' · ' + f.name;
   const details = [];
   const bodies = part.bodies;
   const nameOf = id => bodyName(bodies.find(item => item.id === id)?.name || id);

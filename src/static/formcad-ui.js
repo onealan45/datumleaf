@@ -37,7 +37,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
   document.querySelector('.ws-cmd').append(byId('bw-transition-toast'));
   const aboutLink = byId('bw-help-about');
   if (aboutLink) aboutLink.textContent = 'About Datumleaf';
-  byId('bw-save-copy').hidden = false;
+  byId('bw-save-copy').hidden = true;
   for (const selector of ['#pm-agent-access', '[data-help-audience="agent"]', '#bw-help-agent']) {
     document.querySelectorAll(selector).forEach((element) => { element.hidden = true; });
   }
@@ -151,6 +151,13 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     'Scene and lighting':'場景與光源', 'Preset':'預設', 'Exposure':'曝光', 'RealView-style':'擬真材質', 'Contact shadows':'接觸陰影',
     'Apply scene':'套用場景', 'CAD studio':'工作室', 'Softbox':'柔光', 'Daylight':'日光', 'Dark room':'暗房',
     'Viewport':'視窗', 'Full screen':'全螢幕', 'Exit full screen':'離開全螢幕', 'Navigation help':'操作說明',
+    'Recover local work':'復原本機工作','No committed recovery states yet.':'尚無可復原的記錄。',
+    'Committed states saved in this browser. This is crash recovery, not cloud version history.':'復原副本儲存在目前瀏覽器，請另外將重要文件儲存到磁碟。',
+    'Lifecycle':'版本管理','Versions and releases':'版本審核與發行','Actor ID':'操作人員識別碼','Version message':'版本說明',
+    'Initialize PDM':'啟用 PDM','New branch':'建立分支','Create version':'建立版本','Branch':'分支','Version':'版本',
+    'Check out branch':'切換分支','Submit review':'提交審核','Approve':'核准','Reject':'拒絕','Return for changes':'退回修改','Release':'正式發行','Mark obsolete':'作廢',
+    'Extensibility':'擴充功能','Third-party add-ins':'增益集管理','Load local add-in':'載入本機增益集',
+    'No third-party add-ins are registered in this session.':'本次工作階段尚未載入增益集。',
     'Add-ins':'增益集', 'Design check':'設計檢查', 'Export model':'匯出模型',
     '— Part Design':'零件設計', '— Assembly Design':'組合件設計', '— In-context Part Design':'組合件內編輯',
     'PART DESIGN':'零件設計', 'ASSEMBLY DESIGN':'組合件設計', '3D modeling':'實體建模',
@@ -303,7 +310,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     parts: '<path d="m3 7 5-3 5 3v6l-5 3-5-3zM3 7l5 3 5-3m-5 3v6M16 9l5 3v6l-5 3-5-3v-1m3-3 2 1 5-3m-5 3v6"/>',
   };
   for (const [button, icon, name, detail] of [
-    [byId('bw-welcome-start'), 'sketch', 'Sketch and extrude', 'Draw a profile, then drag or enter height'],
+    [byId('bw-welcome-start'), 'sketch', '新增零件', '從空白零件開始'],
     [byId('bw-welcome-open'), 'open', 'Open a file', 'Ctrl+O or drop files here'],
     [files, 'parts', 'Parts and assemblies', 'Link part files to an assembly'],
   ]) {
@@ -433,6 +440,7 @@ if (window.__FORMCAD_OFFLINE__ === true) {
     '#bw-project-rename header > *', '#bw-project-rename label', '#bw-copy-title', '#bw-copy-dialog label', '#bw-copy-dialog form > p:first-of-type',
     '.ws-project-units', '#bw-project-input-units', '#bw-drawing-workspace-open', '.ws-drawing-workspace-tabs button', '#bw-drawing-preview-refresh',
     '#bw-shared-definition-banner > span > b', '#bw-shared-definition-scope', '#bw-shared-definition-return', '#bw-edit-context-banner button',
+    ':is(#bw-pdm,#bw-addins,#bw-recover) :is(button,h2,label,header span,.ws-recover-body>p)',
     '#dl-cube-menu', '.dl-view-popup :is(b,label,button)', '#dl-section-bar :is(b,button,input,select)', '.ws-projection-control select',
     '#dl-focus', '.ws-projection-control span', '.ws-projection-control option', '.ws-mtabs button', '.ws-panel-cap > *',
     '.ws-origin > summary > *', '#bw-tree-base', '#bw-tree-base span', '#bw-tree-search', '.wsp-head b', '.wsp-head small', '.wsp-head button',
@@ -536,12 +544,13 @@ if (window.__FORMCAD_OFFLINE__ === true) {
       <p>Datumleaf 使用內嵌的 OpenCascade 幾何核心。設計資料留在這台電腦上。</p>
       <h3>開始設計</h3>
       <ol>
-        <li>選「草圖伸長」建立零件。若已有模型，可點選平面再按「草圖」。</li>
+        <li>按「新增」或分頁旁的「＋」選擇零件、組合件或工程圖。零件可從「實體建模 → 伸長」開始，已有模型時可點選平面再按「草圖」。</li>
         <li>已有檔案時，按 <kbd>Ctrl+O</kbd> 或拖入檔案。可開啟 .mcad、分檔專案、STEP、IGES、BREP 或 DXF。</li>
         <li>畫草圖、標註尺寸，再用伸長、除料或旋轉建立特徵。要修改尺寸，可回到特徵歷程編輯。</li>
         <li>在組合件中插入零組件，設定固定件與配合，再檢查自由度、行程、間隙及干涉。</li>
         <li>按 <kbd>Ctrl+K</kbd> 搜尋指令。要匯出 STEP、網格或工程圖，請選「輸出」。</li>
       </ol>
+      <p>「儲存全部」會依相依順序儲存修改過的分頁。「管理 → 儲存工作區」會下載包含所有分頁的 .dwork。拖曳分頁可排列，右鍵可另存或關閉；中鍵點選可關閉分頁。</p>
       <h3>分開管理零件與組合件</h3>
       <p>在首頁選「零件與組合件」，或按上方的資料夾按鈕「分檔」。每種零件存成一份 <b>.dpart</b>，可單獨開啟編輯。<b>.dasm</b> 記錄組合件與零件檔的連結。重複插入同一個零件檔會共用設計。</p>
       <ul>

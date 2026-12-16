@@ -106,7 +106,7 @@ export function writePart(document, fileId) {
 }
 
 function validateLinks(links) {
-  if (!Array.isArray(links) || !links.length || links.length > limits.partDefinitions) fail('BAD_LINK', '組合件零件清單無效或超過數量上限。');
+  if (!Array.isArray(links) || links.length > limits.partDefinitions) fail('BAD_LINK', '組合件零件清單無效或超過數量上限。');
   const parts = new Set(), files = new Set(), names = new Set();
   for (const link of links) {
     if (!id(link?.partId) || !id(link.fileId) || !id(link.sourcePartId)
@@ -381,12 +381,12 @@ function previousLinks(project, previousManifest) {
   return previousManifest?.links ?? [];
 }
 
-export function splitAssembly(document, previousManifest = null) {
+export function splitAssembly(document, previousManifest = null, namespace = null) {
   const project = prepareStudioV5Project(document);
-  return encodeAssembly(project, previousLinks(project, previousManifest));
+  return encodeAssembly(project, previousLinks(project, previousManifest),namespace);
 }
 
-function encodeAssembly(project, previousLinks) {
+function encodeAssembly(project, previousLinks,namespace = null) {
   const split = partition(project);
   const old = new Map(previousLinks.map(link => [link.partId, link]));
   const reserved = new Map(previousLinks.map(link => [fileNameKey(link.fileName), 2]));
@@ -397,7 +397,7 @@ function encodeAssembly(project, previousLinks) {
     const { id: partId, name } = bundle.part;
     const previous = old.get(partId);
     const ids = fileMappings(bundle, previous);
-    const fileId = previous?.fileId ?? unique('file-');
+    const fileId = previous?.fileId ?? (namespace ? scopedId('file-',namespace,partId) : unique('file-'));
     const fileName = previous?.fileName ?? availableFileName(name, reserved);
     const scope = previous?.scope ?? 'project';
     const fingerprint = bundleHash(bundle, scope === 'project' ? project.parameters : []);
@@ -512,6 +512,16 @@ export function resolveAssembly(manifest, files) {
   return { document, changedPartIds, manifest: { ...manifest, links } };
 }
 
+export function linkedTabBundle(document,source,existing) {
+  const raw = localBundle(source);
+  const used = collectImportedAppearanceIds(document,collectImportedOwnedIds(document));
+  const ids = new Map(existing || []);
+  for (const key of bundleIds(raw)) {
+    if (!ids.has(key)) ids.set(key, used.has(key) ? unique('id-') : key);
+  }
+  return {bundle:remapBundle(raw,ids),ids:[...ids]};
+}
+
 export function linkedBundle(used, source, fileId, fileName, bytes) {
   const raw = localBundle(source);
   const ids = new Map();
@@ -615,7 +625,7 @@ export function attachParts(document, previousManifest, files, position = [0, 0,
     used.add(id);
     placements.push({
       id, name: parts.get(partId).name.trim(), definition: { kind: 'part', partId }, baseTransform,
-      fixed: false, suppressed: false, visible: true,
+      fixed: count === 0 && placements.length === 0 && partIds.length === 0, suppressed: false, visible: true,
     });
     partIds.push(partId);
   }

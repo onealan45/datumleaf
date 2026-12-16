@@ -11123,6 +11123,52 @@ async function rebuildV5Assembly(request, effectiveDocumentHash = studioV5Canoni
   }, transfer);
 }
 
+async function compareVersions(request) {
+  await loadKernel();
+  const owned=new Set();
+  const retain=shape=>{owned.add(shape);return shape;};
+  const builds=[];
+  async function solids(input) {
+    const {effectiveDocument:d}=effectiveConfiguredRootDocument(input);
+    const assembly=d.rootDocument.kind==='assembly';
+    const built=assembly?await buildV5Assembly(d,{cache:new Map()}):await buildV5Document(d,{cache:new Map()});
+    builds.push(built);
+    if(built.errors.length || built.trace?.usedLastValid)throw Error('模型有重建錯誤，請先修復再比較。');
+    const shapes=assembly?built.runtimeBodies.filter(b=>!b.suppressed&&!b.consumed&&b.exactShape&&b.kind!=='surface')
+      .map(b=>retain(applyRigidMatrix(b.exactShape,b.exactPlacement))):
+      [...built.results.values(),...built.patternResults.values()].filter(b=>b.shape&&!b.body.suppressed&&!b.body.extensions?.consumedByFeatureId&&b.body.kind!=='surface').map(b=>b.shape);
+    if(!shapes.length)throw Error('兩份文件都需要至少一個有效實體。');
+    let merged=shapes[0];
+    for(const next of shapes.slice(1))merged=retain(merged.fuse(next));
+    return merged;
+  }
+  try {
+    const left=await solids(request.selection.before);
+    const right=await solids(request.document);
+    const difference={added:retain(right.cut(left)),removed:retain(left.cut(right)),kept:retain(left.intersect(right))};
+    const volumes={},meshes=[],buffers=[];
+    for(const [role,shape] of Object.entries(difference)){
+      const volume=Math.abs(shapeVolume(shape));
+      if(!Number.isFinite(volume))throw Error('差異體積無效。');
+      volumes[role]=volume;
+      if(volume<1e-10)continue;
+      const data=shape.mesh({tolerance:.045,angularTolerance:.25});
+      const vertices=new Float32Array(data.vertices),triangles=new Uint32Array(data.triangles);
+      if(!triangles.length)throw Error('無法顯示差異實體。');
+      buffers.push(vertices.buffer,triangles.buffer);
+      meshes.push({role,vertices,triangles});
+    }
+    for(const [shape,delta] of [[left,'removed'],[right,'added']]){
+      const expected=Math.abs(shapeVolume(shape));
+      if(Math.abs(expected-volumes.kept-volumes[delta])>Math.max(.000001,expected*1e-6))throw Error('差異體積無法對應原模型。');
+    }
+    self.postMessage({kind:'comparison-result',requestId:request.requestId,projectId:request.projectId,revision:request.revision,meshes,volumes},buffers);
+  }finally{
+    for(const shape of owned)safeDelete(shape);
+    for(const build of builds)disposeV5Build(build);
+  }
+}
+
 async function previewFeatureHistory(request) {
   await loadKernel();
   const { effectiveDocument, effectiveDocumentHash } = effectiveConfiguredRootDocument(request.document);
@@ -15513,6 +15559,8 @@ self.addEventListener('message', (event) => {
       ? saveLocalExact(request)
     : request.kind === 'definition-snapshot-v5'
       ? snapshotIndependentDefinition(request)
+    : request.kind === 'compare-versions'
+      ? compareVersions(request)
     : request.kind === 'feature-history'
       ? previewFeatureHistory(request)
     : request.kind === 'validate-v5'

@@ -23,7 +23,10 @@
   const appEl = document.querySelector('.cadstudio-app');
   const projectFileStatus = { projectId: null, currentHash: null, savedHash: null, receipt: null };
   let linkedWorkspace = null;
-  let documentsUi = null;
+  let documentsUi = null, filesUi = null, pendingSourceAction = null;
+  const fileModel = await import('/static/studio-file-model.js');
+  const {installFileManager} = await import('/static/studio-file-manager.js');
+  const {placementMatrix} = await import('/static/studio-linked-documents.js');
   const { createDocumentTabs } = await import('/static/studio-document-tabs.js');
   const inplace = await import('/static/studio-inplace.js');
   let statusConstraintTrace = null, statusConstraintSummary = null;
@@ -437,7 +440,7 @@
       heading.textContent = entries[0].title || 'Untitled part';
       if (groupProjectId === projectId) {
         const current = document.createElement('span');
-        current.textContent = 'CURRENT';
+        current.textContent = booleanText('目前文件','CURRENT');
         heading.appendChild(current);
       }
       const states = document.createElement('ol');
@@ -452,7 +455,7 @@
         time.dateTime = snapshot.updatedAt;
         time.textContent = new Date(snapshot.updatedAt).toLocaleString();
         const detail = document.createElement('small');
-        detail.textContent = snapshot.featureCount + ' feature' + (snapshot.featureCount === 1 ? '' : 's');
+        detail.textContent = booleanText(snapshot.featureCount+' 個特徵',snapshot.featureCount + ' feature' + (snapshot.featureCount === 1 ? '' : 's'));
         button.append(label, time, detail);
         item.appendChild(button);
         states.appendChild(item);
@@ -539,6 +542,11 @@
       }
       releaseRejectedActiveProjectProtection();
       closeRecovery();
+      if (!preserveAgent && snapshot.projectId!==projectId && documentsUi) {
+        const other=documentsUi.find(snapshot.projectId);
+        if(other)documentsUi.activate(other);
+        else documentsUi.park();
+      }
       const correlationId = 'recovery-' + snapshot.snapshotId;
       let mutation;
       if (snapshot.projectId === projectId) {
@@ -761,7 +769,27 @@
   let activeSceneRenderState = sceneSettingsTools.studioSceneRenderState(sceneSettingsTools.defaultStudioSceneSettings());
   let camera = new THREE.OrthographicCamera(-80, 80, 80, -80, 0.5, 8000);
   camera.position.set(90, 80, 130);
-  let orbit = new OrbitControls(camera, renderer.domElement);
+  const worldUp = new THREE.Vector3(0,1,0);
+  class ScreenOrbitControls extends OrbitControls {
+    _handleMouseMoveRotate(event) {
+      const dx = event.clientX - this._rotateStart.x;
+      const dy = event.clientY - this._rotateStart.y;
+      this._rotateStart.set(event.clientX,event.clientY);
+      const distance = Math.hypot(dx,dy);
+      if (!distance || !this.domElement.clientHeight) return;
+      const eye = this.object;
+      const axis = new THREE.Vector3(-dy,-dx,0).normalize().applyQuaternion(eye.quaternion);
+      const angle = 2 * Math.PI * distance * this.rotateSpeed / this.domElement.clientHeight;
+      const turn = new THREE.Quaternion().setFromAxisAngle(axis,angle);
+      eye.position.sub(this.target).applyQuaternion(turn).add(this.target);
+      eye.up.copy(worldUp).applyQuaternion(eye.quaternion).applyQuaternion(turn).normalize();
+      this._quat.setFromUnitVectors(eye.up,worldUp);
+      this._quatInverse.copy(this._quat).invert();
+      orbitCameraUp.copy(eye.up);
+      this.update();
+    }
+  }
+  let orbit = new ScreenOrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.08;
   orbit.minZoom = 1e-6;
@@ -878,7 +906,7 @@
       const surface = previous.domElement;
       previous.dispose();
       camera = next;
-      orbit = new OrbitControls(camera, surface || renderer.domElement);
+      orbit = new ScreenOrbitControls(camera, surface || renderer.domElement);
       orbit.zoomToCursor = true;
       orbit.enabled = previous.enabled;
       orbit.enableDamping = previous.enableDamping;
@@ -1918,6 +1946,11 @@
   }
 
   function blockedHumanDocumentMutation(actor = 'human') {
+    if(documentsUi?.active.readonly){
+      const message='文件為唯讀，請從分頁右鍵解除唯讀或另存新檔。';
+      say(message,true);
+      return {blocked:true,code:'DOCUMENT_READ_ONLY',message};
+    }
     if (!agentCommitInProgress || actor !== 'human') return null;
     const blocked = {
       blocked: true,
@@ -1955,7 +1988,12 @@
     if (!v5RuntimeTools.isStudioV5Project(candidate)) {
       throw new Error('PartMode requires a schema 5 project. Older document schemas are not supported.');
     }
-    return v5RuntimeTools.prepareStudioV5RuntimeProject(candidate);
+    const prepared=v5RuntimeTools.prepareStudioV5RuntimeProject(candidate);
+    const materialId=fileModel.info(prepared).materialId;
+    if(materialId && fileModel.kind(prepared)==='part' && prepared.materials.some(m=>m.id===materialId)) {
+      for(const body of fileModel.root(prepared).bodies)body.materialId ||= materialId;
+    }
+    return prepared;
   }
 
   const undoStack = [];
@@ -9610,7 +9648,7 @@
       toggle.type = 'button';
       toggle.dataset.addinAction = record.state === 'active' ? 'disable' : 'enable';
       toggle.dataset.addinId = record.manifest.id;
-      toggle.textContent = record.state === 'active' ? 'Disable' : 'Review and enable';
+      toggle.textContent = record.state === 'active' ? '停用' : '檢閱並啟用';
       actions.append(toggle);
       for (const command of record.commands) {
         const run = document.createElement('button');
@@ -9624,7 +9662,7 @@
       remove.type = 'button';
       remove.dataset.addinAction = 'unregister';
       remove.dataset.addinId = record.manifest.id;
-      remove.textContent = 'Unregister';
+      remove.textContent = '移除';
       actions.append(remove);
       item.append(heading, detail, actions);
       list.append(item);
@@ -9676,7 +9714,7 @@
         const record = studioAddinHost.list().find((entry) => entry.manifest.id === button.dataset.addinId);
         if (!record) return;
         const permissions = record.manifest.permissions;
-        const approved = window.confirm('Enable ' + record.manifest.name + ' with these permissions?\n\n' + (permissions.join('\n') || 'No document permissions'));
+        const approved = window.confirm('是否授權並啟用「' + record.manifest.name + '」？\n\n' + (permissions.join('\n') || 'No document permissions'));
         if (!approved) return;
         await studioAddinHost.enable(record.manifest.id, permissions);
         say(record.manifest.name + ' enabled.');
@@ -9721,28 +9759,29 @@
       $(id).disabled = !graph;
     }
     if (!graph) {
-      status.textContent = 'PDM is not initialized for this project.';
+      status.textContent = booleanText('這份文件尚未啟用 PDM。','PDM is not initialized for this project.');
       return;
     }
     const activeBranch = graph.branches.find((entry) => entry.id === graph.activeBranchId);
-    status.textContent = 'Active branch: ' + activeBranch.name + ' · head ' + activeBranch.headVersionId + ' · ' + graph.versions.length + ' immutable version' + (graph.versions.length === 1 ? '' : 's');
+    const stateName=s=>booleanText(({'work-in-progress':'設計中','in-review':'審核中',released:'已發行',obsolete:'已作廢'})[s]||s,s);
+    status.textContent=booleanText('目前分支 '+activeBranch.name+' · 最新版本 '+activeBranch.headVersionId+' · 共 '+graph.versions.length+' 個版本',activeBranch.name+' · '+activeBranch.headVersionId);
     for (const branch of graph.branches) {
       const option = document.createElement('option');
       option.value = branch.id;
-      option.textContent = branch.name + (branch.id === graph.activeBranchId ? ' · active' : '') + ' · ' + branch.headVersionId;
+      option.textContent = branch.name + (branch.id === graph.activeBranchId ? booleanText(' · 目前分支',' · active') : '') + ' · ' + branch.headVersionId;
       branchSelect.append(option);
     }
     branchSelect.value = graph.branches.some((entry) => entry.id === previousBranch) ? previousBranch : graph.activeBranchId;
     for (const version of [...graph.versions].reverse()) {
       const option = document.createElement('option');
       option.value = version.id;
-      option.textContent = version.id + ' · ' + version.state + ' · ' + version.message;
+      option.textContent = version.id + ' · ' + stateName(version.state) + ' · ' + version.message;
       versionSelect.append(option);
       const item = document.createElement('li');
       const heading = document.createElement('strong');
-      heading.textContent = version.id + ' · ' + version.state;
+      heading.textContent = version.id + ' · ' + stateName(version.state);
       const detail = document.createElement('small');
-      detail.textContent = version.documentHash.slice(0, 12) + ' · ' + version.createdBy + ' · ' + version.createdAt + ' · approvals ' + version.approvals.length;
+      detail.textContent = version.documentHash.slice(0, 12) + ' · ' + version.createdBy + ' · ' + version.createdAt + booleanText(' · 核准數 ',' · approvals ') + version.approvals.length;
       item.append(heading, detail, document.createTextNode(version.message));
       history.append(item);
     }
@@ -9757,11 +9796,11 @@
     try {
       const result = commitHumanOperations(label, [operation]);
       renderStudioPdm();
-      say(label + '.');
+      say(booleanText('版本管理已更新。',label + '.'));
       return result;
     } catch (error) {
-      say('PDM action failed: ' + String(error?.message || error), true);
       renderStudioPdm();
+      $('bw-pdm-status').textContent='操作失敗，請核對分支、版本狀態和審核人員。'+String(error?.message || error);
       return null;
     }
   }
@@ -9773,7 +9812,7 @@
   }));
   $('bw-pdm-new-branch')?.addEventListener('click', () => {
     const graph = currentPdmGraph();
-    const name = window.prompt('New branch name', 'design-option');
+    const name = window.prompt(booleanText('新分支名稱（請使用英數及連字號）','New branch name'), 'design-option');
     if (!graph || !name) return;
     pdmCommit('Create PDM branch ' + name, {
       kind: 'pdm.branch.create', input: { name, actor: pdmActor(), at: new Date().toISOString(), fromVersionId: $('bw-pdm-version').value, checkout: true },
@@ -9962,6 +10001,20 @@
       lightweight: Boolean(preview),
     };
     latestDocumentMutation = mutation;
+    if (filesUi) {
+      const current=documentsUi.active;
+      const drawing=fileModel.kind(doc)==='drawing';
+      if(!drawing && $('bw-drawing-pdf').classList.contains('df-sheet')) closeDocumentSheet();
+      filesUi.refresh();
+      Promise.resolve(kernelPromise).then(()=>{
+        if (mutation!==latestDocumentMutation || current!==documentsUi.active)return;
+        filesUi.changed(current);
+        if (drawing) {
+          showWorkspace('manage',true);
+          openDocumentSheet();
+        }
+      },()=>{ if(mutation===latestDocumentMutation)documentsUi.draw(); });
+    }
     persistencePromise.catch(() => {});
     kernelPromise?.catch(() => {});
     return mutation;
@@ -10245,16 +10298,21 @@
     let name, number = doc.partDefinitions.length;
     do { name='零件 ' + (++number); } while(doc.partDefinitions.some(part=>part.name===name));
     const blank = v5RuntimeTools.createEmptyStudioV5RuntimePartProject({projectId:makeProjectId(),name,units:doc.units});
+    return startComponentSketch(blank, matrix.toArray(),true,false,support);
+  }
+
+  async function startComponentSketch(blank,baseTransform,fixed,back,support=null) {
     const candidate = v5RuntimeTools.canonicalStudioV5Project(doc);
     const part = blank.partDefinitions[0];
+    const name=part.name;
     candidate.partDefinitions.push(part);
     const id = 'occurrence-' + newId();
     const added = v5RuntimeTools.createStudioV5ComponentOccurrence(candidate, {
-      id,name,definition:{kind:'part',partId:part.id},fixed:true,baseTransform:matrix.toArray(),extensions:{datumleafSupport:support},
+      id,name,definition:{kind:'part',partId:part.id},fixed,baseTransform,...(support?{extensions:{datumleafSupport:support}}:{}),
     });
     const next = v5RuntimeTools.enterStudioV5AssemblyContext(added,id);
-    const prior = {id,undo:[...undoStack],redo:[...redoStack],doc};
-    const mutation = commit('在面上新增零件',next);
+    const prior = {id,undo:[...undoStack],redo:[...redoStack],doc,back};
+    const mutation = commit(support?'在面上新增零件':'新增組合件零件',next);
     if (!mutation?.kernelPromise) return;
     creatingComponent = prior;
     try {
@@ -10312,6 +10370,7 @@
 
   $('dl-create-on-face').onclick = () => runOperation(createOnFace);
   function startSketchFromRibbon() {
+    if (fileModel.kind(doc)==='drawing')return say('請先切換到來源模型分頁。');
     const unavailableReason = sketchEntryUnavailableReason();
     if (unavailableReason) {
       say(unavailableReason);
@@ -15291,6 +15350,7 @@
   document.querySelectorAll('[data-assembly-command]').forEach((button) => button.addEventListener('click', async () => {
     const command = button.dataset.assemblyCommand;
     try {
+      if (command === 'insert' && doc.rootDocument.kind==='assembly' && documentsUi?.openParts().length) return filesUi.insertPart();
       if (command === 'edit-context') return editAssemblyPart(selectedAssemblyPart());
       if (command === 'exit-context' && doc.metadata?.editContext) {
         return returnFromComponent();
@@ -15508,7 +15568,7 @@
     const previousAssemblyTreeResult = assemblyTreeResultFingerprint();
     latestRequestedRevision = revision;
     if (mode.kind === 'idle' || mode.kind === 'rebuilding') setMode({ kind: 'rebuilding' });
-    if (!partFeatures().length && !doc.metadata?.editContext && !(v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly')) {
+    if (!doc.metadata?.editContext && (doc.rootDocument.kind==='assembly' ? !fileModel.root(doc).occurrences.length : !partFeatures().length)) {
       const retiringWorker = kernelWorker && kernelWorkerProjectId === projectId
         && lastBodyResults.some(body => body.occurrenceInstance) ? kernelWorker : null;
       const release = retiringWorker ? kernelCall('release', revision).catch(() => null) : null;
@@ -18790,9 +18850,10 @@
     const assemblyRoot = v5RuntimeTools.isStudioV5Project(doc) && doc.rootDocument?.kind === 'assembly';
     if (assemblyRoot && activeWorkspace === 'solid') showWorkspace('assembly', false);
     if (!assemblyRoot && activeWorkspace === 'assembly') showWorkspace('solid', false);
-    if ($('bw-project-name')) $('bw-project-name').textContent = doc.name;
+    const visibleName=booleanText(doc.name==='Untitled part'?'未命名零件':doc.name==='Untitled assembly'?'未命名組合件':doc.name,doc.name);
+    if ($('bw-project-name')) $('bw-project-name').textContent = visibleName;
     if ($('bw-tab-project-name')) $('bw-tab-project-name').textContent = doc.name;
-    if ($('bw-tree-project-name')) $('bw-tree-project-name').textContent = doc.name;
+    if ($('bw-tree-project-name')) $('bw-tree-project-name').textContent = visibleName;
     const featureMark = { surface: 'SF', extrude: 'EX', cut: 'CU', thread: 'TD', 'weld-bead': 'WB', revolve: 'RV', draft: 'DR', thicken: 'TH', 'boolean-split-side': 'SP', 'imported-step': 'BR', fillet: 'FL', chamfer: 'CH', shell: 'SH', boolean: 'BO', transform: 'TR', loft: 'LF', sweep: 'SW', 'direct-edit': 'DE' };
     const directEditMark = { 'push-pull': 'PP', 'offset-face':'OF', 'change-radius': 'R', 'replace-face': 'RF', 'delete-face': 'DF' };
     const treatmentMark = { 'trim-extend': 'TE', corner: 'CT', gusset: 'GU', 'end-cap': 'EC' };
@@ -19874,8 +19935,9 @@
   let projectRenameBase = null;
   $('bw-project-name')?.addEventListener('click', () => {
     if (v6AgentCommandDraft || isWorking(mode.kind) || v5Dialog?.open) {
-      return say('Finish or cancel the active edit before renaming the project.');
+      return say('請先完成或取消編輯，再重新命名文件。');
     }
+    if(filesUi)return filesUi.properties(documentsUi.active,true);
     projectRenameBase = { projectId, revision: commandRevision };
     $('bw-project-rename-name').value = doc.name;
     $('bw-project-rename-error').textContent = '';
@@ -19931,6 +19993,7 @@
     return true;
   }
   $('bw-save-file').addEventListener('click', () => {
+    if(filesUi) return documentsUi.operate(()=>filesUi.save());
     if (!linkedWorkspace?.saveActive()) downloadProject(offlineEdition ? projectFileStem() + '.mcad' : 'project.bomcad.json');
   });
   const copyDialog = $('bw-copy-dialog');
@@ -20093,7 +20156,17 @@
     signal?.throwIfAborted();
     if (expectedTarget) assertLiveImportTarget(expectedTarget, 'before-pre-open-save');
     const importedDocument = normalizeDoc(imported.document);
-    if (!preserveAgent && !imported.stagedOpen && documentsUi?.hasProject(importedDocument.projectId)) importedDocument.projectId = makeProjectId();
+    if (!preserveAgent && documentsUi?.hasProject(importedDocument.projectId)) {
+      const item=documentsUi.find(importedDocument.projectId);
+      if (v5RuntimeTools.studioV5CanonicalHash(importedDocument)===v5RuntimeTools.studioV5CanonicalHash(documentsUi.data(item).doc)) {
+        documentsUi.activate(item);
+        hideWelcome();
+        say('已切換至開啟中的文件。');
+        return;
+      }
+      if(imported.stagedOpen)throw Error('同一份分檔已經開啟且內容不同。請先儲存現有版本，或使用「更新連結」。');
+      importedDocument.projectId = makeProjectId();
+    }
     const preview = imported.preview?.documentHash === v5RuntimeTools.studioV5CanonicalHash(importedDocument) ? imported.preview : null;
     const previewRejected = Boolean(imported.preview && !preview) || Boolean(imported.warnings?.length);
     if (!rejectedActiveProjectLoad) await preserveBeforeOpen(filename, preserveAgent, expectedTarget);
@@ -20120,7 +20193,7 @@
       : previewRejected
         ? (offlineEdition && document.documentElement.lang !== 'en' ? '預覽未通過驗證，已忽略；正在從完整專案建立精確模型。' : 'The optional preview was rejected. Rebuilding the editable project with the exact kernel.')
         : importedProjectMessage(imported.manifest);
-    say(message);
+    say(offlineEdition && message==='Project opened.'?'專案已開啟。':message);
     let settledUiRevision = null;
     let settlement = null;
     if (preserveAgent) {
@@ -20182,10 +20255,17 @@
   }
 
   let pendingFileOpenController = null;
+  $('bw-open-file').addEventListener('cancel',()=>{pendingSourceAction=null;});
   $('bw-open-file').addEventListener('change', (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
-    openProjectFiles(files);
+    const follow=pendingSourceAction;
+    pendingSourceAction=null;
+    const before=doc;
+    runOperation(async()=>{
+      await openProjectFiles(files);
+      if(follow==='drawing' && doc!==before)filesUi.newFile('drawing',documentsUi.active);
+    });
   });
   async function openProjectFiles(files) {
     if (files.length > 1 && files.every(entry => /\.(mcad|json|step|stp|brep|igs|iges|dpart)$/i.test(entry.name))) {
@@ -20246,7 +20326,7 @@
       if (!isWorking(mode.kind) && !dock.active()) return await open();
       startOperation(open, { nextLabel: 'open “' + file.name + '”' });
     } catch (error) {
-      say((format !== 'project' ? 'Could not import ' + format.toUpperCase() + ': ' : 'Could not open project: ') + String(error?.message || error));
+      say((format !== 'project' ? '無法匯入 ' + format.toUpperCase() + '。' : '專案無法開啟，請核對檔案格式與內容。') + String(error?.message || error),true);
     }
   }
 
@@ -20318,7 +20398,41 @@
     });
   }
 
+  function closeDocumentSheet() {
+    const sheet=$('bw-drawing-pdf');
+    sheet.classList.remove('df-sheet');
+    sheet.close();
+  }
+  function openDocumentSheet() {
+    if(fileModel.kind(doc)!=='drawing')return;
+    const sheet=$('bw-drawing-pdf');
+    sheet.classList.add('df-sheet');
+    const place=()=>sheet.style.setProperty('--df-top',Math.ceil(document.querySelector('.ws-document-tabs').getBoundingClientRect().bottom)+'px');
+    place();
+    if(!sheet.open)sheet.show();
+    renderStudioDrawingBook();
+    setDrawingPdfOutputState({busy:false,status:'',error:''});
+    const config=fileModel.info(doc);
+    const blank=config.blank || config.noViews;
+    $('dl-enable-views').hidden=!config.noViews || config.blank;
+    if(blank) {
+      invalidateDrawingPreview(config.blank?'空白圖紙 · 按「來源模型」選擇要插入的模型。':'已選擇模型，請按「插入視圖」。');
+      const fmt=currentDrawingBook()?.sheets[0]?.format;
+      if(fmt){
+        const img=$('bw-drawing-preview-image');
+        const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+fmt.widthMm+'mm" height="'+fmt.heightMm+'mm" viewBox="0 0 '+fmt.widthMm+' '+fmt.heightMm+'"><rect width="100%" height="100%" fill="white"/>'+(config.border===false?'':'<g stroke="#344457" stroke-width=".4" fill="none"><rect x="6" y="6" width="'+(fmt.widthMm-12)+'" height="'+(fmt.heightMm-12)+'"/><rect x="'+(fmt.widthMm-98)+'" y="'+(fmt.heightMm-30)+'" width="92" height="24"/></g>')+'</svg>';
+        drawingPreviewUrl=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+        img.src=drawingPreviewUrl;img.hidden=false;
+      }
+      for(const el of sheet.querySelectorAll('#bw-drawing-preview-refresh,.ws-drawing-output-actions button'))el.disabled=true;
+    }else $('bw-drawing-preview-refresh').click();
+  }
+  window.addEventListener('resize',()=>{
+    if($('bw-drawing-pdf')?.classList.contains('df-sheet'))$('bw-drawing-pdf').style.setProperty('--df-top',Math.ceil(document.querySelector('.ws-document-tabs').getBoundingClientRect().bottom)+'px');
+  });
+  $('dl-enable-views').onclick=()=>commit('插入圖紙視圖',fileModel.stamp(structuredClone(doc),{noViews:false}));
   function openDrawingPdfOutput({ focusCutList = false } = {}) {
+    if (fileModel.kind(doc)==='drawing')return openDocumentSheet();
     renderStudioDrawingBook();
     setDrawingPdfOutputState({ busy: false, status: '', error: '' });
     const dialog = $('bw-drawing-pdf');
@@ -20334,6 +20448,11 @@
   $('bw-drawing-workspace-open')?.addEventListener('click', () => openDrawingPdfOutput());
   $('bw-drawing-cut-list-open')?.addEventListener('click', () => openDrawingPdfOutput({ focusCutList: true }));
   $('bw-drawing-pdf-close')?.addEventListener('click', () => {
+    if(fileModel.kind(doc)==='drawing'){
+      const source=documentsUi.find(fileModel.links(doc)[0]?.source);
+      if(source){documentsUi.activate(source);return;}
+      return filesUi.linkDialog();
+    }
     setDrawingPdfOutputState({ busy: false, status: '', error: '' });
     $('bw-drawing-pdf')?.close();
   });
@@ -22580,7 +22699,13 @@
       sketchPlacement = supportMesh?.matrix.clone() || attachment?.matrix ||
         (active && bodyMeshes.get(active.bodyId)?.matrix.clone()) || (context ? new THREE.Matrix4().fromArray(context.occurrence.baseTransform) : null);
       $('dl-inplace').hidden = !attachment;
-      $('dl-part-name-row').hidden = !creatingComponent;
+      $('dl-component-options').hidden = !creatingComponent;
+      if (creatingComponent) {
+        $('dl-part-name').value=context.part.name;
+        $('dl-new-pn').value=context.part.metadata?.partNumber||'';
+        $('dl-follow-face').checked=!!attachment;
+        $('dl-after-create').checked=!!creatingComponent.back;
+      }
       if (attachment) {
         refOutline = deepCopy(attachment.face.outline);
         $('dl-inplace-source').textContent = (attachment.tangent ? '相切於 ' : '參照 ') + attachment.name;
@@ -23064,6 +23189,11 @@
       const name = $('dl-part-name').value.trim();
       if (!name) throw new Error('請輸入新零件名稱。');
       context.occurrence.name = context.part.name = name;
+      const pn=$('dl-new-pn').value.trim();
+      if (pn) context.part.metadata={...context.part.metadata,partNumber:pn};
+      if(!$('dl-follow-face').checked && context.occurrence.extensions?.datumleafSupport){
+        delete context.occurrence.extensions.datumleafSupport;
+      }
       return base;
     }
     function candidateFor(draft) {
@@ -23241,6 +23371,7 @@
       focusTarget?.focus();
       if (!applyIt && creatingComponent) return cancelNewComponent();
       if (deferredCommit) {
+        const returnAfterCreate=creatingComponent && $('dl-after-create').checked;
         if (creatingComponent) {
           undoStack.splice(0,undoStack.length,...creatingComponent.undo);
           const previous = creatingComponent.doc;
@@ -23259,7 +23390,10 @@
         };
         queueMicrotask(restoreEditedFeatureFocus);
         if (mutation?.kernelPromise) {
-          void mutation.kernelPromise.catch(() => {}).then(restoreEditedFeatureFocus);
+          void mutation.kernelPromise.then(()=>{
+            if (returnAfterCreate && mutation===latestDocumentMutation && !lastKernelErrors.length && doc.metadata?.editContext) returnFromComponent();
+            else restoreEditedFeatureFocus();
+          }).catch(error=>say(failureText(error),true));
         }
       } else if (closingReusableTarget) {
         reopenReusableMemberManager(closingReusableTarget, false);
@@ -23272,6 +23406,7 @@
       if (!feature || pending || isConstrained()) return say('請先完成正在繪製的圖形，並使用一般草圖。');
       const attachment = mountedGeometry();
       if (!attachment) return;
+      if(creatingComponent)$('dl-follow-face').checked=true;
       const shapes = role === 'outer' ? [attachment.profiles.outer].filter(Boolean) : attachment.profiles.holes;
       if (!shapes.length) return say('這個平面沒有可連動的' + (role === 'outer' ? '封閉直線外框或圓形外框。' : '完整圓孔。'), true);
       if (feature.sketch.shapes.some(shape=>shape.datumleafLink?.role === role)) return say('此輪廓已參照。');
@@ -23284,6 +23419,9 @@
       draw2d();
       say('已連動 ' + shapes.length + ' 個輪廓。修改來源後會一起重建。');
     }
+    $('dl-follow-face').onchange=()=>{
+      if(!$('dl-follow-face').checked) $('dl-detach-profile').click();
+    };
     $('dl-copy-outline').onclick = () => projectMounted('outer');
     $('dl-copy-holes').onclick = () => projectMounted('hole');
     $('dl-detach-profile').onclick = () => {
@@ -29775,9 +29913,7 @@
     document.querySelector('[data-feat="extrude"]')?.click();
     return { projectId, revision: commandRevision };
   }
-  $('bw-welcome-start')?.addEventListener('click', () => {
-    startBlankProject();
-  });
+
   $('bw-welcome-open')?.addEventListener('click', () => $('bw-open-file')?.click());
 
   commandSearchUi = createStudioCommandSearch({ root: appEl, dialog: $('bw-command-search'),
@@ -29870,7 +30006,7 @@
     pendingFileOpenController?.abort();
     featureTimeline.exit();
     if (!$('bw-bom-workspace')?.hidden) $('bw-bom-close')?.click();
-    if ($('bw-drawing-pdf')?.open) $('bw-drawing-pdf-close')?.click();
+    if ($('bw-drawing-pdf')?.open) closeDocumentSheet();
     resetAgentForProjectChange('切換文件');
     doc = next;
     projectId = doc.projectId;
@@ -29889,23 +30025,33 @@
       mutation.kernelPromise?.then(() => {
         if (mutation === latestDocumentMutation) syncDisplayControls();
       }).catch(() => {});
-    } else setView('iso');
+    } else if(!snapshot.camera) {
+      if(camera.isPerspectiveCamera)setCameraProjection('orthographic');
+      $('dl-tangent').value='hide';
+      viewTools.guides.grid=false;
+      setView('iso');
+    }
+    mutation.kernelPromise?.then(()=>{
+      if(mutation===latestDocumentMutation && snapshot.selection?.length)setV6SemanticSelection(snapshot.selection);
+    }).catch(()=>{});
     say('已切換至「' + doc.name + '」。');
   }
   await load();
   documentsUi = createDocumentTabs({
-    notify:say, newId:makeProjectId,
+    notify:say, newId:makeProjectId, commit, receipt:recordProjectFileReceipt,
+    welcome:()=>{showWelcome();filesUi.recent();},
     operate: action => {
       if (creatingComponent && mode.kind === 'rebuilding') return say('正在定位新零件，請稍候。');
       if (linkedWorkspace?.busy()) return say('正在處理分檔，請稍候。');
       startOperation(action,{ nextLabel:'切換文件' });
     },
     read(full) {
-      const empty = !doc.metadata?.editContext && !documentHasContent() && !undoStack.length && !redoStack.length && !projectFileStatus.savedHash && !linkedWorkspace?.snapshot().active;
+      const empty = !fileModel.info(doc).type && !doc.metadata?.editContext && !documentHasContent() && !undoStack.length && !redoStack.length && !projectFileStatus.savedHash && !linkedWorkspace?.snapshot().active;
       const dirty = !empty && projectFileStatus.savedHash !== projectFileStatus.currentHash;
       const name = doc.name === 'Untitled part' ? '未命名零件' : doc.name;
-      if (!full) return {empty,dirty,name};
-      return {empty,dirty,name,doc,revision:commandRevision,undo:[...undoStack],redo:[...redoStack],
+      const failure=lastKernelErrors.length && latestAppliedRevision===documentRevision?'重建失敗':'';
+      if (!full) return {empty,dirty,name,kind:fileModel.kind(doc),failure};
+      return {empty,dirty,name,doc,failure,selection:currentV6Selections(),revision:commandRevision,undo:[...undoStack],redo:[...redoStack],
         file:{...projectFileStatus},binding:linkedWorkspace?.snapshot(),shared:sharedDefinitionReturn,
         camera:cameraTools.studioCameraState(camera,orbit.target),style:activeV6DisplayMode(),
         workspace:document.querySelector('[data-workspace][aria-selected=true]')?.dataset.workspace};
@@ -29915,6 +30061,54 @@
     })}),
     restore:activateDocumentTab,
   });
+  filesUi=installFileManager({
+    tabs:documentsUi,notify:say,operate:documentsUi.operate,welcome:showWelcome,hideWelcome,
+    THREE,OrbitControls,openSheet:openDocumentSheet,
+    idle:()=>mode.kind==='idle' && !dock.active() && !v6AgentCommandDraft,
+    validate:async candidate=>{
+      const result=await kernelCall('validate-v5',documentRevision,{document:candidate});
+      const failure=result.errors?.[0] || result.bodies?.find(entry=>entry.error)?.error;
+      if(failure)throw Error(failureText(failure));
+      if(result.evaluation?.usedLastValid || result.bodies?.some(body=>body.geometry?.valid===false))throw Error('相依幾何無法完成重建。');
+    },
+    compare:(before,after)=>kernelCall('compare-versions',documentRevision,{document:after,selection:{before}}),
+    settle:()=>latestDocumentMutation?.kernelPromise,
+    saveLinked:()=>linkedWorkspace.saveCurrent(),
+    fit:()=>fitExactDocumentOnce(latestDocumentMutation),
+    placement:angles=>placementMatrix([0,0,0],angles),
+    createComponent:(source,angles,fixed,back)=>startComponentSketch(source,placementMatrix([0,0,0],angles),fixed,back),
+    sketch:()=>startOperation(()=>openPlanarSketch()),
+    browse:action=>{pendingSourceAction=action;$('bw-open-file').click();},
+    mass:item=>{
+      if(item!==documentsUi.active || latestAppliedRevision!==documentRevision || !lastBodyResults.length)return '請開啟模型確認';
+      let kg=0;
+      for(const body of lastBodyResults) {
+        if(body.suppressed)continue;
+        const def=doc.partDefinitions.find(p=>p.bodies.some(b=>b.id===body.sourceBodyId));
+        const materialId=def?.bodies.find(b=>b.id===body.sourceBodyId)?.materialId;
+        const density=doc.materials.find(m=>m.id===materialId)?.densityKgM3;
+        if(!density || !body.geometry?.volume || body.error || body.lastValid)return '缺少密度或有效實體';
+        kg+=density*body.geometry.volume*1e-9;
+      }
+      return Number((kg*1000).toFixed(3))+' g';
+    },
+    async cache(snapshot){
+      try {
+        const journal=await journalReady;
+        if(journal)await journal.persistState({projectId:snapshot.doc.projectId,title:snapshot.name,document:deepCopy(snapshot.doc),
+          history:documentHistoryTools.encodeStudioDocumentHistory(snapshot.undo||[],snapshot.redo||[],snapshot.doc),
+          commandRevision:snapshot.revision},null,false);
+      }catch{say('未能保存背景分頁的復原副本，請儲存工作區。',true);}
+    },
+    checkpoint:()=>saveForSettlement('定時復原快照'),
+    async recover(id){
+      const entry=await (await journalReady)?.loadProject(id);
+      if(!entry)return null;
+      const saved=hydrateProjectRecord(entry);
+      return {doc:saved.document,undo:saved.undoStack,redo:saved.redoStack,revision:saved.commandRevision};
+    }
+  });
+  documentsUi.attach(filesUi);
   restoreSavedViewStateRuntime();
   studioReadyForProjects = true;
   refreshModeLabel();

@@ -423,13 +423,15 @@ export function mountLinkedWorkspace(host) {
             throw new Error(tr('模型與上次儲存的內容不同，請先下載含模型的圖紙包。','Save the model with this drawing before downloading just the drawing.'));
           }
           download(rootName.split('/').pop(), files.get(rootName));
+        } else if(kind==='assembly' && files.size===1 && !drawing){
+          download(fileName.split('/').pop(),files.get(fileName));
         } else if (kind === 'assembly' || drawing) {
           const zipName = rootName.split('/').pop().replace(/\.(dasm|ddrw)$/i,mode === 'copy' ? '-copy.zip' : '.zip');
           download(zipName, packFiles(files, structured || drawing ? rootName : null));
         } else download(mode === 'copy' ? fileName.replace(/\.dpart$/i, '-copy.dpart') : fileName.split('/').pop(), files.get(fileName));
         message = mode === 'drawing-only' ? tr('已下載獨立工程圖，請與來源模型一起保存。','Keep the drawing with its model.')
-          : kind === 'assembly' || drawing ? tr('已建立 ZIP。解壓後可逐件編輯，也可直接開啟 ZIP。', 'ZIP ready. Open it directly or extract to edit parts.')
-          : tr('已建立零件下載。請確認檔案已存到磁碟。', 'Check the downloaded part on disk.');
+          : (kind === 'assembly' && files.size>1) || drawing ? tr('已建立 ZIP。解壓後可逐件編輯，也可直接開啟 ZIP。', 'ZIP ready. Open it directly or extract to edit parts.')
+          : tr('已建立文件下載。請確認檔案已存到磁碟。', 'Check the downloaded file on disk.');
       }
       check();
       if (mode !== 'copy' && (directory || !connected?.directory)) {
@@ -1136,7 +1138,7 @@ export function mountLinkedWorkspace(host) {
   }
   window.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !['s', 'o'].includes(key)) return;
+    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !['s', 'o'].includes(key)) return;
     event.preventDefault();
     if (document.querySelector('dialog[open]') || event.repeat) return;
     if (key === 'o') open.click();
@@ -1243,6 +1245,7 @@ export function mountLinkedWorkspace(host) {
       return false;
     },
     saveActive,
+    saveCurrent:()=>saveLinked(active.directory ? 'folder' : 'download', !!active.drawing),
     progress: text => { if (calculation) summary(text); },
     busy: () => busy,
     snapshot: () => ({ active, paths, modules, sourceWarning }),

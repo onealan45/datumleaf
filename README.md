@@ -2,19 +2,19 @@
 
 在 Windows 用 Chrome 或 Edge 開啟單一 HTML 檔，就能建立零件、組裝設備、量測和出圖。幾何核心已內嵌，首次使用即可離線操作，無須安裝或登入。
 
-**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.11/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.11 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.11)
+**[下載 Datumleaf.html](https://github.com/onealan45/datumleaf/releases/download/v0.1.0-engineering.12/Datumleaf.html)**　[零件與組合件教學](TUTORIAL.md)　[操作指南](docs/user-guide.md)　[engineering.12 發布頁](https://github.com/onealan45/datumleaf/releases/tag/v0.1.0-engineering.12)
 
 ## 第一次使用
 
 1. 用瀏覽器開啟下載的 `Datumleaf.html`。如果只能複製文字，請依[離線檔複製與核對步驟](docs/OFFLINE-COPY.md)儲存檔案。
-2. 選 **草圖伸長**，畫出寬 100 mm、深 50 mm 的矩形。輸入伸長深度 6 mm，按 **套用**。
-3. 按「儲存專案」，確認下載資料夾有 `.mcad` 檔。按「開啟」讀回檔案，確認板寬為 100 mm。
+2. 選 **新增零件 → 建立**，再按 **實體建模 → 伸長**，畫出寬 100 mm、深 50 mm 的矩形。輸入伸長深度 6 mm，按 **套用**。
+3. 按「儲存專案」，選擇「.mcad 完整專案」後儲存，確認下載資料夾有 `.mcad` 檔。按「開啟」讀回檔案，確認板寬為 100 mm。
 
 需要共用零件時，按 **分檔**。每種零件保存為一份 `.dpart`，組合件用 `.dasm` 記錄放置位置和配合。可下載 ZIP 一起搬移，或儲存一份獨立的 `.mcad` 快照。清除瀏覽器資料前，先確認專案已存到磁碟。
 
 按 **Ctrl+O** 開檔，**Ctrl+K** 搜尋中英文指令，**F8** 收起或還原側欄。多選零件檔後可依 X 間距整批插入，按一次 **Ctrl+Z** 即可復原。
 
-用 **開啟** 一次選取多份零件，或按 **＋** 新增分頁。切換分頁會保留各自的視角與復原紀錄。按 **儲存全部** 下載一份 `.dwork` 工作區，再用 **開啟** 還原分頁。工作區不會覆寫原分檔。
+用 **開啟** 一次選取多份零件，或按 **＋** 新增分頁。切換分頁會保留各自的視角與復原紀錄。按 **儲存全部** 依序處理已修改的文件。若要保留整個工作階段，按 **管理 → 儲存工作區** 下載一份 `.dwork` 工作區，再用 **開啟** 還原分頁。工作區不會覆寫原分檔。
 
 在組合件中選取零件或子組合件內的平面，按右鍵選 **在此面新增零件**。在平面上可用 **參照外框** 和 **沿用孔位除料** 建立連動的支架。在曲面上按右鍵選 **在此點相切建件**，即可在相切平面繪製草圖再伸長。雙擊零件可在組合件內編輯。[查看步驟](TUTORIAL.md#在組合件內畫新零件)
 

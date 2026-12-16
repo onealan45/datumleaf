@@ -1582,7 +1582,7 @@ function drawingContent(response, partName, layout) {
     value, x, y, size, align, sheetHeight, layers.get(role)?.lineFont?.color,
   );
   const commands = ['1 1 1 rg', rectangle(0, 0, sheetWidth, sheetHeight, 'f')];
-  if (enabled('border')) commands.push(stroke('border'), rectangle(6, 6, sheetWidth - 12, sheetHeight - 12));
+  if (layout.frameVisible !== false && enabled('border')) commands.push(stroke('border'), rectangle(6, 6, sheetWidth - 12, sheetHeight - 12));
   for (const placement of layout.placements) {
     placement.scale = layout.scale;
     placement.sheetHeight = sheetHeight;
@@ -1926,14 +1926,14 @@ function drawingContent(response, partName, layout) {
   }
   const blockX = sheetWidth - layout.margin - 92;
   const blockY = sheetHeight - layout.margin - 24;
-  if (enabled('border')) {
+  if (layout.frameVisible !== false && enabled('border')) {
     commands.push(stroke('border'), rectangle(blockX, blockY, 92, 24));
     commands.push(line(blockX, blockY + 8, blockX + 92, blockY + 8), line(blockX, blockY + 16, blockX + 92, blockY + 16));
   }
-  if (enabled('annotations')) {
+  if (layout.frameVisible !== false && enabled('annotations')) {
     commands.push(text(partName || 'Part', blockX + 3, blockY + 5.5, layout.arrangement ? boundedText(partName || 'Part', 86, 10) : 10));
     commands.push(text(`Scale ${layout.scaleLabel} | millimetres | ${layout.sheet.projection.replace('-', ' ')}`, blockX + 3, blockY + 13.5, 7.5));
-    commands.push(text('Datumleaf | vector drawing', blockX + 3, blockY + 21.5, 7.5));
+    commands.push(text(layout.titleFields || 'Datumleaf | vector drawing', blockX + 3, blockY + 21.5, 7.5));
   }
   return commands.join('\n') + '\n';
 }
@@ -2212,6 +2212,11 @@ export function createStudioDrawingBookPages(response, partName, book, standards
       drawingTables: resolveStudioDrawingSheetTables(book, tables, sheet.id, sheetResponse, project),
       project,
     });
+    const file=project?.extensions?.datumleafFile;
+    const definition=project?.rootDocument.kind==='assembly'?project.assemblyDefinitions.find(a=>a.id===project.rootDocument.assemblyId):project?.partDefinitions.find(p=>p.id===project.rootDocument.partId);
+    const fields=file?.fields||definition?.metadata;
+    layout.frameVisible=file?.border!==false;
+    layout.titleFields=[fields?.partNumber,fields?.revision,fields?.material,fields?.properties?.['設計者']].filter(Boolean).join(' | ').slice(0,48);
     const content = drawingContent(sheetResponse, `${partName || 'Part'} | ${sheet.name || sheet.id}`, layout);
     pageBytes += utf8Length(content);
     requireOutputBudget(pageBytes);

@@ -77,7 +77,9 @@ export function writeDrawing(document, source, fileId = fresh(), accepted = reso
     .map(({ partId, activeConfigurationId }) => ({ partId, activeConfigurationId }));
   const versions = accepted ? [...accepted].filter(([path]) => !path.toLowerCase().endsWith('.ddrw') && path !== ref.fileName)
     .sort(([left],[right]) => left < right ? -1 : left === right ? 0 : 1) : [];
-  return bytes({ format: DRAWING, fileId, source: ref, configurations, drawing, versions });
+  const workspace = document.extensions?.datumleafFile?.type === 'drawing'
+    ? {name:document.name,settings:document.extensions.datumleafFile,pdm:document.extensions.pdm} : null;
+  return bytes({ format: DRAWING, fileId, source: ref, configurations, drawing, versions, ...(workspace?{workspace}:{}) });
 }
 
 export function applyDrawing(document, drawing) {
@@ -91,12 +93,27 @@ export function applyDrawing(document, drawing) {
     if (set.activeConfigurationId !== activeConfigurationId) candidate = switchStudioV5PartConfiguration(candidate, partId, activeConfigurationId);
   }
   candidate = prepareStudioV5Project({ ...candidate, extensions: { ...projectData(candidate, false), ...drawing.drawing } });
+  if (drawing.workspace) {
+    const {name,settings,pdm}=drawing.workspace;
+    if(settings?.type!=='drawing' || !Array.isArray(settings.links))error('工程圖文件設定不完整。');
+    candidate=prepareStudioV5Project({...candidate,name,projectId:drawing.fileId,extensions:{
+      ...candidate.extensions,datumleafFile:settings,...(pdm?{pdm}:{})
+    }});
+  }
   inspectStudioDrawingBook(candidate);
   return candidate;
 }
 
 export function restoreModel(document, original) {
   const result = { ...document, extensions: { ...projectData(document, false), ...projectData(original, true) } };
+  if(original.projectId && document.extensions?.datumleafFile?.type==='drawing') {
+    result.projectId=original.projectId;
+    result.name=original.name;
+    for(const key of ['datumleafFile','pdm']){
+      if(original.extensions?.[key])result.extensions[key]=original.extensions[key];
+      else delete result.extensions[key];
+    }
+  }
   if (!original.extensions && !Object.keys(result.extensions).length) delete result.extensions;
   return result;
 }
